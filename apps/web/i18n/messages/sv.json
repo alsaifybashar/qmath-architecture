@@ -16,11 +16,17 @@
     "dashboard": "Till din översikt",
     "browseCourses": "Se kurserna utan konto",
     "sample": {
-      "label": "Exempel på en övning: ett gränsvärde med graf, svaret markerat som rätt, och lösningen.",
-      "heading": "Övning 1",
+      "heading": "Prova en fråga",
       "task": "Beräkna",
-      "correct": "Rätt · 1 / 1 poäng",
-      "solution": "Lösning"
+      "check": "Kontrollera",
+      "correctTitle": "Snyggt!",
+      "wrongTitle": "Inte riktigt",
+      "wrongHint": "Sätt in x = 2 i 3x + 1 och välj igen.",
+      "showSolution": "Visa lösningen",
+      "solution": "Lösning",
+      "saveTitle": "Fortsätt lära dig",
+      "saveText": "Skapa ett gratis konto för att fortsätta med lektioner och övningar. Ditt svar här sparas inte.",
+      "saveButton": "Skapa konto"
     },
     "points": [
       {

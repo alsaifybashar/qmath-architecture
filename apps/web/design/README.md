@@ -1,21 +1,32 @@
-# Student app design profile
+# Student app design profile (v2)
 
-Slim, dark and calm, with frosted glass. Approved mockups: dashboard, lesson and home (2026-12-22). `tokens.css` holds the values and shared classes; feature styles live in `features/<feature>/<feature>.css` and use only the tokens.
+A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR-0060](../../../docs/architecture/adr/ADR-0060-student-app-design-v2.md). `tokens.css` holds the values and the shared classes; feature styles live in `features/<feature>/<feature>.css` and use only the tokens.
+
+## Themes
+
+- Light and dark are one design: same layout, shapes and hues, only the lightness of the tokens differs. A student picks `light`, `dark` or `system` (profile field `theme`). The choice is the cookie `qm-theme`, read in `app/layout.tsx` and set as `data-theme` on `<html>`, so there is no flash.
+- The default is `DEFAULT_THEME` in `theme.ts`: `dark` until every page uses tokens only, then `light`.
+- A colour exists only as a token inside a `/* theme: … */` block of `tokens.css`. `contrast.test.ts` reads those blocks, so a new colour for text or a control edge is added there first, in both themes.
 
 ## Rules
 
-- **Dark only.** The profile's `theme` field stays in the API; the account page has no control for it until a light version exists.
-- **Colour carries meaning.** White (`--qm-primary`) for the main action. Amber (`--qm-accent`) for charts, highlights and "to work on". Green (`--qm-good`) for correct, done and strong. Red (`--qm-bad`) for wrong and overdue. Never colour alone: add a word or an icon.
-- **Glass** (`.qm-card`) for navigation and short content. Long text, maths and forms sit on `.qm-panel`, which is nearly solid. Never put glass inside glass: use `--qm-hairline` borders there, because every blur layer costs frames on phones.
-- **Type.** Outfit, weight 300 for page titles and large numbers, 400 for text, 500 for buttons. Nothing smaller than `--qm-text-sm`, except labels inside charts (13 px).
-- **Large numbers** may dim their less important digits with `--qm-dim`, only at 24 px and up. Keep the number one text node for screen readers and tests, or give it one accessible label.
-- **Shared pieces:** `.qm-card`, `.qm-panel`, `.qm-number`, `.qm-notice`, `.qm-button`, `.qm-actions`, and a native `<progress>` for every meter (`--qm-meter: var(--qm-good)` where it means done).
+- **Colour carries one meaning each.** Violet (`--qm-primary`) for the main action, the current lesson and links. Green (`--qm-good`) for correct, done and strong. Red (`--qm-bad`) for wrong and overdue. Amber (`--qm-accent`) for XP, time, streak and "to work on". Never colour alone: add a word or an icon.
+- **Contrast.** Text 4.5:1, control edges and focus rings 3:1, in both themes (tested).
+- **Spacing** on the 4/8 px scale (`--qm-space-*`). Hero, question and result screens are centred on one axis; cards have the same padding on all sides; siblings have equal gaps.
+- **Shapes.** Cards `--qm-radius-lg` (16 px) with a 2 px `--qm-hairline` border, controls `--qm-radius` (12 px). No glass, no blur, no shadows on cards.
+- **Chunky buttons.** The face sits on a 4 px edge that flattens when pressed. `.qm-button` and `button[type=submit]` are primary; `.qm-button-secondary` and a plain `<button>` are quiet; a disabled button is flat.
+- **Type.** Nunito (variable, 400–900): 800 for headings and buttons, 600–700 for text. Nothing smaller than `--qm-text-sm`, except labels inside charts (13 px). Maths keeps its own rendering.
+- **Shared pieces:** `.qm-card`, `.qm-panel`, `.qm-number`, `.qm-notice`, `.qm-button`, `.qm-actions`, and a native `<progress>` for every meter (`--qm-meter: var(--qm-good)` for done, `var(--qm-accent)` for time or XP).
 - **Touch targets** are at least 44 px high.
-- **Contrast.** `contrast.test.ts` checks the tokens against the lightest glass. Add a colour there before using it for text or a control edge.
-- **Fallbacks.** Reduced transparency, or a browser without `backdrop-filter`, gets solid panels. Reduced motion stops animation.
+- **Motion** is short and stops under `prefers-reduced-motion`.
+- **The mascot** is decoration: inline SVG, `aria-hidden`, never the only carrier of a message.
 - **Everything is self-hosted**: the CSP refuses any external font, image or stylesheet.
+
+## Old tokens
+
+`--qm-glass`, `--qm-calm`, `--qm-dim` and `--qm-glow-*` are aliases kept for feature styles written for the glass design. Move a style to `--qm-bg`, `--qm-surface`, `--qm-muted` when you touch it; the aliases go when none is left. Fixed colours (`rgb(255 255 255 / …)`, hex) in a feature style break the light theme: use a token.
 
 ## Files
 
-- `fonts/outfit-latin.woff2`: Outfit, variable weight, Latin subset (covers Swedish). SIL Open Font License, `fonts/OFL.txt`.
-- `contours.svg`: level curves of a sum of Gaussians and a small sine wave, drawn for Qmath.
+- `fonts/nunito-latin.woff2`: Nunito, variable weight, Latin subset (covers Swedish). SIL Open Font License, `fonts/OFL.txt`.
+- `theme.ts`: the theme values, the cookie name and `parseTheme`.

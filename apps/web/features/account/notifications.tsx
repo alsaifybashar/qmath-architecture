@@ -41,7 +41,7 @@ export function NotificationSettings({ m }: { m: Messages }) {
             aria-describedby="notifications-lead"
             onSubmit={(e) => {
               e.preventDefault();
-              void save(choices);
+              if (!saving) void save(choices);
             }}
           >
             {SHOWN_KINDS.map((kind) => (
@@ -58,7 +58,7 @@ export function NotificationSettings({ m }: { m: Messages }) {
                 {m.notificationKinds[kind]}
               </label>
             ))}
-            <button type="submit" disabled={saving}>
+            <button type="submit" aria-disabled={saving}>
               {m.notificationsSave}
             </button>
             {result === undefined ? null : <p role={result === 'saved' ? 'status' : 'alert'}>{m.results[result]}</p>}

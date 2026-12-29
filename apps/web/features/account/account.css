@@ -1,5 +1,6 @@
 .qm-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-2);
   max-width: 26rem;
   margin-block: var(--qm-space-4);
@@ -7,6 +8,11 @@
 
 .qm-form label:not(:first-of-type) {
   margin-top: var(--qm-space-2);
+}
+
+/* A select is otherwise as wide as its longest option. */
+.qm-form select {
+  width: 100%;
 }
 
 .qm-form small {
@@ -26,12 +32,13 @@
 /* Submit buttons that are not the main action of the page. */
 .qm-quiet button[type='submit'] {
   border-color: var(--qm-border);
-  background: rgb(255 255 255 / 6%);
-  color: var(--qm-text);
+  background: var(--qm-bg);
+  box-shadow: 0 4px 0 var(--qm-hairline);
+  color: var(--qm-link);
 }
 
 .qm-quiet button[type='submit']:hover:where(:not(:disabled)) {
-  background: rgb(255 255 255 / 12%);
+  background: var(--qm-surface);
 }
 
 .qm-auth {
@@ -39,8 +46,17 @@
   margin: clamp(0rem, 4vw, 3rem) auto 0;
 }
 
+.qm-auth {
+  text-align: center;
+}
+
 .qm-auth h1 {
-  font-size: clamp(2.25rem, 4vw, 2.75rem);
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+}
+
+.qm-auth .qm-form,
+.qm-auth small {
+  text-align: left;
 }
 
 .qm-auth .qm-form {
@@ -89,6 +105,8 @@
 
 .qm-account > .qm-panel {
   flex: 1 1 min(26rem, 100%);
+  box-sizing: border-box;
+  min-width: 0;
   padding: clamp(1.25rem, 2.4vw, 2rem);
 }
 
@@ -113,11 +131,12 @@
 .qm-account-delete button[type='submit'] {
   border-color: var(--qm-bad);
   background: transparent;
+  box-shadow: 0 4px 0 var(--qm-hairline);
   color: var(--qm-bad);
 }
 
 .qm-account-delete button[type='submit']:hover:where(:not(:disabled)) {
-  background: rgb(255 255 255 / 12%);
+  background: var(--qm-surface);
 }
 
 .qm-form .qm-check {

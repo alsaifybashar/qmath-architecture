@@ -4,7 +4,8 @@ import type { SectionKey } from './sections';
 export interface ShellMessages {
   skipToContent: string;
   mainNav: string;
-  sections: Record<SectionKey, string>;
+  /** `more`: the phone's tab with the sections that are not tabs. */
+  sections: Record<SectionKey | 'more', string>;
   account: string;
   signedOut: string;
   signIn: string;
@@ -35,6 +36,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
       tutor: 'Tutor',
       island: 'Island',
       inbox: 'Notifications',
+      more: 'More',
     },
     account: 'Account',
     signedOut: 'Sign in to see this page. Courses and lessons are open to everyone.',
@@ -62,6 +64,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
       tutor: 'Handledare',
       island: 'Ön',
       inbox: 'Notiser',
+      more: 'Mer',
     },
     account: 'Konto',
     signedOut: 'Logga in för att se den här sidan. Kurser och lektioner är öppna för alla.',

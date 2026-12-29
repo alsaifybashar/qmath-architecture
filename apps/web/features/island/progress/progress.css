@@ -96,9 +96,9 @@
   z-index: 1;
   place-self: stretch;
   width: auto;
-  background: #111413;
+  background: var(--qm-bg);
   /* Covers the gaps too. */
-  box-shadow: 0 0 0 3px #111413;
+  box-shadow: 0 0 0 3px var(--qm-bg);
 }
 
 .qm-progress [data-step] {

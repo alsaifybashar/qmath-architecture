@@ -42,7 +42,7 @@ describe('parseClientConfig', () => {
 
 describe('sections', () => {
   it('has the island and no city, and marks it on its pages below too', () => {
-    expect(SECTIONS.map((s) => s.key)).toEqual(['dashboard', 'courses', 'exams', 'planner', 'tutor', 'island', 'inbox']);
+    expect(SECTIONS.map((s) => s.key)).toEqual(['dashboard', 'courses', 'exams', 'island', 'planner', 'tutor', 'inbox']);
     expect(LOCALES.map((l) => shellMessages(l).sections.island)).toEqual(['Island', 'Ön']);
     expect(isCurrentSection('/sv/island/progress', 'sv', 'island')).toBe(true);
   });

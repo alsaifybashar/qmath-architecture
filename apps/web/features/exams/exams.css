@@ -19,7 +19,7 @@
 
 .qm-exam-list h2 {
   font-size: 1.625rem;
-  font-weight: 300;
+  font-weight: 700;
 }
 
 .qm-exam-list p {
@@ -110,7 +110,6 @@
   border-radius: var(--qm-radius-lg);
   background: var(--qm-calm);
   box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 40%);
-  backdrop-filter: blur(24px);
 }
 
 .qm-exam-bar p {
@@ -128,7 +127,7 @@
 .qm-exam-clock strong {
   margin-left: var(--qm-space-2);
   font-size: 1.875rem;
-  font-weight: 300;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -208,7 +207,7 @@
 }
 
 .qm-exam-overview a:hover {
-  background: rgb(255 255 255 / 5%);
+  background: var(--qm-surface);
 }
 
 .qm-exam-legend {
@@ -280,12 +279,12 @@
 }
 
 .qm-exam-questions .qm-exam-option:hover {
-  background: rgb(255 255 255 / 5%);
+  background: var(--qm-surface);
 }
 
 .qm-exam-questions .qm-exam-option:has(:checked) {
   border-color: var(--qm-accent);
-  background: rgb(255 255 255 / 8%);
+  background: var(--qm-hairline);
 }
 
 .qm-exam-questions .qm-exam-option input {
@@ -380,7 +379,7 @@
 .qm-exam-total {
   margin-bottom: var(--qm-space-4);
   font-size: clamp(2.25rem, 5vw, 3.5rem);
-  font-weight: 200;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.1;
 }

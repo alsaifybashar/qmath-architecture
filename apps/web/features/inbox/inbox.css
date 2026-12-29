@@ -47,7 +47,7 @@
 }
 
 .qm-inbox-list > li[data-read='false'] {
-  background: rgb(255 255 255 / 7%);
+  background: var(--qm-surface);
 }
 
 .qm-inbox-list h2 {

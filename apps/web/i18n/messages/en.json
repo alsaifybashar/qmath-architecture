@@ -16,11 +16,17 @@
     "dashboard": "Go to your dashboard",
     "browseCourses": "Browse courses without an account",
     "sample": {
-      "label": "Example of an exercise: a limit with its graph, the answer marked correct, and the solution.",
-      "heading": "Exercise 1",
+      "heading": "Try one question",
       "task": "Compute",
-      "correct": "Correct · 1 / 1 points",
-      "solution": "Solution"
+      "check": "Check",
+      "correctTitle": "Nicely done!",
+      "wrongTitle": "Not quite",
+      "wrongHint": "Put x = 2 into 3x + 1, then choose again.",
+      "showSolution": "Show the solution",
+      "solution": "Solution",
+      "saveTitle": "Keep learning",
+      "saveText": "Create a free account to continue with lessons and exercises. Your answer here is not stored.",
+      "saveButton": "Create account"
     },
     "points": [
       {
