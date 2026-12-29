@@ -264,7 +264,7 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
       <div key="outcome" aria-live="polite">
         {scored || grading ? (
           <div className="qm-exam-summary" data-passed={r.passed}>
-            <Pip pose={r.passed ? 'cheer' : 'idle'} />
+            <Pip pose={r.passed ? 'cheer' : grading ? 'thinking' : 'idle'} />
             {scored ? (
               <>
                 {r.passed === undefined ? null : (

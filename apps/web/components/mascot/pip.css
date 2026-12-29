@@ -1,0 +1,56 @@
+@keyframes qm-hop {
+  30% {
+    transform: translateY(-12px) scale(0.96, 1.04);
+  }
+
+  60% {
+    transform: translateY(0) scale(1.06, 0.94);
+  }
+
+  80% {
+    transform: translateY(-4px);
+  }
+}
+
+.qm-pip[data-pose='cheer'] {
+  transform-origin: bottom;
+  animation: qm-hop 600ms ease-out;
+}
+
+.qm-confetti {
+  position: absolute;
+  inset: 40% auto auto 50%;
+  display: none;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .qm-confetti {
+    display: block;
+  }
+}
+
+.qm-confetti i {
+  position: absolute;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: qm-confetti 1200ms ease-out;
+}
+
+@keyframes qm-confetti {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+
+  60% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--qm-x), var(--qm-y)) rotate(320deg);
+  }
+}

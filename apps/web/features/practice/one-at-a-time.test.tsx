@@ -108,6 +108,7 @@ describe('a set, one exercise at a time', () => {
     expect(document.activeElement?.id).toBe('qm-set-result');
     expect(document.body.textContent).not.toContain(m.mistakes);
     expect(pose('.qm-set-pip')).toBe('cheer');
+    expect(document.querySelector('.qm-set-pip .qm-confetti')).not.toBeNull();
   });
 
   it('has a quiet button for a new set, and on the result a main one beside the way back to the lessons', async () => {
@@ -154,6 +155,7 @@ describe('a set, one exercise at a time', () => {
     }
     expect(result()?.textContent).toContain(m.right(2, 3));
     expect(pose('.qm-set-pip')).toBe('idle');
+    expect(document.querySelector('.qm-confetti')).toBeNull();
     expect(button(x.exercise(1))).toBeUndefined();
     await press(x.exercise(2));
     expect(onScreen()).toEqual(['B']);
