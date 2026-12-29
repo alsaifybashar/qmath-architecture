@@ -7,6 +7,7 @@ import { cmsMessages } from '../../../../../features/cms/messages';
 import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
 import '../../../../../features/ops/ops.css';
 import '../../../../../features/cms/cms.css';
+import { PageHeader } from '../../../../../components/ui/ui';
 
 /** The import action runs in this page's function, so it gets the admin routes' `maxDuration` (api.md §2.8). */
 export const maxDuration = 30;
@@ -30,19 +31,11 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
   const named = (ids: string[] = []) => topics.filter((t) => ids.includes(t.topicId)).map((t) => t.title);
   return (
     <>
-      <p>
-        <Link href="/content">{title}</Link>
-      </p>
-      <h1>
-        {m.imports.title}
-        {info.ok ? (
-          <>
-            {': '}
-            <span lang="en">{info.body.title.en}</span> / <span lang="sv">{info.body.title.sv}</span>
-          </>
-        ) : null}
-      </h1>
-      <p>{m.imports.intro}</p>
+      <PageHeader
+        title={m.imports.title}
+        {...(info.ok ? { meta: `${info.body.title.en} / ${info.body.title.sv}` } : {})}
+        actions={<Link href="/content">{title}</Link>}
+      />
       {info.ok ? (
         <ImportFiles
           courseId={course}
