@@ -219,8 +219,30 @@
   }
 
   /* A rail of icons. Hover or keyboard focus widens it over the page, which does not move; the labels are only clipped, so they stay in the accessibility tree. Mouse clicks do not count as focus-visible, so it closes when the pointer leaves. */
+  .qm-app-nav ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .qm-app-nav a {
     white-space: nowrap;
+  }
+
+  /* Visually hidden, not display: none: the name stays for screen readers. The unread count is not the label and stays. */
+  .qm-app-nav a > span:not(.qm-count) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .qm-app-nav:hover a > span:not(.qm-count),
+  .qm-app-nav:has(:focus-visible) a > span:not(.qm-count) {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
   }
 
   .qm-app-nav:hover,
