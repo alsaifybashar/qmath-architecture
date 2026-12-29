@@ -1,24 +1,14 @@
-/* Ops views. Bars use one validated hue per scheme; status colours always come with an icon and a label. */
+/* Ops views. Bars and status colours come from design/tokens.css; status colours always come with an icon and a label. */
 :root {
-  --qo-bar: #1d4ed8;
-  --qo-track: #dbeafe;
-  --qo-good: #006c10;
-  --qo-warning: #8a5a00;
-  --qo-critical: #b91c1c;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --qo-bar: #3b82f6;
-    --qo-track: #1e3a5f;
-    --qo-good: #53c556;
-    --qo-warning: #fbb315;
-    --qo-critical: #fca5a5;
-  }
+  --qo-bar: var(--qa-bar-active);
+  --qo-track: var(--qa-sunken);
+  --qo-good: var(--qa-good);
+  --qo-warning: var(--qa-warn);
+  --qo-critical: var(--qa-bad);
 }
 
 .qo-table { border-collapse: collapse; inline-size: 100%; margin-block: 1rem; }
-.qo-table th, .qo-table td { text-align: start; padding: 0.4rem 0.75rem; border-block-end: 1px solid var(--qa-border); }
+.qo-table th, .qo-table td { text-align: start; padding: 0.4rem 0.75rem; border-block-end: 1px solid var(--qa-hairline); }
 .qo-table td.qo-num { text-align: end; font-variant-numeric: tabular-nums; }
 
 .qo-status { font-weight: 600; white-space: nowrap; }

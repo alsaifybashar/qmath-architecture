@@ -1,0 +1,86 @@
+/* Shared admin pieces: badge, delta, stat tile, page header. Tones are never colour alone: each carries an icon and a word. */
+.qa-badge,
+.qa-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: var(--qa-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qa-badge-good, .qa-delta-good { background: var(--qa-good-bg); color: var(--qa-good); }
+.qa-badge-bad, .qa-delta-bad { background: var(--qa-bad-bg); color: var(--qa-bad); }
+.qa-badge-warn { background: var(--qa-warn-bg); color: var(--qa-warn); }
+.qa-badge-info { background: var(--qa-info-bg); color: var(--qa-info); }
+.qa-badge-neutral, .qa-delta-neutral { background: var(--qa-sunken); color: var(--qa-muted); }
+
+.qa-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+
+.qa-tile {
+  padding: 1.125rem 1.25rem;
+  border: 1px solid var(--qa-hairline);
+  border-radius: var(--qa-radius);
+  background: var(--qa-surface);
+}
+
+.qa-tile-label {
+  margin: 0;
+  color: var(--qa-muted);
+  font-size: var(--qa-text-sm);
+  font-weight: 600;
+}
+
+.qa-tile-value {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 2.125rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.qa-tile-unit {
+  margin-inline-start: 0.25rem;
+  color: var(--qa-muted);
+  font-size: 1rem;
+}
+
+.qa-tile-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: var(--qa-text-sm);
+}
+
+.qa-pagehead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 1.25rem;
+}
+
+.qa-pagehead p {
+  margin: 0;
+}
+
+.qa-crumb {
+  color: var(--qa-muted);
+  font-size: var(--qa-text-sm);
+}
+
+.qa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}

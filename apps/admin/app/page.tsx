@@ -7,7 +7,7 @@ const SHELL = {
 
 export default function AdminHome() {
   return (
-    <main>
+    <main className="qa-page">
       {(['en', 'sv'] as const).map((lang) => (
         <section key={lang} lang={lang}>
           <h1>{SHELL[lang].heading}</h1>

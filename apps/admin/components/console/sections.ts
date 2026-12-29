@@ -26,6 +26,17 @@ export const SECTIONS: readonly { key: SectionKey; groups: readonly AdminGroup[]
   { key: 'audit', groups: ['auditor'] },
 ];
 
+export type NavGroupKey = 'overview' | 'content' | 'people' | 'money' | 'operations';
+
+/** The sidebar groups sections by the task they serve, in nav order. Every section is in exactly one group. */
+export const NAV_GROUPS: readonly { key: NavGroupKey; sections: readonly SectionKey[] }[] = [
+  { key: 'overview', sections: ['overview'] },
+  { key: 'content', sections: ['content'] },
+  { key: 'people', sections: ['users', 'gdpr'] },
+  { key: 'money', sections: ['billing', 'costs'] },
+  { key: 'operations', sections: ['health', 'maintenance', 'flags', 'audit'] },
+];
+
 export const HOME_PATH = '/overview';
 
 /** The sections an admin with these roles may open; `admin-super` sees all. The admin routes check again. */
@@ -35,4 +46,9 @@ export function visibleSections(groups: readonly AdminGroup[]): SectionKey[] {
 
 export function isSectionKey(value: string): value is SectionKey {
   return SECTIONS.some((s) => s.key === value);
+}
+
+/** The groups with only the sections this admin may open; a group left empty is dropped. */
+export function groupSections(visible: readonly SectionKey[]): { key: NavGroupKey; sections: SectionKey[] }[] {
+  return NAV_GROUPS.map((g) => ({ key: g.key, sections: g.sections.filter((k) => visible.includes(k)) })).filter((g) => g.sections.length > 0);
 }
