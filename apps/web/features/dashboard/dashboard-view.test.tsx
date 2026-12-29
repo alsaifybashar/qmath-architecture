@@ -95,6 +95,53 @@ describe('the exam results card', () => {
   });
 });
 
+describe('the progress fold', () => {
+  const fold = () => document.querySelector('details.qm-dash-fold') as HTMLDetailsElement | null;
+  const toggle = (open: boolean) =>
+    act(async () => {
+      const details = fold();
+      if (!details) throw new Error('no fold');
+      details.open = open;
+      details.dispatchEvent(new Event('toggle'));
+    });
+  beforeEach(() => localStorage.clear());
+
+  it('holds the insights and the link to the mistakes, closed on a first visit', async () => {
+    await show();
+    expect(fold()?.open).toBe(false);
+    expect(fold()?.querySelector('summary')?.textContent).toContain(m.progressFold);
+    expect(fold()?.querySelector('summary')?.textContent).toContain(m.foldTeaser(0));
+    for (const id of ['#qm-progress', '#qm-habits']) expect(fold()?.querySelector(id)).not.toBeNull();
+    expect(fold()?.querySelector('a[href$="/mistakes"]')).not.toBeNull();
+    expect(document.querySelectorAll('a[href$="/mistakes"]')).toHaveLength(1);
+  });
+
+  it('is open the next time when it was left open, and closed again when it was closed', async () => {
+    await show();
+    await toggle(true);
+    expect(localStorage.getItem('qm-dash-fold')).toBe('open');
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    await show();
+    expect(fold()?.open).toBe(true);
+    await toggle(false);
+    expect(localStorage.getItem('qm-dash-fold')).toBe('closed');
+  });
+
+  it('is not there when adaptive fails, and the mistakes link stays outside it', async () => {
+    answers['/adaptive/v1/dashboard'] = () => new Response(null, { status: 503 });
+    await show();
+    expect(fold()).toBeNull();
+    expect(document.querySelectorAll('a[href$="/mistakes"]')).toHaveLength(1);
+  });
+
+  it('leaves "Remind me tomorrow" as a quiet link-like button beside the one action', async () => {
+    await show();
+    expect(button().className).toBe('qm-dash-later');
+    expect(button().closest('section')?.querySelectorAll('.qm-button:not(.qm-button-secondary)').length).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('a topic without exercises', () => {
   const links = () => [...document.querySelectorAll('.qm-dash-topics a')].map((a) => `${a.textContent} ${a.getAttribute('href')}`);
 

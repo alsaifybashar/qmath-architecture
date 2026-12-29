@@ -77,10 +77,12 @@ export function Readiness({ locale, catalog, lessonsOf, onNoExercise }: Pick<Car
   }
 
   if (!planner) return null;
-  return <ReadinessCard {...{ locale, catalog, exam, learner, now, saving, heading, lessonsOf, onNoExercise }} onChoose={(item, courseId) => void choose(item, courseId)} />;
+  return <ReadinessCard compact {...{ locale, catalog, exam, learner, now, saving, heading, lessonsOf, onNoExercise }} onChoose={(item, courseId) => void choose(item, courseId)} />;
 }
 
 interface CardProps {
+  /** The dashboard's: an exam that is not set, not loaded or not found takes no card, only a link to add one. */
+  compact?: boolean;
   locale: Locale;
   catalog: Loaded<Catalog>;
   exam: Exam | undefined;
@@ -94,9 +96,17 @@ interface CardProps {
   onNoExercise?: (() => void) | undefined;
 }
 
-export function ReadinessCard({ locale, catalog, exam, learner, now, saving, heading, onChoose, lessonsOf, onNoExercise }: CardProps) {
+export function ReadinessCard({ compact = false, locale, catalog, exam, learner, now, saving, heading, onChoose, lessonsOf, onNoExercise }: CardProps) {
   const m = readinessMessages(locale);
   if (exam === 'signedOut') return null;
+  if (compact && (exam === undefined || exam === 'failed')) return null;
+  if (compact && exam === 'none') {
+    return (
+      <p className="qm-dash-wide">
+        <a href={`/${locale}/planner`}>{m.addExam}</a>
+      </p>
+    );
+  }
   return (
     <section className="qm-card qm-dash-wide" aria-labelledby="qm-readiness">
       <h2 id="qm-readiness" ref={heading} tabIndex={-1}>

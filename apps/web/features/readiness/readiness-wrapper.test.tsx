@@ -64,7 +64,7 @@ describe('Readiness', () => {
     await show();
     items = [];
     await submit();
-    expect(text()).toContain(m.noExam);
+    expect(text()).toContain(m.addExam);
   });
 
   it('says so when the planner does not find an exam that it still lists', async () => {
@@ -96,6 +96,6 @@ describe('Readiness', () => {
     items = [];
     vi.setSystemTime(new Date(2027, 0, 13, 8));
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
-    expect(text()).toContain(m.noExam);
+    expect(text()).toContain(m.addExam);
   });
 });
