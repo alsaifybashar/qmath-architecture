@@ -1,0 +1,87 @@
+/* The import page: steps, file list, errors, plan and result. Colours are tokens; state is icon, word and colour. */
+.qi { display: grid; gap: 1.5rem; max-inline-size: 64rem; }
+.qi section, .qi .qi-card { min-inline-size: 0; }
+.qi h2 { margin: 0 0 0.5rem; font-size: 1.125rem; }
+.qi h3 { margin: 0; font-size: 1rem; }
+.qi-card { padding: 1rem 1.25rem; border: 1px solid var(--qa-hairline); border-radius: var(--qa-radius); background: var(--qa-surface); }
+.qi-card > :last-child { margin-block-end: 0; }
+.qi-muted { color: var(--qa-muted); }
+
+.qi-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin: 0 0 1rem; padding: 0; list-style: none; counter-reset: step; }
+.qi-steps li { counter-increment: step; display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.625rem; border: 1px solid var(--qa-hairline); border-radius: var(--qa-radius-sm); color: var(--qa-muted); font-weight: 600; }
+.qi-steps li::before { content: counter(step); flex: none; display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border-radius: 999px; background: var(--qa-sunken); font-size: var(--qa-text-sm); }
+.qi-steps li[data-state='done']::before { content: '✓'; background: var(--qa-good-bg); color: var(--qa-good); }
+.qi-steps li[aria-current='step'] { border-color: var(--qa-primary); color: var(--qa-text); box-shadow: inset 0 0 0 1px var(--qa-primary); }
+.qi-steps li[aria-current='step']::before { background: var(--qa-primary); color: var(--qa-primary-text); }
+.qi-steps .qi-step-state { margin-inline-start: auto; font-size: var(--qa-text-sm); font-weight: 400; color: var(--qa-muted); }
+
+.qi-choose { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.qi-choose input[type='file'] { max-inline-size: 100%; }
+
+.qi-files { display: grid; gap: 0.5rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.qi-files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.125rem 0.75rem; align-items: center; padding: 0.625rem 0.75rem; border: 1px solid var(--qa-hairline); border-radius: var(--qa-radius-sm); }
+.qi-files .qi-name { font-weight: 600; overflow-wrap: anywhere; }
+.qi-files .qi-size { color: var(--qa-muted); font-weight: 400; font-variant-numeric: tabular-nums; margin-inline-start: 0.5rem; }
+.qi-files .qi-note { grid-column: 1 / -1; margin: 0; color: var(--qa-muted); font-size: var(--qa-text-sm); }
+.qi-files li[data-verdict='errors'], .qi-files li[data-verdict='refused'] { border-color: var(--qa-bad); }
+
+.qi-alert { border-color: var(--qa-bad); }
+.qi-alert h2 { color: var(--qa-bad); }
+.qi-scroll { overflow-x: auto; }
+.qi-table { border-collapse: collapse; inline-size: 100%; }
+.qi-table th, .qi-table td { padding: 0.4rem 0.625rem; text-align: start; vertical-align: top; border-block-end: 1px solid var(--qa-hairline); }
+.qi-table thead th { color: var(--qa-muted); font-size: var(--qa-text-sm); font-weight: 600; white-space: nowrap; }
+.qi-table .qi-line { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qi-src { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--qa-font-mono); font-size: var(--qa-text-sm); }
+.qi-table .qi-stem { min-inline-size: 14rem; }
+.qi-table .qi-stem > span { display: block; }
+.qi-table .qi-stem > span + span { margin-block-start: 0.25rem; color: var(--qa-muted); }
+
+.qi-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.75rem; margin: 0; }
+.qi-tiles > div { padding: 0.625rem 0.875rem; border: 1px solid var(--qa-hairline); border-radius: var(--qa-radius-sm); background: var(--qa-sunken); }
+.qi-tiles dt { color: var(--qa-muted); font-size: var(--qa-text-sm); font-weight: 600; }
+.qi-tiles dd { margin: 0; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.qi-callout { margin-block-start: 1rem; padding: 0.75rem 1rem; border: 1px solid var(--qa-warn); border-radius: var(--qa-radius-sm); background: var(--qa-warn-bg); }
+.qi-callout[data-quiet] { border-color: var(--qa-hairline); background: var(--qa-sunken); }
+.qi-callout p { margin: 0 0 0.5rem; }
+.qi-callout ul { margin: 0; padding-inline-start: 1.25rem; }
+
+.qi-plan { display: grid; gap: 0.75rem; }
+.qi details { border: 1px solid var(--qa-hairline); border-radius: var(--qa-radius-sm); background: var(--qa-surface); }
+.qi summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.625rem 0.75rem; cursor: pointer; font-weight: 600; }
+.qi summary::marker { color: var(--qa-muted); }
+.qi details[open] > summary { border-block-end: 1px solid var(--qa-hairline); }
+.qi-body { display: grid; gap: 1rem; padding: 0.75rem; }
+.qi-body > * { margin: 0; }
+.qi-inner { margin-inline: 0; }
+.qi-inner > summary { font-weight: 500; }
+.qi-inner .qi-scroll { padding: 0.5rem; }
+.qi-chips { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; margin: 0; padding: 0; list-style: none; font-weight: 400; }
+.qi-chip { padding: 0.0625rem 0.5rem; border-radius: 999px; background: var(--qa-sunken); color: var(--qa-muted); font-size: var(--qa-text-sm); font-variant-numeric: tabular-nums; }
+.qi-facts { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.qi-new { margin-inline-start: 0.5rem; }
+.qi-links { margin: 0; padding-inline-start: 1.25rem; }
+
+.qi-action { display: grid; gap: 0.5rem; justify-items: start; }
+.qi-action button { min-inline-size: 12rem; }
+.qi-action button[aria-disabled='true'] { background: var(--qa-sunken); color: var(--qa-muted); border-color: var(--qa-border); cursor: not-allowed; }
+.qi-action p { margin: 0; }
+.qi-why { color: var(--qa-bad); font-weight: 600; }
+
+.qi-result-bad { border-color: var(--qa-bad); }
+.qi-result ul { margin: 0.5rem 0; padding-inline-start: 1.25rem; }
+.qi-result li { margin-block-end: 0.25rem; }
+.qi-result-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.qi-cta { display: inline-block; padding: 0.5rem 0.875rem; border-radius: var(--qa-radius-sm); background: var(--qa-primary); color: var(--qa-primary-text); font-weight: 600; text-decoration: none; }
+
+@media (max-width: 40rem) {
+  .qi-steps { grid-template-columns: 1fr 1fr; }
+  .qi-steps .qi-step-state { display: none; }
+  .qi-files li { grid-template-columns: 1fr; }
+  .qi-card { padding: 0.875rem; }
+}
+.qi-table .qi-options { min-inline-size: 9rem; }
+.qi-inner .qi-table { min-inline-size: 42rem; }
+.qi-files li > .qa-badge { justify-self: start; }
+@media (min-width: 40.01rem) { .qi-files li > .qa-badge { justify-self: end; } }
