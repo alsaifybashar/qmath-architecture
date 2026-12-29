@@ -1,69 +1,112 @@
+import { hasAdminGroup } from '@qmath/authz';
 import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { GET as listReview } from '../../../api/admin/v1/cms/courses/[courseId]/review/route';
 import { GET as listCourses } from '../../../api/admin/v1/cms/courses/route';
+import { PageHeader } from '../../../../components/ui/ui';
 import { cmsMessages, outcome } from '../../../../features/cms/messages';
+import { collectPages } from '../../../../features/cms/pipeline';
+import { pipelineMessages } from '../../../../features/cms/pipeline-messages';
+import { Pipeline } from '../../../../features/cms/pipeline-view';
 import { ChapterForm, CreateForm, EditCourseForm, LessonList, TopicForm } from '../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../features/ops/admin-call';
 import { Notice } from '../../../../features/ops/views';
+import '../../../../features/cms/pipeline.css';
 import '../../../../features/ops/ops.css';
 
-type CmsCoursePage = AdminComponents['schemas']['CmsCoursePage'];
+type S = AdminComponents['schemas'];
+type CmsCoursePage = S['CmsCoursePage'];
+type Args = [{ params: Promise<Record<string, string>> }];
+type Get = (request: Request, ...args: Args) => Promise<Response>;
 
 const inChapter = (course: CmsCoursePage['items'][number], lessonId: string) => course.chapters.some((ch) => ch.lessonIds.includes(lessonId));
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+/** Pages of 50 that one view reads of the review list; a larger course is shown as "at least". */
+const REVIEW_PAGES = 5;
 
 /**
- * Courses with their chapters and every lesson; exercises and exam items open by ID. Each route checks the role again.
+ * One course at a time: where it stands in the pipeline, then its structure (chapters, topics, lessons). Exercises and
+ * exam items open by ID. Each route checks the role again.
  * A save only changes the query string, which keeps form state, so each course form is keyed by the course it shows.
  */
 export default async function ContentPage({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string; open?: string; topic?: string; done?: string; error?: string; ref?: string }>;
+  searchParams: Promise<{ cursor?: string; course?: string; open?: string; topic?: string; done?: string; error?: string; ref?: string }>;
 }) {
-  const { title } = await requireSection('content');
+  const { admin } = await requireSection('content');
   const q = await searchParams;
   if (typeof q.open === 'string' && ULID.test(q.open.trim())) redirect(`/content/items/${q.open.trim()}`);
   const cursor = typeof q.cursor === 'string' ? q.cursor : undefined;
-  const [m, list] = await Promise.all([
+  const [m, p, list] = await Promise.all([
     cmsMessages(),
+    pipelineMessages(),
     callAdmin<CmsCoursePage, []>(listCourses, `/cms/courses${cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`}`),
   ]);
+  const courses = list.ok ? list.body.items : [];
+  const c = courses.find((x) => x.courseId === q.course) ?? courses[0];
+  const review =
+    c === undefined
+      ? undefined
+      : await collectPages(
+          (after) =>
+            callAdmin<S['CmsReviewPage'], Args>(listReview as Get, `/cms/courses/${c.courseId}/review?limit=50${after === undefined ? '' : `&cursor=${encodeURIComponent(after)}`}`, {}, { params: Promise.resolve({ courseId: c.courseId }) }),
+          REVIEW_PAGES,
+        );
+  const groups = [...admin.groups];
+  const roles = { editor: hasAdminGroup({ adminId: admin.adminId, groups }, ['cms-editor']), reviewer: hasAdminGroup({ adminId: admin.adminId, groups }, ['cms-reviewer']) };
+  const link = (extra: Record<string, string>) => `/content?${new URLSearchParams({ ...(cursor === undefined ? {} : { cursor }), ...(c === undefined ? {} : { course: c.courseId }), ...extra })}`;
   return (
     <>
-      <h1>{title}</h1>
+      <PageHeader
+        title={p.title}
+        crumb={p.crumb}
+        {...(c === undefined ? {} : { meta: `${c.title.en} / ${c.title.sv}` })}
+        actions={
+          <>
+            {c === undefined ? null : <Link href={`/content/import?course=${c.courseId}`}>{m.imports.title}</Link>}
+            <Link href="/content/questions">{m.questionBank}</Link>
+          </>
+        }
+      />
       <Notice notice={outcome(m, q)} />
       {q.ref === undefined ? null : (
         <p>
           {m.auditRef} <code>{q.ref}</code>
         </p>
       )}
-      <form action="/content" className="qo-form" role="search">
-        <label>
-          {m.itemId}
-          <input name="open" required pattern="[0-9A-HJKMNP-TV-Z]{26}" maxLength={26} autoComplete="off" spellCheck={false} />
-        </label>
-        <button type="submit">{m.open}</button>
-      </form>
-      <p>
-        <Link href="/content/questions">{m.questionBank}</Link>
-      </p>
-      <h2>{m.newCourse}</h2>
-      <CreateForm kind="course" label={m.newCourse} m={m} />
-      <h2>{m.courses}</h2>
       {!list.ok ? (
         <p role="alert" className="qo-error">
           {m.loadFailed}
         </p>
-      ) : list.body.items.length === 0 ? (
+      ) : c === undefined ? (
         <p>{m.noCourses}</p>
       ) : (
-        list.body.items.map((c) => (
+        <>
+          <nav aria-label={p.coursesNav}>
+            <ul className="qp-switch">
+              {courses.map((x) => (
+                <li key={x.courseId}>
+                  <Link href={`/content?${new URLSearchParams({ ...(cursor === undefined ? {} : { cursor }), course: x.courseId })}`} aria-current={x.courseId === c.courseId ? 'true' : undefined}>
+                    {x.title.en} / {x.title.sv}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          {review === undefined || review.failed ? (
+            <p role="alert" className="qo-error">
+              {p.loadFailed}
+            </p>
+          ) : (
+            <Pipeline course={c} entries={review.items} more={review.more} roles={roles} m={m} p={p} />
+          )}
           <section key={c.courseId} aria-labelledby={`course-${c.courseId}`}>
-            <h3 id={`course-${c.courseId}`}>
-              <span lang="en">{c.title.en}</span> / <span lang="sv">{c.title.sv}</span>{' '}
-              <span className="qa-muted">({m.states[c.state] ?? c.state})</span>
+            <h2 id={`course-${c.courseId}`}>{p.structure}</h2>
+            <p className="qa-muted">{p.structureHint}</p>
+            <h3>
+              <span lang="en">{c.title.en}</span> / <span lang="sv">{c.title.sv}</span> <span className="qa-muted">({m.states[c.state] ?? c.state})</span>
             </h3>
             {c.chapters.map((ch, i) => (
               <div key={i}>
@@ -89,12 +132,9 @@ export default async function ContentPage({
               </>
             )}
             <p>
-              <Link href={`/content/questions?course=${c.courseId}`}>{m.newExamQuestion}</Link>
-              {' '}
-              <Link href={`/content/exam-templates?course=${c.courseId}`}>{m.examTemplates}</Link>
-              {' '}
-              <Link href={`/content/import?course=${c.courseId}`}>{m.imports.title}</Link>
-              {' '}
+              <Link href={`/content/questions?course=${c.courseId}`}>{m.newExamQuestion}</Link>{' '}
+              <Link href={`/content/exam-templates?course=${c.courseId}`}>{m.examTemplates}</Link>{' '}
+              <Link href={`/content/import?course=${c.courseId}`}>{m.imports.title}</Link>{' '}
               <Link href={`/content/review?course=${c.courseId}`}>{m.batch.link}</Link>
             </p>
             <details>
@@ -114,7 +154,7 @@ export default async function ContentPage({
                 {c.topics.map((t) => (
                   <li key={t.topicId} id={`topic-${t.topicId}`}>
                     <span lang="en">{t.title.en}</span> / <span lang="sv">{t.title.sv}</span>{' '}
-                    <Link href={`/content?${new URLSearchParams({ ...(cursor === undefined ? {} : { cursor }), topic: t.topicId })}#topic-${t.topicId}`}>
+                    <Link href={`${link({ topic: t.topicId })}#topic-${t.topicId}`}>
                       {m.editTopic}
                       <span className="qo-sr">
                         : {t.title.en} / {t.title.sv}
@@ -137,8 +177,22 @@ export default async function ContentPage({
               <CreateForm key={c.updatedAt} kind="lesson" course={c} label={m.newLesson} m={m} />
             </details>
           </section>
-        ))
+        </>
       )}
+      <details open={courses.length === 0 && list.ok}>
+        <summary>{p.newCourse}</summary>
+        <CreateForm kind="course" label={m.newCourse} m={m} />
+      </details>
+      <details>
+        <summary>{p.tools}</summary>
+        <form action="/content" className="qo-form" role="search">
+          <label>
+            {m.itemId}
+            <input name="open" required pattern="[0-9A-HJKMNP-TV-Z]{26}" maxLength={26} autoComplete="off" spellCheck={false} />
+          </label>
+          <button type="submit">{m.open}</button>
+        </form>
+      </details>
       <p>
         {cursor === undefined ? null : <Link href="/content">{m.firstPage}</Link>}{' '}
         {list.ok && list.body.nextCursor !== null ? <Link href={`/content?cursor=${encodeURIComponent(list.body.nextCursor)}`}>{m.nextPage}</Link> : null}

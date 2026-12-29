@@ -55,6 +55,13 @@ describe('review page', () => {
     expect(html).toContain(`href="/content/review?course=${COURSE}&amp;step=approve&amp;cursor=NEXT"`);
   });
 
+  it('names the state of each version in words with its icon, and the failed one in red words', async () => {
+    rows = [entry(L1, { state: 'review' }), entry(L2, { publishJob: { version: 2, status: 'failed', error: 'PUBLISH_ERROR' } })];
+    const html = await render({});
+    expect(html).toContain('<span aria-hidden="true">!</span> In review');
+    expect(html).toContain('<span aria-hidden="true">✕</span> Failed');
+  });
+
   it('leads from a question to its answer key and solutions, and from an exam to its settings, not to a preview', async () => {
     rows = [entry(L1, { itemType: 'exercise', questionId: L2, locales: ['en', 'sv'] }), entry(L1, { itemType: 'examTemplate', version: 3 })];
     const html = await render({ step: 'approve' });

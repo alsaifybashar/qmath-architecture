@@ -8,8 +8,11 @@ import { ReviewTable, type ReviewStep } from '../../../../../features/cms/batch'
 import { BATCH_MAX } from '../../../../../features/cms/batch-limits';
 import { entryTitle, publishText } from '../../../../../features/cms/error-text';
 import { cmsMessages } from '../../../../../features/cms/messages';
+import { pipelineMessages } from '../../../../../features/cms/pipeline-messages';
+import { PageHeader } from '../../../../../components/ui/ui';
 import { FollowPublish } from '../../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
+import '../../../../../features/cms/pipeline.css';
 import '../../../../../features/ops/ops.css';
 
 /** The batch action runs in this page's function, so it gets the admin routes' `maxDuration` (api.md §2.8). */
@@ -39,8 +42,9 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const args = { params: Promise.resolve({ courseId: course }) };
   const review = (query: string) => callAdmin<S['CmsReviewPage'], Args>(listReview as Get, `/cms/courses/${course}/review?limit=${BATCH_MAX}${query}`, {}, args);
   const first = `/content/review?course=${course}${step === undefined ? '' : `&step=${step}`}`;
-  const [m, info, list, watch] = await Promise.all([
+  const [m, p, info, list, watch] = await Promise.all([
     cmsMessages(),
+    pipelineMessages(),
     callAdmin<S['CmsCourse'], Args>(getCourse as Get, `/cms/courses/${course}`, {}, args),
     review(`${step === undefined ? '' : `&step=${step}`}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
     watched.length === 0 ? undefined : review(`&versions=${watched.join(',')}`),
@@ -54,20 +58,13 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <p>
-        <Link href="/content">{title}</Link>
-      </p>
-      <h1>
-        {m.batch.title}
-        {info.ok ? (
-          <>
-            {': '}
-            <span lang="en">{info.body.title.en}</span> / <span lang="sv">{info.body.title.sv}</span>
-          </>
-        ) : null}
-      </h1>
-      <nav aria-label={m.batch.steps}>
-        {m.batch.steps}:{' '}
+      <PageHeader
+        title={m.batch.title}
+        crumb={`${title} / ${p.title}`}
+        {...(info.ok ? { meta: `${info.body.title.en} / ${info.body.title.sv}` } : {})}
+        actions={<Link href={`/content?course=${course}`}>{p.title}</Link>}
+      />
+      <nav aria-label={m.batch.steps} className="qp-switch">
         {[undefined, ...STEPS].map((s) => (
           <span key={s ?? 'all'}>
             <Link href={`/content/review?course=${course}${s === undefined ? '' : `&step=${s}`}`} aria-current={s === step ? 'page' : undefined}>
@@ -103,7 +100,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       )}
       {list.ok ? (
         // The step and page in the key: ticks never carry over to another step.
-        <ReviewTable key={`${step ?? ''}.${cursor ?? ''}`} rows={rows} course={course} step={allowed ? step : undefined} base={`${first}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`} m={m} />
+        <ReviewTable key={`${step ?? ''}.${cursor ?? ''}`} rows={rows} course={course} step={allowed ? step : undefined} base={`${first}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`} m={m} p={p} />
       ) : (
         <p role="alert" className="qo-error">
           {m.loadFailed}

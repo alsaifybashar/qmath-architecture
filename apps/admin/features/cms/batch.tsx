@@ -7,6 +7,9 @@ import { startTransition, useActionState, useEffect, useState } from 'react';
 import { runBatch, type BatchState } from './actions';
 import { batchReason, entryTitle, publishText } from './error-text';
 import type { CmsMessages } from './messages';
+import { stateOf } from './pipeline';
+import { StateBadge } from './pipeline-parts';
+import type { PipelineMessages } from './pipeline-messages';
 
 type Entry = AdminComponents['schemas']['CmsReviewEntry'];
 export type ReviewStep = 'submit' | 'approve' | 'publish';
@@ -25,7 +28,7 @@ const isRunning = (e: Entry) => e.publishJob?.status === 'queued' || e.publishJo
  * The review list. With a `step`, each row can be ticked and one press runs that step for the ticked rows in list order.
  * What a press did not reach stays ticked. `base` is this page's address, to follow the publishes it queued.
  */
-export function ReviewTable({ rows, course, step, base, m }: { rows: Entry[]; course: string; step: ReviewStep | undefined; base: string; m: CmsMessages }) {
+export function ReviewTable({ rows, course, step, base, m, p }: { rows: Entry[]; course: string; step: ReviewStep | undefined; base: string; m: CmsMessages; p: PipelineMessages }) {
   const router = useRouter();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   // The rows of the last press: a row leaves the list once its step is done, and its result still needs a name.
@@ -157,7 +160,7 @@ export function ReviewTable({ rows, course, step, base, m }: { rows: Entry[]; co
                   <td>{e.locales.map((l) => m.locales[l]).join(', ')}</td>
                   <td>{e.version}</td>
                   <td>
-                    {m.states[e.state] ?? e.state}
+                    {stateOf(e) === undefined ? m.states[e.state] ?? e.state : <StateBadge state={stateOf(e) as NonNullable<ReturnType<typeof stateOf>>} p={p} />}
                     {e.publishJob === undefined ? null : <span className={e.publishJob.status === 'failed' ? 'qo-error' : 'qa-muted'}> {publishText(m, e.publishJob)}</span>}
                   </td>
                   <td>{e.authorId === undefined ? null : <code>{e.authorId}</code>}</td>
@@ -175,9 +178,10 @@ export function ReviewTable({ rows, course, step, base, m }: { rows: Entry[]; co
       )}
 
       {step === undefined || rows.length === 0 ? null : (
-        <div className="qo-form">
+        <>
           <input type="hidden" name="step" value={step} />
           <p id="batch-hint">{m.batch.hints[step]}</p>
+          <div className="qp-bulkbar">
           {step === 'submit' ? null : (
             <label>
               {m.code}
@@ -187,7 +191,8 @@ export function ReviewTable({ rows, course, step, base, m }: { rows: Entry[]; co
           <button type="submit" aria-disabled={running || chosen.length === 0} aria-describedby="batch-hint">
             {m[step]} ({chosen.length})
           </button>
-        </div>
+          </div>
+        </>
       )}
     </form>
   );
