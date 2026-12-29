@@ -86,7 +86,16 @@ describe('rankRecommendations', () => {
       const topics = [{ topicId: 'T1', mastery: 0.2, misses: 2, reviewOn: LATER }];
       expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY, NO_LINKS)).toMatchObject([{ itemId: 'E3', reasonCode: 'WEAK_TOPIC' }]);
       expect(rankRecommendations(topics, items, new Set(), new Set(['E3']), TODAY, NO_LINKS)).toMatchObject([{ itemId: 'E2', reasonCode: 'LESSON_FIRST' }]);
+      // No exercise of the topic has a level: null means medium, so nothing says that no easy one is left.
+      const unlevelled = [lv('E5', null, 'T1'), lv('E6', null, 'T1')];
+      expect(rankRecommendations(topics, unlevelled, new Set(), new Set(), TODAY, NO_LINKS)).toMatchObject([{ reasonCode: 'WEAK_TOPIC' }]);
       expect(rankRecommendations([{ topicId: 'T1', mastery: 0.2, misses: 1, reviewOn: LATER }], items, new Set(), new Set(['E3']), TODAY, NO_LINKS)).toMatchObject([{ itemId: 'E2', reasonCode: 'WEAK_TOPIC' }]);
+    });
+
+    it('keeps EARLIER_TOPIC when a weak topic builds on one with two misses', () => {
+      const topics = [{ topicId: 'T1', mastery: 0.3, misses: 2, reviewOn: LATER }, { topicId: 'T2', mastery: 0.1, reviewOn: LATER }];
+      const links = new Map([['T2', ['T1']]]);
+      expect(rankRecommendations(topics, [...items.slice(0, 2), lv('E4', 'hard', 'T2')], new Set(), new Set(), TODAY, links)[0]).toMatchObject({ itemId: 'E2', reasonCode: 'EARLIER_TOPIC' });
     });
 
     it('keeps the order of the weak topics', () => {

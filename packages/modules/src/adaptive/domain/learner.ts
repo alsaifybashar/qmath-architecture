@@ -1,6 +1,6 @@
 import type { Difficulty } from '@qmath/contracts/events/difficulty';
 import { z } from 'zod';
-import { levelRank, targetLevel } from './level.js';
+import { levelRank, STRONG, targetLevel, WEAK } from './level.js';
 
 export const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
@@ -19,8 +19,6 @@ export interface TopicMastery {
   mastery: number;
 }
 
-const STRONG = 0.7;
-const WEAK = 0.4;
 const DASHBOARD_TOPICS = 5;
 
 /** Dashboard strengths (mastery ≥ 0.7, best first) and weaknesses (< 0.4, weakest first), five of each. */
@@ -53,8 +51,8 @@ export function progressOf(summary: unknown): { date: string; mastery: number }[
 const REASONS: Record<string, { en: string; sv: string }> = {
   WEAK_TOPIC: { en: 'Practise a topic you are still learning', sv: 'Öva på ett område du fortfarande lär dig' },
   LESSON_FIRST: {
-    en: 'The lesson explains this topic. Read it again, then try this exercise',
-    sv: 'Lektionen förklarar det här området. Läs den igen och försök sedan med den här övningen',
+    en: 'Read the lesson again, then practise this topic',
+    sv: 'Läs lektionen igen och öva sedan på det här området',
   },
   EARLIER_TOPIC: { en: 'Start here. Another topic you find hard builds on this one', sv: 'Börja här. Ett annat område som du har svårt för bygger på det här' },
   REVIEW_DUE: { en: 'Time to review this topic', sv: 'Dags att repetera det här området' },

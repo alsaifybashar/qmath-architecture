@@ -80,8 +80,25 @@ describe('applyExerciseAttempt', () => {
         { topicId: T2, mastery: m2, delta: Math.round((m2 - 0.8) * 1e4) / 1e4 },
       ],
     });
-    expect(find('update adaptive.mastery m')?.values).toEqual([USER, [T1, T2], [m1, m2], [1, 1], AT]);
+    expect(find('update adaptive.mastery m')?.values).toEqual([USER, [T1, T2], [m1, m2], [1, 1], AT, true]);
     expect(find('adaptive.practice_days')?.values).toEqual([USER, [T1, T2], [false, false], AT]);
+  });
+
+  it('counts the misses only for a first exercise attempt, and not for an older event than the stored one', async () => {
+    const { tx, find } = fakeTx(known);
+    await applyExerciseAttempt(tx, attempt({ score: 0, correct: false }), AT);
+    const update = find('update adaptive.mastery m');
+    expect(update?.values.at(-1)).toBe(true);
+    expect(update?.text).toContain('misses = case when not $6::boolean or $5::timestamptz < m.source_event_at then m.misses when u.correct = 0 then m.misses + 1 else 0 end');
+    const exam = fakeTx((text) => (text.includes('returning 1') ? [{}] : text.includes('for update') ? [{ topic_id: T1, mastery: 0.3 }] : []));
+    await applyExamGraded(exam.tx, graded(), AT);
+    expect(exam.find('update adaptive.mastery m')?.values.at(-1)).toBe(false);
+  });
+
+  it('leaves the misses alone for a repeat attempt', async () => {
+    const { tx, calls } = fakeTx(known);
+    await applyExerciseAttempt(tx, attempt({ attemptNo: 2, score: 0, correct: false }), AT);
+    expect(calls.some((c) => c.text.includes('misses'))).toBe(false);
   });
 
   it('marks the day active but adds no study seconds, whatever durationSec the exercise carries (LRN-58)', async () => {

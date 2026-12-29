@@ -1,5 +1,5 @@
 import type { Difficulty } from '@qmath/contracts/events/difficulty';
-import { levelRank, MISSES_FOR_EASIER, targetLevel } from '../domain/level.js';
+import { levelRank, MISSES_FOR_EASIER, STRONG, targetLevel, WEAK } from '../domain/level.js';
 import { inStudyOrder, type TopicLinks } from './topic-links.js';
 
 const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
@@ -37,14 +37,13 @@ export interface ContentItem {
 export interface Recommendation {
   itemType: 'exercise';
   itemId: string;
-  /** `EARLIER_TOPIC`: weak, and another weak topic builds on it. `LESSON_FIRST`: two misses in a row and no easy exercise left. */
+  /** `EARLIER_TOPIC`: weak, and another weak topic builds on it. `LESSON_FIRST`: two misses in a row and no easy exercise left, though others have a level; `EARLIER_TOPIC` wins when both apply. */
   reasonCode: 'WEAK_TOPIC' | 'EARLIER_TOPIC' | 'REVIEW_DUE' | 'LESSON_FIRST';
   /** The topic the exercise is recommended for. */
   topicId: string;
 }
 
-export const WEAK = 0.4;
-export const STRONG = 0.7;
+export { STRONG, WEAK };
 export const MAX_RECOMMENDATIONS = 10;
 
 /**
@@ -84,7 +83,9 @@ export function rankRecommendations(
   const missed = new Set(topics.filter((t) => (t.misses ?? 0) >= MISSES_FOR_EASIER).map((t) => t.topicId));
   for (const { topicId, before } of inStudyOrder(weak, links)) {
     const next = exerciseFor(topicId, unattempted);
-    take(next, missed.has(topicId) && next?.difficulty !== 'easy' ? 'LESSON_FIRST' : before ? 'EARLIER_TOPIC' : 'WEAK_TOPIC', topicId);
+    // Only a topic with a levelled exercise can say that no easy one is left: without levels, null means medium, not "no easy".
+    const lessonFirst = missed.has(topicId) && next?.difficulty !== 'easy' && exercises.some((e) => e.difficulty && e.topicIds.includes(topicId));
+    take(next, before ? 'EARLIER_TOPIC' : lessonFirst ? 'LESSON_FIRST' : 'WEAK_TOPIC', topicId);
   }
   const due = topics
     .flatMap(({ topicId, mastery, reviewOn }) => (mastery >= STRONG && reviewOn !== undefined && reviewOn <= today ? [{ topicId, reviewOn }] : []))

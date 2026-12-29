@@ -34,7 +34,7 @@ describe('reasonText', () => {
   it('falls back to a generic bilingual reason', () => {
     expect(reasonText('WEAK_TOPIC').sv).toContain('Öva');
     expect(reasonText('EARLIER_TOPIC')).toEqual({ en: 'Start here. Another topic you find hard builds on this one', sv: 'Börja här. Ett annat område som du har svårt för bygger på det här' });
-    expect(reasonText('LESSON_FIRST').sv).toContain('Lektionen förklarar');
+    expect(reasonText('LESSON_FIRST').sv).toBe('Läs lektionen igen och öva sedan på det här området');
     expect(reasonText('SOMETHING_NEW')).toEqual({ en: 'Recommended for you', sv: 'Rekommenderat för dig' });
   });
 });
