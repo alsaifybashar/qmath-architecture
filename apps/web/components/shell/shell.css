@@ -212,10 +212,28 @@
     inset: 6rem auto 0 var(--qm-column);
     flex-direction: column;
     gap: var(--qm-space-1);
-    width: 14rem;
+    width: 3.75rem;
     padding: 0 0 var(--qm-space-4);
     border: 0;
-    overflow-y: auto;
+    overflow: hidden auto;
+  }
+
+  /* A rail of icons. Hover or keyboard focus widens it over the page, which does not move; the labels are only clipped, so they stay in the accessibility tree. Mouse clicks do not count as focus-visible, so it closes when the pointer leaves. */
+  .qm-app-nav a {
+    white-space: nowrap;
+  }
+
+  .qm-app-nav:hover,
+  .qm-app-nav:has(:focus-visible) {
+    width: 14rem;
+    border-right: 2px solid var(--qm-hairline);
+    box-shadow: 0 12px 40px color-mix(in srgb, var(--qm-text) 12%, transparent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .qm-app-nav {
+      transition: width 0.18s ease;
+    }
   }
 
   .qm-app-nav ul {
@@ -236,16 +254,16 @@
   }
 
   #qm-content {
-    margin-left: 15rem;
+    margin-left: 4.75rem;
   }
 
   body:has(.qm-app-nav) .qm-site-footer {
     box-sizing: border-box;
-    padding-left: 15rem;
+    padding-left: 4.75rem;
   }
 
   body:has(.qm-app-nav) .qm-consent {
-    left: calc(var(--qm-column) + 15rem);
+    left: calc(var(--qm-column) + 4.75rem);
   }
 }
 
