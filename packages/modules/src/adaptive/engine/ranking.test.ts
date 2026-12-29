@@ -71,6 +71,39 @@ describe('rankRecommendations', () => {
     expect(rankRecommendations([{ topicId: 'T1', mastery: 0.1, reviewOn: LATER }], [], new Set(), new Set(), TODAY, NO_LINKS)).toEqual([]);
   });
 
+  describe('the level of the exercise (LRN-60)', () => {
+    const lv = (itemId: string, difficulty: 'easy' | 'medium' | 'hard' | null, ...topicIds: string[]) => ({ itemId, topicIds, difficulty });
+    const items = [lv('E1', 'hard', 'T1'), lv('E2', null, 'T1'), lv('E3', 'easy', 'T1')];
+
+    it('recommends an easy exercise for a weak topic and a hard one for a due review of a strong topic', () => {
+      const weak = [{ topicId: 'T1', mastery: 0.2, reviewOn: LATER }];
+      expect(rankRecommendations(weak, items, new Set(), new Set(), TODAY, NO_LINKS)).toMatchObject([{ itemId: 'E3', reasonCode: 'WEAK_TOPIC' }]);
+      const strong = [{ topicId: 'T1', mastery: 0.9, reviewOn: TODAY }];
+      expect(rankRecommendations(strong, items, new Set(), new Set(), TODAY, NO_LINKS)).toMatchObject([{ itemId: 'E1', reasonCode: 'REVIEW_DUE' }]);
+    });
+
+    it('after two misses leads with the easy exercise, and says the lesson explains it when none is left', () => {
+      const topics = [{ topicId: 'T1', mastery: 0.2, misses: 2, reviewOn: LATER }];
+      expect(rankRecommendations(topics, items, new Set(), new Set(), TODAY, NO_LINKS)).toMatchObject([{ itemId: 'E3', reasonCode: 'WEAK_TOPIC' }]);
+      expect(rankRecommendations(topics, items, new Set(), new Set(['E3']), TODAY, NO_LINKS)).toMatchObject([{ itemId: 'E2', reasonCode: 'LESSON_FIRST' }]);
+      // No exercise of the topic has a level: null means medium, so nothing says that no easy one is left.
+      const unlevelled = [lv('E5', null, 'T1'), lv('E6', null, 'T1')];
+      expect(rankRecommendations(topics, unlevelled, new Set(), new Set(), TODAY, NO_LINKS)).toMatchObject([{ reasonCode: 'WEAK_TOPIC' }]);
+      expect(rankRecommendations([{ topicId: 'T1', mastery: 0.2, misses: 1, reviewOn: LATER }], items, new Set(), new Set(['E3']), TODAY, NO_LINKS)).toMatchObject([{ itemId: 'E2', reasonCode: 'WEAK_TOPIC' }]);
+    });
+
+    it('keeps EARLIER_TOPIC when a weak topic builds on one with two misses', () => {
+      const topics = [{ topicId: 'T1', mastery: 0.3, misses: 2, reviewOn: LATER }, { topicId: 'T2', mastery: 0.1, reviewOn: LATER }];
+      const links = new Map([['T2', ['T1']]]);
+      expect(rankRecommendations(topics, [...items.slice(0, 2), lv('E4', 'hard', 'T2')], new Set(), new Set(), TODAY, links)[0]).toMatchObject({ itemId: 'E2', reasonCode: 'EARLIER_TOPIC' });
+    });
+
+    it('keeps the order of the weak topics', () => {
+      const topics = [{ topicId: 'T1', mastery: 0.3, reviewOn: LATER }, { topicId: 'T2', mastery: 0.1, reviewOn: LATER }];
+      expect(rankRecommendations(topics, [...items, lv('E4', 'hard', 'T2')], new Set(), new Set(), TODAY, NO_LINKS).map((r) => r.itemId)).toEqual(['E4', 'E3']);
+    });
+  });
+
   describe('with topics that build on others', () => {
     /** Weak topics by mastery, each with one exercise named after it. */
     const rank = (mastery: Record<string, number>, links: Record<string, string[]>, { hidden = [] as string[], attempted = [] as string[] } = {}) => {

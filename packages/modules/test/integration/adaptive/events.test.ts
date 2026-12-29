@@ -56,9 +56,10 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       await expect(consume('x'.repeat(40))).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
       expect((await consume()).body).toEqual({ read: 7, handled: 5, duplicate: 1, tombstoned: 1, ignored: 0, 'dead-lettered': 0, failed: 0 });
 
-      expect(await rows(owner, 'select user_id, topic_id, course_id, mastery::float8 as m, attempts, correct from adaptive.mastery where user_id = any($1)', [[A, B]])).toEqual([
-        { user_id: A, topic_id: T1, course_id: COURSE, m: 0.1458, attempts: 1, correct: 0 },
+      expect(await rows(owner, 'select user_id, topic_id, course_id, mastery::float8 as m, attempts, correct, misses from adaptive.mastery where user_id = any($1)', [[A, B]])).toEqual([
+        { user_id: A, topic_id: T1, course_id: COURSE, m: 0.1458, attempts: 1, correct: 0, misses: 1 },
       ]);
+      expect(await rows(owner, 'select difficulty from adaptive.topic_items where item_id = $1', [E1])).toEqual([{ difficulty: null }]);
       expect(await rows(owner, 'select user_id, exercise_id from adaptive.attempted_exercises where user_id = any($1)', [[A, B]])).toEqual([{ user_id: A, exercise_id: E1 }]);
       expect(await rows(owner, 'select sessions, active_seconds from adaptive.habits where user_id = $1', [A])).toEqual([{ sessions: 0, active_seconds: 0 }]);
       expect(await rows(owner, 'select item_id, reason_code, rank from adaptive.recommendations where user_id = $1 order by rank', [A])).toEqual([
@@ -75,6 +76,29 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
       ]);
       expect(await rows(owner, 'select count(*)::int as n from adaptive.outbox where envelope -> \'data\' ->> \'userId\' = $1', [B])).toEqual([{ n: 0 }]);
       expect((await owner.query('select count(*)::int as n from pgmq.q_adaptive_events')).rows[0]).toEqual({ n: 0 });
+    } finally {
+      await rollback();
+    }
+  });
+
+  it('counts the misses in a row: wrong, wrong, right gives 1, 2, 0, and a late older answer changes nothing', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const { consume } = consumerFor(dbFor('adaptive'), NOW_MS);
+      await emptyQueue(owner);
+      const exercises = [id(161), id(162), id(163), id(164)];
+      for (const e of exercises) await send(owner, published(e, 'exercise', [T1]));
+      await consume();
+      const answer = (exerciseId: string, score: number, sec: number) =>
+        event('exercise.attempted', { userId: A, exerciseId, lessonId: L1, topicIds: [T1], attemptNo: 1, score, maxScore: 1, correct: score === 1, durationSec: 0 }, { occurredAt: new Date(NOW_MS + sec * 1000) });
+      const misses = async () => (await rows(owner, 'select misses from adaptive.mastery where user_id = $1 and topic_id = $2', [A, T1]))[0]?.misses;
+      const seen: unknown[] = [];
+      for (const [exerciseId, score, sec] of [[exercises[0], 0, 10], [exercises[1], 0, 20], [exercises[2], 1, 30], [exercises[3], 0, 5]] as const) {
+        await send(owner, answer(exerciseId as string, score, sec));
+        await consume();
+        seen.push(await misses());
+      }
+      expect(seen).toEqual([1, 2, 0, 0]);
     } finally {
       await rollback();
     }

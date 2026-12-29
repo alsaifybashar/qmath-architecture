@@ -70,7 +70,7 @@ const OPEN_MS = 1_500;
 /** Two calls for all topics: adaptive names a new exercise for each weak topic, and only content knows which ones this student can open. */
 async function openTopics(recommendations: typeof dashboardApi.recommendations, read: typeof readExercises): Promise<string[]> {
   const r = await recommendations();
-  const weak = r.ok && Array.isArray(r.body?.items) ? r.body.items.filter((i) => i.reasonCode === 'WEAK_TOPIC' || i.reasonCode === 'EARLIER_TOPIC') : [];
+  const weak = r.ok && Array.isArray(r.body?.items) ? r.body.items.filter((i) => i.reasonCode === 'WEAK_TOPIC' || i.reasonCode === 'EARLIER_TOPIC' || i.reasonCode === 'LESSON_FIRST') : [];
   if (weak.length === 0) return [];
   const exercises = await read(weak.map((i) => i.id), AbortSignal.timeout(OPEN_MS));
   const open = new Set(exercises.ok && Array.isArray(exercises.body?.items) ? exercises.body.items.map((e) => e.exerciseId) : []);

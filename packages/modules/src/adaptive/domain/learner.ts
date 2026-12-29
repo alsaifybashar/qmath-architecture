@@ -1,4 +1,6 @@
+import type { Difficulty } from '@qmath/contracts/events/difficulty';
 import { z } from 'zod';
+import { levelRank, STRONG, targetLevel, WEAK } from './level.js';
 
 export const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
@@ -17,8 +19,6 @@ export interface TopicMastery {
   mastery: number;
 }
 
-const STRONG = 0.7;
-const WEAK = 0.4;
 const DASHBOARD_TOPICS = 5;
 
 /** Dashboard strengths (mastery ≥ 0.7, best first) and weaknesses (< 0.4, weakest first), five of each. */
@@ -50,6 +50,10 @@ export function progressOf(summary: unknown): { date: string; mastery: number }[
 
 const REASONS: Record<string, { en: string; sv: string }> = {
   WEAK_TOPIC: { en: 'Practise a topic you are still learning', sv: 'Öva på ett område du fortfarande lär dig' },
+  LESSON_FIRST: {
+    en: 'Read the lesson again, then practise this topic',
+    sv: 'Läs lektionen igen och öva sedan på det här området',
+  },
   EARLIER_TOPIC: { en: 'Start here. Another topic you find hard builds on this one', sv: 'Börja här. Ett annat område som du har svårt för bygger på det här' },
   REVIEW_DUE: { en: 'Time to review this topic', sv: 'Dags att repetera det här området' },
   EXAM_PREP: { en: 'Prepare for your upcoming exam', sv: 'Förbered dig inför ditt kommande prov' },
@@ -73,22 +77,33 @@ export interface PastAnswers {
  * weakest topic first, where an exercise belongs to its weakest topic. Then the others. Within both, `order` decides, and
  * exercises it does not name come last, by ID.
  */
-function inCourseOrder<T extends { id: string; topicIds: readonly string[] }>(fresh: readonly T[], mastery: ReadonlyMap<string, number>, order: readonly string[]): T[] {
+function inCourseOrder<T extends { id: string; topicIds: readonly string[]; difficulty?: Difficulty | null | undefined }>(
+  fresh: readonly T[],
+  mastery: ReadonlyMap<string, number>,
+  order: readonly string[],
+  misses: ReadonlyMap<string, number>,
+): T[] {
   const places = new Map(order.map((id, place) => [id, place]));
   const place = (id: string) => places.get(id) ?? order.length;
-  const met = new Map([...mastery].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([topicId], place) => [topicId, place]));
-  const taken = new Map<number, number>();
-  return [...fresh]
+  const sortedTopics = [...mastery].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(([topicId]) => topicId);
+  const met = new Map(sortedTopics.map((topicId, place) => [topicId, place]));
+  const decorated = [...fresh]
     .sort((a, b) => place(a.id) - place(b.id) || a.id.localeCompare(b.id))
     .map((item) => {
       const known = item.topicIds.length > 0 && item.topicIds.every((t) => met.has(t));
       const topic = known ? Math.min(...item.topicIds.map((t) => met.get(t) ?? 0)) : 0;
-      const round = known ? (taken.get(topic) ?? 0) : Number.MAX_SAFE_INTEGER;
-      if (known) taken.set(topic, round + 1);
-      return { item, topic, round };
-    })
-    .sort((a, b) => a.round - b.round || a.topic - b.topic)
-    .map(({ item }) => item);
+      // Within a topic the level that fits comes before the place in the course; the topic order stays the first key.
+      const topicId = sortedTopics[topic] ?? '';
+      const rank = known ? levelRank(item.difficulty, targetLevel(mastery.get(topicId) ?? 0, misses.get(topicId) ?? 0)) : 0;
+      return { item, known, topic, rank, round: Number.MAX_SAFE_INTEGER };
+    });
+  const taken = new Map<number, number>();
+  for (const d of [...decorated].sort((a, b) => a.rank - b.rank)) {
+    if (!d.known) continue;
+    d.round = taken.get(d.topic) ?? 0;
+    taken.set(d.topic, d.round + 1);
+  }
+  return decorated.sort((a, b) => a.round - b.round || a.topic - b.topic).map(({ item }) => item);
 }
 
 /** The exercises that need a repeat, then those without a time, then the rest. */
@@ -105,21 +120,23 @@ const MIN_SIZE_FURTHER_ON = 10;
  * Picks `size` exercises, those never attempted before all others (ADR-0055). `weak` takes the new ones by `inCourseOrder`. On
  * one topic, those that also cover a weaker topic come last: "Study next" can lead with a topic that a weaker one builds on.
  * After them come the repeats: what went wrong, then the rest, each the longest ago first. When more new ones exist than fit, the last places go to random ones from further on
- * (`FURTHER_ON`). `mixed` takes half by the lowest mastery and fills the rest at random. Ties and the
+ * (`FURTHER_ON`). Within a topic the exercises of the level that fits its mastery come first (`targetLevel`, LRN-60). `mixed` takes half by the lowest mastery and fills the rest at random. Ties and the
  * random half use `random` (0 ≤ x < 1). `order` is the course's exercises in the order of its outline, as far as it is known.
  */
 export function selectPracticeItems(
-  items: readonly { item_id: string; topic_ids: readonly string[] }[],
+  items: readonly { item_id: string; topic_ids: readonly string[]; difficulty?: Difficulty | null }[],
   mastery: ReadonlyMap<string, number>,
   attempted: ReadonlyMap<string, PastAnswers>,
   { size, focus, topicId }: Pick<PracticeSetRequest, 'size' | 'focus' | 'topicId'>,
   random: () => number,
   order: readonly string[] = [],
+  misses: ReadonlyMap<string, number> = new Map(),
 ): string[] {
   const scored = items
     .map((item) => ({
       id: item.item_id,
       topicIds: item.topic_ids,
+      difficulty: item.difficulty,
       seen: Number(attempted.has(item.item_id)),
       score: Math.min(1, ...item.topic_ids.map((t) => mastery.get(t) ?? PRIOR)),
       tie: random(),
@@ -132,7 +149,12 @@ export function selectPracticeItems(
   }
   const unseen = scored.filter((s) => s.seen === 0);
   const asked = topicId === undefined ? undefined : (mastery.get(topicId) ?? PRIOR);
-  const fresh = asked === undefined ? inCourseOrder(unseen, mastery, order) : [...unseen.filter((s) => s.score >= asked), ...unseen.filter((s) => s.score < asked)];
+  const level = asked === undefined ? 'medium' : targetLevel(asked, misses.get(topicId ?? '') ?? 0);
+  const byLevel = (rest: typeof unseen) => rest.sort((a, b) => levelRank(a.difficulty, level) - levelRank(b.difficulty, level));
+  const fresh =
+    asked === undefined
+      ? inCourseOrder(unseen, mastery, order, misses)
+      : [...byLevel(unseen.filter((s) => s.score >= asked)), ...byLevel(unseen.filter((s) => s.score < asked))];
   if (fresh.length > size && size >= MIN_SIZE_FURTHER_ON) {
     const first = size - Math.floor(size * FURTHER_ON);
     return [...fresh.slice(0, first), ...shuffled(fresh.slice(first))].slice(0, size).map((s) => s.id);

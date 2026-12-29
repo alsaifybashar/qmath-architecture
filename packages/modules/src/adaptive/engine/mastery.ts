@@ -45,6 +45,7 @@ async function observe(
   courseId: string,
   observations: readonly { topicId: string; evidence: number; share: number }[],
   occurredAt: string,
+  countMisses: boolean,
 ): Promise<MasteryChange | undefined> {
   const byTopic = new Map(observations.filter((o) => ULID.test(o.topicId)).map((o) => [o.topicId, o]));
   if (byTopic.size === 0) return undefined;
@@ -68,10 +69,11 @@ async function observe(
   await tx.query(
     `update adaptive.mastery m
         set mastery = u.mastery, attempts = m.attempts + 1, correct = m.correct + u.correct,
+            misses = case when not $6::boolean or $5::timestamptz < m.source_event_at then m.misses when u.correct = 0 then m.misses + 1 else 0 end,
             source_event_at = greatest(m.source_event_at, $5::timestamptz)
        from unnest($2::text[], $3::numeric[], $4::int[]) as u(topic_id, mastery, correct)
       where m.user_id = $1 and m.topic_id = u.topic_id`,
-    [userId, topics.map((t) => t.topicId), topics.map((t) => t.mastery), topics.map((t) => t.correct), occurredAt],
+    [userId, topics.map((t) => t.topicId), topics.map((t) => t.mastery), topics.map((t) => t.correct), occurredAt, countMisses],
   );
   await recordPractice(tx, userId, topics.map((t) => t.topicId), topics.map((t) => t.correct === 0), occurredAt);
   return { userId, courseId, topics: topics.map(({ topicId, mastery, delta }) => ({ topicId, mastery, delta })) };
@@ -81,7 +83,7 @@ async function observe(
  * `exercise.attempted`: one observation per topic of the exercise, scored by its share of the points. Only the first attempt
  * is evidence: every answer returns the solution, so a later attempt can copy it (first-attempt BKT). A later attempt only
  * marks its topics as practised, which moves their next review (ADR-0055). Every attempt sets when the exercise last went
- * wrong or right, for the repeats in practice sets.
+ * wrong or right, for the repeats in practice sets. Only a first attempt at an exercise counts for the run of misses, not an exam.
  */
 export async function applyExerciseAttempt(
   tx: Sql,
@@ -117,7 +119,7 @@ export async function applyExerciseAttempt(
   );
   // Thrown so the message retries: content.published for this exercise has not been projected yet.
   if (!rows[0]) throw new Error('adaptive: exercise is not in the topic graph yet');
-  return observe(tx, data.userId, rows[0].course_id, data.topicIds.map((topicId) => ({ topicId, evidence, share })), occurredAt);
+  return observe(tx, data.userId, rows[0].course_id, data.topicIds.map((topicId) => ({ topicId, evidence, share })), occurredAt, true);
 }
 
 /**
@@ -141,7 +143,7 @@ export async function applyExamGraded(tx: Sql, data: EventData<'exam.graded'>, o
   if (rows.length === 0 || !data.final) return undefined;
   await recordActivity(tx, data.userId, occurredAt, data.durationSec);
   const observations = data.perTopic.filter((t) => t.max > 0).map((t) => ({ topicId: t.topicId, evidence: t.score / t.max, share: t.score / t.max }));
-  return observe(tx, data.userId, data.courseId, observations, occurredAt);
+  return observe(tx, data.userId, data.courseId, observations, occurredAt, false);
 }
 
 /** `lesson.completed`: the lesson's topics enter the learner model at the prior, so the lesson is not offered again. */

@@ -181,6 +181,13 @@ describe('recommendations that open in the language of the student', () => {
       expect(read.exercises.mock.calls.map(([ids]) => ids)).toEqual([['A']]);
     });
 
+    it('asks content about an exercise that comes with its lesson first, as about an earlier topic', async () => {
+      const lesson = { ...rec('exercise', 'L'), topicId: 'ALGEBRA', reasonCode: 'LESSON_FIRST' };
+      const read = content(['I']);
+      expect(await first([lesson, integrals], read, free)).toBe('I');
+      expect(read.exercises.mock.calls.map(([ids]) => ids)).toEqual([['L']]);
+    });
+
     it('gives way when content does not serve its new exercise, though the topic has a free one', async () => {
       const read = content(['I']);
       expect(await first([algebra, integrals], read, free)).toBe('I');

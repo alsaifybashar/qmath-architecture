@@ -1,3 +1,4 @@
+import type { Difficulty } from '@qmath/contracts/events/difficulty';
 import type { Sql } from '@qmath/events';
 import type { PastAnswers } from '../domain/learner.js';
 
@@ -12,6 +13,7 @@ export interface RecommendationRow {
 export interface MasteryRow {
   topic_id: string;
   mastery: string | number;
+  misses: number;
 }
 
 /** Active recommendations, best first: not dismissed and not snoozed. */
@@ -90,7 +92,7 @@ export async function dismiss(tx: Sql, userId: string, recommendationId: string,
 
 export async function mastery(tx: Sql, userId: string, courseId: string | undefined): Promise<MasteryRow[]> {
   const { rows } = await tx.query<MasteryRow>(
-    `select topic_id, mastery from adaptive.mastery where user_id = $1 and ($2::text is null or course_id = $2)
+    `select topic_id, mastery, misses from adaptive.mastery where user_id = $1 and ($2::text is null or course_id = $2)
       order by topic_id`,
     [userId, courseId ?? null],
   );
@@ -157,9 +159,9 @@ export async function attemptedExercises(tx: Sql, userId: string): Promise<Map<s
 }
 
 /** Every published exercise of the course, or of one topic in it, with its topics: the candidate pool for a practice set. */
-export async function courseExercises(tx: Sql, courseId: string, topicId: string | undefined): Promise<{ item_id: string; topic_ids: string[] }[]> {
-  const { rows } = await tx.query<{ item_id: string; topic_ids: string[] }>(
-    `select item_id, topic_ids from adaptive.topic_items where course_id = $1 and item_type = 'exercise' and unpublished_at is null
+export async function courseExercises(tx: Sql, courseId: string, topicId: string | undefined): Promise<{ item_id: string; topic_ids: string[]; difficulty: Difficulty | null }[]> {
+  const { rows } = await tx.query<{ item_id: string; topic_ids: string[]; difficulty: Difficulty | null }>(
+    `select item_id, topic_ids, difficulty from adaptive.topic_items where course_id = $1 and item_type = 'exercise' and unpublished_at is null
         and ($2::text is null or $2 = any(topic_ids))`,
     [courseId, topicId ?? null],
   );
