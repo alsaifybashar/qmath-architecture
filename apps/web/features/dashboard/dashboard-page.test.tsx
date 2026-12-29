@@ -9,7 +9,7 @@ import { dashboardMessages } from './messages';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/dashboard' }));
 // A marker, because the real one starts as the same course link that 'later' shows.
-vi.mock('./next-step', async (importOriginal) => ({ ...(await importOriginal<object>()), NextStep: () => <p>NEXT STEP</p> }));
+vi.mock('./next-step', async (importOriginal) => ({ ...(await importOriginal<object>()), FoundStep: () => <p>NEXT STEP</p> }));
 vi.mock('../readiness/readiness', () => ({ Readiness: () => <p>READINESS</p> }));
 const { DashboardPage, nextOf, putOff } = await import('./dashboard-view');
 

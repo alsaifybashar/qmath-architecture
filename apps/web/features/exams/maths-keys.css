@@ -10,6 +10,8 @@
   /* Four in a row in an exercise on a phone of 320 px. */
   min-width: 2.75rem;
   padding-inline: var(--qm-space-2);
+  letter-spacing: 0;
+  text-transform: none;
   touch-action: manipulation;
   -webkit-user-select: none;
   user-select: none;

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseClientConfig } from '../../components/shell/client-config';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import { DashboardView } from './dashboard-view';
+import { useLearning } from './learning';
 import { dashboardMessages } from './messages';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/dashboard' }));
@@ -23,6 +24,7 @@ type Answer = { body?: unknown; ms?: number; hangs?: true };
 describe('"Study next" on the loaded dashboard', () => {
   let root: Root;
   let answers: Record<string, Answer>;
+  let asked: string[];
   const card = () => document.querySelector('.qm-dash-next');
   const text = () => card()?.textContent ?? '';
   const href = () => card()?.querySelector('a')?.getAttribute('href');
@@ -46,7 +48,9 @@ describe('"Study next" on the loaded dashboard', () => {
       setTimeout(() => limit.abort(), ms);
       return limit.signal;
     });
+    asked = [];
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      asked.push(url);
       const [, a] = Object.entries(answers).find(([path]) => url.split('?')[0]?.endsWith(path)) ?? [];
       return new Promise<Response>((resolve, reject) => {
         init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
@@ -149,6 +153,133 @@ describe('"Study next" on the loaded dashboard', () => {
     if (!given['/dashboard']?.hangs) expect(document.body.textContent).toContain(m.habitsHeading);
     expect(await offers(6_000)).toEqual([expected]);
     expect(await offers(6_000)).toEqual([expected]);
+  });
+
+  describe('the path when the progress', () => {
+    const lessons = () => [...document.querySelectorAll('.qm-path ol a')].map((a) => a.textContent?.trim());
+    const base = { '/dashboard': { body: empty }, 'outline.json': { body: outline('L1', 'L2') } };
+
+    it('never answers: shows the lessons unmarked within 3 s', async () => {
+      await show({ ...base, '/progress/courses/C': { hangs: true } });
+      await after(3_000);
+      expect(lessons()).toEqual(['Title L1', 'Title L2']);
+    });
+
+    it('never answers, with several courses: links to them within 3 s', async () => {
+      const courses = ['C', 'D'].map((courseId) => ({ courseId, title: courseId }));
+      await show({ ...base, 'catalog.json': { body: { locale: 'en', courses } }, '/content/v1/progress': { hangs: true } });
+      await after(3_000);
+      expect([...document.querySelectorAll('.qm-path-choose a')].map((a) => a.getAttribute('href'))).toEqual(['/en/courses/C', '/en/courses/D']);
+    });
+
+    it('comes late: marks the lessons then', async () => {
+      await show({ ...base, '/progress/courses/C': { body: { lessons: [{ lessonId: 'L1', status: 'completed' }] }, ms: 4_000 } });
+      await after(3_000);
+      expect(document.querySelector('[aria-current=step]')).toBeNull();
+      await after(1_500);
+      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+    });
+
+    const late = { ...base, '/progress/courses/C': { body: { lessons: [{ lessonId: 'L1', status: 'completed' }] }, ms: 4_000 } };
+
+    it('comes late: does not swap a lesson that has the focus, and Study next follows when it leaves', async () => {
+      await show(late);
+      await after(3_000);
+      const link = document.querySelector<HTMLAnchorElement>('.qm-path ol a');
+      link?.focus();
+      await after(3_000);
+      expect(document.activeElement).toBe(link);
+      expect(lessons()).toEqual(['Title L1', 'Title L2']);
+      expect(href()).toBe('/en/courses');
+      await act(async () => link?.blur());
+      await after(0);
+      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+      expect(href()).toBe('/en/courses/C/lessons/L2');
+    });
+
+    it('comes late: does not swap the path under the pointer', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+      await show(late);
+      await after(3_000);
+      const area = document.querySelector('.qm-dash-path');
+      const over = vi.spyOn(area as Element, 'matches').mockReturnValue(true);
+      await after(3_000);
+      expect(lessons()).toEqual(['Title L1', 'Title L2']);
+      over.mockReturnValue(false);
+      await act(async () => area?.dispatchEvent(new Event('pointerout', { bubbles: true })));
+      await after(0);
+      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+    });
+
+    it('comes late: is shown on a touch screen, where a tap leaves :hover behind', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+      await show(late);
+      await after(3_000);
+      vi.spyOn(document.querySelector('.qm-dash-path') as Element, 'matches').mockReturnValue(true);
+      await after(3_000);
+      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+    });
+
+    it('comes late: keeps the link of Study next that has the focus', async () => {
+      await show(late);
+      await after(3_000);
+      const link = card()?.querySelector('a');
+      link?.focus();
+      await after(3_000);
+      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+      expect(href()).toBe('/en/courses');
+      await act(async () => link?.blur());
+      await after(0);
+      expect(href()).toBe('/en/courses/C/lessons/L2');
+    });
+
+    it('comes late: asks for each file and the progress once', async () => {
+      await show(late);
+      await after(5_000);
+      for (const path of ['outline.json', '/progress/courses/C']) expect(asked.filter((url) => url.endsWith(path))).toHaveLength(1);
+    });
+
+    it('comes after the page is left: changes nothing', async () => {
+      const told = vi.fn();
+      const Probe = ({ data }: { data: object }) => {
+        told(useLearning(data as never, 'en'));
+        return null;
+      };
+      answers = { ...late };
+      const data = { state: 'ok', data: catalog(false) };
+      await act(async () => root.render(<Probe data={data} />));
+      await after(1_000);
+      const other = { state: 'ok', data: { ...catalog(false), courses: [] } };
+      await act(async () => root.render(<Probe data={other} />));
+      await after(6_000);
+      expect(told).toHaveBeenLastCalledWith({ path: 'choose', step: { kind: 'noCourses' } });
+    });
+
+    it('is there, but the check of a premium lesson hangs: shows the lessons within 3 s', async () => {
+      const premium = outline('L1');
+      Object.assign(premium.chapters[0]?.lessons[0] ?? {}, { premium: true, bundlePath: '/content/v1/premium/L1.json' });
+      await show({ ...base, 'outline.json': { body: premium }, 'L1.json': { hangs: true } });
+      await after(3_000);
+      expect(lessons()).toHaveLength(1);
+    });
+
+    it('and the config never answer: shows the lessons within 4 s', async () => {
+      answers = { 'catalog.json': { body: catalog(false) }, ...base, '/progress/courses/C': { hangs: true } };
+      await act(async () => root.render(page(false)));
+      await after(1_000);
+      await after(3_000);
+      expect(lessons()).toEqual(['Title L1', 'Title L2']);
+    });
+
+    it('waits for the config, so that maintenance does not load it twice', async () => {
+      answers = { 'catalog.json': { body: catalog(false) }, ...base, '/progress/courses/C': { body: { lessons: [] } } };
+      await act(async () => root.render(page(false)));
+      await after(900);
+      expect(lessons()).toEqual([]);
+      await act(async () => root.render(page(true)));
+      await after(0);
+      expect(lessons()).toHaveLength(2);
+    });
   });
 
   it('keeps the next step that is shown when a very slow dashboard answers', async () => {

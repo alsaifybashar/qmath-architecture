@@ -27,6 +27,12 @@ export interface PracticeMessages {
   retried: string;
   wrongIn: string;
   tomorrow: (topics: number) => string;
+  /** Leads on: from an exercise without an answer, from one with an answer, and from the last one. */
+  skip: string;
+  next: string;
+  seeResult: string;
+  previous: string;
+  mistakes: string;
 }
 
 const MESSAGES: Record<Locale, PracticeMessages> = {
@@ -57,6 +63,11 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     retried: 'An exercise you answered wrong counts as wrong here, also when you got it right later.',
     wrongIn: 'Topics with a wrong answer:',
     tomorrow: (n) => (n === 1 ? 'This topic returns for review tomorrow.' : 'These topics return for review tomorrow.'),
+    skip: 'Skip',
+    next: 'Continue',
+    seeResult: 'See the result',
+    previous: 'Previous exercise',
+    mistakes: 'Look at what went wrong:',
   },
   sv: {
     title: 'Öva',
@@ -85,6 +96,11 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     retried: 'En övning som du svarade fel på räknas som fel här, även om du fick rätt senare.',
     wrongIn: 'Ämnen med fel svar:',
     tomorrow: (n) => (n === 1 ? 'Ämnet kommer tillbaka för repetition i morgon.' : 'Ämnena kommer tillbaka för repetition i morgon.'),
+    skip: 'Hoppa över',
+    next: 'Fortsätt',
+    seeResult: 'Se resultatet',
+    previous: 'Föregående övning',
+    mistakes: 'Titta på det som blev fel:',
   },
 };
 

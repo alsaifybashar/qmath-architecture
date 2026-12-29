@@ -452,3 +452,21 @@ progress::-moz-progress-bar {
   border-radius: 999px;
   background: var(--qm-meter, var(--qm-primary));
 }
+
+/* The system colours leave out the track and the value. */
+@media (forced-colors: active) {
+  progress {
+    box-sizing: border-box;
+    border: 2px solid CanvasText;
+  }
+
+  progress::-webkit-progress-value {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  progress::-moz-progress-bar {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

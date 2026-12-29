@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, postInternal, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, COURSE_TITLE, lessonWithExercise, LIMITS_TOPIC, see, signUp } from './journey.js';
+import { COURSE, COURSE_TITLE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -75,7 +75,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
   });
 
   test('a right answer in practice takes the topic off the dashboard', async () => {
-    const exercise = page.getByRole('region', { name: /^Exercise \d+$/ }).filter({ hasText: 'What is' });
+    const exercise = await exerciseInSet(page, 'What is');
     await exercise.getByRole('radio', { name: '0', exact: true }).check();
     await exercise.getByRole('button', { name: 'Check answer' }).click();
     await see(exercise.getByText('Correct · 1 / 1 points', { exact: true })).toBeVisible();
@@ -94,19 +94,19 @@ test.describe('review today: a practised topic returns when it is due', () => {
     await start.click();
     await see(page).toHaveURL(/\/en\/practice\/review$/);
 
-    const exercises = page.getByRole('region', { name: /^Exercise \d+$/ });
-    await see(exercises).toHaveCount(EXERCISES.length);
+    await see(page.getByText(`0 of ${EXERCISES.length} answered`, { exact: true })).toBeVisible();
     // The order is random, and no topic is named before the answer.
     const link = page.getByRole('main').getByRole('link', { name: 'Limits', exact: true });
     await expect(link).toHaveCount(0);
-    const choice = exercises.filter({ hasText: 'What is' });
+    const choice = await exerciseInSet(page, 'What is');
     await choice.getByRole('radio', { name: '0', exact: true }).check();
     await choice.getByRole('button', { name: 'Check answer' }).click();
     await see(choice.getByText('Correct · 1 / 1 points', { exact: true })).toBeVisible();
     await see(link).toHaveCount(1);
-    const number = exercises.filter({ hasText: 'Compute' });
+    const number = await exerciseInSet(page, 'Compute');
     await number.getByLabel('Your answer').fill('7');
     await number.getByRole('button', { name: 'Check answer' }).click();
+    await page.getByRole('button', { name: 'See the result' }).click();
     await see(page.getByRole('region', { name: 'Your result' })).toContainText('2 of 2 right.');
 
     // Two answers around midnight are two dates, so the API is asked instead of the table.

@@ -1,8 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Pip } from '../../components/mascot/pip';
+import '../../components/shell/pip-card.css';
+import { shellMessages } from '../../components/shell/messages';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
+import { coursesHref } from '../lessons/bundles';
 import { appendPage, inboxApi, inboxHref, type Notification } from './api';
 import { inboxMessages } from './messages';
 
@@ -13,41 +18,65 @@ export function InboxView({ locale }: { locale: Locale }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>();
   const [loadingMore, setLoadingMore] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
 
-  async function load(after?: string) {
-    setLoadingMore(after !== undefined);
+  /** The pressed button goes away. A slow answer must not take the focus from where the student has gone since. */
+  function moveFocus(button: HTMLElement | undefined, to: Element | null | undefined) {
+    const at = document.activeElement;
+    if (button && to instanceof HTMLElement && (at === null || at === document.body || at === button)) to.focus();
+  }
+
+  async function load(after?: string, button?: HTMLElement) {
+    if (loadingMore) return;
+    setNotice(undefined);
+    setLoadingMore(button !== undefined);
     const r = await inboxApi.page(after);
     setLoadingMore(false);
-    if (!r.ok || !Array.isArray(r.body?.items)) return after ? setNotice(m.failed) : setItems(r.ok ? 'failed' : loadFailure(r.status));
+    const heading = document.getElementById('qm-inbox');
+    if (!r.ok || !Array.isArray(r.body?.items)) {
+      if (after) return setNotice(m.failed);
+      flushSync(() => setItems(r.ok ? 'failed' : loadFailure(r.status)));
+      return button?.isConnected ? undefined : moveFocus(button, heading);
+    }
+    const shown = after && Array.isArray(items) ? items.length : 0;
     const page = r.body.items;
-    setNotice(undefined);
-    setItems((list) => (after && Array.isArray(list) ? appendPage(list, page) : page));
-    setCursor(r.body.nextCursor ?? null);
+    const next = r.body.nextCursor ?? null;
+    flushSync(() => {
+      setItems((old) => (after && Array.isArray(old) ? appendPage(old, page) : page));
+      if (!after) setCursor(next);
+    });
+    const rows = list.current?.children;
+    if (!after) return moveFocus(button, rows?.[0] ?? heading);
+    setNotice(m.didLoad((rows?.length ?? 0) - shown));
+    moveFocus(button, rows?.[shown] ?? (next === null ? rows?.[shown - 1] : undefined));
+    setCursor(next);
   }
   useEffect(() => {
     void load();
   }, []);
 
-  async function markRead(id: string) {
+  async function markRead(id: string, button?: HTMLElement) {
+    // Emptied first: the same words twice are not announced again.
+    setNotice(undefined);
     const r = id === 'all' ? await inboxApi.readAll() : await inboxApi.read(id);
     // 404: retention already removed it, so there is nothing left to mark.
     if (!r.ok && r.status !== 404) return setNotice(m.failed);
-    setNotice(undefined);
-    setItems((list) => (Array.isArray(list) ? list.map((n) => (id === 'all' || n.notificationId === id ? { ...n, read: true } : n)) : list));
+    setNotice(id === 'all' ? m.didReadAll : m.didRead);
+    // "Mark all" stays while there are older ones.
+    if (button && !(id === 'all' && cursor)) moveFocus(button, id === 'all' ? list.current?.firstElementChild : button.closest('li'));
+    setItems((old) => (Array.isArray(old) ? old.map((n) => (id === 'all' || n.notificationId === id ? { ...n, read: true } : n)) : old));
   }
 
   if (items === undefined) return <p role="status">{m.loading}</p>;
-  if (items === 'signedOut') return <SignInPrompt locale={locale} />;
+  if (items === 'signedOut') return <SignInPrompt locale={locale} page />;
   if (items === 'failed') {
     return (
       <div className="qm-notice">
-        <p role="status">{m.unavailable}</p>
+        <p role="status">{loadingMore ? m.loading : m.unavailable}</p>
         <button
           type="button"
-          onClick={() => {
-            setItems(undefined);
-            void load();
-          }}
+          aria-disabled={loadingMore}
+          onClick={(e) => void load(undefined, e.currentTarget)}
         >
           {m.retry}
         </button>
@@ -58,17 +87,25 @@ export function InboxView({ locale }: { locale: Locale }) {
   return (
     <section className="qm-inbox">
       {items.some((n) => !n.read) || cursor ? (
-        <button type="button" onClick={() => void markRead('all')}>
+        <button type="button" onClick={(e) => void markRead('all', e.currentTarget)}>
           {m.markAllRead}
         </button>
       ) : null}
       <p role="status">{notice}</p>
-      {items.length === 0 ? <p className="qm-panel qm-inbox-empty">{m.empty}</p> : null}
-      <ul className="qm-inbox-list">
+      {items.length === 0 ? (
+        <div className="qm-card qm-pip-card">
+          <Pip size={96} />
+          <p>{m.empty}</p>
+          <a className="qm-button" href={coursesHref(locale)}>
+            {shellMessages(locale).toCourses}
+          </a>
+        </div>
+      ) : null}
+      <ul className="qm-inbox-list" ref={list}>
         {items.map((n) => {
           const href = inboxHref(n.link, locale);
           return (
-            <li key={n.notificationId} data-read={n.read}>
+            <li key={n.notificationId} tabIndex={-1} data-read={n.read}>
               <h2>
                 {n.read ? null : <span className="qm-inbox-unread">{m.unread}</span>}{' '}
                 {n.title[locale]}
@@ -77,12 +114,12 @@ export function InboxView({ locale }: { locale: Locale }) {
               <p className="qm-inbox-meta">
                 <time dateTime={n.createdAt}>{when.format(new Date(n.createdAt))}</time>
                 {href ? (
-                  <a href={href} onClick={() => void (n.read || markRead(n.notificationId))}>
+                  <a className="qm-button qm-button-secondary" href={href} onClick={() => void (n.read || markRead(n.notificationId))}>
                     {m.open}
                   </a>
                 ) : null}
                 {n.read ? null : (
-                  <button type="button" onClick={() => void markRead(n.notificationId)}>
+                  <button type="button" className="qm-inbox-quiet" onClick={(e) => void markRead(n.notificationId, e.currentTarget)}>
                     {m.markRead}
                   </button>
                 )}
@@ -92,7 +129,7 @@ export function InboxView({ locale }: { locale: Locale }) {
         })}
       </ul>
       {cursor ? (
-        <button type="button" disabled={loadingMore} onClick={() => void load(cursor)}>
+        <button type="button" aria-disabled={loadingMore} onClick={(e) => void load(cursor, e.currentTarget)}>
           {m.more}
         </button>
       ) : null}

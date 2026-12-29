@@ -1,0 +1,22 @@
+{
+  "features/account/account.css": {
+    "hex": 1
+  },
+  "features/dashboard/dashboard.css": {
+    "hex": 1,
+    "off-scale": 4
+  },
+  "features/formulas/formulas.css": {
+    "hex": 6
+  },
+  "features/island/progress/progress.css": {
+    "off-scale": 2
+  },
+  "features/lessons/lessons.css": {
+    "hex": 1,
+    "off-scale": 2
+  },
+  "features/notes/notes.css": {
+    "off-scale": 1
+  }
+}

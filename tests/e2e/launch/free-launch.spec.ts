@@ -118,7 +118,7 @@ test.describe('free launch: tutor and billing flagged off', () => {
     await page.getByLabel('Title').fill('E2E synthetic task');
     await page.getByLabel('Date and time').fill('2099-01-01T10:00');
     await page.getByRole('button', { name: 'Add', exact: true }).click();
-    await see(page.getByText('E2E synthetic task')).toBeVisible();
+    await see(page.getByText('E2E synthetic task', { exact: true })).toBeVisible();
     await open('/en/account');
     await page.getByRole('button', { name: 'Set up two-step verification' }).click();
     await seeQrCode(page);
