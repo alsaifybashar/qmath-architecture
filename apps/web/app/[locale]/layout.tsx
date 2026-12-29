@@ -32,6 +32,10 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
           </svg>
           Formla
         </a>
+        <nav aria-label={nav.main} className="qm-site-links">
+          <a href={`/${locale}/courses`}>{nav.courses}</a>
+          <a href={`/${locale}/pricing`}>{nav.pricing}</a>
+        </nav>
         <LanguageSwitch locale={locale} messages={nav} />
       </header>
       <main className="qm-main">{children}</main>

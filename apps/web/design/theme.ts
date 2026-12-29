@@ -2,8 +2,8 @@
 export const THEMES = ['light', 'dark', 'system'] as const;
 export type Theme = (typeof THEMES)[number];
 
-/** Dark until every page is on the v2 tokens; then `light` (ADR-0060). */
-export const DEFAULT_THEME: Theme = 'dark';
+/** Light: the white, calm look (owner decision 2026-12-29, ADR-0060). */
+export const DEFAULT_THEME: Theme = 'light';
 
 /** Read by the root layout on the server, so the first paint has the right colours without an inline script. */
 export const THEME_COOKIE = 'qm-theme';

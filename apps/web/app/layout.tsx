@@ -27,13 +27,17 @@ export async function generateViewport(): Promise<Viewport> {
   };
 }
 
-const nunito = localFont({ src: '../design/fonts/nunito-latin.woff2', weight: '400 900', variable: '--qm-font-nunito', display: 'swap' });
+const overlock = localFont({
+  src: [400, 700, 900].map((weight) => ({ path: `../design/fonts/overlock-latin-${weight}.woff2`, weight: String(weight), style: 'normal' })),
+  variable: '--qm-font-overlock',
+  display: 'swap',
+});
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const requested = (await headers()).get(LOCALE_HEADER);
   const locale = isLocale(requested) ? requested : DEFAULT_LOCALE;
   return (
-    <html lang={locale} data-theme={await theme()} className={nunito.variable}>
+    <html lang={locale} data-theme={await theme()} className={overlock.variable}>
       <body>{children}</body>
     </html>
   );

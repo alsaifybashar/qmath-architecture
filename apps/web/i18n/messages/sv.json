@@ -6,11 +6,14 @@
   "nav": {
     "language": "Språk",
     "english": "English",
-    "swedish": "Svenska"
+    "swedish": "Svenska",
+    "courses": "Kurser",
+    "pricing": "Priser",
+    "main": "Huvudmeny"
   },
   "home": {
-    "heading": "Lär dig matematik i din egen takt",
-    "lead": "Lektioner, övningar och prov på svenska och engelska. Det är gratis att skaffa ett konto.",
+    "heading": "Matematik som äntligen går ihop",
+    "lead": "Lektioner, övningar och prov i högskolematematik, på svenska och engelska. Gratis att använda.",
     "createAccount": "Skapa konto",
     "signIn": "Logga in",
     "dashboard": "Till din översikt",
@@ -30,18 +33,19 @@
     },
     "points": [
       {
-        "title": "Lektioner",
+        "title": "Läs en lektion",
         "text": "Tydliga förklaringar, ett steg i taget. Du kan läsa dem utan konto."
       },
       {
-        "title": "Övningar",
+        "title": "Öva",
         "text": "Kontrollera dina svar direkt och se lösningen steg för steg."
       },
       {
-        "title": "Prov",
+        "title": "Gör prov",
         "text": "Öva på tid och få återkoppling på dina svar."
       }
-    ]
+    ],
+    "trust": "Inget kort behövs · Svenska och engelska"
   },
   "legal": {
     "nav": "Juridik",

@@ -32,5 +32,5 @@ A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR
 
 ## Files
 
-- `fonts/nunito-latin.woff2`: Nunito, variable weight, Latin subset (covers Swedish). SIL Open Font License, `fonts/OFL.txt`.
+- `fonts/overlock-latin-{400,700,900}.woff2`: Overlock, three static weights, Latin subset (covers Swedish). SIL Open Font License, `fonts/OFL.txt`.
 - `theme.ts`: the theme values, the cookie name and `parseTheme`.
