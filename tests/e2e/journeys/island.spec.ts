@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, postInternal, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, lessonWithExercise, LIMITS_TOPIC, see, signUp } from './journey.js';
+import { COURSE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -64,6 +64,13 @@ test.describe('the island of the week (ADR-0059)', () => {
     }).toPass(SETTLE);
     await see(page.getByText('3 / 40 XP to level 2')).toBeVisible();
     await see(landmark.getByRole('link', { name: 'Practise: Limits' })).toHaveAttribute('href', `/en/practice/${COURSE}/${LIMITS_TOPIC}`);
+    // Choosing it moves nothing, so a second click hits the same name.
+    const name = landmark.getByRole('button', { name: 'Limits' });
+    await see(page.getByRole('main').getByText(/^Next lesson: /)).toBeVisible();
+    const before = await landmark.evaluate((row) => row.getBoundingClientRect().top + window.scrollY);
+    await name.click();
+    await see(name).toHaveAttribute('aria-pressed', 'true');
+    expect(await landmark.evaluate((row) => row.getBoundingClientRect().top + window.scrollY)).toBe(before);
   });
 
   test('a focus session goes on after a reload, until the student ends it', async () => {
@@ -110,7 +117,7 @@ test.describe('the island of the week (ADR-0059)', () => {
     await page.goto('/en/island');
     await see(page.getByRole('main')).toContainText('Temporarily unavailable');
     await page.goto(`/en/practice/${COURSE}/${LIMITS_TOPIC}`);
-    const exercise = page.getByRole('region', { name: /^Exercise \d+$/ }).filter({ hasText: 'What is' });
+    const exercise = await exerciseInSet(page, 'What is');
     await exercise.getByRole('radio', { name: '0', exact: true }).check();
     await exercise.getByRole('button', { name: 'Check answer' }).click();
     await see(exercise.getByText('Correct · 1 / 1 points', { exact: true })).toBeVisible();

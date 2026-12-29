@@ -40,6 +40,8 @@ export interface SavedSet {
   wrong?: Record<string, string>;
   /** Answers still being graded when the student answered the same exercise again. Each counts for the review too. */
   waiting?: Attempt[];
+  /** The student has answered in it, and has not seen its result yet: a finished set stays until then. */
+  unseen?: boolean;
   /** The student it belongs to, because a session can end without a sign-out. Only compared on this device. */
   owner?: string;
   /** When it was stored, on this device's clock. */
@@ -185,13 +187,13 @@ export async function newSet(courseId: string, topicId: string | undefined, prev
   return { ok: true, status: 200, body: { exercises, saved: { exerciseIds, results: {}, repeats: !exerciseIds.some((id) => fresh.has(id)) } } };
 }
 
-/** The saved set while an exercise in it is still unanswered, else a new one. One limit for both, so the student waits no longer. */
+/** The saved set while an exercise in it is still unanswered or its result not seen, else a new one. One limit for both, so the student waits no longer. */
 export async function openSet(courseId: string, topicId: string | undefined, saved: SavedSet | undefined, api = practiceApi): Promise<ApiResult<PracticeSet>> {
   const limit = AbortSignal.timeout(READ_MS);
-  if (saved?.exerciseIds.some((id) => !saved.results[id])) {
+  if (saved && (saved.unseen || saved.exerciseIds.some((id) => !saved.results[id]))) {
     const read = await retryUntil(limit, (init) => api.exercises(saved.exerciseIds, init));
     if (!read.ok) return read;
-    if (read.body.items.some((e) => !saved.results[e.exerciseId])) return { ok: true, status: 200, body: { exercises: read.body.items, saved } };
+    if (read.body.items.some((e) => saved.unseen || !saved.results[e.exerciseId])) return { ok: true, status: 200, body: { exercises: read.body.items, saved } };
   }
   return newSet(courseId, topicId, saved, api, limit);
 }

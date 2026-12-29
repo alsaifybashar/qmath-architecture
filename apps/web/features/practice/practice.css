@@ -1,20 +1,177 @@
-.qm-notice + .qm-exercises {
-  margin-top: 1.25rem;
+.qm-set {
+  max-width: 40rem;
+  margin-inline: auto;
 }
 
-.qm-read-about a {
-  min-width: 0;
-  padding-block: 0.625rem;
+.qm-set [hidden] {
+  display: none;
+}
+
+#qm-content:has(.qm-set) > h1 {
+  margin-bottom: var(--qm-space-1);
+  font-size: 1.5rem;
+  text-align: center;
+}
+
+.qm-set > h2 {
+  margin: 0 0 var(--qm-space-6);
+  color: var(--qm-muted);
+  font-size: var(--qm-text-md);
+  text-align: center;
   overflow-wrap: anywhere;
+}
+
+.qm-set > .qm-notice {
+  margin-bottom: var(--qm-space-6);
+}
+
+.qm-set-body {
+  scroll-margin-top: var(--qm-space-4);
+}
+
+.qm-set-top {
+  display: flex;
+  gap: var(--qm-space-4);
+  align-items: center;
+  min-height: 3.25rem;
+  margin-bottom: var(--qm-space-6);
+}
+
+.qm-set-top button {
+  flex: none;
+  padding-inline: var(--qm-space-3);
+}
+
+.qm-set-top button svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.qm-set-top progress {
+  flex: 1;
+  min-width: 0;
+}
+
+.qm-set-top span {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  font-weight: 700;
+}
+
+/* On a phone the question and "Check answer" fit on one screen more often. */
+@media (max-width: 39.99rem) {
+  .qm-main:has(.qm-set) {
+    padding-top: 0;
+  }
+
+  .qm-set > h2 {
+    margin-bottom: var(--qm-space-2);
+  }
+
+  .qm-set-top {
+    margin-bottom: var(--qm-space-2);
+  }
+
+  .qm-set .qm-exercise-text > * > :first-child {
+    margin-top: 0;
+  }
+
+  .qm-set .qm-exercise form {
+    margin-top: var(--qm-space-4);
+  }
+}
+
+/* One exercise fills the column, so it needs no card. */
+.qm-set .qm-exercise {
+  padding: 0;
+  border: 0;
+}
+
+.qm-set-pip {
+  text-align: center;
+}
+
+.qm-set-result {
+  text-align: center;
+}
+
+.qm-set-result h3 {
+  margin-block: var(--qm-space-4);
+  font-size: 2rem;
+}
+
+.qm-set-result progress {
+  --qm-meter: var(--qm-good);
+
+  width: 100%;
+}
+
+.qm-set-score {
+  margin-block: var(--qm-space-4);
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.qm-set-mistakes {
+  row-gap: var(--qm-space-4);
+  justify-content: center;
+  margin-top: var(--qm-space-6);
+}
+
+.qm-set-mistakes span {
+  flex-basis: 100%;
+  font-weight: 700;
+  text-align: center;
+}
+
+.qm-set-foot {
+  margin-top: var(--qm-space-6);
+  padding-top: var(--qm-space-6);
+  border-top: 2px solid var(--qm-hairline);
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-set-foot > :first-child {
+  margin-top: 0;
+}
+
+.qm-set :is(.qm-exercises, .qm-exam-state, .qm-notice, .qm-set-foot, .qm-set-result) a:not(.qm-button)[href] {
+  display: inline-flex;
+  align-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.qm-set .qm-notice a:not(.qm-button) {
+  color: inherit;
 }
 
 /* As wide with either text. */
 .qm-to-lesson {
-  justify-content: center;
-  min-width: 11.5rem;
+  min-width: 13rem;
 }
 
 /* The name of a topic without a lesson is plain text. */
-[aria-labelledby='qm-set-result'] a:not([href]):hover {
+.qm-set-result a:not([href]):hover {
   color: inherit;
+}
+
+.qm-set-foot .qm-actions {
+  row-gap: var(--qm-space-4);
+}
+
+.qm-set-body:has(> div > .qm-set-result:not([hidden])) .qm-set-foot {
+  text-align: center;
+}
+
+.qm-set-body:has(> div > .qm-set-result:not([hidden])) .qm-set-foot .qm-actions {
+  justify-content: center;
 }

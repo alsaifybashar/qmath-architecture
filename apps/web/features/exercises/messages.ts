@@ -19,6 +19,8 @@ export interface ExerciseMessages {
   grading: string;
   /** Below a wrong result while the solution is closed. */
   lookFirst: string;
+  /** The same below an answer that could not be read. */
+  writeAnew: string;
   /** The same while the answer is being graded: it can be right. */
   whileGrading: string;
   solution: string;
@@ -56,6 +58,7 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     incorrect: 'Not correct',
     grading: 'Your answer is being graded. The result appears here when it is ready.',
     lookFirst: 'Look for the mistake and try again, or open the solution.',
+    writeAnew: 'Write it in another way and try again, or open the solution.',
     whileGrading: 'You can open the solution while you wait.',
     solution: 'Solution',
     hint: (n) => `Hint ${n}`,
@@ -86,6 +89,7 @@ const MESSAGES: Record<Locale, ExerciseMessages> = {
     incorrect: 'Inte rätt',
     grading: 'Ditt svar rättas. Resultatet visas här när det är klart.',
     lookFirst: 'Leta efter felet och försök igen, eller öppna lösningen.',
+    writeAnew: 'Skriv svaret på ett annat sätt och försök igen, eller öppna lösningen.',
     whileGrading: 'Du kan öppna lösningen medan du väntar.',
     solution: 'Lösning',
     hint: (n) => `Ledtråd ${n}`,
@@ -121,7 +125,8 @@ export function resultLine(m: ExerciseMessages, e: ExamMessages, shown: Shown): 
   switch (shown.status) {
     case 'GRADED': {
       const verdict = shown.correct ? m.correct : m.incorrect;
-      return shown.score !== undefined && shown.maxScore !== undefined ? `${verdict} · ${e.points(shown.score, shown.maxScore)}` : verdict;
+      // No-break spaces: a narrow screen breaks the line before the points, not inside them.
+      return shown.score !== undefined && shown.maxScore !== undefined ? `${verdict} · ${e.points(shown.score, shown.maxScore).replaceAll(' ', '\u00a0')}` : verdict;
     }
     case 'GRADING_AI':
     case 'GRADING_DEFERRED':

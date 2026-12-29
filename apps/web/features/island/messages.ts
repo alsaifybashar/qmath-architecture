@@ -36,12 +36,13 @@ export interface IslandMessages {
   strongMeans: string;
   practise: string;
   readLesson: string;
+  /** Over the next step, in a week with XP. */
+  growHeading: string;
   emptyHeading: string;
   empty: string;
   focusHeading: string;
   focusClock: string;
   focusMinutes: string;
-  minutes: (n: number) => string;
   focusTopic: string;
   noTopic: string;
   focusStart: string;
@@ -59,7 +60,6 @@ export interface IslandMessages {
   /** The time is up, and the server did not answer. */
   stuck: string;
   goalHeading: string;
-  goalXp: (xp: number) => string;
   goalNote: string;
   /** Before the first XP of the week, when this island does not have its goal yet. */
   goalNoteNow: string;
@@ -115,15 +115,15 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     strongMeans: 'You are strong in this topic, so the landmark is gold.',
     practise: 'Practise',
     readLesson: 'Read the lesson',
+    growHeading: 'Grow your island',
     emptyHeading: 'A new week, a new island',
     empty: 'You have no XP this week yet. Your first lesson or solved exercise puts a landmark on the island.',
     focusHeading: 'Focus timer',
     focusClock: 'Focus',
     focusMinutes: 'Minutes',
-    minutes: (n) => `${n} minutes`,
     focusTopic: 'Topic (optional)',
     noTopic: 'No topic',
-    focusStart: 'Start',
+    focusStart: 'Start focus',
     focusEnd: 'End now',
     endsAt: (time) => `The session is running. It ends by itself at ${time}.`,
     timeUp: 'Time is up. Getting your XP…',
@@ -136,7 +136,6 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     endFailed: 'The session could not be ended. Try again, or let it end by itself.',
     stuck: 'Time is up, but your XP cannot be shown right now. The session is not lost.',
     goalHeading: 'Daily goal',
-    goalXp: (xp) => `${xp} XP a day`,
     goalNote: 'A new goal counts from the next island.',
     goalNoteNow: 'You have no XP this week yet, so a new goal counts from now.',
     goalSaved: 'Your goal is saved.',
@@ -189,15 +188,15 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     strongMeans: 'Du är stark i ämnet, så landmärket är av guld.',
     practise: 'Öva',
     readLesson: 'Läs lektionen',
+    growHeading: 'Få din ö att växa',
     emptyHeading: 'En ny vecka, en ny ö',
     empty: 'Du har inga XP den här veckan än. Din första lektion eller lösta övning ger ön ett landmärke.',
     focusHeading: 'Fokustimer',
     focusClock: 'Fokus',
     focusMinutes: 'Minuter',
-    minutes: (n) => `${n} minuter`,
     focusTopic: 'Ämne (valfritt)',
     noTopic: 'Inget ämne',
-    focusStart: 'Starta',
+    focusStart: 'Starta fokus',
     focusEnd: 'Avsluta nu',
     endsAt: (time) => `Passet är i gång. Det slutar av sig självt ${time}.`,
     timeUp: 'Tiden är ute. Hämtar dina XP…',
@@ -210,7 +209,6 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     endFailed: 'Passet kunde inte avslutas. Försök igen, eller låt det sluta av sig självt.',
     stuck: 'Tiden är ute, men dina XP kan inte visas just nu. Passet har inte gått förlorat.',
     goalHeading: 'Dagligt mål',
-    goalXp: (xp) => `${xp} XP per dag`,
     goalNote: 'Ett nytt mål gäller från nästa ö.',
     goalNoteNow: 'Du har inga XP den här veckan än, så ett nytt mål gäller från nu.',
     goalSaved: 'Ditt mål är sparat.',
