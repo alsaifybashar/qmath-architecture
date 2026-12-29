@@ -10,7 +10,7 @@ export interface CostsInput {
 /** `undefined`: the admin's roles do not cover the route, so it is not asked. `'failed'`: the route did not answer. */
 export type Source<T> = T | 'failed' | undefined;
 
-export type AttentionKind = 'alarm' | 'breaker' | 'dlq' | 'spend' | 'unreadable';
+export type AttentionKind = 'alarm' | 'alarmUnknown' | 'breaker' | 'dlq' | 'spend' | 'spendNoCap' | 'unreadable';
 export interface Attention {
   kind: AttentionKind;
   tone: 'bad' | 'warn';
@@ -26,6 +26,8 @@ export function needsAttention(input: { health: Source<HealthInput>; costs: Sour
   const { health, costs } = input;
   if (health === 'failed') out.push({ kind: 'unreadable', tone: 'warn', section: 'health' });
   else if (health !== undefined) {
+    const unknownAlarm = health.modules.filter((h) => h.alarmState !== 'OK' && h.alarmState !== 'ALARM').length;
+    if (unknownAlarm > 0) out.push({ kind: 'alarmUnknown', tone: 'warn', section: 'health', value: unknownAlarm });
     for (const h of health.modules) {
       if (h.alarmState === 'ALARM') out.push({ kind: 'alarm', tone: 'bad', section: 'health', module: h.module });
       if (h.breakerState === 'open' || h.breakerState === 'half_open') {
@@ -37,6 +39,7 @@ export function needsAttention(input: { health: Source<HealthInput>; costs: Sour
   if (costs === 'failed') out.push({ kind: 'unreadable', tone: 'warn', section: 'costs' });
   else if (costs !== undefined) {
     const level = spendLevel(costs.aiSpend.spent, costs.aiSpend.cap);
+    if (level === 'unknown' && costs.aiSpend.spent > 0) out.push({ kind: 'spendNoCap', tone: 'warn', section: 'costs' });
     if (level === 'warning' || level === 'critical') {
       out.push({ kind: 'spend', tone: level === 'critical' ? 'bad' : 'warn', section: 'costs', ratio: costs.aiSpend.spent / costs.aiSpend.cap });
     }

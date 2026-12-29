@@ -89,7 +89,7 @@ export function RequestTable({ rows, m, v }: { rows: { r: GdprRequest; state: Gd
                 <StatusBadge tone={TONE[state]}>{v.states[state]}</StatusBadge>
                 <span className="qp-sub">{m.statuses[r.status] ?? r.status}</span>
               </td>
-              <td>{state === 'done' || state === 'cancelled' ? '-' : <time dateTime={deadlineOf(r)}>{deadlineOf(r).slice(0, 10)}</time>}</td>
+              <td>{state === 'done' || state === 'cancelled' || deadlineOf(r) === undefined ? '-' : <time dateTime={deadlineOf(r)}>{deadlineOf(r)?.slice(0, 10)}</time>}</td>
               <td>
                 <time dateTime={r.requestedAt}>{r.requestedAt.slice(0, 10)}</time>
               </td>

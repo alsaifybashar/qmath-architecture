@@ -5,8 +5,17 @@ const now = Date.parse('2026-12-29T12:00:00Z');
 const r = (status: string, requestedAt: string, stuck?: boolean) => ({ status, requestedAt, ...(stuck === undefined ? {} : { stuck }) });
 
 describe('gdpr deadline', () => {
-  it('is 30 days after the request', () => {
-    expect(deadlineOf(r('GRACE', '2026-12-01T00:00:00Z'))).toBe('2026-12-31T00:00:00.000Z');
+  it('is the same day of the next month, or the last day when that month is shorter', () => {
+    expect(deadlineOf(r('GRACE', '2026-12-01T00:00:00Z'))).toBe('2027-01-01T00:00:00.000Z');
+    expect(deadlineOf(r('GRACE', '2027-01-31T10:00:00Z'))).toBe('2027-02-28T10:00:00.000Z');
+    expect(deadlineOf(r('GRACE', '2027-02-01T00:00:00Z'))).toBe('2027-03-01T00:00:00.000Z');
+    expect(deadlineOf(r('GRACE', '2028-01-31T00:00:00Z'))).toBe('2028-02-29T00:00:00.000Z');
+    expect(deadlineOf(r('GRACE', '2026-12-31T23:30:00Z'))).toBe('2027-01-31T23:30:00.000Z');
+  });
+
+  it('gives no deadline, and never crashes, for a date that cannot be read', () => {
+    expect(deadlineOf(r('GRACE', 'not a date'))).toBeUndefined();
+    expect(stateOf(r('GRACE', 'not a date'), now)).toBe('progress');
   });
 
   it('maps statuses to a state, overdue before open and in progress', () => {

@@ -1,12 +1,18 @@
-/** GDPR Art. 12(3): a data subject's request is answered within one month; we plan with 30 days from the request. */
-export const DEADLINE_DAYS = 30;
-const DAY = 86_400_000;
 
 type Req = { status: string; stuck?: boolean; requestedAt: string };
 
 export type GdprState = 'open' | 'progress' | 'done' | 'cancelled' | 'overdue' | 'stuck';
 
-export const deadlineOf = (r: Req): string => new Date(Date.parse(r.requestedAt) + DEADLINE_DAYS * DAY).toISOString();
+/** GDPR Art. 12(3): answered within one month. The same day of the next month, or its last day when that month is shorter (31 Jan is due 28 Feb). A date that cannot be read gives `undefined`. */
+export function deadlineOf(r: Req): string | undefined {
+  const start = new Date(r.requestedAt);
+  if (Number.isNaN(start.getTime())) return undefined;
+  const due = new Date(start);
+  due.setUTCDate(1);
+  due.setUTCMonth(start.getUTCMonth() + 1);
+  due.setUTCDate(Math.min(start.getUTCDate(), new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth() + 1, 0)).getUTCDate()));
+  return due.toISOString();
+}
 
 const closed = (r: Req) => r.status === 'COMPLETED' || r.status === 'CANCELLED';
 
@@ -15,7 +21,8 @@ export function stateOf(r: Req, now: number): GdprState {
   if (r.status === 'COMPLETED') return 'done';
   if (r.status === 'CANCELLED') return 'cancelled';
   if (r.stuck === true || r.status === 'STUCK') return 'stuck';
-  if (now > Date.parse(deadlineOf(r))) return 'overdue';
+  const due = deadlineOf(r);
+  if (due !== undefined && now > Date.parse(due)) return 'overdue';
   return r.status === 'PENDING_APPROVAL' ? 'open' : 'progress';
 }
 

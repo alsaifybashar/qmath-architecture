@@ -9,10 +9,12 @@ const en = {
   noAccess: 'Your roles do not cover the health and cost figures, so nothing is listed here.',
   open: 'Open',
   alarm: (module: string) => `${module} has an active alarm.`,
+  alarmUnknown: (n: number) => `${n} ${n === 1 ? 'module reports' : 'modules report'} no alarm state, so it cannot be called healthy.`,
   breakerOpen: (module: string) => `The circuit breaker of ${module} is open.`,
   breakerHalf: (module: string) => `The circuit breaker of ${module} is testing again (half open).`,
   dlq: (module: string, n: number) => `${module} has ${n} dead-lettered ${n === 1 ? 'message' : 'messages'}.`,
   spend: (pct: string) => `AI spend is at ${pct} of its monthly cap.`,
+  spendNoCap: 'AI is being used but no monthly cap is set.',
   unreadableHealth: 'The health figures could not be read.',
   unreadableCosts: 'The cost figures could not be read.',
   bad: 'Act',
@@ -42,10 +44,12 @@ const sv: OverviewMessages = {
   noAccess: 'Dina roller täcker inte hälso- och kostnadsvärdena, så inget listas här.',
   open: 'Öppna',
   alarm: (module) => `${module} har ett aktivt larm.`,
+  alarmUnknown: (n) => `${n} ${n === 1 ? 'modul saknar' : 'moduler saknar'} larmstatus och kan därför inte kallas friska.`,
   breakerOpen: (module) => `Kretsbrytaren för ${module} är öppen.`,
   breakerHalf: (module) => `Kretsbrytaren för ${module} testar igen (halvöppen).`,
   dlq: (module, n) => `${module} har ${n} ${n === 1 ? 'meddelande' : 'meddelanden'} i dödkön.`,
   spend: (pct) => `AI-kostnaden är ${pct} av månadstaket.`,
+  spendNoCap: 'AI används men inget månadstak är satt.',
   unreadableHealth: 'Hälsovärdena gick inte att läsa.',
   unreadableCosts: 'Kostnadsvärdena gick inte att läsa.',
   bad: 'Åtgärda',
@@ -76,7 +80,9 @@ export function attentionText(m: OverviewMessages, a: Attention, pct: (r: number
     case 'alarm': return m.alarm(mod);
     case 'breaker': return a.state === 'open' ? m.breakerOpen(mod) : m.breakerHalf(mod);
     case 'dlq': return m.dlq(mod, a.value ?? 0);
+    case 'alarmUnknown': return m.alarmUnknown(a.value ?? 0);
     case 'spend': return m.spend(pct(a.ratio ?? 0));
+    case 'spendNoCap': return m.spendNoCap;
     case 'unreadable': return a.section === 'health' ? m.unreadableHealth : m.unreadableCosts;
   }
 }

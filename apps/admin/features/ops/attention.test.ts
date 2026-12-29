@@ -19,7 +19,13 @@ describe('needsAttention', () => {
 
   it('marks spend at the cap as bad and ignores a missing cap', () => {
     expect(needsAttention({ health: undefined, costs: { aiSpend: { spent: 100, cap: 100 } } })[0]?.tone).toBe('bad');
-    expect(needsAttention({ health: undefined, costs: { aiSpend: { spent: 5, cap: 0 } } })).toEqual([]);
+    expect(needsAttention({ health: undefined, costs: { aiSpend: { spent: 0, cap: 0 } } })).toEqual([]);
+  });
+
+  it('does not call a module healthy when it reports no alarm state, or spend healthy when no cap is set', () => {
+    const items = needsAttention({ health: { modules: [ok, { module: 'content', alarmState: 'INSUFFICIENT_DATA' }, { module: 'planner', alarmState: '' }] }, costs: { aiSpend: { spent: 5, cap: 0 } } });
+    expect(items.map((i) => `${i.kind}:${i.value ?? ''}`)).toEqual(['alarmUnknown:2', 'spendNoCap:']);
+    expect(needsAttention({ health: undefined, costs: { aiSpend: { spent: 0, cap: 0 } } })).toEqual([]);
   });
 
   it('says so when a route did not answer, instead of showing a calm page', () => {
