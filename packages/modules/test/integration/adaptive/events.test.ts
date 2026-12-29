@@ -81,6 +81,29 @@ describe.skipIf(url === undefined)('adaptive consumer against Postgres', () => {
     }
   });
 
+  it('counts the misses in a row: wrong, wrong, right gives 1, 2, 0, and a late older answer changes nothing', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const { consume } = consumerFor(dbFor('adaptive'), NOW_MS);
+      await emptyQueue(owner);
+      const exercises = [id(161), id(162), id(163), id(164)];
+      for (const e of exercises) await send(owner, published(e, 'exercise', [T1]));
+      await consume();
+      const answer = (exerciseId: string, score: number, sec: number) =>
+        event('exercise.attempted', { userId: A, exerciseId, lessonId: L1, topicIds: [T1], attemptNo: 1, score, maxScore: 1, correct: score === 1, durationSec: 0 }, { occurredAt: new Date(NOW_MS + sec * 1000) });
+      const misses = async () => (await rows(owner, 'select misses from adaptive.mastery where user_id = $1 and topic_id = $2', [A, T1]))[0]?.misses;
+      const seen: unknown[] = [];
+      for (const [exerciseId, score, sec] of [[exercises[0], 0, 10], [exercises[1], 0, 20], [exercises[2], 1, 30], [exercises[3], 0, 5]] as const) {
+        await send(owner, answer(exerciseId as string, score, sec));
+        await consume();
+        seen.push(await misses());
+      }
+      expect(seen).toEqual([1, 2, 0, 0]);
+    } finally {
+      await rollback();
+    }
+  });
+
   it('applies version and time guards: older content, subscription, streak and exam events change nothing', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
