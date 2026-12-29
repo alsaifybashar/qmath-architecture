@@ -24,6 +24,7 @@ Start one background `qmath-builder` with `isolation: "worktree"` per entry in `
 - **Finished:** push the branch and open the PR, ready for review, titled `<ID>: <title>`. The body gives what changed, `done_when`, the ADRs, the results of `factory check`, the agent's notes, known limits, the marker and the attribution line. Start two fresh agents in parallel with only the PR number and the worktree path:
   - `conformance-reviewer` on `origin/main...agent/<ID>`;
   - `ux-reviewer`, only when the PR changes a page or component in `apps/web`: give it the PR number and the worktree path. Its **blocking** findings go to the builder like the others;
+  - **design tasks** (`DSN-*`, or any PR that changes a page or component in `apps/web`): also start, in the same message, `backend-fit-checker`, `visual-qa`, `a11y-auditor` and `copy-reviewer`, each with the PR number and the worktree path. Their **blocking** findings go to the builder like the others, and a DSN PR is merged only when none is open. Findings of `visual-qa` carry screenshot names: copy the screenshots into the PR body (names and what they show, never private data);
   - `claude`, told to run the skill `code-review` with `high <PR number>`, to change nothing, and to return each finding with a concrete failure case.
 - **Findings:** send the confirmed ones, and the failed CI log tail, to the same builder with `SendMessage`. It fixes them and runs `factory check` again; you push. Review the new commits again. At most 3 rounds.
 - **Split:** add the subtasks to the backlog as in step 5.
@@ -42,7 +43,7 @@ Start one background `qmath-builder` with `isolation: "worktree"` per entry in `
 A flaky check may be rerun once. If it fails again, treat it as a real failure.
 
 ## 5. Plan
-When `waiting` and `start` together have fewer than 3 tasks, start one `claude` agent in a worktree with the brief `factory/agents/orchestrator.md`. It writes tasks to `backlog/epics/` on `loop/backlog-<n>`. Run `pnpm -C factory factory validate`, check each task against the limits in the brief, and merge it as in step 4.
+When `waiting` and `start` together have fewer than 3 tasks, start one `claude` agent in a worktree with the brief `factory/agents/orchestrator.md`. While redesign work remains (ADR-0060), start the `design-director` agent instead for DSN tasks, in its own worktree on `loop/backlog-<n>`, and validate and merge its tasks the same way. Never build or merge `DSN-99` (the switch of `DEFAULT_THEME` to light): it waits for the owner. It writes tasks to `backlog/epics/` on `loop/backlog-<n>`. Run `pnpm -C factory factory validate`, check each task against the limits in the brief, and merge it as in step 4.
 
 A new task ID never reuses an old one, because a merged branch means done.
 

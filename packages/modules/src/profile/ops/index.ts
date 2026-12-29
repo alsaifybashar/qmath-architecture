@@ -34,6 +34,18 @@ export function reportProfileError(error: unknown, correlationId?: string): void
   reportError(error, { module: MODULE, correlationId });
 }
 
+/**
+ * The `profile-inactivity` job (events.md §6.1): pg_cron runs the sweep and stores its counts, then calls this when an
+ * account failed. Raises the profile alert when the last run counted a failure. A failed read throws to the job runner,
+ * which reports it once.
+ */
+export async function reportInactivityFailures(db: ModuleDb): Promise<{ failures: number }> {
+  const { rows } = await db.run(SYSTEM, (tx) => tx.query<{ failures: number }>('select failures from profile.inactivity_runs'));
+  const failures = rows[0]?.failures ?? 0;
+  if (failures > 0) reportProfileError(new Error(`profile-inactivity: ${failures} account(s) failed`));
+  return { failures };
+}
+
 /** The route-side maintenance flag; a failed refresh is reported and the last good value keeps being served. */
 export function profileMaintenance(db: ModuleDb): MaintenanceChecker {
   return new MaintenanceChecker({ module: MODULE, load: maintenanceSource(db, MODULE), onError: (error) => reportProfileError(error) });

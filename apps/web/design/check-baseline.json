@@ -1,0 +1,40 @@
+{
+  "features/account/account.css": {
+    "hex": 1
+  },
+  "features/consent/consent.css": {
+    "rgb": 1
+  },
+  "features/dashboard/dashboard.css": {
+    "hex": 1,
+    "off-scale": 4
+  },
+  "features/exams/exams.css": {
+    "rgb": 1,
+    "off-scale": 1
+  },
+  "features/formulas/formulas.css": {
+    "hex": 6
+  },
+  "features/island/focus/focus.css": {
+    "rgb": 1
+  },
+  "features/island/island.css": {
+    "hex": 4,
+    "off-scale": 1
+  },
+  "features/island/progress/progress.css": {
+    "hex": 2,
+    "off-scale": 3
+  },
+  "features/lessons/lessons.css": {
+    "hex": 1,
+    "off-scale": 2
+  },
+  "features/notes/notes.css": {
+    "off-scale": 1
+  },
+  "features/practice/practice.css": {
+    "off-scale": 1
+  }
+}

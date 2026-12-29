@@ -22,6 +22,10 @@ A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR
 - **The mascot** is decoration: inline SVG, `aria-hidden`, never the only carrier of a message.
 - **Everything is self-hosted**: the CSP refuses any external font, image or stylesheet.
 
+## Checks
+
+`pnpm --filter @qmath/web design:check` scans every stylesheet except `tokens.css` for hex and `rgb()` colours, blur, other fonts, thin weights and spacing off the 4 px grid. It compares with `check-baseline.json` and fails when a file gets worse. Fix a file, then lower its numbers in the baseline; never raise them.
+
 ## Old tokens
 
 `--qm-glass`, `--qm-calm`, `--qm-dim` and `--qm-glow-*` are aliases kept for feature styles written for the glass design. Move a style to `--qm-bg`, `--qm-surface`, `--qm-muted` when you touch it; the aliases go when none is left. Fixed colours (`rgb(255 255 255 / …)`, hex) in a feature style break the light theme: use a token.
