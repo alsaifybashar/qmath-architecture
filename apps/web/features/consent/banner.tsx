@@ -24,7 +24,8 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
 
   const pathname = usePathname();
   const heading = useRef<HTMLHeadingElement>(null);
-  const [focusOnOpen, setFocusOnOpen] = useState(false);
+  const footer = useRef<HTMLParagraphElement>(null);
+  const moveFocus = useRef(false);
 
   // A choice made before sign-in is sent again on each navigation until the ledger takes it; sign-in is a soft
   // navigation, so this is what records it on first sign-in (README §11.3).
@@ -34,9 +35,14 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
     if (stored && hash !== undefined) void syncConsent(stored, hash);
   }, [pathname]);
 
+  // The pressed button is gone after every step, so the focus goes on to what replaces it: around "Privacy
+  // settings" and not on it, or Space to scroll would open the banner again. Not when the banner opens by itself.
   useEffect(() => {
-    if (open && focusOnOpen) heading.current?.focus();
-  }, [open, focusOnOpen]);
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    if (open) heading.current?.focus();
+    else footer.current?.focus({ preventScroll: true });
+  }, [open, customising]);
 
   // The signed-in student's ledger wins over this device's copy, which may be another student's on a shared computer.
   useEffect(() => {
@@ -55,6 +61,7 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
   async function decide(next: Choice) {
     const consent: Consent = { ...next, policyVersion: POLICY_VERSION };
     setConsent(consent);
+    moveFocus.current = true;
     setOpen(false);
     setCustomising(false);
     const shown = Object.values(m).filter((v) => typeof v === 'string');
@@ -66,13 +73,13 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
     const current = getConsent();
     if (current) setChoice({ analytics: current.analytics, deviceSignals: current.deviceSignals, marketingEmail: current.marketingEmail });
     setCustomising(true);
-    setFocusOnOpen(true);
+    moveFocus.current = true;
     setOpen(true);
   }
 
   if (!open) {
     return (
-      <p className="qm-consent-footer">
+      <p ref={footer} tabIndex={-1} className="qm-consent-footer">
         <button type="button" className="qm-link-button" onClick={reopen}>
           {m.settings}
         </button>
@@ -124,7 +131,7 @@ export function ConsentBanner({ locale }: { locale: Locale }) {
           <button type="button" onClick={() => void decide({ analytics: false, deviceSignals: false, marketingEmail: false })}>
             {m.essentialOnly}
           </button>
-          <button type="button" onClick={() => setCustomising(true)}>
+          <button type="button" onClick={() => ((moveFocus.current = true), setCustomising(true))}>
             {m.choose}
           </button>
         </p>

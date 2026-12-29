@@ -10,6 +10,7 @@ export type ResultKey =
   | 'passwordChanged'
   | 'codeRejected'
   | 'saved'
+  | 'nameBlank'
   | 'deletionScheduled'
   | 'confirmMismatch'
   | 'exportRequested'
@@ -47,6 +48,8 @@ export interface AccountMessages {
   displayName: string;
   language: string;
   timezone: string;
+  theme: string;
+  themes: Record<'light' | 'dark' | 'system', string>;
   save: string;
   passwordHeading: string;
   newPassword: string;
@@ -114,6 +117,8 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     displayName: 'Display name',
     language: 'Language',
     timezone: 'Time zone',
+    theme: 'Appearance',
+    themes: { light: 'Light', dark: 'Dark', system: 'Same as my device' },
     save: 'Save',
     passwordHeading: 'Password',
     newPassword: 'New password',
@@ -168,6 +173,7 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       passwordChanged: 'Your password was changed.',
       codeRejected: 'That code did not work. Try the current code.',
       saved: 'Saved.',
+      nameBlank: 'The display name has only spaces. Write a name and save again.',
       deletionScheduled: 'Your account will be deleted on {detail}. You have been signed out.',
       confirmMismatch: 'Type DELETE in capital letters.',
       exportRequested: 'We are preparing your data. This page shows when it is ready.',
@@ -204,6 +210,8 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     displayName: 'Visningsnamn',
     language: 'Språk',
     timezone: 'Tidszon',
+    theme: 'Utseende',
+    themes: { light: 'Ljust', dark: 'Mörkt', system: 'Som min enhet' },
     save: 'Spara',
     passwordHeading: 'Lösenord',
     newPassword: 'Nytt lösenord',
@@ -258,6 +266,7 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       passwordChanged: 'Ditt lösenord är bytt.',
       codeRejected: 'Koden fungerade inte. Försök med den aktuella koden.',
       saved: 'Sparat.',
+      nameBlank: 'Visningsnamnet består bara av mellanslag. Skriv ett namn och spara igen.',
       deletionScheduled: 'Ditt konto raderas den {detail}. Du har loggats ut.',
       confirmMismatch: 'Skriv DELETE med versaler.',
       exportRequested: 'Vi tar fram dina uppgifter. Den här sidan visar när de är klara.',

@@ -81,7 +81,7 @@ span.qm-mark-open::before {
 .qm-course-list h2 {
   margin: 0;
   font-size: 1.75rem;
-  font-weight: 300;
+  font-weight: 700;
 }
 
 .qm-course-list a {
@@ -140,7 +140,6 @@ span.qm-mark-open::before {
   border: 1px solid var(--qm-hairline);
   border-radius: var(--qm-radius-lg);
   background: var(--qm-glass);
-  backdrop-filter: blur(24px);
 }
 
 .qm-chapters h2 {
@@ -178,12 +177,12 @@ span.qm-mark-open::before {
 }
 
 .qm-chapters li a:hover {
-  background: rgb(255 255 255 / 8%);
+  background: var(--qm-surface);
   color: inherit;
 }
 
 .qm-chapters li a[aria-current] {
-  background: rgb(255 255 255 / 14%);
+  background: var(--qm-hairline);
 }
 
 .qm-chapters .qm-badge {
