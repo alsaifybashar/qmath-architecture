@@ -1,0 +1,66 @@
+/* People and money pages: cards, key-value lists, tables, forms. Colours come from design/tokens.css. */
+.qp-back { margin: 0 0 var(--qa-space-2); font-size: var(--qa-text-sm); }
+
+.qp-card {
+  margin-block: 0 1rem;
+  padding: 1.125rem 1.25rem;
+  border: 1px solid var(--qa-hairline);
+  border-radius: var(--qa-radius);
+  background: var(--qa-surface);
+}
+.qp-card > h2, .qp-card > h3 { margin-block: 0 var(--qa-space-3); }
+.qp-card p { margin-block: 0 var(--qa-space-3); }
+
+.qp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; margin-block-end: 1rem; }
+.qp-grid > .qp-card { margin-block: 0; }
+
+.qp-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--qa-space-3) var(--qa-space-4); margin: 0 0 var(--qa-space-3); }
+.qp-dl > div { min-inline-size: 0; }
+.qp-dl dt { color: var(--qa-muted); font-size: var(--qa-text-sm); font-weight: 600; }
+.qp-dl dd { margin: 0; overflow-wrap: anywhere; }
+
+.qp-inline { display: flex; flex-wrap: wrap; gap: var(--qa-space-3); align-items: end; }
+.qp-inline label { display: grid; gap: 0.25rem; flex: 1 1 18rem; }
+
+.qp-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--qa-space-3) var(--qa-space-4); align-items: end; }
+.qp-form label, .qp-action label { display: grid; gap: 0.25rem; }
+.qp-form fieldset { margin: 0; padding: var(--qa-space-3); border: 1px solid var(--qa-hairline); border-radius: var(--qa-radius-sm); }
+.qp-form fieldset label { display: flex; gap: var(--qa-space-2); align-items: center; }
+.qp-form .qp-wide { grid-column: 1 / -1; }
+.qp-form p { margin: 0; }
+.qp-form > button { justify-self: start; }
+.qp-buttons { display: flex; flex-wrap: wrap; gap: var(--qa-space-2); }
+@media (max-width: 40rem) { .qp-form { grid-template-columns: minmax(0, 1fr); } }
+
+.qp-action { display: grid; gap: var(--qa-space-2); justify-items: start; margin-block-end: var(--qa-space-3); }
+.qp-action label { inline-size: 100%; }
+.qp-action input { inline-size: 100%; box-sizing: border-box; }
+.qp-action p { margin: 0; }
+
+.qp-zone { margin-block-start: var(--qa-space-4); padding-block-start: var(--qa-space-3); border-block-start: 1px solid var(--qa-hairline); }
+.qp-zone h3 { margin: 0 0 var(--qa-space-2); color: var(--qa-bad); font-size: var(--qa-text-md); }
+.qp-danger { border-color: var(--qa-bad); }
+.qp-action.qp-danger { padding: var(--qa-space-3); border: 1px solid var(--qa-bad); border-radius: var(--qa-radius-sm); }
+.qp-danger-btn { border-color: var(--qa-bad); background: transparent; color: var(--qa-bad); }
+.qp-danger-btn:hover { background: var(--qa-bad-bg); }
+
+.qp-tablewrap { overflow-x: auto; margin-block: 0 1rem; border: 1px solid var(--qa-hairline); border-radius: var(--qa-radius); background: var(--qa-surface); }
+.qp-table { border-collapse: collapse; inline-size: 100%; }
+.qp-table caption { padding: var(--qa-space-3) var(--qa-space-4); text-align: start; font-weight: 700; }
+.qp-table th, .qp-table td { padding: 0.625rem var(--qa-space-4); text-align: start; border-block-end: 1px solid var(--qa-hairline); vertical-align: top; }
+.qp-table thead th { color: var(--qa-muted); font-size: var(--qa-text-sm); font-weight: 600; background: var(--qa-sunken); white-space: nowrap; }
+.qp-table tbody tr:last-child > * { border-block-end: 0; }
+.qp-table tbody th { font-weight: 600; }
+.qp-table .qp-num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qp-row-bad > * { background: var(--qa-bad-bg); }
+.qp-sub { display: block; margin-block-start: 0.25rem; color: var(--qa-muted); font-size: var(--qa-text-sm); }
+.qp-card .qp-table { margin-block-end: var(--qa-space-3); }
+
+.qp-empty { padding: 1.5rem; border: 1px dashed var(--qa-border); border-radius: var(--qa-radius); color: var(--qa-muted); text-align: center; }
+.qp-empty p { margin: 0 0 var(--qa-space-1); }
+.qp-results { margin-block-start: 1rem; }
+.qp-notice { margin-block: 0 var(--qa-space-3); }
+.qp-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.qa-tiles { margin-block-end: 1rem; }
+.qp-table time { white-space: nowrap; }
