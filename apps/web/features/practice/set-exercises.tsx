@@ -1,6 +1,7 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { Pip } from '../../components/mascot/pip';
 import { useSaleMessages } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { examMessages } from '../exams/messages';
@@ -29,11 +30,15 @@ interface Props {
   savedAs: Parameters<typeof loadSaved>;
   /** Only in a review: shown below an exercise once it has an answer, and in the summary. */
   due?: readonly DueTopic[];
-  /** What to do next, once each exercise has an answer. */
-  children?: ReactNode;
+  /** What stands below: `finished` while the result is on screen. */
+  children: (finished: boolean) => ReactNode;
 }
 
-/** The exercises of one set and, once each has an answer, how it went. Mounted anew for each set. */
+/**
+ * The exercises of one set, one at a time, and once each has an answer, how it went. Mounted anew for each set. The others stay in the
+ * page, hidden: their answers, grades and random numbers go on as in a list. The place is not in the address or the history, so
+ * "Back" leaves the set, and a return starts at the first exercise without an answer.
+ */
 export function SetExercises({ locale, set, savedAs, due, children }: Props) {
   const m = useSaleMessages(exerciseMessages(locale));
   const ids = set.exercises.map((e) => e.exerciseId);
@@ -48,6 +53,13 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
     ended: new Set<string>(),
     asked: 0,
   }));
+  /** The exercise on screen; `ids.length` is the result. */
+  const [at, setAt] = useState(() => ids.concat('').findIndex((id) => !set.saved.results[id]));
+  const root = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+  const pressed = useRef<Element>(null);
   const polls = useRef(new Map<string, AbortController>());
   const live = useRef(true);
 
@@ -103,7 +115,8 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
     // The set is gone, and the next one can hold the same exercise.
     if (!live.current) return;
     const attempt = { attemptId: '', ...shown, exerciseId, submittedAt: new Date().toISOString() };
-    record((saved) => withAnswer(saved, attempt));
+    // `unseen` stays false once the result was on screen.
+    record((saved) => ({ ...withAnswer(saved, attempt), unseen: saved.unseen ?? true }));
     if (isGrading(attempt.status) && attempt.attemptId) follow(attempt);
   }
 
@@ -131,13 +144,61 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
     };
   }, []);
 
+  function go(to: number) {
+    moved.current = true;
+    setAt(to);
+  }
+
+  // The pressed button has gone: the focus goes to the question, or to the heading of the result.
+  useEffect(() => {
+    if (!moved.current) return;
+    (list.current?.children[at]?.querySelector<HTMLElement>('.qm-exercise-text') ?? heading.current)?.focus({ preventScroll: true });
+    root.current?.scrollIntoView({ block: 'start' });
+  }, [at]);
+
+  /** Drops the second press of a double click: another exercise is in the place of the button. "Previous exercise" stays where it is. */
+  function ignoreSecond(event: MouseEvent) {
+    const button = (event.target as Element).closest('button');
+    if (event.detail > 1 && moved.current && button !== pressed.current) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (event.type === 'click') {
+      moved.current = false;
+      pressed.current = button;
+    }
+  }
+
   const { saved, latest, announced, today, ended, asked } = state;
   const summary = summarise(ids, saved);
+  const finished = summary !== undefined && at === ids.length;
+  useEffect(() => {
+    if (finished) update(...savedAs, (saved) => ({ ...saved, unseen: false }));
+  }, [finished]);
+  /** Not as `summary.wrong`: with an answer that is right in part, and without one that the student has put right since. */
+  const mistakes = ids.filter((id) => {
+    const last = saved.results[id];
+    return !last?.correct && (summary?.wrong.has(id) || (last?.status === 'GRADED' && last.correct === false));
+  });
+  const answered = ids.filter((id) => saved.results[id]).length;
+  const p = practiceMessages(locale);
+  const e = examMessages(locale);
+  /** On to the next exercise without an answer, from the one on screen and then from the start. */
+  const open = ids.map((_, i) => (at + 1 + i) % ids.length).find((i) => i !== at && !saved.results[ids[i] ?? '']);
+  const next = summary ? { text: p.seeResult, go: () => go(ids.length) } : open === undefined ? undefined : { text: saved.results[ids[at] ?? ''] ? p.next : p.skip, go: () => go(open) };
   // From the first wrong answer on, so that the links are there before the summary is.
   const lessonsOf = useTopicLessons(locale, due?.some((t) => t.title !== undefined && t.exerciseIds.some((id) => saved.wrong?.[id] !== undefined)) ?? false);
   return (
-    <>
-      <ol className="qm-exercises">
+    <div ref={root} className="qm-set-body" onMouseDownCapture={ignoreSecond} onClickCapture={ignoreSecond}>
+      <div className="qm-set-top">
+        <button type="button" hidden={at === 0} aria-label={p.previous} onClick={() => go(at - 1)}>
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
+            <path d="M19 12H5m7-7-7 7 7 7" />
+          </svg>
+        </button>
+        <progress value={answered} max={ids.length} aria-labelledby="qm-set-answered" />
+        <span id="qm-set-answered">{e.answered(answered, ids.length)}</span>
+      </div>
+      <ol ref={list} className="qm-exercises">
         {set.exercises.map((exercise, i) => {
           const id = exercise.exerciseId;
           const answer = saved.results[id];
@@ -145,6 +206,7 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
           return (
             <li
               key={id}
+              hidden={i !== at}
               onClick={(event) => {
                 // "Refresh" in ExerciseItem, after it gave up on the grade. It can show an answer that another tab has replaced.
                 if ((event.target as Element).closest('[aria-live] button')) followEnded(ungraded(saved).filter((a) => a.exerciseId === id));
@@ -152,7 +214,7 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
             >
               {/* ExerciseItem is a list item itself. */}
               <ol role="none" className="qm-exercises">
-                <ExerciseItem student={savedAs[0] === undefined ? undefined : { id: savedAs[0], since: 0 }} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest[id]} askAgain={asked} onShown={(shown) => onShown(id, shown)} />
+                <ExerciseItem student={savedAs[0] === undefined ? undefined : { id: savedAs[0], since: 0 }} exercise={exercise} n={i + 1} locale={locale} m={m} latest={latest[id]} askAgain={asked} onShown={(shown) => onShown(id, shown)} next={next} />
               </ol>
               {topics.length === 0 ? null : (
                 <p className="qm-actions">
@@ -168,9 +230,28 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
           );
         })}
       </ol>
-      <div aria-live={announced ? 'off' : 'polite'}>{summary ? <Result {...{ locale, summary, due, lessonsOf, today }} onRefresh={ungraded(saved).some((a) => ended.has(a.attemptId)) ? askAgain : undefined} /> : null}</div>
-      {summary ? children : null}
-    </>
+      {finished ? (
+        <div className="qm-set-pip">
+          <Pip pose={summary.graded > 0 && summary.right === summary.graded ? 'cheer' : 'idle'} />
+        </div>
+      ) : null}
+      <div aria-live={announced ? 'off' : 'polite'}>
+        {summary ? <Result {...{ locale, summary, due, lessonsOf, today, heading, finished }} onRefresh={ungraded(saved).some((a) => ended.has(a.attemptId)) ? askAgain : undefined} /> : null}
+      </div>
+      {finished && mistakes.length > 0 ? (
+        <p className="qm-actions qm-set-mistakes">
+          <span>{p.mistakes}</span>
+          {ids.map((id, i) =>
+            mistakes.includes(id) ? (
+              <button key={id} type="button" onClick={() => go(i)}>
+                {m.exercise(i + 1)}
+              </button>
+            ) : null,
+          )}
+        </p>
+      ) : null}
+      {children(finished)}
+    </div>
   );
 }
 
@@ -180,13 +261,14 @@ interface ResultProps {
   due: readonly DueTopic[] | undefined;
   lessonsOf: TopicLessons;
   today: string;
+  heading: RefObject<HTMLHeadingElement | null>;
+  finished: boolean;
   /** Asks again for the grades that nobody asks for any more. */
   onRefresh: (() => void) | undefined;
 }
 
-function Result({ locale, summary, due = [], lessonsOf, today, onRefresh }: ResultProps) {
+function Result({ locale, summary, due = [], lessonsOf, today, heading, finished, onRefresh }: ResultProps) {
   const m = practiceMessages(locale);
-  const heading = useRef<HTMLHeadingElement>(null);
   // The focus is on "Refresh", or that was pressed: Safari gives a pressed button no focus.
   const onButton = useRef(false);
   // Another window or tab takes the focus only for a while: the button stays the active element.
@@ -202,11 +284,16 @@ function Result({ locale, summary, due = [], lessonsOf, today, onRefresh }: Resu
   // After midnight, a topic failed before it is due already.
   const tomorrow = topics.length > 0 && [...wrong.values()].every((at) => stockholmDate(at) === today);
   return (
-    <section aria-labelledby="qm-set-result">
+    <section aria-labelledby="qm-set-result" className="qm-set-result" hidden={!finished}>
       <h3 id="qm-set-result" ref={heading} tabIndex={-1}>
         {m.resultHeading}
       </h3>
-      {graded > 0 ? <p>{m.right(right, graded)}</p> : null}
+      {graded > 0 ? (
+        <>
+          <p className="qm-set-score">{m.right(right, graded)}</p>
+          <progress value={right} max={graded} aria-label={m.right(right, graded)} />
+        </>
+      ) : null}
       {grading > 0 ? (
         <p>
           {m.grading(grading)}

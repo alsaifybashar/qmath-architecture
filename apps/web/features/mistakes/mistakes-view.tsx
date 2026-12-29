@@ -1,19 +1,24 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Pip } from '../../components/mascot/pip';
+import { shellMessages } from '../../components/shell/messages';
 import { useSaleMessages } from '../../components/shell/module-status';
+import '../../components/shell/pip-card.css';
+import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { topicsById } from '../dashboard/api';
 import { dashboardMessages } from '../dashboard/messages';
 import { drawnOf } from '../exercises/api';
 import { exerciseMessages } from '../exercises/messages';
 import { ExerciseItem } from '../exercises/views';
-import { catalogPath, isCatalog } from '../lessons/bundles';
+import { catalogPath, coursesHref, isCatalog } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { clearOthers } from '../practice/practice-set';
 import { SetProblem } from '../practice/practice-view';
 import { byTopic, readMistakes, type Read } from './api';
 import { mistakesMessages } from './messages';
+import './mistakes.css';
 
 /** The exercises whose newest graded answer was wrong, each to answer again in place. */
 export function MistakesView({ locale, owner }: { locale: Locale; owner: string | undefined }) {
@@ -57,8 +62,9 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
   const { entries, next, problem } = read;
   const more = () => void (busy || setRequest({ from: next, pressed: true }));
   const nothing = entries.length === 0 || (brought !== undefined && brought.exerciseId === undefined);
+  const none = entries.length === 0 && next === null && !problem;
   return (
-    <div className="qm-panel">
+    <div className="qm-mistakes">
       {entries.length > 0 ? <p>{m.intro}</p> : null}
       {byTopic(entries).map(([topicId, group], i) => (
         <section key={topicId} aria-labelledby={`qm-mistakes-${i}`}>
@@ -71,13 +77,20 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
           </ol>
         </section>
       ))}
-      <div ref={status} tabIndex={-1}>
-        {problem ? (
+      <div ref={status} tabIndex={-1} className={none ? 'qm-card qm-pip-card' : undefined}>
+        {none ? <Pip pose="cheer" size={96} /> : null}
+        {problem?.status === 401 && entries.length === 0 ? (
+          <SignInPrompt locale={locale} page />
+        ) : problem ? (
           <SetProblem locale={locale} problem={problem} onRetry={more} />
         ) : (
           <>
             <p role="status">{next !== null ? (nothing ? m.notHere : null) : entries.length === 0 ? m.none : brought ? m.end : null}</p>
-            {next === null ? null : (
+            {none ? (
+              <a className="qm-button" href={coursesHref(locale)}>
+                {shellMessages(locale).toCourses}
+              </a>
+            ) : next === null ? null : (
               <button type="button" aria-disabled={busy} onClick={more}>
                 {m.more}
               </button>

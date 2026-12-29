@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Locale } from '../../i18n/config';
 import { examsApi, type ExamPage } from './api';
 import type { ExamMessages } from './messages';
+import { focusContent } from './state-screen';
 
 /**
  * The student's attempts, newest first. An attempt whose time ran out is listed as ACTIVE until the auto-submit job
@@ -20,9 +21,10 @@ export function Attempts({ items, titles, locale, m, ref }: { ref?: Ref<HTMLULis
         return (
           <li key={a.attemptId}>
             <strong>{title}</strong>
+            {a.status === 'ACTIVE' ? <span className="qm-exam-practice">{m.inProgress}</span> : null}
             {a.mode === 'adaptive' ? <span className="qm-exam-practice">{m.practiceLabel}</span> : null}
             <time dateTime={a.startedAt}>{started}</time>
-            <a href={`/${locale}/exams/${encodeURIComponent(a.attemptId)}${a.status === 'ACTIVE' ? '' : '/result'}`} aria-label={`${label}: ${title}, ${a.mode === 'adaptive' ? `${m.practiceLabel}, ` : ''}${started}`}>
+            <a className={a.status === 'ACTIVE' ? 'qm-button' : undefined} href={`/${locale}/exams/${encodeURIComponent(a.attemptId)}${a.status === 'ACTIVE' ? '' : '/result'}`} aria-label={`${label}: ${title}, ${a.mode === 'adaptive' ? `${m.practiceLabel}, ` : ''}${started}`}>
               {label}
             </a>
           </li>
@@ -32,8 +34,11 @@ export function Attempts({ items, titles, locale, m, ref }: { ref?: Ref<HTMLULis
   );
 }
 
-/** "Your exams": loads on its own, so a failure here never stops a student from starting an exam. */
-export function ExamHistory({ locale, titles, m }: { locale: Locale; titles: ReadonlyMap<string, string>; m: ExamMessages }) {
+/**
+ * "Your exams", below the exams on offer (`children`). A running attempt stands above them instead: its clock is ticking. Loads on
+ * its own, so a failure here never stops a student from starting an exam.
+ */
+export function ExamHistory({ locale, titles, m, children }: { locale: Locale; titles: ReadonlyMap<string, string>; m: ExamMessages; children?: ReactNode }) {
   const [items, setItems] = useState<ExamPage['items']>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -44,8 +49,13 @@ export function ExamHistory({ locale, titles, m }: { locale: Locale; titles: Rea
   // The first row a click added: the focus goes there, because the button can disappear with the last page.
   const added = useRef<number>(undefined);
   useEffect(() => {
-    if (added.current !== undefined) list.current?.children[added.current]?.querySelector('a')?.focus();
-  }, [items]);
+    if (added.current === undefined) return;
+    const rows = list.current?.children;
+    const row = rows?.[added.current] ?? rows?.[rows.length - 1];
+    if (row) row.querySelector('a')?.focus();
+    // No finished exam and no further page: the whole section is gone.
+    else if (!cursor) focusContent();
+  }, [items, cursor]);
 
   async function load(after?: string) {
     setLoading(true);
@@ -55,18 +65,19 @@ export function ExamHistory({ locale, titles, m }: { locale: Locale; titles: Rea
     setFailed(!page.ok);
     if (!page.ok) return;
     setItems((earlier) => (after ? [...earlier, ...page.body.items] : page.body.items));
-    if (added.current !== undefined) setShown(page.body.items.length);
+    if (added.current !== undefined) setShown(page.body.items.filter((a) => a.status !== 'ACTIVE').length);
     setCursor(page.body.nextCursor);
   }
   useEffect(() => {
     void load();
   }, []);
 
-  if (items.length === 0 && !failed) return null;
-  return (
-    <section className="qm-panel qm-exam-history" aria-labelledby="your-exams">
+  const running = items.filter((a) => a.status === 'ACTIVE');
+  const past = items.filter((a) => a.status !== 'ACTIVE');
+  const history = (
+    <section className="qm-card qm-exam-history" aria-labelledby="your-exams">
       <h2 id="your-exams">{m.yourExams}</h2>
-      <Attempts ref={list} items={items} titles={titles} locale={locale} m={m} />
+      <Attempts ref={list} items={past} titles={titles} locale={locale} m={m} />
       <p role="status">{loading ? m.loading : failed ? m.historyFailed : shown > 0 ? m.moreShown(shown) : null}</p>
       {failed || cursor ? (
         <button
@@ -74,7 +85,7 @@ export function ExamHistory({ locale, titles, m }: { locale: Locale; titles: Rea
           aria-disabled={loading}
           onClick={() => {
             if (loading) return;
-            added.current = items.length;
+            added.current = past.length;
             void load(cursor ?? undefined);
           }}
         >
@@ -82,5 +93,16 @@ export function ExamHistory({ locale, titles, m }: { locale: Locale; titles: Rea
         </button>
       ) : null}
     </section>
+  );
+  return (
+    <>
+      {running.length > 0 ? (
+        <div className="qm-card qm-exam-running">
+          <Attempts items={running} titles={titles} locale={locale} m={m} />
+        </div>
+      ) : null}
+      {children}
+      {past.length > 0 || cursor || failed ? history : null}
+    </>
   );
 }

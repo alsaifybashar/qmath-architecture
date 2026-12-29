@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +7,7 @@ import { parseClientConfig } from '../../components/shell/client-config';
 import { shellMessages } from '../../components/shell/messages';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import Page from '../../app/[locale]/(app)/island/page';
+import { dashboardMessages } from '../dashboard/messages';
 import { archiveMessages } from './archive/messages';
 import type { Island } from './layout';
 import { islandMessages } from './messages';
@@ -100,16 +102,70 @@ describe('the island page', () => {
     expect(text()).toContain('Topic 4');
   });
 
-  it('chooses a landmark in the list or in the scene', async () => {
+  /** The one action that can be used; the others keep their place in the same cell. */
+  const action = () => document.querySelectorAll('.qm-island-action > :not([inert])');
+
+  it('chooses a landmark in the list or in the scene, and offers its work in the place of the next lesson', async () => {
     const m = islandMessages('en');
     await show();
+    const parts = [...document.querySelectorAll('.qm-island-action > *')];
+    expect(parts).toHaveLength(4);
+    expect(action()).toHaveLength(1);
+    expect(action()[0]?.textContent).toContain(m.growHeading);
     await press('Derivatives');
     expect(three.scene.choose).toHaveBeenLastCalledWith('T1');
-    expect(document.querySelector('.qm-island-chosen a')?.getAttribute('href')).toBe('/en/practice/C/T1');
+    expect(action()).toHaveLength(1);
+    expect(action()[0]?.querySelector('a')?.getAttribute('href')).toBe('/en/practice/C/T1');
     await act(async () => three.options?.onPick('T2'));
-    expect(document.querySelector('.qm-island-chosen')?.textContent).toContain(`Limits ${m.xpThisWeek(34)} ${m.strongMeans}`);
+    expect(action()[0]?.textContent).toContain(`Limits ${m.xpThisWeek(34)} ${m.strongMeans}`);
+    expect(document.querySelector('.qm-island-main > [role=status]')?.textContent).toContain(`Limits ${m.xpThisWeek(34)}`);
+    // Nothing comes or goes, or the list below would move under the pointer.
+    expect([...document.querySelectorAll('.qm-island-action > *')]).toEqual(parts);
     await act(async () => three.options?.onPick(undefined));
-    expect(document.querySelector('.qm-island-chosen')?.textContent).toBe(m.choose);
+    expect(action()[0]?.textContent).toContain(m.growHeading);
+  });
+
+  it('always has a next action: also for a landmark without work, and when the scene is lost', async () => {
+    const m = islandMessages('en');
+    await show();
+    await press('Topic 4');
+    expect(action()).toHaveLength(1);
+    expect(action()[0]?.textContent).toContain(m.growHeading);
+    await vi.waitFor(() => act(async () => expect(action()[0]?.querySelector('a.qm-button')).not.toBeNull()), 5_000);
+    const chosen = button('Derivatives');
+    chosen?.focus();
+    await press('Derivatives');
+    await act(async () => three.options?.onLost());
+    expect(text()).toContain(m.noScene);
+    expect(document.activeElement).toBe(chosen);
+    expect(action()).toHaveLength(1);
+    expect(action()[0]?.querySelector('a')?.getAttribute('href')).toBe('/en/practice/C/T1');
+  }, 10_000);
+
+  it('does not lose the keyboard focus with the scene or with the button that tried again', async () => {
+    const m = islandMessages('en');
+    const page = document.body.firstElementChild as HTMLElement;
+    page.id = 'qm-content';
+    page.tabIndex = -1;
+    answer = () => new Response(null, { status: 503 });
+    await show();
+    answer = () => Response.json(week);
+    button(m.retry)?.focus();
+    await press(m.retry);
+    expect(text()).toContain(m.landmarks);
+    expect(document.activeElement).toBe(page);
+    button(m.zoomIn)?.focus();
+    await act(async () => three.options?.onLost());
+    expect(document.activeElement).toBe(page);
+  });
+
+  it('has the level buttons outside the scene, and one solid button only', async () => {
+    await show();
+    expect(document.querySelector('.qm-island-stage .qm-island-steps')).toBeNull();
+    expect(document.querySelector('.qm-island-steps')).not.toBeNull();
+    expect(button(islandMessages('en').focusStart)?.className).not.toContain('qm-button');
+    expect(islandMessages('en').focusStart).not.toBe(dashboardMessages('en').start);
+    expect(islandMessages('sv').focusStart).not.toBe(dashboardMessages('sv').start);
   });
 
   it('steps through the levels of the week, turns and zooms with buttons', async () => {
@@ -134,6 +190,7 @@ describe('the island page', () => {
     await show();
     expect(text()).toContain(m.noScene);
     expect(button(m.zoomIn)).toBeUndefined();
+    expect(text()).not.toContain(m.choose);
     expect(hrefs()).toHaveLength(3);
     await act(async () => root.unmount());
 
@@ -154,7 +211,7 @@ describe('the island page', () => {
     expect(text()).toContain(m.empty);
     expect(text()).not.toContain(m.landmarks);
     expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 1 }));
-    await vi.waitFor(() => act(async () => expect(document.querySelectorAll('.qm-island-side a.qm-button')).toHaveLength(1)), 5_000);
+    await vi.waitFor(() => act(async () => expect(document.querySelectorAll('.qm-island-next a.qm-button')).toHaveLength(1)), 5_000);
   }, 10_000);
 
   it.each(['en', 'sv'] as const)('links to the map and to progress, and to the review only when one waits (%s)', async (locale) => {
@@ -220,4 +277,21 @@ describe('the island page', () => {
     await show();
     expect(text()).toContain(shellMessages('en').signedOut);
   });
+
+  it('holds the place of the scene while it loads', async () => {
+    answer = () => new Promise(() => undefined) as unknown as Response;
+    await show();
+    expect(document.querySelector('.qm-island-main > .qm-island-week + .qm-island-hold')?.textContent).toBe(islandMessages('en').loading);
+    // `.qm-main p` limits text to 70ch, which is narrower than the scene.
+    expect(styles('island')).toMatch(/\.qm-main \.qm-island-hold \{\s*max-width: none;/);
+  });
+});
+
+const styles = (file: string) => readFileSync(`${import.meta.dirname}/${file}.css`, 'utf8');
+
+it.each(['focus/focus', 'progress/progress'])('keeps a chosen button in line with the others, and shows it without colours of its own (%s)', (file) => {
+  const chosen = [...styles(file).matchAll(/button\[aria-pressed='true'\](?: small)? \{([^}]*)\}/g)].map((rule) => rule[1]);
+  expect(chosen).toHaveLength(2);
+  expect(chosen[0]).not.toMatch(/transform|translate|margin|top:/);
+  expect(chosen[1]).toMatch(/background: Highlight;[^}]*forced-color-adjust: none/);
 });

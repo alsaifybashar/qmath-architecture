@@ -157,9 +157,9 @@ describe('resultLine', () => {
   const m = exerciseMessages('en');
   const e = examMessages('en');
 
-  it('says right or wrong with the points', () => {
-    expect(resultLine(m, e, { status: 'GRADED', correct: true, score: 1, maxScore: 1 })).toBe('Correct · 1 / 1 points');
-    expect(resultLine(m, e, { status: 'GRADED', correct: false, score: 2, maxScore: 5 })).toBe('Not correct · 2 / 5 points');
+  it('says right or wrong with the points, which no line break splits', () => {
+    expect(resultLine(m, e, { status: 'GRADED', correct: true, score: 1, maxScore: 1 })).toBe('Correct · 1\u00a0/\u00a01\u00a0points');
+    expect(resultLine(m, e, { status: 'GRADED', correct: false, score: 2, maxScore: 5 })).toBe('Not correct · 2\u00a0/\u00a05\u00a0points');
   });
 
   it('shows grading, not graded and unreadable states', () => {
@@ -232,7 +232,7 @@ describe('latest results after a reload', () => {
     const found = await latestAttempts('L1');
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('/api/exams/v1/lessons/L1/exercise-attempts/latest?limit=50');
     expect(resume(found.get('E1'), false, soon)).toEqual({ shown: graded, poll: undefined, stillGrading: false });
-    expect(resultLine(exerciseMessages('en'), examMessages('en'), graded)).toBe('Not correct · 1 / 3 points');
+    expect(resultLine(exerciseMessages('en'), examMessages('en'), graded)).toBe('Not correct · 1\u00a0/\u00a03\u00a0points');
     // An exercise without an attempt starts empty.
     expect(resume(found.get('E2'), false)).toBeUndefined();
   });

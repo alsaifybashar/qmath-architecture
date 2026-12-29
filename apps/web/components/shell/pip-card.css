@@ -1,0 +1,26 @@
+/* A screen with nothing on it yet, or not now: Pip, one sentence and one next step, centred on one axis. */
+.qm-pip-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qm-space-4);
+  align-items: center;
+  padding-block: 2rem;
+  text-align: center;
+}
+
+.qm-pip-card[hidden] {
+  display: none;
+}
+
+.qm-pip-card > :is(h1, h2, p) {
+  max-width: 28rem;
+  margin: 0;
+}
+
+.qm-pip-card > p + p {
+  color: var(--qm-muted);
+}
+
+.qm-pip-card > .qm-actions {
+  justify-content: center;
+}

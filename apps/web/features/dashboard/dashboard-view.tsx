@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Ref } from 'react';
+import { pathMessages, type PathMessages } from '../../components/path/messages';
 import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
@@ -14,9 +15,12 @@ import { Readiness } from '../readiness/readiness';
 import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
 import { ExamResults } from './exam-results';
 import { dashboardApi, firstOpen, openNext, openReviews, openTopics, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
+import { LearnPath } from './learn-path';
+import { COURSES, useLearning, type Path } from './learning';
 import { dashboardMessages, type DashboardMessages } from './messages';
-import { COURSES, NextStep, StepView } from './next-step';
+import { FoundStep, StepView } from './next-step';
 import { TopicLessonName } from './topic-lesson';
+import { useHeld } from './use-held';
 
 const CHART = { width: 600, height: 220 } as const;
 const percent = (x: number) => Math.round(x * 100);
@@ -66,12 +70,12 @@ export function Topics({ heading, items, topics, locale, m, strong = false, open
 export function ReviewToday({ owner, items, topics, locale, m }: { owner: string | undefined; items: readonly Review[]; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
   if (items.length === 0) return null;
   return (
-    <section className="qm-card qm-dash-wide" aria-labelledby="qm-review">
+    <section className="qm-card" aria-labelledby="qm-review">
       <h2 id="qm-review">{m.reviewHeading}</h2>
       <p>{m.reviewIntro}</p>
       {/* Above the list, which can still grow. */}
       <p className="qm-actions">
-        <a className="qm-button" href={reviewHref(locale)} onClick={() => startReview(owner)}>
+        <a className="qm-button qm-button-secondary" href={reviewHref(locale)} onClick={() => startReview(owner)}>
           {m.startReview}
         </a>
       </p>
@@ -261,8 +265,23 @@ interface PageProps {
   onLater: (rec: Recommendation) => void;
 }
 
+/** As in dashboard.css: from here on the cards stand beside the path. */
+const WIDE = '(min-width: 72rem)';
+const watchWide = (tell: () => void) => {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener('change', tell);
+  return () => query.removeEventListener('change', tell);
+};
+/** Undefined on the server, which does not know. */
+const useWide = () => useSyncExternalStore<boolean | undefined>(watchWide, () => window.matchMedia(WIDE).matches, () => undefined);
+
 export function DashboardPage({ locale, owner, dashboard, next, reviews = [], open, slow, busy, laterFailed = false, catalog, nextHeading, onStep, onLater }: PageProps) {
   const m = dashboardMessages(locale);
+  const pathArea = useRef<HTMLDivElement>(null);
+  const learning = useHeld(useLearning(catalog, locale), pathArea);
+  const wide = useWide();
+  // One main action on the page: the current lesson of the path, where there is one.
+  const quiet = !learning || (typeof learning.path === 'object' && learning.path.current !== undefined);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
   const topic = next && typeof next === 'object' && next.topicId ? topics?.get(next.topicId)?.title : undefined;
   const [examWants, setExamWants] = useState(false);
@@ -270,19 +289,24 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
   const weakWants = typeof dashboard === 'object' && open !== undefined && dashboard.weaknesses.some(({ topicId }) => topics?.get(topicId)?.hasExercises === false && !open.includes(topicId));
   // Only after the next step, which the student came for.
   const lessonsOf = useTopicLessons(locale, dashboard !== undefined && next !== undefined && (examWants || weakWants));
-  if (dashboard === 'signedOut') return <SignInPrompt locale={locale} />;
+  const path = learning?.path;
+  if (dashboard === 'signedOut' || path === 'signedOut') return <SignInPrompt locale={locale} page />;
   return (
     <>
-    <div className="qm-dash">
-      {typeof dashboard === 'object' || dashboard === 'maintenance' ? null : (
-        <p role="status" className={dashboard === 'failed' ? 'qm-dash-wide qm-notice' : 'qm-dash-wide'}>
-          {dashboard === 'failed' ? m.hidden : m.loading}
-        </p>
-      )}
+    <div className="qm-dash-top">
+      {dashboard === undefined || typeof dashboard === 'object' ? <Streak days={dashboard?.streak.current} m={m} /> : null}
+      <div className="qm-dash-path" ref={pathArea}>
+        <LearnPath path={path} catalog={catalog} locale={locale} />
+      </div>
+      <div className="qm-dash-rail">
+      {/* Always there, so that each change is read out. The path shows its own state on the page. */}
+      <p role="status" className={dashboard === 'failed' ? 'qm-notice' : dashboard === undefined ? undefined : 'qm-dash-sr'}>
+        {dashboard === 'failed' ? m.hidden : dashboard === undefined ? m.loading : null}{' '}
+        <span className="qm-dash-sr">{pathStatus(path, pathMessages(locale))}</span>
+      </p>
       {dashboard === undefined && !slow ? null : (
       // Hidden, the card already looks for the next step; the page says that it is loading.
       <section className="qm-card qm-dash-next" hidden={dashboard === undefined && next === undefined} aria-labelledby="qm-next">
-        <div>
         <h2 id="qm-next" ref={nextHeading} tabIndex={-1}>
           {m.studyNext}
         </h2>
@@ -290,7 +314,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
           <>
             <p>{topic === undefined ? next.reason[locale] : `${next.reason[locale]}: ${topic}`}</p>
             <p className="qm-actions">
-              <a className="qm-button" href={studyHref(locale, next)}>
+              <a className={quiet ? 'qm-button qm-button-secondary' : 'qm-button'} href={studyHref(locale, next)}>
                 {m.start}
               </a>
               {/* aria-disabled, not disabled: the button keeps the keyboard focus. A held Enter and the second click of a double click send nothing. */}
@@ -314,23 +338,21 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
         ) : next === 'signedOut' ? (
           <SignInPrompt locale={locale} message={m.laterSignedOut} />
         ) : next === 'later' ? (
-          <StepView step={COURSES} locale={locale} m={m} />
+          <StepView step={COURSES} locale={locale} m={m} quiet={quiet} />
         ) : next === undefined && typeof dashboard === 'object' && !slow ? (
           <p role="status">{m.findingNext}</p>
         ) : (
-          <NextStep onShown={onStep} catalog={catalog} locale={locale} m={m} />
+          <FoundStep onShown={onStep} found={learning?.step} locale={locale} m={m} quiet={quiet} />
         )}
-        </div>
-        <svg aria-hidden="true" viewBox="0 0 300 220" fill="none">
-          <path d="M10 190H290M40 10V210" stroke="var(--qm-hairline)" />
-          <path d="M52 24C80 210 150 210 180 150S240 40 282 14" stroke="var(--qm-text)" strokeWidth="2" />
-          <path d="M150 210L250 10" stroke="var(--qm-accent)" strokeWidth="2" strokeDasharray="6 5" />
-          <circle cx="180" cy="150" r="6" fill="var(--qm-accent)" />
-        </svg>
       </section>
       )}
+      <ReviewToday owner={owner} items={reviews} topics={topics} locale={locale} m={m} />
+      {wide ? <IslandCard locale={locale} owner={owner} /> : null}
+      </div>
+    </div>
+    <div className="qm-dash">
       <Readiness locale={locale} catalog={catalog} lessonsOf={lessonsOf} onNoExercise={onNoExercise} />
-      {typeof dashboard === 'object' ? <Insights owner={owner} dashboard={dashboard} reviews={reviews} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} /> : null}
+      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} /> : null}
     </div>
     {/* The page needs no adaptive module, so the link is there without it. */}
     {dashboard === undefined && !slow ? null : (
@@ -339,12 +361,31 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
       </p>
     )}
     {/* Below the rest, which it would move when it comes late. */}
-    <IslandCard locale={locale} owner={owner} />
+    {wide === false ? <IslandCard locale={locale} owner={owner} /> : null}
     </>
   );
 }
 
-function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, m }: { owner: string | undefined; dashboard: Dashboard; reviews: readonly Review[]; open: readonly string[] | undefined; lessonsOf: TopicLessons; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
+const pathStatus = (path: Exclude<Path, 'signedOut'> | undefined, m: PathMessages) =>
+  path === undefined ? m.loading : path === 'failed' ? m.failed : typeof path === 'object' && !path.done ? m.progressDown : null;
+
+/** Keeps its place while the number is on its way. */
+function Streak({ days, m }: { days: number | undefined; m: DashboardMessages }) {
+  return (
+    <p className="qm-dash-streak">
+      {days === undefined ? null : (
+        <>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2c1 3.5 5.5 6 5.5 11a5.5 5.5 0 01-11 0c0-2 1-3.4 2-4.4 0 2 1 3 2 3 0-3-1-6 1.5-9.6z" />
+          </svg>
+          {m.streakNow(days)}
+        </>
+      )}
+    </p>
+  );
+}
+
+function Insights({ dashboard, open, lessonsOf, topics, locale, m }: { dashboard: Dashboard; open: readonly string[] | undefined; lessonsOf: TopicLessons; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
   const { progress, strengths, weaknesses, studyHabits, streak, examResults, examTopics } = dashboard;
   return (
     <>
@@ -352,9 +393,7 @@ function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, 
         <h2 id="qm-progress">{m.progressHeading}</h2>
         <Progress points={progress} locale={locale} m={m} />
       </section>
-      <ReviewToday owner={owner} items={reviews} topics={topics} locale={locale} m={m} />
-      <ExamResults results={examResults} lost={examTopics} topics={topics} open={open} locale={locale} m={m} />
-      <section className="qm-card qm-dash-wide" aria-labelledby="qm-habits">
+      <section className="qm-card qm-dash-habit-card" aria-labelledby="qm-habits">
         <h2 id="qm-habits">{m.habitsHeading}</h2>
         <dl className="qm-dash-habits">
           <div>
@@ -381,6 +420,7 @@ function Insights({ owner, dashboard, reviews, open, lessonsOf, topics, locale, 
           </div>
         </dl>
       </section>
+      <ExamResults results={examResults} lost={examTopics} topics={topics} open={open} locale={locale} m={m} />
       <Topics heading={m.strengths} items={strengths} topics={topics} locale={locale} m={m} strong />
       <Topics heading={m.weaknesses} items={weaknesses} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} />
     </>

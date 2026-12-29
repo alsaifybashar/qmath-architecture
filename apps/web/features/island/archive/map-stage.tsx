@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useKeepFocus } from '../keep-focus';
 import { weekNumber } from '../layout';
 import type { IslandMessages } from '../messages';
 import type { MapScene } from './map-scene';
@@ -21,6 +22,7 @@ interface Props {
 export function MapStage({ islands, onPick, onEnd, onBroken, m, a }: Props) {
   const view = useRef<HTMLDivElement>(null);
   const labels = useRef<HTMLDivElement>(null);
+  const keepFocus = useKeepFocus('qm-content');
   const [scene, setScene] = useState<MapScene>();
 
   useEffect(() => {
@@ -44,7 +46,7 @@ export function MapStage({ islands, onPick, onEnd, onBroken, m, a }: Props) {
   useEffect(() => scene?.show(islands), [scene, islands]);
 
   return (
-    <div className="qm-island-stage">
+    <div ref={keepFocus} className="qm-island-stage">
       <div ref={view} className="qm-island-view" role="group" tabIndex={0} aria-label={a.map} />
       {scene ? null : (
         <p role="status" className="qm-island-wait">

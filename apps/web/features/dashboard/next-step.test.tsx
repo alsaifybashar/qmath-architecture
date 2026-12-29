@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Loaded } from '../lessons/bundles';
 import type { Counts } from '../lessons/progress';
 import { dashboardMessages } from './messages';
-import { findNextStep, StepView, type Step } from './next-step';
+import { loadLearning, type Step } from './learning';
+import { StepView } from './next-step';
 
 const lesson = (lessonId: string, premium = false) => ({ lessonId, title: `Lesson ${lessonId}`, premium, bundlePath: `/content/v1/premium/${lessonId}.json` });
 const outline = (...chapters: ReturnType<typeof lesson>[][]) => ({ courseId: 'A', title: 'A', chapters: chapters.map((lessons, i) => ({ chapterId: `ch${i}`, title: '', lessons })) });
-const courses = (...ids: string[]) => ids.map((courseId) => ({ courseId }));
+const courses = (...ids: string[]) => ids.map((courseId) => ({ courseId, title: courseId }));
 
 interface Setup {
   counts?: Record<string, Counts> | null;
@@ -15,17 +16,18 @@ interface Setup {
   outline?: object | null;
   lesson?: Loaded<unknown>['state'];
 }
-const find = (ids: string[], { counts = {}, done = [], outline: o = outline([lesson('1'), lesson('2')], [lesson('3')]), lesson: opened = 'ok' }: Setup = {}) => {
+const find = async (ids: string[], { counts = {}, done = [], outline: o = outline([lesson('1'), lesson('2')], [lesson('3')]), lesson: opened = 'ok' }: Setup = {}) => {
   const bundle = vi.fn(async (path: string) => (path.endsWith('outline.json') ? (o ? { state: 'ok', data: o } : { state: 'error' }) : { state: opened, data: {} }));
-  return findNextStep('en', courses(...ids), {
+  const { step } = await loadLearning('en', courses(...ids), {
     counts: async () => (counts ? new Map(Object.entries(counts)) : undefined),
     done: async () => (done ? new Set(done) : undefined),
     bundle: bundle as never,
   });
+  return step;
 };
 const lessonStep = (courseId: string, id: string): Step => ({ kind: 'lesson', courseId, lessonId: id, title: `Lesson ${id}` });
 
-describe('findNextStep', () => {
+describe('the step of loadLearning', () => {
   it('starts the only course at its first lesson', async () => {
     expect(await find(['A'])).toEqual(lessonStep('A', '1'));
   });
@@ -50,7 +52,7 @@ describe('findNextStep', () => {
 
   it('sends the student to the course list when none of several is started, or only finished ones are', async () => {
     expect(await find(['A', 'B'])).toEqual({ kind: 'courses' });
-    expect(await find(['A', 'B'], { counts: { A: { done: 3, total: 3 } } })).toEqual({ kind: 'courses' });
+    expect(await find(['A', 'B'], { counts: { A: { done: 3, total: 3 } }, done: ['1', '2', '3'] })).toEqual({ kind: 'courses' });
   });
 
   it.each([
@@ -62,7 +64,7 @@ describe('findNextStep', () => {
   });
 
   it('says so when every lesson is done, but not for a course that has no lessons yet', async () => {
-    expect(await find(['A', 'B'], { counts: { A: { done: 3, total: 3 }, B: { done: 2, total: 2 } } })).toEqual({ kind: 'allDone' });
+    expect(await find(['A', 'B'], { counts: { A: { done: 3, total: 3 }, B: { done: 2, total: 2 } }, done: ['1', '2', '3'] })).toEqual({ kind: 'allDone' });
     expect(await find(['A'], { done: ['1', '2', '3'] })).toEqual({ kind: 'allDone' });
     expect(await find(['A'], { outline: outline([]) })).toEqual({ kind: 'courses' });
   });
@@ -91,5 +93,10 @@ describe('StepView', () => {
     expect(html({ kind: 'courses' })).toContain('href="/sv/courses"');
     expect(html({ kind: 'allDone' })).toContain('href="/sv/exams"');
     expect(html({ kind: 'noCourses' })).not.toContain('<a');
+  });
+
+  it('is the secondary button when the path has the main action', () => {
+    expect(html(lessonStep('A', '1'))).not.toContain('qm-button-secondary');
+    expect(renderToStaticMarkup(<StepView step={lessonStep('A', '1')} locale="en" m={dashboardMessages('en')} quiet />)).toContain('qm-button-secondary');
   });
 });

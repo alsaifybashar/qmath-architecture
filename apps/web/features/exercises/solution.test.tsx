@@ -73,7 +73,9 @@ const isOpen = () => {
   expect(section().querySelectorAll('h4')).toHaveLength(open ? 1 : 0);
   expect(button(show) !== undefined).toBe(!open && section().querySelector('.qm-exercise-result') !== null);
   const grading = section().textContent?.includes(m.grading) ?? false;
-  expect(section().textContent?.includes(m.lookFirst)).toBe(button(show) !== undefined && !grading);
+  const unread = section().textContent?.includes(examMessages('en').status.UNDETERMINED) ?? false;
+  expect(section().textContent?.includes(m.lookFirst)).toBe(button(show) !== undefined && !grading && !unread);
+  expect(section().textContent?.includes(m.writeAnew)).toBe(button(show) !== undefined && unread);
   expect(section().textContent?.includes(m.whileGrading)).toBe(button(show) !== undefined && grading);
   return open;
 };
@@ -139,6 +141,16 @@ describe('the solution after a check', () => {
     expect(isOpen()).toBe(true);
     await check(wrong);
     expect(isOpen()).toBe(false);
+  });
+
+  it('says once that an answer could not be read, and what to do', async () => {
+    for (const locale of LOCALES) {
+      await mount(<LessonExercises locale={locale} lessonId="L" />);
+      await check(unreadable);
+      expect([...(region()?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([examMessages(locale).status.UNDETERMINED, exerciseMessages(locale).writeAnew]);
+      await unmount();
+      document.body.replaceChildren();
+    }
   });
 
   it('is gone with the result when the next check fails', async () => {
@@ -212,6 +224,44 @@ describe('the button', () => {
     expect((await click(section().querySelector('h4'), 1)).defaultPrevented).toBe(false);
     expect((await click(section().querySelector('h4'), 2)).defaultPrevented).toBe(false);
   });
+});
+
+describe('the focus after a check in a lesson', () => {
+  it.each([
+    ['right', () => right, () => region()],
+    ['wrong', () => wrong, () => button(examMessages('en').retry)],
+    ['pending', () => pending, () => region()],
+  ])('is on the page when the answer is %s, from the button that goes away', async (_, reply, expected) => {
+    await mount();
+    await type('7');
+    submit = reply();
+    button(m.check)?.focus();
+    await click(button(m.check));
+    expect(button(m.check)?.hidden).toBe(true);
+    expect(document.activeElement).toBe(expected());
+  });
+
+  it('is on the feedback when "Refresh" goes away', async () => {
+    await mount();
+    await check(pending);
+    await after(300_000);
+    button(refresh)?.focus();
+    await click(button(refresh));
+    expect(button(refresh)).toBeUndefined();
+    expect(document.activeElement).toBe(region());
+  });
+});
+
+it('a held Enter makes lines in a text, and presses nothing elsewhere', async () => {
+  exercise = { exerciseId: 'E', type: 'freeText', stem: 'Stem' };
+  await mount();
+  const held = (at: Element | null | undefined) => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    at?.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(field()?.tagName).toBe('TEXTAREA');
+  expect([held(field()), held(button(m.check))]).toEqual([false, true]);
 });
 
 describe('a grade that arrives late', () => {

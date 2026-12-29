@@ -132,7 +132,7 @@ describe('the focus timer', () => {
       return Response.json(island.focus, { status: 201 });
     };
     await show(<IslandPage locale="en" />);
-    await press(m.minutes(45));
+    await press('45 min');
     await act(async () => {
       const select = document.querySelector('select') as HTMLSelectElement;
       select.value = 'T1';
@@ -548,6 +548,24 @@ describe('the focus timer', () => {
     expect(clocks()).toEqual(['25:00']);
   });
 
+  it('starts one session for two presses, and fills the bar as the time goes', async () => {
+    date = NOW;
+    let started: (response: Response) => void = () => undefined;
+    await show(<IslandPage locale="en" />);
+    start = () => new Promise<Response>((resolve) => (started = resolve)) as unknown as Response;
+    await press(m.focusStart);
+    expect(button(m.focusStart)?.getAttribute('aria-disabled')).toBe('true');
+    await press(m.focusStart);
+    expect(count('POST /api/gamification/v1/focus-sessions')).toBe(1);
+    await act(async () => started(Response.json(running(25), { status: 201 })));
+    await after(0);
+    const bar = () => document.querySelector<HTMLProgressElement>('.qm-focus-running progress');
+    expect(bar()?.max).toBe(25 * 60);
+    expect(bar()?.value).toBe(0);
+    await after(60_000);
+    expect(bar()?.value).toBe(60);
+  });
+
   it('says that the daily limit is reached before the student starts', async () => {
     island = { ...week, today: { ...week.today, selfReportedXp: 20 } };
     await show(<IslandPage locale="en" />);
@@ -556,18 +574,35 @@ describe('the focus timer', () => {
 });
 
 describe('the daily goal', () => {
-  const pressed = () => document.querySelector('[aria-labelledby=qm-goal] [aria-pressed=true]')?.getAttribute('aria-label');
+  const pressed = () => document.querySelector('[aria-labelledby=qm-goal] [aria-pressed=true]')?.textContent;
 
   it('is saved, and counts from the next island', async () => {
     await show(<IslandPage locale="en" />);
-    expect(pressed()).toBe(m.goalXp(40));
+    expect(pressed()).toBe('40 XP');
     expect(text()).toContain(m.goalNote);
     island = { ...week, dailyGoal: 70 };
-    await press(m.goalXp(70));
+    await press('70 XP');
     expect(vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]?.body).toBe('{"dailyXp":70}');
-    expect(pressed()).toBe(m.goalXp(70));
+    expect(pressed()).toBe('70 XP');
     expect(text()).toContain(m.goalSaved);
     expect(text()).toContain(m.todayXp(22, 40));
+  });
+
+  it('takes one goal at a time', async () => {
+    await show(<IslandPage locale="en" />);
+    let saved: (response: Response) => void = () => undefined;
+    const send = vi.mocked(fetch).getMockImplementation() as typeof fetch;
+    vi.mocked(fetch).mockImplementation((url, init) => {
+      const answer = send(url, init);
+      return init?.method === 'PUT' ? new Promise((resolve) => (saved = resolve)) : answer;
+    });
+    await press('70 XP');
+    expect(button('20 XP')?.getAttribute('aria-disabled')).toBe('true');
+    await press('20 XP');
+    expect(count('PUT /api/gamification/v1/goal')).toBe(1);
+    await act(async () => saved(Response.json({ dailyXp: 70 })));
+    await after(0);
+    expect(button('20 XP')?.getAttribute('aria-disabled')).toBe('false');
   });
 
   it('stays as it was when it could not be saved, and counts at once before the first XP', async () => {
@@ -575,8 +610,8 @@ describe('the daily goal', () => {
     await show(<IslandPage locale="en" />);
     expect(text()).toContain(m.goalNoteNow);
     down = true;
-    await press(m.goalXp(20));
-    expect(pressed()).toBe(m.goalXp(40));
+    await press('20 XP');
+    expect(pressed()).toBe('40 XP');
     expect(text()).toContain(m.goalFailed);
   });
 });

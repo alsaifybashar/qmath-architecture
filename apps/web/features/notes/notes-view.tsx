@@ -95,7 +95,7 @@ function List({ locale, owner }: { locale: Locale; owner: string }) {
           </p>
         </div>
       ) : null}
-      {signedOut ? <SignInPrompt locale={locale} /> : null}
+      {signedOut ? <SignInPrompt locale={locale} page={items.length === 0} /> : null}
       {typeof state === 'object' && !signedOut ? (
         <div role="alert" className="qm-notice">
           <p>{(state.code === 'MAINTENANCE' ? state.message?.[locale] : undefined) ?? m.loadFailed}</p>
@@ -113,5 +113,5 @@ function List({ locale, owner }: { locale: Locale; owner: string }) {
 
 /** `owner` comes from the session on the server; without one nothing is asked for. */
 export function NotesView({ locale, owner }: { locale: Locale; owner: string | undefined }) {
-  return owner === undefined ? <SignInPrompt locale={locale} /> : <List locale={locale} owner={owner} />;
+  return owner === undefined ? <SignInPrompt locale={locale} page /> : <List locale={locale} owner={owner} />;
 }

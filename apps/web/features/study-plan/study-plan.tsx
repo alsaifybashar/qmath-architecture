@@ -204,7 +204,7 @@ export function StudyPlan({ locale, exam, made, onClose }: { locale: Locale; exa
             {m.planAll}
           </button>
         ) : null}
-        {allDone ? <a href={practiceHref(locale, ready.exam.courseId)}>{m.practise}</a> : null}
+        {allDone ? <a className="qm-button" href={practiceHref(locale, ready.exam.courseId)}>{m.practise}</a> : null}
         <button type="button" aria-disabled={run?.state === 'busy'} onClick={close}>
           {run === undefined && ready && form ? m.cancel : m.close}
         </button>
