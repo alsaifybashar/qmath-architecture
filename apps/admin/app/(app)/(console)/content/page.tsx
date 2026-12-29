@@ -30,6 +30,9 @@ const REVIEW_PAGES = 5;
  * exam items open by ID. Each route checks the role again.
  * A save only changes the query string, which keeps form state, so each course form is keyed by the course it shows.
  */
+/** The batch action runs in this page's function, so it gets the admin routes' `maxDuration` (api.md §2.8). */
+export const maxDuration = 30;
+
 export default async function ContentPage({
   searchParams,
 }: {

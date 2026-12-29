@@ -73,7 +73,7 @@ export default async function ItemPage({
       : undefined;
   const bankId = item.body.questionId ?? itemId;
   const question =
-    item.body.itemType === 'examQuestion' || item.body.itemType === 'exercise'
+    editor && (item.body.itemType === 'examQuestion' || item.body.itemType === 'exercise')
       ? await callAdmin<S['Question'], Args>(getQuestion as Get, `/cms/question-bank/${bankId}`, {}, { params: Promise.resolve({ questionId: bankId }) })
       : undefined;
   const drawn = question?.ok === true ? savedExamples(question.body) : undefined;
