@@ -5,6 +5,8 @@ import { GET as getCourse } from '../../../../api/admin/v1/cms/courses/[courseId
 import { GET as listTemplates } from '../../../../api/admin/v1/cms/exam-templates/route';
 import { GET as getItem } from '../../../../api/admin/v1/cms/items/[itemId]/route';
 import { TemplateEditor } from '../../../../../features/cms/editor';
+import { editorMessages } from '../../../../../features/cms/editor-messages';
+import '../../../../../features/cms/editor.css';
 import { cmsMessages, errorText, outcome } from '../../../../../features/cms/messages';
 import { BLANK_TEMPLATE, draftOfTemplate, percentOf } from '../../../../../features/cms/template';
 import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
@@ -32,8 +34,9 @@ export default async function ExamTemplatesPage({
   if (course === undefined) redirect('/content');
   const cursor = typeof q.cursor === 'string' ? q.cursor : undefined;
   const page = `/content/exam-templates?course=${course}`;
-  const [m, info, list] = await Promise.all([
+  const [m, em, info, list] = await Promise.all([
     cmsMessages(),
+    editorMessages(),
     callAdmin<S['CmsCourse'], Args>(getCourse as Get, `/cms/courses/${course}`, {}, { params: Promise.resolve({ courseId: course }) }),
     callAdmin<S['CmsExamTemplatePage'], []>(listTemplates, `/cms/exam-templates?courseId=${course}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
   ]);
@@ -78,14 +81,14 @@ export default async function ExamTemplatesPage({
         <section aria-labelledby="qc-template">
           <h2 id="qc-template">{m.newTemplate}</h2>
           {/* A save changes q.ref, so the next template starts from an empty form. */}
-          <TemplateEditor key={q.ref} courseId={course} topics={info.body.topics} initial={BLANK_TEMPLATE} m={m} />
+          <TemplateEditor key={q.ref} courseId={course} topics={info.body.topics} initial={BLANK_TEMPLATE} m={m} em={em} />
         </section>
       ) : (
         <section aria-labelledby="qc-template">
           <h2 id="qc-template">
             {m.editTemplate}: <code>{editing.templateId}</code>
           </h2>
-          <TemplateEditor key={`${editing.templateId}-${editing.version}`} courseId={course} templateId={editing.templateId} topics={info.body.topics} initial={draftOfTemplate(editing)} m={m} />
+          <TemplateEditor key={`${editing.templateId}-${editing.version}`} courseId={course} templateId={editing.templateId} topics={info.body.topics} initial={draftOfTemplate(editing)} m={m} em={em} />
           <p>
             <Link href={page}>{m.newTemplate}</Link>
           </p>

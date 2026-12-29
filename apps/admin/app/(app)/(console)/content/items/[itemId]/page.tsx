@@ -9,6 +9,10 @@ import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId
 import { GET as getQuestion } from '../../../../../api/admin/v1/cms/question-bank/[questionId]/route';
 import { GET as getPreview } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/preview/route';
 import { Editor, type Draft } from '../../../../../../features/cms/editor';
+import { questionChecks } from '../../../../../../features/cms/editor-checks';
+import { editorMessages } from '../../../../../../features/cms/editor-messages';
+import { ChecksPanel, ItemHead, PathPanel, StateBadge, VersionList } from '../../../../../../features/cms/editor-panels';
+import { previewOfQuestion, QuestionPreview } from '../../../../../../features/cms/editor-preview';
 import { Examples } from '../../../../../../features/cms/examples';
 import { savedExamples } from '../../../../../../features/cms/saved-examples';
 import { cmsMessages, missingText, outcome } from '../../../../../../features/cms/messages';
@@ -17,6 +21,7 @@ import { callAdmin, requireSection } from '../../../../../../features/ops/admin-
 import { Notice } from '../../../../../../features/ops/views';
 import '../../../../../../features/ops/ops.css';
 import '../../../../../../features/cms/cms.css';
+import '../../../../../../features/cms/editor.css';
 import 'katex/dist/katex.min.css';
 import '@qmath/render/widgets.css';
 
@@ -36,7 +41,7 @@ export default async function ItemPage({
   searchParams: Promise<{ from?: string; preview?: string; cursor?: string; done?: string; error?: string; ref?: string; missing?: string; job?: string; v?: string }>;
 }) {
   const { admin } = await requireSection('content');
-  const [{ itemId }, q, m] = await Promise.all([params, searchParams, cmsMessages()]);
+  const [{ itemId }, q, m, em] = await Promise.all([params, searchParams, cmsMessages(), editorMessages()]);
   if (!ULID.test(itemId)) notFound();
   const from = typeof q.from === 'string' && VERSION.test(q.from) ? q.from : undefined;
   const preview = typeof q.preview === 'string' && VERSION.test(q.preview) ? q.preview : undefined;
@@ -68,7 +73,7 @@ export default async function ItemPage({
       : undefined;
   const bankId = item.body.questionId ?? itemId;
   const question =
-    item.body.itemType === 'examQuestion'
+    item.body.itemType === 'examQuestion' || item.body.itemType === 'exercise'
       ? await callAdmin<S['Question'], Args>(getQuestion as Get, `/cms/question-bank/${bankId}`, {}, { params: Promise.resolve({ questionId: bankId }) })
       : undefined;
   const drawn = question?.ok === true ? savedExamples(question.body) : undefined;
@@ -86,15 +91,38 @@ export default async function ItemPage({
   const job = publishJob !== undefined && (publishJob.status !== 'succeeded' || jobId !== undefined) ? publishJob : undefined;
   const templatePage = `/content/exam-templates?course=${courseId ?? ''}&edit=${itemId}`;
   const missing = missingText(m, q.missing);
-
-  return (
-    <>
-      <p>
-        <Link href="/content">{m.courses}</Link>
-      </p>
-      <h1>
+  const rows = versions.ok ? versions.body.items : [];
+  const draftVersion = rows.find((x) => x.state === 'draft')?.version;
+  const last = rows[0];
+  const chrome = {
+    crumb: <Link href="/content">{m.courses}</Link>,
+    title: (
+      <>
         {title === undefined ? <code>{itemId}</code> : `${title.en} / ${title.sv}`} <span className="qa-muted">({itemType})</span>
-      </h1>
+      </>
+    ),
+    badge: <StateBadge state={state} version={latestVersion} m={m} />,
+    savedNote:
+      last === undefined ? (
+        em.notSaved
+      ) : (
+        <>
+          <span aria-hidden="true">✓ </span>
+          {em.saved} <time dateTime={last.createdAt}>{last.createdAt}</time>
+        </>
+      ),
+    submit: editor && draftVersion !== undefined ? <WorkflowForm action="submit" itemId={itemId} version={draftVersion} label={em.submitForReview} m={m} /> : null,
+    aside: (
+      <>
+        <PathPanel state={state} em={em} />
+        <VersionList itemId={itemId} versions={rows} publishedVersion={publishedVersion} editor={editor} em={em} m={m} />
+      </>
+    ),
+    saved: [...new Set(rows.map((x) => x.locale))],
+  };
+
+  const notices = (
+    <>
       {missing.length > 0 ? (
         <div role="alert" className="qo-error">
           <p>{m.missingTitle}</p>
@@ -122,22 +150,6 @@ export default async function ItemPage({
           {m.auditRef} <code>{q.ref}</code>
         </p>
       )}
-      <dl>
-        <dt>{m.state}</dt>
-        <dd>{m.states[state] ?? state}</dd>
-        {latestVersion === undefined ? null : (
-          <>
-            <dt>{m.latestVersion}</dt>
-            <dd>{latestVersion}</dd>
-          </>
-        )}
-        {publishedVersion === undefined ? null : (
-          <>
-            <dt>{m.publishedVersion}</dt>
-            <dd>{publishedVersion}</dd>
-          </>
-        )}
-      </dl>
       {reviewer ? <p className="qa-muted">{m.codeHint}</p> : null}
       {reviewer && state === 'published' ? <WorkflowForm action="unpublish" itemId={itemId} label={m.unpublish} m={m} /> : null}
 
@@ -148,11 +160,48 @@ export default async function ItemPage({
           {m.loadFailed}
         </p>
       )}
+    </>
+  );
+
+  const asEditor = editor && itemType === 'lesson';
+  const intro = (
+    <>
+      {course === undefined ? null : course.ok ? (
+        <details>
+          <summary>{m.editLesson}</summary>
+          <EditLessonForm item={item.body} course={course.body} m={m} />
+        </details>
+      ) : (
+        <p role="alert" className="qo-error">
+          {m.loadFailed}
+        </p>
+      )}
+      <p className="qa-muted">{from === undefined ? m.newDraft : `${m.editFrom} ${from}`}</p>
+      {source !== undefined && !source.ok ? (
+        <p role="alert" className="qo-error">
+          {m.loadFailed}
+        </p>
+      ) : null}
+    </>
+  );
+  return (
+    <>
+      {asEditor ? <Editor key={from ?? 'new'} itemId={itemId} initial={initial} m={m} em={em} chrome={{ ...chrome, notices: <>{notices}{intro}</> }} /> : null}
+      {asEditor ? null : <ItemHead crumb={chrome.crumb} title={chrome.title} badge={chrome.badge} note={chrome.savedNote} actions={chrome.submit === null ? undefined : <div className="qe-primary">{chrome.submit}</div>} />}
+      {asEditor ? null : notices}
 
       {question?.ok === false ? (
         <p role="alert" className="qo-error">
           {m.loadFailed}
         </p>
+      ) : null}
+      {question?.ok === true ? (
+        <div className="qe-split">
+          <QuestionPreview q={previewOfQuestion(question.body)} em={em} title={em.previewQuestion} />
+          <div className="qe-aside">
+            <ChecksPanel checks={questionChecks(previewOfQuestion(question.body))} em={em} names={m.locales} />
+          </div>
+        </div>
       ) : null}
       {drawn === undefined ? null : drawn.examples.length > 0 ? (
         <Examples examples={drawn.examples} version={drawn.version} m={m} />
@@ -170,37 +219,20 @@ export default async function ItemPage({
         <p>
           {m.examQuestionHint} <Link href={`/content/questions?edit=${questionId ?? itemId}`}>{m.editSolution}</Link>
         </p>
-      ) : editor ? (
-        <section aria-labelledby="qc-editor">
-          {course === undefined ? null : course.ok ? (
-            <details>
-              <summary>{m.editLesson}</summary>
-              <EditLessonForm item={item.body} course={course.body} m={m} />
-            </details>
-          ) : (
-            <p role="alert" className="qo-error">
-              {m.loadFailed}
-            </p>
-          )}
-          <h2 id="qc-editor">{from === undefined ? m.newDraft : `${m.editFrom} ${from}`}</h2>
-          {source !== undefined && !source.ok ? (
-            <p role="alert" className="qo-error">
-              {m.loadFailed}
-            </p>
-          ) : null}
-          <Editor key={from ?? 'new'} itemId={itemId} initial={initial} m={m} />
-        </section>
       ) : null}
 
-      {!versions.ok ? (
-        <p role="alert" className="qo-error">
-          {m.loadFailed}
-        </p>
-      ) : versions.body.items.length === 0 ? (
-        <p>{m.noVersions}</p>
-      ) : (
-        <VersionHistory itemId={itemId} versions={versions.body.items} editor={editor} reviewer={reviewer} m={m} />
-      )}
+      {asEditor ? null : <div className="qe-side">{chrome.aside}</div>}
+      <div id="qc-history">
+        {!versions.ok ? (
+          <p role="alert" className="qo-error">
+            {m.loadFailed}
+          </p>
+        ) : versions.body.items.length === 0 ? (
+          <p>{m.noVersions}</p>
+        ) : (
+          <VersionHistory itemId={itemId} versions={versions.body.items} editor={editor} reviewer={reviewer} m={m} />
+        )}
+      </div>
       <p>
         {cursor === undefined ? null : <Link href={`/content/items/${itemId}`}>{m.firstPage}</Link>}{' '}
         {versions.ok && versions.body.nextCursor !== null ? (

@@ -9,6 +9,7 @@ vi.mock('./actions', () => ({ saveTemplate: vi.fn(), saveDraft: vi.fn(), saveQue
 
 const { cmsMessages } = await import('./messages');
 const { TemplateEditor } = await import('./editor');
+const { editorMessagesFor } = await import('./editor-messages');
 const { PublishJob } = await import('./views');
 const m = await cmsMessages();
 const COURSE = '01JTESTCMSC0VRSE0000000001';
@@ -31,7 +32,7 @@ describe('template draft', () => {
 describe('TemplateEditor', () => {
   const topics = [{ topicId: '01JTESTT0P1C0000000000000A', title: { en: 'Limits', sv: 'Gränsvärden' } }];
   const render = (templateId?: string) =>
-    renderToStaticMarkup(createElement(TemplateEditor, { courseId: COURSE, topics, ...(templateId === undefined ? {} : { templateId }), initial: draftOfTemplate(TEMPLATE), m }));
+    renderToStaticMarkup(createElement(TemplateEditor, { courseId: COURSE, topics, ...(templateId === undefined ? {} : { templateId }), initial: draftOfTemplate(TEMPLATE), m, em: editorMessagesFor('en') }));
 
   it('labels every field, limits the duration to 4 hours and groups the question types', () => {
     const html = render();
