@@ -89,6 +89,22 @@ describe('"Study next" on the loaded dashboard', () => {
     expect(href()).toBe('/en/practice/C/T');
   });
 
+  it.each([
+    ['the lesson', { body: { lessons: [{ lessonId: 'L1', courseId: 'C', title: 'L1', premium: false, topics: ['Limits'], headings: [] }] } }, '/en/courses/C/lessons/L1'],
+    ['practice when no lesson is found', undefined, '/en/practice/C/T'],
+  ])('opens %s when the student should read the lesson again first', async (_, search, target) => {
+    const again = { ...exercise, reasonCode: 'LESSON_FIRST' };
+    await show({
+      '/dashboard': { body: { ...empty, topRecommendation: again } },
+      '/recommendations': { body: { items: [again] } },
+      '/v1/exercises': { body: { items: [{ exerciseId: 'E1' }] } },
+      'catalog.json': { body: catalog(true) },
+      ...(search && { 'search.json': search }),
+    });
+    await after(0);
+    expect(href()).toBe(target);
+  });
+
   it('passes an earlier topic with only repeats left, and shows the topic that builds on it', async () => {
     const earlier = { ...exercise, recommendationId: 'R-A', id: 'A', topicId: 'A', reasonCode: 'EARLIER_TOPIC' };
     const topics = ['A', 'T'].map((topicId) => ({ topicId, title: topicId, hasExercises: true }));
