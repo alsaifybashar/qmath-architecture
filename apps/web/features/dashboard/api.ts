@@ -96,7 +96,7 @@ async function practiceCheck(items: readonly Recommendation[], catalog: Loading,
   const { data } = loaded;
   const topics = topicsById(data);
   const listed = (r: Recommendation) => data.courses.some((c) => c.courseId === r.courseId);
-  const unsure = (r: Recommendation) => r.reasonCode === 'EARLIER_TOPIC' || (r.topicId !== undefined && topics.get(r.topicId)?.hasExercises === false);
+  const unsure = (r: Recommendation) => r.reasonCode === 'EARLIER_TOPIC' || r.reasonCode === 'LESSON_FIRST' || (r.topicId !== undefined && topics.get(r.topicId)?.hasExercises === false);
   const ids = items.filter((r) => listed(r) && unsure(r)).map((r) => r.id);
   const served = ids.length === 0 ? undefined : await servedOf(ids, signal, read);
   return (r) => listed(r) && (!unsure(r) || served === undefined || served.has(r.id));

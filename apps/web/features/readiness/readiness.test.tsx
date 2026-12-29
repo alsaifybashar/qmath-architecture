@@ -91,6 +91,11 @@ describe('loadLearner', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it('counts a topic whose lesson comes first as weak too', async () => {
+    const read = content('E5');
+    expect(await loadLearner({ mastery, recommendations: recommend(['E5', 'T5', 'LESSON_FIRST']) }, read)).toEqual({ mastery: new Map([['T1', 0.5]]), open: ['T5'] });
+  });
+
   it('gives the mastery without them after one short limit, also when they hang', async () => {
     const hang = () => new Promise<never>(() => {});
     vi.useFakeTimers();
