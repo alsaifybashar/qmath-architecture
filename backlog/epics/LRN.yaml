@@ -1844,6 +1844,10 @@ tasks:
       - supabase/migrations/*_adaptive_*difficulty*.sql
       - supabase/tests/adaptive/**
       - docs/architecture/README.md
+      - apps/web/features/readiness/api.ts
+      - apps/web/features/readiness/*.test.ts
+      - apps/web/features/dashboard/api.ts
+      - apps/web/features/dashboard/*.test.ts
     inputs: [docs/architecture/README.md#5.6, docs/architecture/adr/ADR-0055-free-practice-sets.md, docs/architecture/adr/ADR-0058-solution-on-request-after-a-wrong-answer.md, docs/architecture/contracts/events.md#3]
     srs: [FR-ADP-02]
     description: >
