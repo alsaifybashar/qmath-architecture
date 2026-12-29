@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import '../../features/consent/consent.css';
 import { LanguageSwitch } from '../../components/shell/language-switch';
+import { SiteLinks } from '../../components/shell/site-links';
 import { notFoundMetadata } from '../../components/shell/not-found';
 import { ConsentBanner } from '../../features/consent/banner';
 import { isLocale } from '../../i18n/config';
@@ -32,10 +33,7 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
           </svg>
           Formla
         </a>
-        <nav aria-label={nav.main} className="qm-site-links">
-          <a href={`/${locale}/courses`}>{nav.courses}</a>
-          <a href={`/${locale}/pricing`}>{nav.pricing}</a>
-        </nav>
+        <SiteLinks locale={locale} messages={nav} />
         <LanguageSwitch locale={locale} messages={nav} />
       </header>
       <main className="qm-main">{children}</main>
