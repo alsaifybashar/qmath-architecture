@@ -5,6 +5,7 @@ import { setMaintenance } from '../../../../features/ops/actions';
 import { callAdmin, requireSection } from '../../../../features/ops/admin-call';
 import { untilToInput } from '../../../../features/ops/format';
 import { opsMessages, resultMessage } from '../../../../features/ops/messages';
+import { PageHeader } from '../../../../components/ui/ui';
 import { Notice, Status } from '../../../../features/ops/views';
 import '../../../../features/ops/ops.css';
 
@@ -17,14 +18,14 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
   const canWrite = hasAdminGroup({ adminId: admin.adminId, groups: [...admin.groups] }, ['admin-super']);
   return (
     <>
-      <h1>{title}</h1>
+      <PageHeader title={title} />
       <Notice notice={resultMessage(m, result)} />
       {!canWrite && <p className="qa-muted">{m.readOnly}</p>}
       {!list.ok ? (
         <p role="alert" className="qo-error">{m.loadFailed}</p>
       ) : (
         list.body.items.map((s) => (
-          <section key={s.module} aria-labelledby={`mt-${s.module}`}>
+          <section key={s.module} className="qo-section" style={{ marginBlockEnd: '1rem' }} aria-labelledby={`mt-${s.module}`}>
             <h2 id={`mt-${s.module}`}>
               {s.module} <Status level={s.enabled ? 'warning' : 'good'} m={m} label={s.enabled ? m.on : m.off} />
             </h2>
@@ -50,7 +51,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
                   {m.messageSv}
                   <input name="message_sv" maxLength={500} defaultValue={s.message_sv ?? ''} />
                 </label>
-                <button type="submit">{m.save}</button>
+                <button type="submit" className="qa-primary">{m.save}</button>
               </form>
             )}
           </section>
