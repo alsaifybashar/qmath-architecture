@@ -186,10 +186,10 @@ export default async function ContentPage({
           </section>
         </>
       )}
-      <details open={courses.length === 0 && list.ok}>
-        <summary>{p.newCourse}</summary>
+      <section aria-labelledby="ct-new-course">
+        <h2 id="ct-new-course">{p.newCourse}</h2>
         <CreateForm kind="course" label={m.newCourse} m={m} />
-      </details>
+      </section>
       <details>
         <summary>{p.tools}</summary>
         <form action="/content" className="qo-form" role="search">
