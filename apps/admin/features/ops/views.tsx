@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StatusBadge, type BadgeTone } from '../../components/ui/ui';
+import { ScrollTable, StatusBadge, type BadgeTone } from '../../components/ui/ui';
 import { alarmLevel, barRows, breakerLevel, formatUsd, type Level } from './format';
 import type { OpsMessages } from './messages';
 
@@ -80,7 +80,7 @@ interface ModuleRow {
 export function ModuleTable({ rows, m, caption, notReported }: { rows: readonly ModuleRow[]; m: OpsMessages; caption: ReactNode; notReported: string }) {
   const num = (v: number | undefined, unit = '') => (v === undefined ? <span className="qa-muted">{notReported}</span> : `${v}${unit}`);
   return (
-    <div className="qo-scroll">
+    <ScrollTable label={m.module}>
       <table className="qo-table">
         <caption>{caption}</caption>
         <thead>
@@ -97,7 +97,7 @@ export function ModuleTable({ rows, m, caption, notReported }: { rows: readonly 
           {rows.map((h) => (
             <tr key={h.module}>
               <th scope="row">{h.module}</th>
-              <td><Status level={alarmLevel(h.alarmState)} m={m} label={h.alarmState} /></td>
+              <td><Status level={alarmLevel(h.alarmState)} m={m} {...(h.alarmState === 'OK' || h.alarmState === 'ALARM' ? { label: h.alarmState } : {})} /></td>
               <td className="qo-num">{num(h.p95Ms === undefined ? undefined : Math.round(h.p95Ms), ' ms')}</td>
               <td className="qo-num">{num(h.errors5xx)}</td>
               <td className="qo-num">{num(h.dlqDepth)}</td>
@@ -106,6 +106,6 @@ export function ModuleTable({ rows, m, caption, notReported }: { rows: readonly 
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollTable>
   );
 }

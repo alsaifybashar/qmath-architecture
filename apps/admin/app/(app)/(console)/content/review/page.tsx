@@ -8,7 +8,7 @@ import { ReviewTable, type ReviewStep } from '../../../../../features/cms/batch'
 import { BATCH_MAX } from '../../../../../features/cms/batch-limits';
 import { entryTitle, publishText } from '../../../../../features/cms/error-text';
 import { cmsMessages } from '../../../../../features/cms/messages';
-import { pipelineMessages } from '../../../../../features/cms/pipeline-messages';
+import { pipelineText } from '../../../../../features/cms/pipeline-messages';
 import { PageHeader } from '../../../../../components/ui/ui';
 import { FollowPublish } from '../../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
@@ -42,13 +42,13 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const args = { params: Promise.resolve({ courseId: course }) };
   const review = (query: string) => callAdmin<S['CmsReviewPage'], Args>(listReview as Get, `/cms/courses/${course}/review?limit=${BATCH_MAX}${query}`, {}, args);
   const first = `/content/review?course=${course}${step === undefined ? '' : `&step=${step}`}`;
-  const [m, p, info, list, watch] = await Promise.all([
+  const [m, info, list, watch] = await Promise.all([
     cmsMessages(),
-    pipelineMessages(),
     callAdmin<S['CmsCourse'], Args>(getCourse as Get, `/cms/courses/${course}`, {}, args),
     review(`${step === undefined ? '' : `&step=${step}`}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
     watched.length === 0 ? undefined : review(`&versions=${watched.join(',')}`),
   ]);
+  const p = pipelineText(m.imports.lang);
   const roles = { adminId: admin.adminId, groups: [...admin.groups] };
   const allowed = step !== undefined && hasAdminGroup(roles, [step === 'submit' ? 'cms-editor' : 'cms-reviewer']);
   const rows = list.ok ? list.body.items : [];
@@ -100,7 +100,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       )}
       {list.ok ? (
         // The step and page in the key: ticks never carry over to another step.
-        <ReviewTable key={`${step ?? ''}.${cursor ?? ''}`} rows={rows} course={course} step={allowed ? step : undefined} base={`${first}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`} m={m} p={p} />
+        <ReviewTable key={`${step ?? ''}.${cursor ?? ''}`} rows={rows} course={course} step={allowed ? step : undefined} base={`${first}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`} m={m} />
       ) : (
         <p role="alert" className="qo-error">
           {m.loadFailed}

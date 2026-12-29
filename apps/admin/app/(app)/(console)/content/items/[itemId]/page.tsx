@@ -9,10 +9,10 @@ import { GET as getVersion } from '../../../../../api/admin/v1/cms/items/[itemId
 import { GET as getQuestion } from '../../../../../api/admin/v1/cms/question-bank/[questionId]/route';
 import { GET as getPreview } from '../../../../../api/admin/v1/cms/items/[itemId]/versions/[version]/preview/route';
 import { Editor, type Draft } from '../../../../../../features/cms/editor';
-import { questionChecks } from '../../../../../../features/cms/editor-checks';
+import { previewOfQuestion, questionChecks } from '../../../../../../features/cms/editor-checks';
 import { editorMessages } from '../../../../../../features/cms/editor-messages';
 import { ChecksPanel, ItemHead, PathPanel, StateBadge, VersionList } from '../../../../../../features/cms/editor-panels';
-import { previewOfQuestion, QuestionPreview } from '../../../../../../features/cms/editor-preview';
+import { QuestionPreview } from '../../../../../../features/cms/editor-preview';
 import { Examples } from '../../../../../../features/cms/examples';
 import { savedExamples } from '../../../../../../features/cms/saved-examples';
 import { cmsMessages, missingText, outcome } from '../../../../../../features/cms/messages';
@@ -108,7 +108,7 @@ export default async function ItemPage({
       ) : (
         <>
           <span aria-hidden="true">✓ </span>
-          {em.saved} <time dateTime={last.createdAt}>{last.createdAt}</time>
+          {em.saved} <time dateTime={last.createdAt}>{last.createdAt.slice(0, 16).replace('T', ' ')} UTC</time>
         </>
       ),
     submit: editor && draftVersion !== undefined ? <WorkflowForm action="submit" itemId={itemId} version={draftVersion} label={em.submitForReview} m={m} /> : null,

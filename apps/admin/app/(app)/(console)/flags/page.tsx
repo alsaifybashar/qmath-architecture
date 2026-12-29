@@ -3,7 +3,7 @@ import { GET as listFlags } from '../../../api/admin/v1/flags/route';
 import { setFlag } from '../../../../features/ops/actions';
 import { callAdmin, requireSection } from '../../../../features/ops/admin-call';
 import { opsMessages, resultMessage } from '../../../../features/ops/messages';
-import { PageHeader } from '../../../../components/ui/ui';
+import { PageHeader, ScrollTable } from '../../../../components/ui/ui';
 import { Notice, Status } from '../../../../features/ops/views';
 import '../../../../features/ops/ops.css';
 
@@ -21,7 +21,7 @@ export default async function FlagsPage({ searchParams }: { searchParams: Promis
       ) : flags.body.items.length === 0 ? (
         <p className="qa-muted">{m.noFlags}</p>
       ) : (
-        <div className="qo-scroll">
+        <ScrollTable label={title}>
         <table className="qo-table">
           <caption>{title}</caption>
           <thead>
@@ -44,7 +44,7 @@ export default async function FlagsPage({ searchParams }: { searchParams: Promis
             ))}
           </tbody>
         </table>
-        </div>
+        </ScrollTable>
       )}
     </>
   );

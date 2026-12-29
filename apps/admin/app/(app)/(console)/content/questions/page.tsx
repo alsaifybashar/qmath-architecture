@@ -1,3 +1,4 @@
+import { ScrollTable } from '../../../../../components/ui/ui';
 import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
 import { GET as getCourse } from '../../../../api/admin/v1/cms/courses/[courseId]/route';
@@ -170,6 +171,7 @@ export default async function QuestionsPage({
         <p>{m.noQuestions}</p>
       ) : (
         <div className="qc-scroll" role="region" aria-label={m.questionBank} tabIndex={0}>
+          <ScrollTable label={m.questionBank}>
           <table className="qo-table">
             <thead>
               <tr>
@@ -205,6 +207,7 @@ export default async function QuestionsPage({
               })}
             </tbody>
           </table>
+          </ScrollTable>
         </div>
       )}
       <p>

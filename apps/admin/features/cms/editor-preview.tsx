@@ -1,6 +1,5 @@
 'use client';
 
-import type { AdminComponents } from '@qmath/contracts/api';
 import { useState, type ReactNode } from 'react';
 import { StatusBadge } from '../../components/ui/ui';
 import type { EditorMessages } from './editor-messages';
@@ -19,19 +18,6 @@ export interface PreviewQuestion {
   solutionEn: string;
   solutionSv: string;
 }
-
-export const previewOfQuestion = (x: AdminComponents['schemas']['Question']): PreviewQuestion => ({
-  type: x.type,
-  stemEn: x.stem.en,
-  stemSv: x.stem.sv,
-  answerKey: typeof x.answerKey === 'string' ? x.answerKey : JSON.stringify(x.answerKey),
-  options: (x.options ?? []).join('\n'),
-  tolerance: x.tolerance === undefined ? '' : String(x.tolerance),
-  units: x.units ?? '',
-  hints: (x.hints ?? []).map((h) => ({ en: h.en, sv: h.sv })),
-  solutionEn: x.solution?.en ?? '',
-  solutionSv: x.solution?.sv ?? '',
-});
 
 /** The student look at desktop or phone width; the toggle is two real buttons and the frame is plain content. */
 export function StudentFrame({ label, lang, em, children }: { label: string; lang: 'en' | 'sv'; em: EditorMessages; children: ReactNode }) {

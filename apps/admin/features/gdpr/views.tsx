@@ -116,22 +116,22 @@ export function RequestCard({ r, m, v, canApprove }: { r: GdprRequest; m: GdprMe
         {m.kind[r.kind] ?? r.kind} <code>{r.requestId}</code>
       </h3>
       <dl className="qp-dl">
-        <dt>{m.userId}</dt>
+        <div><dt>{m.userId}</dt>
         <dd>
           <code>{r.userId}</code>
-        </dd>
-        <dt>{m.status}</dt>
-        <dd>{m.statuses[r.status] ?? r.status}</dd>
-        <dt>{m.requestedAt}</dt>
+        </dd></div>
+        <div><dt>{m.status}</dt>
+        <dd>{m.statuses[r.status] ?? r.status}</dd></div>
+        <div><dt>{m.requestedAt}</dt>
         <dd>
           <time dateTime={r.requestedAt}>{r.requestedAt}</time>
-        </dd>
+        </dd></div>
         {r.executeAt === undefined ? null : (
           <>
-            <dt>{m.executeAt}</dt>
+            <div><dt>{m.executeAt}</dt>
             <dd>
               <time dateTime={r.executeAt}>{r.executeAt}</time>
-            </dd>
+            </dd></div>
           </>
         )}
       </dl>

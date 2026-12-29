@@ -1,3 +1,5 @@
+import type { AdminComponents } from '@qmath/contracts/api';
+import type { PreviewQuestion } from './editor-preview';
 import { parseWidgets } from './widgets';
 
 export type CheckLevel = 'ok' | 'warn' | 'bad' | 'info';
@@ -140,3 +142,17 @@ export function templateChecks(t: TemplateInput): Check[] {
 
 /** Whether anything blocks review: a check at `bad`. */
 export const blocked = (checks: readonly Check[]) => checks.some((c) => c.level === 'bad');
+
+/** Here and not beside the preview: the server-rendered item page calls it, and cannot call into a client file. */
+export const previewOfQuestion = (x: AdminComponents['schemas']['Question']): PreviewQuestion => ({
+  type: x.type,
+  stemEn: x.stem.en,
+  stemSv: x.stem.sv,
+  answerKey: typeof x.answerKey === 'string' ? x.answerKey : JSON.stringify(x.answerKey),
+  options: (x.options ?? []).join('\n'),
+  tolerance: x.tolerance === undefined ? '' : String(x.tolerance),
+  units: x.units ?? '',
+  hints: (x.hints ?? []).map((h) => ({ en: h.en, sv: h.sv })),
+  solutionEn: x.solution?.en ?? '',
+  solutionSv: x.solution?.sv ?? '',
+});

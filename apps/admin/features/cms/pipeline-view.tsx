@@ -89,9 +89,9 @@ export function Pipeline({ course, entries, more, roles, m, p }: Props) {
                 <p className="qp-fine">{p.next.noRole(step === 'submit' ? 'cms-editor' : 'cms-reviewer')}</p>
               ) : (
                 <>
-                  <NextStepForm course={course.courseId} step={step} keys={keys} label={label} names={names(entries)} m={m} p={p} />
+                  <NextStepForm course={course.courseId} step={step} keys={keys} label={label} names={names(entries)} m={m} />
                   <p className="qp-fine">
-                    {step === 'submit' ? p.next.noCode : p.next.code} {keys.length < ('count' in next ? next.count : 0) ? p.next.more(keys.length) : null}
+                    {step === 'submit' ? null : p.next.code} {keys.length < ('count' in next ? next.count : 0) ? p.next.more(keys.length) : null}
                   </p>
                 </>
               )}
@@ -195,7 +195,7 @@ export function Pipeline({ course, entries, more, roles, m, p }: Props) {
                 : p.lessons.help(p.next.stepName[tickStep])}{' '}
           {rows.length > LESSON_CAP ? p.lessons.tooMany(LESSON_CAP) : null}
         </p>
-        <LessonsTable course={course.courseId} rows={rows.slice(0, LESSON_CAP)} step={allowed ? tickStep : undefined} allowed={allowed} names={names(entries)} m={m} p={p} />
+        <LessonsTable course={course.courseId} rows={rows.slice(0, LESSON_CAP)} step={allowed ? tickStep : undefined} allowed={allowed} names={names(entries)} m={m} />
         <p className="qp-fine">{p.lessons.liveNote}</p>
       </section>
     </div>

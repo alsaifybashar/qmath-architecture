@@ -8,14 +8,13 @@ import { batchReason } from './error-text';
 import type { CmsMessages } from './messages';
 import { LOCALES, type LessonRow, type Step } from './pipeline';
 import { StateBadge } from './pipeline-parts';
-import type { PipelineMessages } from './pipeline-messages';
+import { pipelineText } from './pipeline-messages';
 
 interface Shared {
   course: string;
   step: Step;
   names: Record<string, string>;
   m: CmsMessages;
-  p: PipelineMessages;
 }
 
 /** Runs the existing batch action. A publish moves on to the review page, which follows the jobs it queued. */
@@ -32,7 +31,8 @@ function useBatch(course: string, step: Step) {
   return { state, run, running };
 }
 
-function Outcome({ state, running, names, step, m, p }: { state: BatchState; running: boolean; names: Record<string, string>; step: Step; m: CmsMessages; p: PipelineMessages }) {
+function Outcome({ state, running, names, step, m }: { state: BatchState; running: boolean; names: Record<string, string>; step: Step; m: CmsMessages }) {
+  const p = pipelineText(m.imports.lang);
   const results = state.results ?? [];
   const waiting = results.filter((r) => r.code === 'WAITING').length;
   const done = results.filter((r) => r.ok).length;
@@ -70,6 +70,7 @@ function Outcome({ state, running, names, step, m, p }: { state: BatchState; run
 /** The one main action of the page: the next step for these versions, with a code when the step needs one. */
 export function NextStepForm({ keys, label, ...rest }: Shared & { keys: string[]; label: string }) {
   const { state, run, running } = useBatch(rest.course, rest.step);
+  const p = pipelineText(rest.m.imports.lang);
   return (
     <form action={run} className="qp-nextform">
       <input type="hidden" name="step" value={rest.step} />
@@ -78,14 +79,14 @@ export function NextStepForm({ keys, label, ...rest }: Shared & { keys: string[]
       ))}
       {rest.step === 'submit' ? null : (
         <label>
-          {rest.p.next.codeLabel}
+          {p.next.codeLabel}
           <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
         </label>
       )}
       <button type="submit" className="qa-primary" disabled={running}>
         {label}
       </button>
-      <Outcome state={state} running={running} names={rest.names} step={rest.step} m={rest.m} p={rest.p} />
+      <Outcome state={state} running={running} names={rest.names} step={rest.step} m={rest.m} />
     </form>
   );
 }
@@ -93,7 +94,8 @@ export function NextStepForm({ keys, label, ...rest }: Shared & { keys: string[]
 
 /** Lessons with a state per language. Ticking runs the next step for the ticked ones; `step` undefined means none can be ticked. */
 export function LessonsTable({ rows, step, allowed, ...rest }: Omit<Shared, 'step'> & { rows: LessonRow[]; step: Step | undefined; allowed: boolean }) {
-  const { course, m, p, names } = rest;
+  const { course, m, names } = rest;
+  const p = pipelineText(m.imports.lang);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const { state, run, running } = useBatch(course, step ?? 'submit');
   const keysOf = (r: LessonRow | undefined): string[] =>
@@ -185,7 +187,7 @@ export function LessonsTable({ rows, step, allowed, ...rest }: Omit<Shared, 'ste
         </table>
       </div>
       {step === undefined ? null : <input type="hidden" name="step" value={step} />}
-      <Outcome state={state} running={running} names={names} step={step ?? 'submit'} m={m} p={p} />
+      <Outcome state={state} running={running} names={names} step={step ?? 'submit'} m={m} />
       {count === 0 || step === undefined ? null : (
         <div className="qp-bulkbar">
           <span className="qp-bulkcount">{p.bulk.selected(count)}</span>

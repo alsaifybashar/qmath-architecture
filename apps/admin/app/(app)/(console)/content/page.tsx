@@ -7,7 +7,7 @@ import { GET as listCourses } from '../../../api/admin/v1/cms/courses/route';
 import { PageHeader } from '../../../../components/ui/ui';
 import { cmsMessages, outcome } from '../../../../features/cms/messages';
 import { collectPages } from '../../../../features/cms/pipeline';
-import { pipelineMessages } from '../../../../features/cms/pipeline-messages';
+import { pipelineText } from '../../../../features/cms/pipeline-messages';
 import { Pipeline } from '../../../../features/cms/pipeline-view';
 import { ChapterForm, CreateForm, EditCourseForm, LessonList, TopicForm } from '../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../features/ops/admin-call';
@@ -27,14 +27,14 @@ const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 /** Pages of 50 that one view reads of the review list; a larger course is shown as "at least". */
 const REVIEW_PAGES = 5;
 
+/** The batch action runs in this page's function, so it gets the admin routes' `maxDuration` (api.md §2.8). */
+export const maxDuration = 30;
+
 /**
  * One course at a time: where it stands in the pipeline, then its structure (chapters, topics, lessons). Exercises and
  * exam items open by ID. Each route checks the role again.
  * A save only changes the query string, which keeps form state, so each course form is keyed by the course it shows.
  */
-/** The batch action runs in this page's function, so it gets the admin routes' `maxDuration` (api.md §2.8). */
-export const maxDuration = 30;
-
 export default async function ContentPage({
   searchParams,
 }: {
@@ -44,11 +44,11 @@ export default async function ContentPage({
   const q = await searchParams;
   if (typeof q.open === 'string' && ULID.test(q.open.trim())) redirect(`/content/items/${q.open.trim()}`);
   const cursor = typeof q.cursor === 'string' ? q.cursor : undefined;
-  const [m, p, list] = await Promise.all([
+  const [m, list] = await Promise.all([
     cmsMessages(),
-    pipelineMessages(),
     callAdmin<CmsCoursePage, []>(listCourses, `/cms/courses${cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`}`),
   ]);
+  const p = pipelineText(m.imports.lang);
   const courses = list.ok ? list.body.items : [];
   const c = courses.find((x) => x.courseId === q.course) ?? newest(courses);
   const review =
@@ -109,7 +109,7 @@ export default async function ContentPage({
           ) : (
             <Pipeline course={c} entries={review.items} more={review.more} roles={roles} m={m} p={p} />
           )}
-          <section key={c.courseId} aria-labelledby={`course-${c.courseId}`}>
+          <section key={c.courseId} className="qp-card" aria-labelledby={`course-${c.courseId}`}>
             <h2>{p.structure}</h2>
             <p className="qa-muted">{p.structureHint}</p>
             <h3 id={`course-${c.courseId}`}>
@@ -186,7 +186,7 @@ export default async function ContentPage({
           </section>
         </>
       )}
-      <section aria-labelledby="ct-new-course">
+      <section className="qp-card" aria-labelledby="ct-new-course">
         <h2 id="ct-new-course">{p.newCourse}</h2>
         <CreateForm kind="course" label={m.newCourse} m={m} />
       </section>

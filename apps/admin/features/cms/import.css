@@ -87,3 +87,6 @@
 .qi-inner .qi-table { min-inline-size: 42rem; }
 .qi-files li > .qa-badge { justify-self: start; }
 @media (min-width: 40.01rem) { .qi-files li > .qa-badge { justify-self: end; } }
+/* The flex summary hides the native marker, so the row would not look like something that opens. */
+.qi-plan > details > summary::before { content: '▸' / ''; color: var(--qa-muted); }
+.qi-plan > details[open] > summary::before { content: '▾' / ''; }

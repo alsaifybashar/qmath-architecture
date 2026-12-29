@@ -7,7 +7,7 @@
   --qo-critical: var(--qa-bad);
 }
 
-.qo-scroll { overflow-x: auto; margin-block: 1rem; border: 1px solid var(--qa-hairline); border-radius: var(--qa-radius); background: var(--qa-surface); }
+.qo-scroll { position: relative; overflow-x: auto; contain: inline-size; margin-block: 1rem; border: 1px solid var(--qa-hairline); border-radius: var(--qa-radius); background: var(--qa-surface); }
 .qo-table { border-collapse: collapse; inline-size: 100%; min-inline-size: 36rem; }
 .qo-table caption { text-align: start; padding: 0.75rem 0.75rem 0.25rem; font-weight: 700; }
 .qo-table th, .qo-table td { text-align: start; padding: 0.5rem 0.75rem; border-block-end: 1px solid var(--qa-hairline); }

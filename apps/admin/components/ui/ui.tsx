@@ -56,3 +56,12 @@ export function PageHeader({ title, crumb, meta, actions }: { title: string; cru
     </header>
   );
 }
+
+/** A wide table scrolls by itself instead of widening the page; the keyboard reaches the scroller too. */
+export function ScrollTable({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="qo-scroll" role="group" aria-label={label} tabIndex={0}>
+      {children}
+    </div>
+  );
+}

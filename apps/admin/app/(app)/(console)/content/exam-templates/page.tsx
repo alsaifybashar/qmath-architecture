@@ -1,3 +1,4 @@
+import { ScrollTable } from '../../../../../components/ui/ui';
 import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -101,6 +102,7 @@ export default async function ExamTemplatesPage({
       ) : list.body.items.length === 0 ? (
         <p>{m.noTemplates}</p>
       ) : (
+        <ScrollTable label={m.examTemplates}>
         <table className="qo-table">
           <caption>{m.examTemplates}</caption>
           <thead>
@@ -155,6 +157,7 @@ export default async function ExamTemplatesPage({
             })}
           </tbody>
         </table>
+        </ScrollTable>
       )}
       <p>
         {cursor === undefined ? null : <Link href={page}>{m.firstPage}</Link>}{' '}

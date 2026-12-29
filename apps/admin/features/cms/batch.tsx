@@ -1,5 +1,6 @@
 'use client';
 
+import { ScrollTable } from '../../components/ui/ui';
 import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -9,7 +10,7 @@ import { batchReason, entryTitle, publishText } from './error-text';
 import type { CmsMessages } from './messages';
 import { stateOf } from './pipeline';
 import { StateBadge } from './pipeline-parts';
-import type { PipelineMessages } from './pipeline-messages';
+import { pipelineText } from './pipeline-messages';
 
 type Entry = AdminComponents['schemas']['CmsReviewEntry'];
 export type ReviewStep = 'submit' | 'approve' | 'publish';
@@ -28,7 +29,8 @@ const isRunning = (e: Entry) => e.publishJob?.status === 'queued' || e.publishJo
  * The review list. With a `step`, each row can be ticked and one press runs that step for the ticked rows in list order.
  * What a press did not reach stays ticked. `base` is this page's address, to follow the publishes it queued.
  */
-export function ReviewTable({ rows, course, step, base, m, p }: { rows: Entry[]; course: string; step: ReviewStep | undefined; base: string; m: CmsMessages; p: PipelineMessages }) {
+export function ReviewTable({ rows, course, step, base, m }: { rows: Entry[]; course: string; step: ReviewStep | undefined; base: string; m: CmsMessages }) {
+  const p = pipelineText(m.imports.lang);
   const router = useRouter();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   // The rows of the last press: a row leaves the list once its step is done, and its result still needs a name.
@@ -104,6 +106,7 @@ export function ReviewTable({ rows, course, step, base, m, p }: { rows: Entry[];
       {rows.length === 0 ? (
         <p>{m.batch.empty}</p>
       ) : (
+        <ScrollTable label={m.batch.caption}>
         <table className="qo-table">
           <caption>{m.batch.caption}</caption>
           <thead>
@@ -175,6 +178,7 @@ export function ReviewTable({ rows, course, step, base, m, p }: { rows: Entry[];
             })}
           </tbody>
         </table>
+        </ScrollTable>
       )}
 
       {step === undefined || rows.length === 0 ? null : (

@@ -296,6 +296,7 @@ test.describe('admin console: sign-in and the CMS', () => {
     await see(page.getByLabel('Random numbers')).toHaveValue('a = 2 to 9\nb = -5 to 5 step 0.5 not 0, 1');
     await see(page.getByRole('region', { name: 'Examples of version 1' })).toBeVisible();
     await page.getByRole('link', { name: /\(examQuestion\)/ }).first().click();
+    await see(page).toHaveURL(/\/content\/items\/[0-9A-Z]{26}/);
     await see(page.getByRole('heading', { name: 'Examples of version 1' })).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 720 });
   });
@@ -306,7 +307,7 @@ test.describe('admin console: sign-in and the CMS', () => {
       const tab = await browser.newPage({ baseURL: ADMIN_URL, locale, storageState: state });
       for (const path of [
         '/', '/sign-in', '/no-access', '/overview', '/users', `/users/${admin.userId}`, `/users/${admin.userId}/billing`, '/gdpr', '/billing', '/maintenance', '/health', '/flags', '/costs', '/audit',
-        '/content', `/content/items/${LESSON}`, '/content/questions', `/content/questions?edit=${QUESTION}`, `/content/questions?course=${COURSE}&lesson=${LESSON}`, `/content/exam-templates?course=${COURSE}`, `/content/review?course=${COURSE}&step=approve`, `/content/import?course=${COURSE}`,
+        '/content', `/content/items/${LESSON}`, `/content/items/${QUESTION}`, '/content/questions', `/content/questions?edit=${QUESTION}`, `/content/questions?course=${COURSE}&lesson=${LESSON}`, `/content/exam-templates?course=${COURSE}`, `/content/review?course=${COURSE}&step=approve`, `/content/import?course=${COURSE}`,
       ]) {
         await tab.goto(path, { waitUntil: 'networkidle' });
         expect(new URL(tab.url()).pathname, 'not sent elsewhere').toBe(path.split('?')[0]);

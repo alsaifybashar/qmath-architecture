@@ -1,5 +1,3 @@
-import { resolveLocale } from '@qmath/server';
-import { headers } from 'next/headers';
 import type { Group, PState, Step } from './pipeline';
 
 const en = {
@@ -51,7 +49,6 @@ const en = {
       importFirst: 'Course files become drafts. Nothing reaches students until a version is approved and published.',
     },
     code: 'Asks for one authenticator code.',
-    noCode: 'No code needed.',
     codeLabel: 'Authenticator code',
     noRole: (role: string) => `Your roles do not allow this step. It needs ${role}.`,
     stepName: { submit: 'Submit for review', approve: 'Approve', publish: 'Publish' } as Record<Step, string>,
@@ -183,7 +180,6 @@ const sv: typeof en = {
       importFirst: 'Kursfiler blir utkast. Ingenting når eleverna förrän en version är godkänd och publicerad.',
     },
     code: 'Frågar efter en kod från autentiseringsappen.',
-    noCode: 'Ingen kod behövs.',
     codeLabel: 'Kod från autentiseringsappen',
     noRole: (role: string) => `Dina roller tillåter inte detta steg. Det kräver ${role}.`,
     stepName: { submit: 'Skicka till granskning', approve: 'Godkänn', publish: 'Publicera' },
@@ -271,8 +267,7 @@ const GROUP_WORDS_SV: Record<Group, string> = { lesson: 'lektioner', exercise: '
 
 export type PipelineMessages = typeof en;
 
-export async function pipelineMessages(): Promise<PipelineMessages> {
-  return resolveLocale((await headers()).get('accept-language')) === 'sv' ? sv : en;
-}
+/** By language, not passed as a prop: some texts are functions, which a server page cannot hand to a client component. */
+export const pipelineText = (lang: 'en' | 'sv'): PipelineMessages => (lang === 'sv' ? sv : en);
 
 export const pipelineMessageSets = { en, sv };
