@@ -94,7 +94,7 @@ export function InboxView({ locale }: { locale: Locale }) {
       <p role="status">{notice}</p>
       {items.length === 0 ? (
         <div className="qm-card qm-pip-card">
-          <Pip size={96} />
+          <Pip pose="sleeping" size={96} />
           <p>{m.empty}</p>
           <a className="qm-button" href={coursesHref(locale)}>
             {shellMessages(locale).toCourses}

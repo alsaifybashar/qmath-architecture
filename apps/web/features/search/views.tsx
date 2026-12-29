@@ -83,7 +83,7 @@ export function LessonSearch({ locale, courseTitles }: { locale: Locale; courseT
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
       </label>
       <div className={none ? 'qm-card qm-pip-card' : undefined}>
-        {none ? <Pip size={96} /> : null}
+        {none ? <Pip pose="thinking" size={96} /> : null}
         <p role="status">{searching ? m.found(found.length) : null}</p>
         {none ? <p>{m.tryAgain(courseTitles.size > 0)}</p> : null}
       </div>

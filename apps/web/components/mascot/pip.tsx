@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import './pip.css';
 
-export const POSES = ['idle', 'wave', 'cheer', 'sad'] as const;
+export const POSES = ['idle', 'wave', 'cheer', 'sad', 'thinking', 'sleeping'] as const;
 export type Pose = (typeof POSES)[number];
 
 const ink = '#1e2335';
@@ -50,6 +51,23 @@ const FACES: Record<Pose, ReactNode> = {
       <path d="M51 82Q60 73 69 82" fill="none" stroke={ink} strokeWidth="4" strokeLinecap="round" />
     </>
   ),
+  thinking: (
+    <>
+      {eyes(58, 53)}
+      {cheeks(0.45)}
+      <path d="M52 78H66" stroke={ink} strokeWidth="4" strokeLinecap="round" />
+      <circle cx="98" cy="22" r="3" fill="var(--qm-muted)" />
+      <circle cx="106" cy="12" r="5" fill="var(--qm-muted)" />
+    </>
+  ),
+  sleeping: (
+    <>
+      <path d="M33 58Q44 68 55 58M65 58Q76 68 87 58" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
+      {cheeks(0.55)}
+      <ellipse cx="60" cy="77" rx="5" ry="4" fill={ink} />
+      <path d="M92 20H100L92 29H100M105 5H111L105 12H111" fill="none" stroke="var(--qm-muted)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
   wave: null,
 };
 FACES.wave = FACES.idle;
@@ -58,13 +76,15 @@ const ARMS: Record<Pose, ReactNode> = {
   idle: <>{arm(12, 84, 8, 13, 18)}{arm(108, 84, 8, 13, -18)}</>,
   wave: <>{arm(12, 84, 8, 13, 18)}{arm(110, 48, 8, 14, 32)}</>,
   cheer: <>{arm(10, 46, 8, 14, -30)}{arm(110, 46, 8, 14, 30)}</>,
+  thinking: <>{arm(12, 84, 8, 13, 18)}{arm(82, 88, 8, 13, 40)}</>,
+  sleeping: <>{arm(14, 88, 8, 13, 8)}{arm(106, 88, 8, 13, -8)}</>,
   sad: <>{arm(14, 88, 8, 13, 8)}{arm(106, 88, 8, 13, -8)}</>,
 };
 
 /** Formla's character. Decoration only: it is hidden from screen readers and never carries a message. */
 export function Pip({ pose = 'idle', size = 120 }: { pose?: Pose; size?: number }) {
   return (
-    <svg viewBox="0 0 120 132" width={size} height={(size * 132) / 120} aria-hidden="true" focusable="false" data-pose={pose}>
+    <svg viewBox="0 0 120 132" className="qm-pip" width={size} height={(size * 132) / 120} aria-hidden="true" focusable="false" data-pose={pose}>
       <ellipse cx="60" cy="125" rx="38" ry="6" fill="var(--qm-hairline)" />
       <ellipse cx="42" cy="116" rx="14" ry="8" fill="var(--qm-primary-edge)" />
       <ellipse cx="78" cy="116" rx="14" ry="8" fill="var(--qm-primary-edge)" />

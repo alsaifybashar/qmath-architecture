@@ -156,6 +156,29 @@
   color: var(--qm-primary-text);
 }
 
+/* Three pulses, then still: movement that goes on for more than 5 seconds needs a pause button. */
+[data-state='current'] > .qm-path-node::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 4px solid var(--qm-primary);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: qm-path-pulse 1500ms ease-out 3;
+}
+
+@keyframes qm-path-pulse {
+  from {
+    opacity: 0.8;
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
 [data-state='current'] > .qm-path-node svg {
   fill: currentcolor;
 }

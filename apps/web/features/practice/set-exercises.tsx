@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { Confetti } from '../../components/mascot/confetti';
 import { Pip } from '../../components/mascot/pip';
 import { useSaleMessages } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
@@ -171,6 +172,7 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
   const { saved, latest, announced, today, ended, asked } = state;
   const summary = summarise(ids, saved);
   const finished = summary !== undefined && at === ids.length;
+  const allRight = summary !== undefined && summary.graded > 0 && summary.right === summary.graded;
   useEffect(() => {
     if (finished) update(...savedAs, (saved) => ({ ...saved, unseen: false }));
   }, [finished]);
@@ -232,7 +234,8 @@ export function SetExercises({ locale, set, savedAs, due, children }: Props) {
       </ol>
       {finished ? (
         <div className="qm-set-pip">
-          <Pip pose={summary.graded > 0 && summary.right === summary.graded ? 'cheer' : 'idle'} />
+          <Pip pose={allRight ? 'cheer' : 'idle'} />
+          {allRight && saved.unseen ? <Confetti /> : null}
         </div>
       ) : null}
       <div aria-live={announced ? 'off' : 'polite'}>

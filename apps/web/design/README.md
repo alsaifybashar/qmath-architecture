@@ -18,7 +18,7 @@ A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR
 - **Type.** Nunito (variable, 400–900): 800 for headings and buttons, 600–700 for text. Nothing smaller than `--qm-text-sm`, except labels inside charts (13 px). Maths keeps its own rendering.
 - **Shared pieces:** `.qm-card`, `.qm-panel`, `.qm-number`, `.qm-notice`, `.qm-button`, `.qm-actions`, and a native `<progress>` for every meter (`--qm-meter: var(--qm-good)` for done, `var(--qm-accent)` for time or XP).
 - **Touch targets** are at least 44 px high.
-- **Motion** is short and stops under `prefers-reduced-motion`.
+- **Motion** is short, says something (right, done, start here) and stops under `prefers-reduced-motion`. Nothing moves for more than 5 seconds, and a wrong answer never moves.
 - **The mascot** is decoration: inline SVG, `aria-hidden`, never the only carrier of a message.
 - **Everything is self-hosted**: the CSP refuses any external font, image or stylesheet.
 

@@ -146,6 +146,18 @@
 
 .qm-exercise-feedback[data-result='right'] {
   --qm-look: var(--qm-good);
+
+  animation: qm-right 300ms ease-out;
+}
+
+@keyframes qm-right {
+  from {
+    transform: scale(0.96);
+  }
+
+  60% {
+    transform: scale(1.02);
+  }
 }
 
 .qm-exercise-feedback[data-result='wrong'] {

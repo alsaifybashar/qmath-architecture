@@ -61,7 +61,7 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
         <SetProblem locale={locale} problem={set.problem} onRetry={() => reload(load.fresh)} />
       ) : set.body.exercises.length === 0 ? (
         <div role="status" className="qm-exam-state">
-          <Pip pose="wave" size={96} />
+          <Pip pose="sleeping" size={96} />
           <p>{m.nothingDue}</p>
           {toDashboard}
         </div>
