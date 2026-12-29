@@ -28,7 +28,11 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 const overlock = localFont({
-  src: [400, 700, 900].map((weight) => ({ path: `../design/fonts/overlock-latin-${weight}.woff2`, weight: String(weight), style: 'normal' })),
+  src: [
+    { path: '../design/fonts/overlock-latin-400.woff2', weight: '400', style: 'normal' },
+    { path: '../design/fonts/overlock-latin-700.woff2', weight: '700', style: 'normal' },
+    { path: '../design/fonts/overlock-latin-900.woff2', weight: '900', style: 'normal' },
+  ],
   variable: '--qm-font-overlock',
   display: 'swap',
 });
