@@ -32,7 +32,7 @@ const reviewHref = (course: string, step?: Step) => `/content/review?course=${co
 export function Pipeline({ course, entries, more, roles, m, p }: Props) {
   const counts = countByGroup(entries);
   const steps = checklist(course, counts);
-  const next = nextAction(counts);
+  const next = nextAction(counts, more);
   const open = GROUPS.reduce((n, g) => n + counts[g].approved + counts[g].failed + counts[g].publishing, 0);
   const toReview = GROUPS.reduce((n, g) => n + counts[g].draft + counts[g].review, 0);
   const keys = actionKeys(entries, next, BATCH_MAX);
@@ -82,7 +82,7 @@ export function Pipeline({ course, entries, more, roles, m, p }: Props) {
           ) : (
             <>
               <h3>
-                {next.kind === 'publish' ? p.next.publish(next.count, next.group) : next.kind === 'idle' ? p.next.idle : p.next[next.kind](next.count)}
+                {next.kind === 'publish' ? p.next.publish(next.count, next.group, next.atLeast === true) : next.kind === 'idle' || next.kind === 'unknown' ? p.next[next.kind] : p.next[next.kind](next.count, next.atLeast === true)}
               </h3>
               <p>{p.next.note[next.kind]}</p>
               {step === undefined ? null : !allowed ? (
@@ -91,7 +91,7 @@ export function Pipeline({ course, entries, more, roles, m, p }: Props) {
                 <>
                   <NextStepForm course={course.courseId} step={step} keys={keys} label={label} names={names(entries)} m={m} p={p} />
                   <p className="qp-fine">
-                    {step === 'submit' ? p.next.noCode : p.next.code} {keys.length < (next.kind === 'idle' ? 0 : next.count) ? p.next.more(keys.length) : null}
+                    {step === 'submit' ? p.next.noCode : p.next.code} {keys.length < ('count' in next ? next.count : 0) ? p.next.more(keys.length) : null}
                   </p>
                 </>
               )}

@@ -45,21 +45,27 @@ const total = (c: Counts) => STATES.reduce((n, s) => n + c[s], 0);
 const publishable = (c: Counts) => c.approved + c.failed;
 
 export type Next =
-  | { kind: 'submit' | 'approve'; count: number }
-  | { kind: 'publish'; group: Group; count: number }
-  | { kind: 'wait'; count: number }
-  | { kind: 'idle' };
+  | { kind: 'submit' | 'approve'; count: number; atLeast?: true }
+  | { kind: 'publish'; group: Group; count: number; atLeast?: true }
+  | { kind: 'wait'; count: number; atLeast?: true }
+  | { kind: 'idle' }
+  | { kind: 'unknown' };
 
-/** Submit, then approve, then publish the first group that has something to publish. Publishes in flight make the rest wait. */
-export function nextAction(counts: Record<Group, Counts>): Next {
+/**
+ * Submit, then approve, then publish the first group that has something to publish. Publishes in flight make the rest wait.
+ * With `capped` (the review list was cut short) the counts are "at least", and a publish is offered only when no earlier
+ * type could hold an unseen draft, so only the first type; otherwise the answer is `unknown`.
+ */
+export function nextAction(counts: Record<Group, Counts>, capped = false): Next {
   const sum = (s: PState) => GROUPS.reduce((n, g) => n + counts[g][s], 0);
-  if (sum('draft') > 0) return { kind: 'submit', count: sum('draft') };
-  if (sum('review') > 0) return { kind: 'approve', count: sum('review') };
-  for (const group of GROUPS) {
-    if (publishable(counts[group]) > 0) return { kind: 'publish', group, count: publishable(counts[group]) };
-    if (counts[group].publishing > 0) return { kind: 'wait', count: sum('publishing') };
+  const more = capped ? ({ atLeast: true } as const) : {};
+  if (sum('draft') > 0) return { kind: 'submit', count: sum('draft'), ...more };
+  if (sum('review') > 0) return { kind: 'approve', count: sum('review'), ...more };
+  for (const [i, group] of GROUPS.entries()) {
+    if (publishable(counts[group]) > 0) return capped && i > 0 ? { kind: 'unknown' } : { kind: 'publish', group, count: publishable(counts[group]), ...more };
+    if (counts[group].publishing > 0) return { kind: 'wait', count: sum('publishing'), ...more };
   }
-  return { kind: 'idle' };
+  return capped ? { kind: 'unknown' } : { kind: 'idle' };
 }
 
 export type RowHint = { kind: 'none' | 'publishing' } | { kind: Step; count: number } | { kind: 'locked'; waitsFor: Group };
@@ -82,7 +88,7 @@ export type Checklist = Record<'create' | 'import' | 'review' | 'publish', StepS
 export function checklist(course: Pick<Course, 'state' | 'lessons'>, counts: Record<Group, Counts>): Checklist {
   const sum = (s: PState) => GROUPS.reduce((n, g) => n + counts[g][s], 0);
   const pending = GROUPS.reduce((n, g) => n + total(counts[g]), 0);
-  const imported = course.lessons.length > 0 || pending > 0;
+  const imported = pending > 0 || (course.lessons.length > 0 && course.state === 'published');
   const reviewing = sum('draft') + sum('review') > 0;
   return {
     create: 'done',
@@ -105,16 +111,19 @@ export interface LessonRow {
   cells: Record<Locale, Cell>;
 }
 
-/** A lesson version holds one language, so each language has its own cell; no cell state means nothing waits (live or not started: not reported). */
+/** A lesson version holds one language, so each language has its own cell and shows the newest version of that language; no cell state means nothing waits (live or not started: not reported). */
 export function lessonRows(course: Pick<Course, 'lessons' | 'chapters'>, entries: readonly Entry[]): LessonRow[] {
   const byLesson = new Map<string, Entry[]>();
   for (const e of entries) if (e.itemType === 'lesson') byLesson.set(e.itemId, [...(byLesson.get(e.itemId) ?? []), e]);
   return course.lessons.map((l) => {
     const cells: Record<Locale, Cell> = { sv: { state: undefined }, en: { state: undefined } };
+    const newest: Partial<Record<Locale, number>> = {};
     for (const e of byLesson.get(l.lessonId) ?? []) {
       const state = stateOf(e);
       const step = stepOf(state);
       for (const loc of e.locales) {
+        if (e.version < (newest[loc] ?? 0)) continue;
+        newest[loc] = e.version;
         cells[loc] = { state, key: keyOf(e), ...(step === undefined ? {} : { step }), ...(e.publishJob?.error === undefined ? {} : { error: e.publishJob.error }) };
       }
     }
@@ -144,7 +153,7 @@ export const failures = (entries: readonly Entry[]) => entries.filter((e) => sta
 
 /** The versions that the next action runs, in list order, at most `max`. */
 export function actionKeys(entries: readonly Entry[], next: Next, max: number): string[] {
-  if (next.kind === 'wait' || next.kind === 'idle') return [];
+  if (next.kind === 'wait' || next.kind === 'idle' || next.kind === 'unknown') return [];
   return entries
     .filter((e) => stepOf(stateOf(e)) === next.kind && (next.kind !== 'publish' || groupOf(e.itemType) === next.group))
     .slice(0, max)

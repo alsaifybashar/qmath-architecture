@@ -37,6 +37,7 @@ function Outcome({ state, running, names, step, m, p }: { state: BatchState; run
   const waiting = results.filter((r) => r.code === 'WAITING').length;
   const done = results.filter((r) => r.ok).length;
   const refused = results.filter((r) => !r.ok && r.code !== 'WAITING');
+  if (!running && state.error === undefined && results.length === 0) return null;
   return (
     <div role="status" className="qp-outcome">
       {running ? <p>{p.bulk.working}</p> : null}

@@ -21,6 +21,8 @@ type Args = [{ params: Promise<Record<string, string>> }];
 type Get = (request: Request, ...args: Args) => Promise<Response>;
 
 const inChapter = (course: CmsCoursePage['items'][number], lessonId: string) => course.chapters.some((ch) => ch.lessonIds.includes(lessonId));
+/** ULIDs sort by creation time, and the course list has no order of its own. */
+const newest = <T extends { courseId: string }>(courses: T[]): T | undefined => courses.reduce<T | undefined>((a, x) => (a === undefined || x.courseId > a.courseId ? x : a), undefined);
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 /** Pages of 50 that one view reads of the review list; a larger course is shown as "at least". */
 const REVIEW_PAGES = 5;
@@ -48,7 +50,7 @@ export default async function ContentPage({
     callAdmin<CmsCoursePage, []>(listCourses, `/cms/courses${cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`}`),
   ]);
   const courses = list.ok ? list.body.items : [];
-  const c = courses.find((x) => x.courseId === q.course) ?? courses[0];
+  const c = courses.find((x) => x.courseId === q.course) ?? newest(courses);
   const review =
     c === undefined
       ? undefined
@@ -87,6 +89,7 @@ export default async function ContentPage({
         <p>{m.noCourses}</p>
       ) : (
         <>
+          {courses.length < 2 ? null : (
           <nav aria-label={p.coursesNav}>
             <ul className="qp-switch">
               {courses.map((x) => (
@@ -98,6 +101,7 @@ export default async function ContentPage({
               ))}
             </ul>
           </nav>
+          )}
           {review === undefined || review.failed ? (
             <p role="alert" className="qo-error">
               {p.loadFailed}
@@ -106,9 +110,9 @@ export default async function ContentPage({
             <Pipeline course={c} entries={review.items} more={review.more} roles={roles} m={m} p={p} />
           )}
           <section key={c.courseId} aria-labelledby={`course-${c.courseId}`}>
-            <h2 id={`course-${c.courseId}`}>{p.structure}</h2>
+            <h2>{p.structure}</h2>
             <p className="qa-muted">{p.structureHint}</p>
-            <h3>
+            <h3 id={`course-${c.courseId}`}>
               <span lang="en">{c.title.en}</span> / <span lang="sv">{c.title.sv}</span> <span className="qa-muted">({m.states[c.state] ?? c.state})</span>
             </h3>
             {c.chapters.map((ch, i) => (

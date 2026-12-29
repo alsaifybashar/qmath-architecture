@@ -42,6 +42,21 @@ describe('nextAction', () => {
   it('is idle with nothing waiting', () => {
     expect(next()).toEqual({ kind: 'idle' });
   });
+  describe('when the review list was cut short', () => {
+    const capped = (...es: Entry[]) => nextAction(countByGroup(es), true);
+    it('says at least for counts, and for publishes of the first type', () => {
+      expect(capped(entry(1, { state: 'draft' }))).toEqual({ kind: 'submit', count: 1, atLeast: true });
+      expect(capped(entry(1, { state: 'review' }))).toEqual({ kind: 'approve', count: 1, atLeast: true });
+      expect(capped(entry(1))).toEqual({ kind: 'publish', group: 'lesson', count: 1, atLeast: true });
+      expect(capped(entry(1, { publishJob: job('queued') }))).toEqual({ kind: 'wait', count: 1, atLeast: true });
+    });
+    it('does not skip ahead to a later type, and does not call an unread list idle', () => {
+      expect(capped(entry(1, { itemType: 'exercise' }))).toEqual({ kind: 'unknown' });
+      expect(capped(entry(1, { itemType: 'examTemplate', publishJob: job('failed', 'X') }))).toEqual({ kind: 'unknown' });
+      expect(capped()).toEqual({ kind: 'unknown' });
+      expect(actionKeys([entry(1, { itemType: 'exercise' })], { kind: 'unknown' }, 40)).toEqual([]);
+    });
+  });
 });
 
 describe('rowHint', () => {
@@ -64,6 +79,10 @@ describe('checklist', () => {
     expect(checklist(course(1, 'draft'), countByGroup([entry(1)]))).toEqual({ create: 'done', import: 'done', review: 'done', publish: 'now' });
     expect(checklist(course(1, 'published'), countByGroup([]))).toEqual({ create: 'done', import: 'done', review: 'done', publish: 'done' });
   });
+  it('asks for an import, not a publish, for a draft course whose lessons have no versions', () => {
+    expect(checklist(course(2, 'draft'), countByGroup([]))).toEqual({ create: 'done', import: 'now', review: 'next', publish: 'next' });
+    expect(nextAction(countByGroup([]))).toEqual({ kind: 'idle' });
+  });
 });
 
 describe('lessonRows', () => {
@@ -76,6 +95,12 @@ describe('lessonRows', () => {
     expect(rows[0]?.cells.sv).toEqual({ state: 'draft', key: `${id(1)}.2`, step: 'submit' });
     expect(rows[1]?.cells).toEqual({ sv: { state: undefined }, en: { state: undefined } });
     expect([rows[0]?.chapter, rows[1]?.chapter]).toEqual([undefined, 1]);
+  });
+  it('shows the newest version of a language, whatever the list order', () => {
+    const course = { lessons: [{ lessonId: id(1), title: { en: '', sv: '' } }], chapters: [] };
+    const v1 = entry(1, { version: 1 });
+    const v2 = entry(1, { version: 2, state: 'draft' });
+    for (const es of [[v1, v2], [v2, v1]]) expect(lessonRows(course, es)[0]?.cells.sv).toEqual({ state: 'draft', key: `${id(1)}.2`, step: 'submit' });
   });
   it('gives a publishing version no step', () => {
     const rows = lessonRows({ lessons: [{ lessonId: id(1), title: { en: '', sv: '' } }], chapters: [] }, [entry(1, { publishJob: job('running') })]);
