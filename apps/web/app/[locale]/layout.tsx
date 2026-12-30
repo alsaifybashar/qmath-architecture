@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import '../../features/consent/consent.css';
 import { LanguageSwitch } from '../../components/shell/language-switch';
+import { SiteLinks } from '../../components/shell/site-links';
 import { notFoundMetadata } from '../../components/shell/not-found';
 import { ConsentBanner } from '../../features/consent/banner';
 import { isLocale } from '../../i18n/config';
@@ -32,6 +33,7 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
           </svg>
           Formla
         </a>
+        <SiteLinks locale={locale} messages={nav} />
         <LanguageSwitch locale={locale} messages={nav} />
       </header>
       <main className="qm-main">{children}</main>

@@ -21,7 +21,10 @@
 
 .qm-home-intro h1 {
   margin: 0;
-  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  font-size: clamp(2.75rem, 6vw, 4.5rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
 }
 
 .qm-home-intro p {
@@ -165,4 +168,67 @@
   justify-items: start;
   padding-top: var(--qm-space-4);
   border-top: 2px solid var(--qm-hairline);
+}
+
+.qm-home-trust {
+  display: grid;
+  gap: var(--qm-space-1);
+  justify-items: center;
+}
+
+.qm-home-trust span {
+  font-size: var(--qm-text-sm);
+}
+
+.qm-home .qm-card-grid {
+  counter-reset: step;
+}
+
+.qm-home .qm-card-grid h2::before {
+  content: counter(step);
+  counter-increment: step;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-right: var(--qm-space-2);
+  border-radius: 50%;
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-try {
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-bg);
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--qm-text) 12%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  .qm-home-hero,
+  .qm-try {
+    animation: qm-home-rise 0.5s ease-out both;
+  }
+
+  .qm-home .qm-card,
+  .qm-home .qm-button {
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .qm-home .qm-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes qm-home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
 }

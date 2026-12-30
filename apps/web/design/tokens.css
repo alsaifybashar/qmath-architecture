@@ -1,6 +1,6 @@
 /* Design tokens and shared classes for the student app: light and dark, one design (ADR-0060). The why is in README.md; contrast.test.ts checks the colours of every theme block. */
 :root {
-  --qm-font: var(--qm-font-nunito), ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --qm-font: var(--qm-font-overlock), ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --qm-font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
   --qm-text-sm: 0.9375rem;
   --qm-text-md: 1rem;
@@ -312,6 +312,11 @@ button[aria-disabled='true'] {
   color: var(--qm-muted);
   font-weight: 700;
   text-decoration: none;
+}
+
+.qm-site-links {
+  margin-right: auto;
+  margin-left: var(--qm-space-6);
 }
 
 .qm-site-header nav a[aria-current] {

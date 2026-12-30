@@ -262,15 +262,15 @@ describe('profile settings and account deletion', () => {
 
   it('sends a known theme with the profile and ignores an unknown one', async () => {
     route.PATCH.mockResolvedValue(json(200, {}));
-    await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'light' }));
-    expect(await (route.PATCH.mock.calls.at(-1)?.[0] as Request).json()).toMatchObject({ theme: 'light' });
+    await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'dark' }));
+    expect(await (route.PATCH.mock.calls.at(-1)?.[0] as Request).json()).toMatchObject({ theme: 'dark' });
     await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'neon' }));
     expect(await (route.PATCH.mock.calls.at(-1)?.[0] as Request).json()).not.toHaveProperty('theme');
     expect(setCookie).toHaveBeenCalledTimes(1);
-    expect(setCookie).toHaveBeenCalledWith('qm-theme', 'light', expect.objectContaining({ path: '/', maxAge: 31_536_000 }));
+    expect(setCookie).toHaveBeenCalledWith('qm-theme', 'dark', expect.objectContaining({ path: '/', maxAge: 31_536_000 }));
     setCookie.mockClear();
     route.PATCH.mockResolvedValue(json(503, { code: 'MAINTENANCE' }));
-    await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'light' }));
+    await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme: 'dark' }));
     expect(setCookie).not.toHaveBeenCalled();
   });
 
@@ -280,11 +280,11 @@ describe('profile settings and account deletion', () => {
       await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', theme }));
       return (route.PATCH.mock.calls.at(-1)?.[0] as Request).json();
     };
-    expect(await save('dark')).not.toHaveProperty('theme');
-    themeCookie = 'light';
     expect(await save('light')).not.toHaveProperty('theme');
+    themeCookie = 'dark';
+    expect(await save('dark')).not.toHaveProperty('theme');
     expect(setCookie).not.toHaveBeenCalled();
-    expect(await save('dark')).toMatchObject({ theme: 'dark' });
+    expect(await save('light')).toMatchObject({ theme: 'light' });
     expect(setCookie).toHaveBeenCalledTimes(1);
     expect(revalidatePath).toHaveBeenCalledWith('/sv/account');
   });
