@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Locale } from '../../../i18n/config';
 import { dashboardMessages } from '../../dashboard/messages';
 import { dayFormat } from '../progress/days';
@@ -28,6 +28,12 @@ export function Topics({ topics, topicOf, today, rows, locale }: TopicsProps) {
   const m = insightMessages(locale);
   const [chosen, setChosen] = useState<string>();
   const [all, setAll] = useState(false);
+  // What closes above a pressed button would move it out of view.
+  const keep = useRef<() => void>(undefined);
+  useLayoutEffect(() => {
+    keep.current?.();
+    keep.current = undefined;
+  });
   if (topics.length === 0) return null;
   let untitled = 0;
   const named: Shown[] = [...topics]
@@ -44,7 +50,9 @@ export function Topics({ topics, topicOf, today, rows, locale }: TopicsProps) {
       <h2 id="qm-topics">{m.topics}</h2>
       {met.length === 0 ? null : (
         <>
-          <p className="qm-ins-hint">{m.topicsHint}</p>
+          <p className="qm-ins-hint">
+            {m.topicsHint} {met.some((t) => t.lastFive?.length) ? m.marksHint : null}
+          </p>
           <ul className="qm-ins-topics" data-open={met.slice(0, all ? undefined : rows).some((t) => t.topicId === chosen)}>
             {met.slice(0, all ? undefined : rows).map((t) => {
               const open = t.topicId === chosen;
@@ -52,7 +60,10 @@ export function Topics({ topics, topicOf, today, rows, locale }: TopicsProps) {
               const word = t.mastery < WEAK ? m.toDo : t.mastery < STRONG ? m.onTheWay : undefined;
               return (
                 <li key={t.topicId}>
-                  <button type="button" aria-expanded={open} data-status={t.mastery < WEAK ? 'work' : t.mastery < STRONG ? 'middle' : 'strong'} onClick={() => setChosen(open ? undefined : t.topicId)}>
+                  <button type="button" aria-expanded={open} data-status={t.mastery < WEAK ? 'work' : t.mastery < STRONG ? 'middle' : 'strong'} onClick={({ currentTarget }) => {
+                    keep.current = () => currentTarget.scrollIntoView({ block: 'nearest' });
+                    setChosen(open ? undefined : t.topicId);
+                  }}>
                     <span>{t.title}</span>
                     <progress aria-hidden="true" value={t.mastery} max={1} />
                     <span>{word ? `${word}, ${masteryText(t.mastery, locale)}` : masteryText(t.mastery, locale)}</span>
@@ -69,7 +80,11 @@ export function Topics({ topics, topicOf, today, rows, locale }: TopicsProps) {
       )}
       {met.length > rows ? (
         <p>
-          <button type="button" className="qm-ins-link qm-ins-all" aria-expanded={all} onClick={() => setAll(!all)}>
+          <button type="button" className="qm-ins-link qm-ins-all" aria-expanded={all} onClick={({ currentTarget }) => {
+              // At the bottom, so that the shorter list stands above it.
+              if (all) keep.current = () => currentTarget.scrollIntoView({ block: 'end' });
+              setAll(!all);
+            }}>
             {all ? m.fewerTopics(rows) : m.allTopics(met.length)}
           </button>
         </p>

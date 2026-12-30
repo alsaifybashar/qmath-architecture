@@ -174,9 +174,14 @@ test.describe('the island of the week (ADR-0059)', () => {
         await see(topics.getByRole('button', { name: /Strong/ }).first()).not.toContainText('%');
         await topics.getByRole('button', { name: 'Show all 12 topics' }).click();
         await see(topics.getByRole('button', { name: /Strong/ })).toHaveCount(11);
-        const tries = page.getByRole('region', { name: 'First tries over time' });
+        const tries = page.getByRole('region', { name: 'Right on the first try over time' });
         await tries.getByText('Show as a table').click();
         await see(tries.getByRole('table')).toContainText('15 of 20 (75 %)');
+        await see(tries).toContainText('26 of 40');
+        // The topics stand right after the reviews and mistakes, also for the keyboard.
+        const headings = await page.locator('.qm-ins-more h2').allTextContents();
+        const from = headings.indexOf('Your numbers right now');
+        expect(headings.slice(from, from + 3)).toEqual(['Your numbers right now', 'Your topics', 'Right on the first try over time']);
         await see(page.locator('main .qm-button:not(.qm-button-secondary):visible')).toHaveCount(1);
         // The narrowest page with the timer in the third column, and with the topic beside its list.
         for (const wide of [1024, 1280]) {

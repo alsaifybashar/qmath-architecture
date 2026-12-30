@@ -5,7 +5,7 @@ import { insightMessages } from './messages';
 
 export const CHART = { width: 600, height: 200 } as const;
 /** For a chart that has a card of its own. */
-export const TALL = 480;
+export const TALL = 300;
 
 /** The frame of each chart: three lines with their values, and the first and last date below. Its numbers also stand in an `AsTable`. */
 export function Chart({ label, scale = ['100 %', '50 %', '0 %'], ends, height = CHART.height, children }: { label: string; scale?: readonly string[]; height?: number; ends: readonly [string, string]; children: ReactNode }) {
@@ -64,27 +64,30 @@ export const Fold = ({ when, title, children }: { when: boolean; title: string; 
 export function AsTable({ name, head, rows, locale }: { name: string; head: readonly string[]; rows: readonly (readonly string[])[]; locale: Locale }) {
   return (
     <Fold when title={insightMessages(locale).asTable}>
-      <table aria-label={name}>
-        <thead>
-          <tr>
-            {head.map((cell) => (
-              <th key={cell} scope="col">
-                {cell}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([first, ...cells], i) => (
-            <tr key={i}>
-              <th scope="row">{first}</th>
-              {cells.map((cell, n) => (
-                <td key={n}>{cell}</td>
+      {/* Scrolls by itself when the text is large. */}
+      <div className="qm-ins-table" role="group" aria-label={name} tabIndex={0}>
+        <table aria-label={name}>
+          <thead>
+            <tr>
+              {head.map((cell) => (
+                <th key={cell} scope="col">
+                  {cell}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(([first, ...cells], i) => (
+              <tr key={i}>
+                <th scope="row">{first}</th>
+                {cells.map((cell, n) => (
+                  <td key={n}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Fold>
   );
 }

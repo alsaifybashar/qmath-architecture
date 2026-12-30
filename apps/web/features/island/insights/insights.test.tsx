@@ -109,9 +109,9 @@ describe('the insights on the island page', () => {
     expect(rest()?.open).toBe(false);
     expect(rest()?.querySelector('summary')?.textContent).toBe(m.more);
     // The due reviews are not said twice: they stand among the numbers.
-    expect([...(rest()?.querySelectorAll('h3') ?? [])].map((h) => h.textContent)).toEqual([m.hintsTitle, m.reviews, m.mistakes, m.rightFirstHeading]);
+    expect([...(rest()?.querySelectorAll('h3') ?? [])].map((h) => h.textContent)).toEqual([m.hintsTitle, m.reviews, m.mistakes]);
     const text = rest()?.textContent;
-    for (const part of ['26 of 50', m.hintsVersus('Derivatives'), m.hintsFrom(50), '11 of 35', m.mistakesNow(24), '26 of 28', '26 of 42', m.noneYet]) expect(text).toContain(part);
+    for (const part of ['26 of 50', m.hintsVersus('Derivatives'), m.hintsFrom(50), '11 of 35', m.mistakesNow(24)]) expect(text).toContain(part);
     expect(links(rest()).slice(0, 3)).toEqual([[m.readLesson('Derivatives'), '/en/courses/C/lessons/L1'], [m.startReview, '/en/practice/review'], [m.toMistakes, '/en/mistakes']]);
   });
 

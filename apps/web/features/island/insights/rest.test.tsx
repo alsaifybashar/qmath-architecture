@@ -72,7 +72,7 @@ describe('the rest of the island page', () => {
   const d = dashboardMessages('en');
   const rest = () => document.querySelector<HTMLDetailsElement>('.qm-ins-more') as HTMLDetailsElement;
   const part = (id: string) => rest().querySelector<HTMLElement>(`[aria-labelledby="${id}"]`);
-  const parts = () => ['qm-first-tries', 'qm-weeks', 'qm-topics', 'qm-exams', 'qm-habits'].filter((id) => part(id));
+  const parts = () => ['qm-topics', 'qm-first-tries', 'qm-weeks', 'qm-exams', 'qm-habits'].filter((id) => part(id));
   const rows = () => [...(part('qm-topics')?.querySelectorAll<HTMLButtonElement>('.qm-ins-topics button') ?? [])];
   const cells = (id: string) => [...(part(id)?.querySelectorAll('tbody tr') ?? [])].map((row) => [...row.children].map((cell) => cell.textContent));
   const press = (name: string) => act(async () => [...rest().querySelectorAll('button')].find((b) => b.textContent === name)?.click());
@@ -179,6 +179,24 @@ describe('the rest of the island page', () => {
     expect(rows()).toHaveLength(first);
   });
 
+  it('has the topics right after the numbers, then the results over time', async () => {
+    await show();
+    await toggle(true);
+    expect([...rest().querySelectorAll('h2')].map((h) => h.id)).toEqual(['qm-numbers', 'qm-topics', 'qm-first-tries', 'qm-weeks', 'qm-exams', 'qm-habits']);
+    // The counts of the levels stand only with their chart.
+    expect(part('qm-numbers')?.textContent).not.toContain(m.easy);
+  });
+
+  it('counts the first tries of each level also when there is no line for any', async () => {
+    const level = (difficulty: 'easy' | 'medium' | 'hard', right: number, firstTries: number) => ({ difficulty, right, firstTries, groups: [] });
+    answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, firstTries: 10, levels: [level('easy', 7, 9), level('medium', 0, 1), level('hard', 0, 0)] });
+    await show();
+    await toggle(true);
+    expect([...(part('qm-first-tries')?.querySelectorAll('dl > div') ?? [])].map((div) => div.textContent)).toEqual([`${m.easy}7 of 9`, `${m.medium}0 of 1`, `${m.hard}${m.noneYet}`]);
+    expect(part('qm-first-tries')?.querySelector('h2')?.textContent).toBe(m.rightFirstHeading);
+    expect(part('qm-first-tries')?.querySelector('button, svg')).toBeNull();
+  });
+
   it('draws the first tries of one level, with the same numbers in a table and without a verdict', async () => {
     await show();
     await toggle(true);
@@ -222,8 +240,8 @@ describe('the rest of the island page', () => {
   });
 
   it.each([
-    ['/api/gamification/v1/progress', ['qm-first-tries', 'qm-weeks', 'qm-topics', 'qm-exams', 'qm-habits']],
-    ['/api/adaptive/v1/dashboard', ['qm-first-tries', 'qm-weeks', 'qm-topics', 'qm-habits']],
+    ['/api/gamification/v1/progress', ['qm-topics', 'qm-first-tries', 'qm-weeks', 'qm-exams', 'qm-habits']],
+    ['/api/adaptive/v1/dashboard', ['qm-topics', 'qm-first-tries', 'qm-weeks', 'qm-habits']],
     ['/api/adaptive/v1/insights', ['qm-weeks', 'qm-exams', 'qm-habits']],
   ])('leaves out only what comes from %s when it fails, and says so', async (path, left) => {
     answers[path] = () => new Response(null, { status: 503 });
@@ -259,10 +277,46 @@ describe('the rest of the island page', () => {
       Response.json({ answersAvailable: false, findings: [], reviewToday: [], topics: topics.map(({ topicId, mastery, reviewOn, lastPractisedOn }) => ({ topicId, mastery, reviewOn, lastPractisedOn })) });
     await show();
     await toggle(true);
-    expect(parts()).toEqual(['qm-weeks', 'qm-topics', 'qm-exams', 'qm-habits']);
+    expect(parts()).toEqual(['qm-topics', 'qm-weeks', 'qm-exams', 'qm-habits']);
     expect(rows().map((r) => r.textContent)).toEqual([`Integrals${m.toDo}, 12 %${m.reviewNow}`, `Continuity${islandMessages('en').strong}${m.reviewOn('Feb 1')}`]);
     await act(async () => rows()[0]?.click());
     expect(rest().querySelector('.qm-ins-topic dl')?.childElementCount).toBe(0);
+  });
+
+  it('leaves out the streak without a word when the planner is switched off, and says so in maintenance', async () => {
+    for (const [planner, said] of [[{ enabled: false }, ''], [{ maintenance: true }, m.restFailed]] as const) {
+      await show('en', { planner });
+      await toggle(true);
+      expect(part('qm-habits')?.querySelectorAll('dl > div')).toHaveLength(2);
+      expect(rest().querySelector('p[role=status]')?.textContent).toBe(said);
+    }
+    expect(asked('/planner/')).toBe(0);
+  });
+
+  it('keeps the pressed row in view, and the list above the button that shortens it', async () => {
+    wide(false);
+    answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, topics: Array.from({ length: 7 }, (_, i) => ({ ...topics[1], topicId: `N${i}` })) });
+    const seen: [string | null, unknown, number][] = [];
+    // The size of the list says that it is already the new one.
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, to) {
+      seen.push([this.textContent, to, rows().length + rest().querySelectorAll('.qm-ins-topic').length]);
+    });
+    await show();
+    await toggle(true);
+    await act(async () => rows()[2]?.click());
+    expect(seen).toEqual([[rows()[2]?.textContent, { block: 'nearest' }, 6]]);
+    await press(m.allTopics(7));
+    expect(seen).toHaveLength(1);
+    await press(m.fewerTopics(5));
+    expect(seen[1]).toEqual([m.allTopics(7), { block: 'end' }, 6]);
+  });
+
+  it('rounds the average down, so that 70 % always means strong', async () => {
+    answers['/api/adaptive/v1/dashboard'] = () => Response.json({ ...dash, progress: [{ date: '2027-01-05', mastery: 0.697 }] });
+    await show();
+    await toggle(true);
+    expect(part('qm-weeks')?.textContent).toContain(m.masteryNow(69));
+    expect(part('qm-weeks')?.textContent).not.toContain('70 %');
   });
 
   it('leaves the average out when it is a strong one, and keeps the chart', async () => {
@@ -324,7 +378,7 @@ describe('the rest of the island page', () => {
     answers['/api/planner/v1/habits'] = () => Response.json({ ...habits, longestStreak: 0 });
     answers['/api/adaptive/v1/dashboard'] = () => Response.json({ ...dash, progress: [], examResults: undefined, examTopics: undefined, studyHabits: { activeDaysLast30: 0, avgSessionMin: 0 }, streak: { current: 0, longest: 0 } });
     answers['/api/gamification/v1/progress'] = () => Response.json({ days: [], topics: [] });
-    answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, levels: steady.levels?.map((l) => ({ ...l, groups: [] })), topics: [] });
+    answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, levels: undefined, topics: [] });
     await show();
     await toggle(true);
     expect(parts()).toEqual([]);

@@ -288,7 +288,7 @@ export function MoreInsights({ insights, ...shared }: Shared & { insights: Insig
 }
 
 /** Without the answers only the reviews are known. */
-function Numbers({ insights: { mistakes, levels }, ...shared }: Shared & { insights: Insights }) {
+function Numbers({ insights: { mistakes }, ...shared }: Shared & { insights: Insights }) {
   const m = insightMessages(shared.locale);
   const { reviews } = shared;
   const count = reviewCount(reviews);
@@ -297,7 +297,7 @@ function Numbers({ insights: { mistakes, levels }, ...shared }: Shared & { insig
   return (
     <section aria-labelledby="qm-numbers">
       <h2 id="qm-numbers">{m.numbers}</h2>
-      {levels ? <p className="qm-ins-hint">{m.numbersHint}</p> : null}
+      {mistakes ? <p className="qm-ins-hint">{m.numbersHint}</p> : null}
       <div className="qm-card qm-ins-numbers">
         {reviews?.found === 'all' || count > 0 ? (
           <div>
@@ -317,19 +317,6 @@ function Numbers({ insights: { mistakes, levels }, ...shared }: Shared & { insig
               </Figure>
             )}
             {mistakes.open > 0 ? <Go action={mistakesAction(shared, m)} /> : null}
-          </div>
-        ) : null}
-        {levels ? (
-          <div>
-            <h3>{m.rightFirstHeading}</h3>
-            <dl className="qm-ins-levels">
-              {levels.map(({ difficulty, firstTries, right }) => (
-                <div key={difficulty}>
-                  <dt>{m[difficulty]}</dt>
-                  <dd>{firstTries === 0 ? m.noneYet : `${right} ${m.of(firstTries)}`}</dd>
-                </div>
-              ))}
-            </dl>
           </div>
         ) : null}
       </div>
