@@ -22,12 +22,12 @@ describe('drawParams', () => {
     const sum = Number(a) + Number(b);
     expect(drawn?.answer_key).toBe(sum);
     expect(drawn?.solution?.sv).toBe(`${a} + ${b} = ${sum}`);
-    expect(drawn?.params).toEqual({ stem: drawn?.stem, answer_key: sum, symbolic_form: null, solution: drawn?.solution, tolerance: '0.01', units: 'm', options: null, rubric: null });
+    expect(drawn?.params).toEqual({ stem: drawn?.stem, answer_key: sum, symbolic_form: null, solution: drawn?.solution, tolerance: '0.01', units: 'm', options: null, rubric: null, answer_rule: null, typical_errors: null });
   });
 
   it('keeps a question without variables exactly as it is, braces included, and stores it for the attempt', () => {
     const { type: _type, variables: _variables, ...kept } = fixed;
-    expect(drawParams([fixed], '1')).toEqual([{ ...fixed, params: kept }]);
+    expect(drawParams([fixed], '1')).toEqual([{ ...fixed, params: { ...kept, answer_rule: null, typical_errors: null } }]);
   });
 });
 
