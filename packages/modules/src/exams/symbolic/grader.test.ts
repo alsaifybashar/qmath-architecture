@@ -29,6 +29,12 @@ describe('httpSymbolicGrader', () => {
     expect(JSON.parse(String(sent[0]?.init.body))).toEqual(request);
   });
 
+  it('returns which typical error matched, and nothing when none did', async () => {
+    const { g } = grader([json(200, { verdict: 'INCORRECT', reason: null, matched: 0 }), json(200, { verdict: 'INCORRECT', reason: null, matched: null })]);
+    expect(await g.grade(request, 'c')).toEqual({ verdict: 'INCORRECT', reason: null, matched: 0 });
+    expect(await g.grade(request, 'c')).toEqual({ verdict: 'INCORRECT', reason: null });
+  });
+
   it('treats a timeout, 429 and 5xx as unavailable and opens the breaker after 5 in a row for 30 s', async () => {
     const timeout = Object.assign(new Error('timed out'), { name: 'TimeoutError' });
     const { g, sent, clock } = grader([timeout, json(503, {}), json(429, {}), json(500, {}), json(502, {})]);

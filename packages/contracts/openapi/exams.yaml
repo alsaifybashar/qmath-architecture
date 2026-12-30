@@ -411,6 +411,13 @@ components:
         stem: { type: string }
         maxScore: { type: number, minimum: 0 }
         options: { type: array, items: { type: string } }
+        grid:
+          type: object
+          description: 'Only when the answer is a matrix, a vector (one column) or a basis (a vector per column): its size. The answer is one string, with ; between cells and | between rows: 1;2|3;4 (ADR-0064).'
+          required: [rows, cols]
+          properties:
+            rows: { type: integer, minimum: 1, maximum: 5 }
+            cols: { type: integer, minimum: 1, maximum: 5 }
     ExamStarted:
       type: object
       required: [attemptId, deadline, questions]

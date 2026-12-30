@@ -2,7 +2,7 @@ import { buildEnvelope, writeOutbox } from '@qmath/events';
 import type { EnvelopeContext, Sql } from '@qmath/events';
 import type { DetailType, EventData } from '@qmath/contracts/events';
 import type { CursorKey } from '@qmath/server';
-import type { Variable, VariableQuestion } from '../../content/exam-source/index.js';
+import type { AnswerRule, TypicalError, Variable, VariableQuestion } from '../../content/exam-source/index.js';
 import { DEFAULT_PASS_RATIO, summarizeAttempt } from '../domain/exam.js';
 import { emitExams } from '../events/producers.js';
 import type { AttemptSummary, ExamItemRow, ExamMode, ExamRow, ItemGrade, ItemStatus } from '../domain/exam.js';
@@ -14,15 +14,20 @@ const DRAW = "x.question_version || '.' || x.draw";
 const ATTEMPT_COLUMNS = `x.attempt_id, x.exercise_id, x.status, x.correct, x.score, x.max_score, x.feedback, x.ai_feedback, x.created_at,
   q.solution, q.answer_key as "answerKey", q.symbolic_form as "symbolicForm", q.units, b.premium,
   ${DRAW} as draw, q.stem`;
+/**
+ * The question that an attempt kept. One kept before LRN-71 had neither a rule nor typical errors, and must not take those of
+ * a later version: they belong to another key. An attempt without a kept question follows the projection.
+ */
+const kept = (row: string) => `case when ${row}.params = '{}' then ${row}.params else '{"answer_rule": null, "typical_errors": null}'::jsonb || ${row}.params end`;
 /** The question as this attempt has it, like EXAM_ROW; topics, lesson and premium come from `b`. */
-export const EXERCISE_ROW = 'exams.question_bank b on b.item_id = x.exercise_id cross join lateral jsonb_populate_record(b, x.params) q';
+export const EXERCISE_ROW = `exams.question_bank b on b.item_id = x.exercise_id cross join lateral jsonb_populate_record(b, ${kept('x')}) q`;
 const ATTEMPTS = `exams.exercise_attempts x left join ${EXERCISE_ROW}`;
 /** Grading messages carry the question ID; an exercise attempt maps `$3` back to the items of that question (ADR-0049). */
 export const EXERCISE_OF = 'select item_id from exams.question_bank where question_id = $3';
 /** A question may also back an exercise (ADR-0049): exam items join only its exam question row. */
 const EXAM_BANK = "exams.question_bank b on b.question_id = i.question_id and b.item_type = 'examQuestion'";
 /** The question as this attempt has it: the columns kept in `params` (drawParams) replace the projection's. */
-export const EXAM_ROW = `join ${EXAM_BANK} cross join lateral jsonb_populate_record(b, i.params) q`;
+export const EXAM_ROW = `join ${EXAM_BANK} cross join lateral jsonb_populate_record(b, ${kept('i')}) q`;
 
 export async function templates(tx: Sql, courseId: string | undefined): Promise<TemplateRow[]> {
   const { rows } = await tx.query<TemplateRow>(
@@ -33,7 +38,7 @@ export async function templates(tx: Sql, courseId: string | undefined): Promise<
   return rows;
 }
 
-type BankQuestion = Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'options'> & Pick<Question, 'rubric' | 'units'> & VariableQuestion & { version: number; variables: Variable[] | null };
+type BankQuestion = Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'options'> & Pick<Question, 'rubric' | 'units'> & VariableQuestion & { version: number; variables: Variable[] | null; answer_rule: AnswerRule | null; typical_errors: TypicalError[] | null };
 export type PublishedExercise = BankQuestion & { item_id: string; premium: boolean; lastDraw: number | null; lastStem: Bilingual | null };
 
 /** The published exercise items, in the order of `ids`, with the student's newest draw of each. An exam question is never practised as one (ADR-0049). */
@@ -70,8 +75,8 @@ export async function drawnBefore(tx: Sql, userId: string, exerciseId: string, d
 
 /** The columns kept in `params`, in the names that grading uses. A question never changes its type. */
 export function questionOf(type: Question['type'], params: object): Question & SolutionSource {
-  const { answer_key: answerKey, symbolic_form: symbolicForm, ...q } = params as BankQuestion;
-  return { ...q, type, answerKey, symbolicForm, tolerance: q.tolerance === null ? null : Number(q.tolerance) };
+  const { answer_key: answerKey, symbolic_form: symbolicForm, answer_rule: answerRule = null, typical_errors: typicalErrors = null, ...q } = params as BankQuestion;
+  return { ...q, type, answerKey, symbolicForm, answerRule, typicalErrors, tolerance: q.tolerance === null ? null : Number(q.tolerance) };
 }
 
 /** Premium from exams' own copy of `subscription.changed`, never `qm:tier` (CLAUDE.md §2.6). */
@@ -84,9 +89,11 @@ export async function hasPremium(tx: Sql, userId: string): Promise<boolean> {
 }
 
 /** What `drawParams` reads of `exams.question_bank q`. */
-const BANK_COLUMNS = 'q.question_id, q.version, q.type, q.stem, q.options, q.rubric, q.answer_key, q.symbolic_form, q.solution, q.tolerance, q.units, q.variables';
+const BANK_COLUMNS = 'q.question_id, q.version, q.type, q.stem, q.options, q.rubric, q.answer_key, q.symbolic_form, q.solution, q.tolerance, q.units, q.variables, q.answer_rule, q.typical_errors';
 const numericTolerance = <T extends { tolerance: string | null }>(row: T) => ({ ...row, tolerance: row.tolerance === null ? null : Number(row.tolerance) });
-const QUESTION_KEY = 'q.type, q.answer_key as "answerKey", q.tolerance, q.units, q.symbolic_form as "symbolicForm", q.rubric';
+/** All that grading reads of a question `q`, in the names of `Question`. Postgres gives `tolerance` as text. */
+export const QUESTION_KEY = `q.type, q.answer_key as "answerKey", q.tolerance::text as tolerance, q.units, q.symbolic_form as "symbolicForm", q.rubric,
+  q.answer_rule as "answerRule", q.typical_errors as "typicalErrors"`;
 
 export interface NewAttempt {
   attemptId: string;
@@ -297,7 +304,7 @@ export async function exam(tx: Sql, userId: string, attemptId: string): Promise<
 
 export async function examItems(tx: Sql, userId: string, attemptId: string): Promise<(ExamItemRow & { premium: boolean })[]> {
   const { rows } = await tx.query<ExamItemRow & { premium: boolean }>(
-    `select i.question_id, q.type, q.stem, q.options, i.max_score, i.answer, i.status, i.score, i.feedback, i.ai_feedback, q.premium
+    `select i.question_id, q.type, q.stem, q.options, q.answer_rule, q.answer_key, i.max_score, i.answer, i.status, i.score, i.feedback, i.ai_feedback, q.premium
        from exams.attempt_items i ${EXAM_ROW}
       where i.user_id = $1 and i.attempt_id = $2 order by i.position`,
     [userId, attemptId],

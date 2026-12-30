@@ -71,4 +71,10 @@ describe('toExamQuestion', () => {
     expect(toExamQuestion({ ...row, options: ['$1$', '$2$'] }, 'sv')).toEqual({ questionId: 'q1', type: 'mc', stem: 'Välj', maxScore: 1, options: ['$1$', '$2$'] });
     expect(toExamQuestion({ ...row, options: null }, 'en')).not.toHaveProperty('options');
   });
+
+  it('carries only the size of a matrix, never the key or the rule', () => {
+    const matrix = { ...row, type: 'symbolic' as const, answer_rule: { kind: 'matrix' as const }, answer_key: '7;8|9;6' };
+    expect(toExamQuestion(matrix, 'en')).toEqual({ questionId: 'q1', type: 'symbolic', stem: 'Pick', maxScore: 1, grid: { rows: 2, cols: 2 } });
+    expect(toExamQuestion({ ...matrix, answer_rule: null }, 'en')).not.toHaveProperty('grid');
+  });
 });
