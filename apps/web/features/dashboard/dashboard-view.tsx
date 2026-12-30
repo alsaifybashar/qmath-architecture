@@ -284,11 +284,14 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
   const quiet = !learning || (typeof learning.path === 'object' && learning.path.current !== undefined);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
   const topic = next && typeof next === 'object' && next.topicId ? topics?.get(next.topicId)?.title : undefined;
+  const lessonFirst = next && typeof next === 'object' && next.reasonCode === 'LESSON_FIRST' ? next : undefined;
   const [examWants, setExamWants] = useState(false);
   const onNoExercise = useCallback(() => setExamWants(true), []);
   const weakWants = typeof dashboard === 'object' && open !== undefined && dashboard.weaknesses.some(({ topicId }) => topics?.get(topicId)?.hasExercises === false && !open.includes(topicId));
   // Only after the next step, which the student came for.
-  const lessonsOf = useTopicLessons(locale, dashboard !== undefined && next !== undefined && (examWants || weakWants));
+  const lessonsOf = useTopicLessons(locale, dashboard !== undefined && next !== undefined && (examWants || weakWants || lessonFirst !== undefined));
+  // The words say to read the lesson again, so the button opens it. Practice when it is not found.
+  const firstLesson = lessonFirst?.courseId ? lessonsOf(lessonFirst.courseId, topic)[0]?.href : undefined;
   const path = learning?.path;
   if (dashboard === 'signedOut' || path === 'signedOut') return <SignInPrompt locale={locale} page />;
   return (
@@ -314,7 +317,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
           <>
             <p>{topic === undefined ? next.reason[locale] : `${next.reason[locale]}: ${topic}`}</p>
             <p className="qm-actions">
-              <a className={quiet ? 'qm-button qm-button-secondary' : 'qm-button'} href={studyHref(locale, next)}>
+              <a className={quiet ? 'qm-button qm-button-secondary' : 'qm-button'} href={firstLesson ?? studyHref(locale, next)}>
                 {m.start}
               </a>
               {/* aria-disabled, not disabled: the button keeps the keyboard focus. A held Enter and the second click of a double click send nothing. */}
