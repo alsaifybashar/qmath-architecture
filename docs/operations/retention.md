@@ -40,7 +40,7 @@ The 7-day erasure grace ([README §11.4](../architecture/README.md#114-gdpr-righ
 
 ### Planned: signals with an answer
 
-ADR-0065 is Proposed, and none of its three signals is stored yet. The flag `exams.answer-signals` is off, and in production it stays off until the DPO has signed the DPIA with the signals.
+ADR-0065 is Proposed, and none of its three signals is stored yet. The flag `exams.answer-signals` is not built yet; it will be off by default, and in production it stays off until the DPO has signed the DPIA with the signals.
 
 - **Export:** exams' export (`packages/modules/src/exams/events/privacy.ts`) lists its columns by name, so a new column is left out until it is added there. It must name `confidence` and `mistake_kind` for exercise attempts and `seen_sec` for exam questions.
 - **Erasure:** no step of its own. The handler deletes the rows of `exams.exercise_attempts` and `exams.attempts`, `exams.attempt_items` go with their attempt, and `exams-retention` deletes what is left for tombstoned users.

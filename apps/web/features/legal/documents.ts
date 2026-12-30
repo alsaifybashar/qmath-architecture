@@ -19,8 +19,6 @@ const DPO = '[Data protection officer: name and email]';
 export const EFFECTIVE = '[Effective date]';
 // docs/operations/retention.md: plan defaults, not yet confirmed in the dashboards.
 const LOG_RETENTION = '[Log retention: to be confirmed by the DPO]';
-// ADR-0065 (Proposed): contract or consent is an open question for the DPO.
-const SIGNALS_BASIS = '[Legal basis for these three: to be decided by the DPO]';
 
 const en: Record<LegalKind, LegalDocument> = {
   privacy: {
@@ -51,14 +49,15 @@ const en: Record<LegalKind, LegalDocument> = {
       {
         heading: 'Not switched on yet: how sure you are, what went wrong and time in exams',
         blocks: [
-          'We plan to add three things that help you see what to practise. We collect none of them until they are switched on.',
+          'We plan to add three things that help you see what to practise. We collect none of them until they are switched on. This happens only after our data protection officer has approved it.',
           [
             'How sure you are: when you answer an exercise, you can say whether you are sure or unsure. This question is optional.',
-            'What went wrong: after a wrong answer to an exercise, you can say whether it was a slip, you did not know the method or you misread the question. This question is optional, and you can change or take back what you said.',
-            'Time per exam question: how many seconds each question is on your screen while the exam page is visible. This is not a question to you. The time is measured automatically, without a tap.',
+            'What went wrong: after a wrong answer to an exercise, you can say whether it was a slip, whether you did not know the method or whether you misread the question. This question is optional, and you can change or take back what you said.',
+            'Time per exam question: how many seconds each question is on your screen while the exam page is visible. We do not ask you about this. The time is measured automatically, without a tap.',
           ],
-          'Once they are switched on, we use them to show you patterns in your own work, such as a topic where you were often sure but wrong, or the exam questions that took you the most time. What you say in the two questions can also change what we suggest you do next. None of the three changes a grade, your points or an exam result.',
-          `They are saved with the answer they belong to and are included when you export your data. They are deleted with your account at the latest. ${SIGNALS_BASIS}`,
+          'Once they are switched on, we use them to show you simple counts from your own work, such as a topic where you were often sure but wrong, or the exam questions that took you the most time. What you say in the two questions can also change what we suggest you do next. None of the three changes a grade, your points or an exam result.',
+          // ADR-0065 (Proposed): contract or consent is an open question for the DPO.
+          'They are saved with the answer they belong to and are included when you export your data. They are deleted with your account at the latest. Other students and staff cannot see them in the app. Legal basis: [to be decided by the data protection officer].',
         ],
       },
       {
@@ -265,14 +264,14 @@ const sv: Record<LegalKind, LegalDocument> = {
       {
         heading: 'Inte påslaget än: hur säker du är, vad som gick fel och tid på prov',
         blocks: [
-          'Vi planerar att lägga till tre saker som hjälper dig att se vad du behöver öva på. Vi samlar inte in någon av dem förrän de har slagits på.',
+          'Vi planerar att lägga till tre saker som hjälper dig att se vad du behöver öva på. Vi samlar inte in någon av dem förrän de har slagits på. Det sker först när vårt dataskyddsombud har godkänt det.',
           [
             'Hur säker du är: när du svarar på en övning kan du ange om du är säker eller osäker. Den här frågan är frivillig.',
             'Vad som gick fel: efter ett fel svar på en övning kan du ange om det var ett slarvfel, om du inte kunde metoden eller om du läste frågan fel. Den här frågan är frivillig, och du kan ändra eller ta tillbaka det du har angett.',
-            'Tid per provfråga: hur många sekunder varje fråga visas på din skärm medan provsidan är synlig. Det här är ingen fråga till dig. Tiden mäts automatiskt, utan att du trycker på något.',
+            'Tid per provfråga: hur många sekunder varje fråga visas på din skärm medan provsidan är synlig. Vi frågar dig inte om det här. Tiden mäts automatiskt, utan att du trycker på något.',
           ],
-          'När de har slagits på använder vi dem för att visa dig mönster i ditt eget arbete, till exempel ett ämne där du ofta var säker men svarade fel, eller de provfrågor som tog längst tid för dig. Det du anger i de två frågorna kan också ändra vad vi föreslår att du gör härnäst. Ingen av de tre ändrar ett betyg, dina poäng eller ett provresultat.',
-          `De sparas tillsammans med svaret de hör till och följer med när du exporterar dina uppgifter. De raderas senast när ditt konto raderas. ${SIGNALS_BASIS}`,
+          'När de har slagits på använder vi dem för att visa dig enkla sammanräkningar av ditt eget arbete, till exempel ett ämne där du ofta var säker men svarade fel, eller de provfrågor som tog längst tid för dig. Det du anger i de två frågorna kan också ändra vad vi föreslår att du gör härnäst. Ingen av de tre ändrar ett betyg, dina poäng eller ett provresultat.',
+          'De sparas tillsammans med svaret de hör till och följer med när du exporterar dina uppgifter. De raderas senast när ditt konto raderas. Andra elever och personal kan inte se dem i appen. Rättslig grund: [beslutas av dataskyddsombudet].',
         ],
       },
       {

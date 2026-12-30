@@ -123,7 +123,7 @@ Likelihood and severity are after the listed measures. STRIDE IDs refer to [`str
 | R-12 | Breach not detected or reported late | Sentry alerts, audit log, RB-09 breach runbook with the 72 h IMY decision | Medium (one maintainer, no pen test) | High |
 | R-13 | Planned signals: a profile of a minor's mistakes and doubts is misused or feels like a judgement | Three fixed kinds and sure/unsure, no free text; only the student sees them; no admin page, event, log or analytics row has them; kept in one place and erased with the answer; plain counts, never a cause or a reproach; off until the DPO signs | Low | Medium |
 | R-14 | Planned signals: a student, often a minor, feels pressure from being timed in an exam | The privacy page says that the time is measured without a tap; the time changes no grade or exam result; at most 3 questions are shown, after the exam is finished. Open: a setting to turn it off (ADR-0065, question 2) | Medium until question 2 is answered | Low |
-| R-15 | Planned signals: a wrong conclusion from few answers | Minimum numbers before a count is shown: 10 first tries with a confidence, 3 of them sure and wrong in the topic; 10 wrong answers with a kind; at least half of the exam's questions measured. A next step only suggests, and the student can choose another exercise | Low | Low |
+| R-15 | Planned signals: a wrong conclusion from few answers | Minimum numbers before a count is shown: 10 first tries with a confidence, 3 of them sure and wrong in the topic; 10 wrong answers with a kind; at least half of the exam's questions measured. A next step has no such minimum: it can change after one or two taps. It only suggests, and the student can choose another exercise | Low | Low |
 
 ## 7. Accepted decisions and their conditions
 
@@ -156,13 +156,13 @@ The user (as PO) decided the launch scope, D-03, D-04 and D-18 (accept, with the
 10. Confirm the breach roles in README §11.7 and RB-09 while there is one maintainer (ADR-0048).
 11. ADR-0065: the legal basis of the three signals. Contract, as proposed for P2 and P3, or consent? Does it differ for students under 18?
 12. ADR-0065: may the signals be kept as long as the account, like the answers, or for a shorter time?
-13. ADR-0065: must students who already have an account be told before the flag is turned on? The privacy page names the signals before they are collected, so turning the flag on does not by itself change its text.
+13. ADR-0065: must students who already have an account be told before the flag is turned on? The privacy page says that the signals are not switched on yet, so its text must change when the flag is turned on, and the page promises to tell students in the app before a change applies.
 
-The flag `exams.answer-signals` stays off in production until questions 11 to 13 are answered. Two questions of ADR-0065 are for the owner: who the DPO is (§10), and whether the student gets a setting for the time per exam question.
+The flag `exams.answer-signals` stays off in production until questions 11 to 13 are answered. Two questions of ADR-0065 are for the owner: who the DPO is (§10), and whether the student gets a setting for the time per exam question. Until the owner answers the second question, the time per exam question is neither stored nor counted.
 
 ## 9. Residual risk and review
 
-With the conditions in §7 met, the residual risk to data subjects is judged **acceptable** by the authors. Prior consultation with IMY (Art. 36) is not proposed. The DPO confirms or rejects this in §10.
+With the conditions in §7 met, the residual risk to data subjects is judged **acceptable** by the authors. This does not cover the three planned signals (R-13 to R-15). Prior consultation with IMY (Art. 36) is not proposed. The DPO confirms or rejects this in §10.
 
 Review this DPIA before the tutor, billing or `exams.answer-signals` is turned on, at 1,000 registered students, after any SEV1 that involves personal data, and at least yearly.
 

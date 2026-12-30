@@ -100,16 +100,15 @@ describe('the privacy policy names what an exercise answer carries (LRN-58)', ()
 
 describe('the privacy policy names the three signals before they are collected (LRN-83, ADR-0065)', () => {
   it.each([
-    ['en', 'Not switched on yet', /optional/, 'none of them until they are switched on', 'measured automatically, without a tap', /export your data.*deleted with your account at the latest/],
-    ['sv', 'Inte påslaget än', /frivillig/, 'inte in någon av dem förrän de har slagits på', 'mäts automatiskt, utan att du trycker', /exporterar dina uppgifter.*raderas senast när ditt konto raderas/],
-  ] as const)('calls only the two questions optional and leaves the legal basis open (%s)', (locale, heading, optional, notYet, noTap, keptUntil) => {
+    ['en', 'Not switched on yet', ['How sure you are:', 'What went wrong:', 'Time per exam question:'], /optional/, 'none of them until they are switched on. This happens only after our data protection officer', 'measured automatically, without a tap', /export your data.*deleted with your account at the latest.*Legal basis: \[/],
+    ['sv', 'Inte påslaget än', ['Hur säker du är:', 'Vad som gick fel:', 'Tid per provfråga:'], /frivillig/, 'inte in någon av dem förrän de har slagits på. Det sker först när vårt dataskyddsombud', 'mäts automatiskt, utan att du trycker', /exporterar dina uppgifter.*raderas senast när ditt konto raderas.*Rättslig grund: \[/],
+  ] as const)('calls only the two questions optional and leaves the legal basis open (%s)', (locale, heading, openings, optional, notYet, noTap, keptUntil) => {
     const blocks = legalDocument(locale, 'privacy').sections.find((s) => s.heading.startsWith(heading))?.blocks ?? [];
     const signals = blocks.find((b) => typeof b !== 'string') ?? [];
-    expect(signals).toHaveLength(3);
+    expect([...signals].map((item) => item.slice(0, item.indexOf(':') + 1))).toEqual(openings);
     expect(blocks.flat().filter((text) => optional.test(text))).toEqual(signals.slice(0, 2));
     expect(blocks[0]).toContain(notYet);
     expect(signals[2]).toContain(noTap);
     expect(blocks.at(-1)).toMatch(keptUntil);
-    expect(blocks.at(-1)).toContain('[Legal basis');
   });
 });
