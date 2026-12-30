@@ -343,7 +343,8 @@ button[aria-disabled='true'] {
   padding: var(--qm-space-4) var(--qm-gutter) 3.5rem;
 }
 
-.qm-main p {
+.qm-main p,
+.qm-exercise :is(ul, ol) {
   max-width: 70ch;
 }
 
