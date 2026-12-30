@@ -44,10 +44,11 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                   {home.signIn}
                 </a>
               </p>
-              <p>
+              <p className="qm-home-trust">
                 <a className="qm-home-browse" href={`/${locale}/courses`}>
                   {home.browseCourses}
                 </a>
+                <span>{home.trust}</span>
               </p>
             </>
           )}

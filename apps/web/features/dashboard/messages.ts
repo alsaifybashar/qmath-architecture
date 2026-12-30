@@ -18,6 +18,8 @@ export interface DashboardMessages {
   reviewIntro: string;
   startReview: string;
   progressHeading: string;
+  progressFold: string;
+  foldTeaser: (activeDays: number) => string;
   progressLabel: (first: string, last: string, from: number, to: number) => string;
   noProgress: string;
   examsHeading: string;
@@ -66,6 +68,8 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     reviewIntro: 'A short practice now helps you remember.',
     startReview: 'Start the review',
     progressHeading: 'Progress over time',
+    progressFold: 'Your progress',
+    foldTeaser: (n) => `${n} of the last 30 days`,
     progressLabel: (a, b, from, to) => `Mastery from ${a} to ${b}: ${from} % to ${to} %`,
     noProgress: 'This chart is updated overnight. It appears the day after you start studying.',
     examsHeading: 'Exam results',
@@ -110,6 +114,8 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     reviewIntro: 'Öva en kort stund nu, så minns du bättre.',
     startReview: 'Starta repetitionen',
     progressHeading: 'Framsteg över tid',
+    progressFold: 'Dina framsteg',
+    foldTeaser: (n) => `${n} av de senaste 30 dagarna`,
     progressLabel: (a, b, from, to) => `Behärskning från ${a} till ${b}: ${from} % till ${to} %`,
     noProgress: 'Diagrammet uppdateras under natten. Det visas dagen efter att du har börjat plugga.',
     examsHeading: 'Provresultat',

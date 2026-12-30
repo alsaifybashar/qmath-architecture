@@ -6,11 +6,14 @@
   "nav": {
     "language": "Language",
     "english": "English",
-    "swedish": "Svenska"
+    "swedish": "Svenska",
+    "courses": "Courses",
+    "pricing": "Pricing",
+    "main": "Site"
   },
   "home": {
-    "heading": "Learn maths at your own pace",
-    "lead": "Lessons, exercises and exams in English and Swedish. An account is free.",
+    "heading": "Maths that finally makes sense",
+    "lead": "Lessons, exercises and exams for university maths, in English and Swedish. Free to use.",
     "createAccount": "Create account",
     "signIn": "Sign in",
     "dashboard": "Go to your dashboard",
@@ -30,18 +33,19 @@
     },
     "points": [
       {
-        "title": "Lessons",
+        "title": "Read a lesson",
         "text": "Clear explanations, one step at a time. You can read them without an account."
       },
       {
-        "title": "Exercises",
+        "title": "Practise",
         "text": "Check your answers as you go and see the solution step by step."
       },
       {
-        "title": "Exams",
+        "title": "Take exams",
         "text": "Practise against the clock and get feedback on your answers."
       }
-    ]
+    ],
+    "trust": "No card needed · English and Swedish"
   },
   "legal": {
     "nav": "Legal",

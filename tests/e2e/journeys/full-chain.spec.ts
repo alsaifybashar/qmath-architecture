@@ -5,7 +5,7 @@ import { freshTotp, signInAdmin, takeOffline } from '../support/admin.js';
 import { ADMIN_URL, SETTLE, WEB_URL, adminIsUp, hasLocalStack, localStack, postInternal, pump, webIsUp, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
 import { test } from '../support/test.js';
-import { see, signUp } from './journey.js';
+import { openProgress, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -287,6 +287,7 @@ test.describe('full chain: import → review → publish → lesson → exam →
     await expect(async () => {
       await pump(stack);
       await student.goto('/en/dashboard');
+      await openProgress(student);
       await expect(student.getByRole('progressbar', { name: EXERCISES[0]?.topic ?? '', exact: true })).toBeVisible();
       await expect(student.getByRole('region', { name: 'Study habits' })).toContainText('1 day');
       await student.goto('/en/island/progress');
@@ -301,6 +302,7 @@ test.describe('full chain: import → review → publish → lesson → exam →
     // Only this job writes the series (README §5.6): on the first day the section still says it is empty.
     expect((await postInternal(stack, 'jobs', 'adaptive-reconcile')).status).toBe(200);
     await student.goto('/en/dashboard');
+    await openProgress(student);
     await see(student.getByRole('region', { name: 'Progress over time' })).toContainText('% mastery');
   });
 
