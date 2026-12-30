@@ -2,9 +2,9 @@ import type { ModuleKey } from '@qmath/modules';
 
 export type SectionKey = 'dashboard' | 'courses' | 'exams' | 'planner' | 'tutor' | 'island' | 'inbox';
 
-/** The app's top-level sections, in navigation order (the first four are the phone's tabs), with the module whose availability gates each. */
-export const SECTIONS: readonly { key: SectionKey; module: ModuleKey }[] = [
-  { key: 'dashboard', module: 'adaptive' },
+/** The app's top-level sections, in navigation order (the first four are the phone's tabs), with the module whose availability gates each; the dashboard works with every module down. */
+export const SECTIONS: readonly { key: SectionKey; module?: ModuleKey }[] = [
+  { key: 'dashboard' },
   { key: 'courses', module: 'content' },
   { key: 'exams', module: 'exams' },
   { key: 'island', module: 'gamification' },
