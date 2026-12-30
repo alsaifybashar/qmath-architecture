@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseClientConfig } from '../../components/shell/client-config';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import { dashboardMessages } from '../dashboard/messages';
+import { reopenStudy } from './focus/store';
 import { IslandView } from './island-view';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/island' }));
@@ -19,12 +20,13 @@ const catalog = (hasExercises: boolean) => ({ locale: 'en', courses: [{ courseId
 const outline = (...ids: string[]) => ({ courseId: 'C', title: 'C', chapters: [{ chapterId: 'K', title: 'K', lessons: ids.map((lessonId) => ({ lessonId, title: `Title ${lessonId}` })) }] });
 
 /** An answer after `ms`, or one that never comes. A path without one is a 404. */
-type Answer = { body?: unknown; ms?: number; hangs?: true };
+type Answer = { body?: unknown; status?: number; ms?: number; hangs?: true };
 
 describe('"Study next" on the island page', () => {
   let root: Root;
   let answers: Record<string, Answer>;
   let asked: string[];
+  let sent: unknown[];
   const card = () => document.querySelector('.qm-ins-next');
   const text = () => card()?.textContent ?? '';
   const href = () => card()?.querySelector('a')?.getAttribute('href');
@@ -49,13 +51,15 @@ describe('"Study next" on the island page', () => {
       return limit.signal;
     });
     asked = [];
+    sent = [];
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       asked.push(url);
+      if (typeof init?.body === 'string') sent.push(JSON.parse(init.body));
       const [, a] = Object.entries(answers).find(([path]) => url.split('?')[0]?.endsWith(path)) ?? [];
       return new Promise<Response>((resolve, reject) => {
         init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
         if (a?.hangs) return;
-        const answer = () => resolve(a ? (a.body === undefined ? new Response(null, { status: 204 }) : Response.json(a.body)) : new Response(null, { status: 404 }));
+        const answer = () => resolve(a ? (a.body === undefined ? new Response(null, { status: a.status ?? 204 }) : Response.json(a.body)) : new Response(null, { status: 404 }));
         if (a?.ms) setTimeout(answer, a.ms);
         else answer();
       });
@@ -76,11 +80,61 @@ describe('"Study next" on the island page', () => {
     expect(href()).toBe('/en/courses/C/lessons/EN');
   });
 
-  it('suggests no lesson to a student who put the recommendation off, only the courses', async () => {
+  const later = () => card()?.querySelector('button');
+  const press = () => act(async () => later()?.click());
+
+  it('puts the recommendation off until tomorrow, says that it is working, and shows the next one that opens', async () => {
+    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L1') } }, '/recommendations': { body: { items: [lesson('L1'), lesson('SV'), lesson('L2')] } }, '/dismiss': { ms: 300 }, 'outline.json': { body: outline('L1', 'L2') } });
+    await after(0);
+    expect(later()?.textContent).toBe(m.later);
+    await press();
+    await press();
+    expect(later()?.getAttribute('aria-disabled')).toBe('true');
+    expect(card()?.querySelector('[role=status]')?.textContent).toBe(m.findingNext);
+    await after(300);
+    expect(asked.filter((url) => url.includes('/dismiss'))).toEqual(['/api/adaptive/v1/recommendations/R-L1/dismiss']);
+    expect(sent).toEqual([{ snoozeDays: 1 }]);
+    expect(href()).toBe('/en/courses/C/lessons/L2');
+    expect(document.activeElement?.id).toBe('qm-next');
+  });
+
+  it('shows the next lesson when there is no other recommendation, also when the first was already replaced', async () => {
+    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L1') } }, '/recommendations': { body: { items: [lesson('L1')] } }, 'outline.json': { body: outline('L3', 'L1') } });
+    await after(0);
+    expect(href()).toBe('/en/courses/C/lessons/L1');
+    await press();
+    expect(href()).toBe('/en/courses/C/lessons/L3');
+    expect(later()).toBeNull();
+  });
+
+  it.each([
+    [503, m.laterFailed, '/en/courses/C/lessons/L1'],
+    [401, m.laterSignedOut, '/en/sign-in?next=%2Fen%2Fisland'],
+  ])('says so when the reminder is not saved (%d)', async (status, words, target) => {
+    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L1') } }, '/dismiss': { status }, 'outline.json': { body: outline('L1') } });
+    await after(0);
+    await press();
+    expect(text()).toContain(words);
+    expect(href()).toBe(target);
+  });
+
+  it('starts fresh when another student returns in the tab', async () => {
+    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L1') } }, '/dismiss': { status: 503 }, 'outline.json': { body: outline('L1') } });
+    await after(0);
+    await press();
+    expect(text()).toContain(m.laterFailed);
+    answers['/profile/v1/me'] = { body: { userId: 'OTHER' } };
+    await act(async () => void reopenStudy());
+    await after(100);
+    expect(href()).toBe('/en/courses/C/lessons/L1');
+    expect(text()).not.toContain(m.laterFailed);
+  });
+
+  it('suggests the next lesson to a student who put the recommendation off before', async () => {
     await show({ '/dashboard': { body: { ...empty, recommendationSnoozed: true } }, 'outline.json': { body: outline('L1') } });
     await after(0);
-    expect(text()).toContain(m.noRecommendation);
-    expect(href()).toBe('/en/courses');
+    expect(text()).toContain(m.nextLesson('Title L1'));
+    expect(href()).toBe('/en/courses/C/lessons/L1');
   });
 
   it('keeps practice on a topic whose recommended exercise is not in this language, when another one is', async () => {
@@ -135,7 +189,7 @@ describe('"Study next" on the island page', () => {
     return seen;
   };
 
-  describe.each([200, 500, 700])('with every call at %d ms', (ms) => {
+  describe.each([200, 500, 700, 1_000])('with every call at %d ms', (ms) => {
     it('gives a new student the first lesson of the only course', async () => {
       await slowly(ms, { '/dashboard': { body: empty }, '/recommendations': { body: { items: [] } }, 'outline.json': { body: outline('L1') } });
       expect(await offers(8_000)).toEqual(['/en/courses/C/lessons/L1']);

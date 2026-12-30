@@ -8,9 +8,10 @@
 }
 
 .qm-dash-topics li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--qm-space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-4);
+  justify-content: space-between;
 }
 
 .qm-dash-topics li:has(a:not(.qm-dash-lesson)) {
@@ -46,18 +47,32 @@
 
 /* No wider than a line of text, so that the word stays near its topic. */
 .qm-ready {
+  box-sizing: border-box;
   max-width: 48rem;
+  min-height: 18rem;
   margin-bottom: var(--qm-space-6);
 }
 
-p.qm-ready {
-  min-height: 2.75rem;
+.qm-ready > p {
+  margin-block: var(--qm-space-1);
 }
 
-.qm-ready > a {
+.qm-ready .qm-number {
+  font-size: 2.25rem;
+}
+
+.qm-ready > p > a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+}
+
+.qm-ready > .qm-dash-topics {
+  margin-block: var(--qm-space-1);
+}
+
+.qm-ready-quiet {
+  color: var(--qm-muted);
 }
 
 .qm-ready summary {
@@ -67,6 +82,29 @@ p.qm-ready {
   cursor: pointer;
 }
 
-.qm-ready select {
-  max-width: 100%;
+.qm-ready form > p {
+  margin-block: var(--qm-space-1) var(--qm-space-2);
+}
+
+/* One line, also on a phone. */
+.qm-ready-course {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+}
+
+.qm-ready-course select {
+  flex: 1 1 6rem;
+  min-width: 0;
+  max-width: 24rem;
+}
+
+.qm-ready-folds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-6);
+}
+
+.qm-ready-folds details[open] {
+  flex-basis: 100%;
 }

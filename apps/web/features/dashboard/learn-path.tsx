@@ -23,22 +23,21 @@ function Choose({ path, courses, locale }: { path: 'choose' | 'failed'; courses:
     <section className="qm-path-choose" aria-labelledby="qm-path">
       <Pip pose={path === 'failed' ? 'sad' : 'wave'} />
       <h2 id="qm-path">{path === 'failed' ? m.failed : courses.length === 0 ? m.noCourses : m.choose}</h2>
-      <ul>
-        {courses.map((c) => (
-          <li key={c.courseId}>
-            <a className="qm-button qm-button-secondary" href={courseHref(locale, c.courseId)}>
-              {c.title}
-            </a>
-          </li>
-        ))}
-        {courses.length === 0 && path === 'failed' ? (
-          <li>
-            <a className="qm-button qm-button-secondary" href={coursesHref(locale)}>
-              {m.toCourses}
-            </a>
-          </li>
-        ) : null}
-      </ul>
+      {courses.length > 0 ? (
+        <ul>
+          {courses.map((c) => (
+            <li key={c.courseId}>
+              <a className="qm-button qm-button-secondary" href={courseHref(locale, c.courseId)}>
+                {c.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : path === 'failed' ? (
+        <a className="qm-button qm-button-secondary" href={coursesHref(locale)}>
+          {m.toCourses}
+        </a>
+      ) : null}
     </section>
   );
 }

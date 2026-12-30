@@ -61,6 +61,18 @@ describe('the exam list', () => {
     expect([...box.querySelectorAll('.qm-exam-history a')].map((a) => a.getAttribute('href'))).toEqual(['/en/exams/A1/result']);
   });
 
+  it('shows a running attempt in its place at the top of the page, with one request for the attempts', async () => {
+    const top = document.body.appendChild(document.createElement('div'));
+    top.id = 'qm-exam-running';
+    let asked = 0;
+    replies = { '/exam-templates': () => Response.json(TEMPLATES), '/exams': () => (asked++, Response.json({ items: [attempt('A2', 'ACTIVE')], nextCursor: null })) };
+    await show(<ExamTemplates locale="en" />);
+    expect(top.querySelector('a')?.getAttribute('href')).toBe('/en/exams/A2');
+    expect(box.querySelector('.qm-exam-running')).toBeNull();
+    expect(asked).toBe(1);
+    top.remove();
+  });
+
   it('lists every running attempt, apart from each other and with the words "In progress"', async () => {
     replies = { '/exam-templates': () => Response.json(TEMPLATES), '/exams': () => Response.json({ items: [attempt('A2', 'ACTIVE'), attempt('A1', 'ACTIVE')], nextCursor: null }) };
     await show(<ExamTemplates locale="en" />);

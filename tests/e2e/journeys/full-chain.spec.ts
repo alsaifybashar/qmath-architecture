@@ -5,7 +5,7 @@ import { freshTotp, signInAdmin, takeOffline } from '../support/admin.js';
 import { ADMIN_URL, SETTLE, WEB_URL, adminIsUp, hasLocalStack, localStack, postInternal, pump, webIsUp, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
 import { test } from '../support/test.js';
-import { openMore, see, signUp } from './journey.js';
+import { openLandmarks, openMore, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -294,7 +294,7 @@ test.describe('full chain: import → review → publish → lesson → exam →
       const { items } = (await (await student.request.get('/api/adaptive/v1/mastery')).json()) as { items: { mastery: number }[] };
       const strong = items.filter((t) => t.mastery >= 0.7).length;
       await student.goto('/en/island');
-      await student.getByText(/^Landmarks this week/).click();
+      await openLandmarks(student);
       const landmarks = student.getByRole('region', { name: 'The island of this week' }).getByRole('listitem');
       await expect(landmarks.filter({ hasText: EXERCISES[0]?.topic ?? '' }).first()).toBeVisible();
       await expect(landmarks.filter({ hasText: 'Strong' })).toHaveCount(strong);
@@ -308,6 +308,11 @@ test.describe('full chain: import → review → publish → lesson → exam →
   test('student: after the nightly job, the island page shows the study habits and mastery over time', async () => {
     // Only this job writes the series (README §5.6).
     expect((await postInternal(stack, 'jobs', 'adaptive-reconcile')).status).toBe(200);
+    await student.goto('/en/island');
+    await openMore(student);
+    await see(student.getByRole('region', { name: 'What you unlock' })).toBeVisible();
+    await see(student.getByRole('region', { name: 'Exam results' })).toBeVisible();
+    await expect(student.getByRole('region', { name: 'Study habits' })).toHaveCount(0);
     // The page shows them from 10 first tries, or when the insights cannot be read, and this student has answered fewer.
     await student.route('**/api/adaptive/v1/insights', (route) => route.fulfill({ status: 503, json: { status: 503, code: 'MAINTENANCE' } }));
     try {

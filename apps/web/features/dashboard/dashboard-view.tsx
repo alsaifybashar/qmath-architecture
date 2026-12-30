@@ -8,7 +8,7 @@ import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { IslandCard } from '../island/focus/island-card';
 import { useAnswer } from '../island/progress/use-answer';
-import { catalogPath, isCatalog } from '../lessons/bundles';
+import { catalogPath, courseHref, isCatalog } from '../lessons/bundles';
 import { lessonsOf } from '../lessons/progress';
 import { useBundle } from '../lessons/use-bundle';
 import type { Habits } from '../planner/api';
@@ -33,22 +33,27 @@ export function DashboardView({ locale, owner }: { locale: Locale; owner: string
 
   const path = learning?.path;
   if (habits === 'signedOut' || path === 'signedOut') return <SignInPrompt locale={locale} page />;
-  // Such a path has no current lesson to press.
-  const finished = typeof path === 'object' && lessonsOf(path.outline).every((l) => path.done?.has(l.lessonId));
+  const finished = typeof path === 'object' && lessonsOf(path.outline).every((l) => path.done?.has(l.lessonId)) ? path.outline : undefined;
+  const noCourses = catalog.state === 'ok' && catalog.data.courses.length === 0;
   return (
     <div className="qm-dash">
-      {isOff(statuses, 'planner') ? null : <Streak days={planner && habits !== 'failed' ? habits?.currentStreak : 'failed'} m={m} />}
+      {noCourses || isOff(statuses, 'planner') ? null : <Streak days={planner && habits !== 'failed' ? habits?.currentStreak : 'failed'} m={m} />}
       <div className="qm-dash-path" ref={pathArea}>
         {/* Always there, so that each change is read out. The path shows its own state on the page. */}
         <p role="status" className="qm-dash-sr">
           {pathStatus(path, pathMessages(locale))}
         </p>
         {finished && learning ? (
-          <div className="qm-card">
+          <section className="qm-card" aria-labelledby="qm-path">
+            <h2 id="qm-path">{finished.title}</h2>
             <StepView step={learning.step} locale={locale} m={m} />
-          </div>
-        ) : null}
-        <LearnPath path={path} catalog={catalog} locale={locale} />
+            <a className="qm-dash-all" href={courseHref(locale, finished.courseId)}>
+              {pathMessages(locale).allLessons}
+            </a>
+          </section>
+        ) : (
+          <LearnPath path={path} catalog={catalog} locale={locale} />
+        )}
       </div>
       <IslandCard locale={locale} owner={owner} />
     </div>

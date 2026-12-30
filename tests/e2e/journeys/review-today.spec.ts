@@ -21,6 +21,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
   const seeReview = () =>
     // The page gives up on the exercises of a due topic after 5 s, so a slow runner may need another load.
     expect(async () => {
+      expect(await (await page.request.get('/api/adaptive/v1/insights')).json()).toMatchObject({ reviewToday: [{ topicId: LIMITS_TOPIC }] });
       await page.goto('/en/island');
       await openMore(page);
       await expect(start()).toBeVisible({ timeout: 15_000 });

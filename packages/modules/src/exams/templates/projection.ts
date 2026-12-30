@@ -1,6 +1,6 @@
 import type { Sql } from '@qmath/events';
 import type { EventData } from '@qmath/contracts/events';
-import type { Variable } from '../../content/exam-source/index.js';
+import type { AnswerRule, TypicalError, Variable } from '../../content/exam-source/index.js';
 import type { Bilingual, QuestionType } from '../domain/grading.js';
 import { KEPT_COLUMNS } from './params.js';
 import { parseSelection } from './select.js';
@@ -28,6 +28,9 @@ export interface PublishedQuestion {
   options?: string[];
   /** Random numbers in the stem, key and solution, drawn per attempt (params.ts). Content checked the definition. */
   variables?: Variable[];
+  /** When an answer equals the key, and the wrong answers with a text of their own (ADR-0064). Content checked both. */
+  answerRule?: AnswerRule;
+  typicalErrors?: TypicalError[];
   topicIds: string[];
   premium: boolean;
 }
@@ -72,20 +75,22 @@ export async function projectPublished(tx: Sql, data: EventData<'content.publish
     if (q.variables) await keepFixedQuestion(tx, q);
     await tx.query(
       `insert into exams.question_bank as q (item_id, item_type, question_id, lesson_id, version, course_id, type, stem, answer_key,
-         tolerance, units, symbolic_form, rubric, topic_ids, premium, solution, options, variables, published_at, unpublished_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, now(), null)
+         tolerance, units, symbolic_form, rubric, topic_ids, premium, solution, options, variables, answer_rule, typical_errors, published_at, unpublished_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, now(), null)
        on conflict (item_id) do update set question_id = excluded.question_id, lesson_id = excluded.lesson_id,
          version = excluded.version, course_id = excluded.course_id,
          type = excluded.type, stem = excluded.stem, answer_key = excluded.answer_key, tolerance = excluded.tolerance,
          units = excluded.units, symbolic_form = excluded.symbolic_form, rubric = excluded.rubric,
-         topic_ids = excluded.topic_ids, premium = excluded.premium, solution = excluded.solution, options = excluded.options, variables = excluded.variables, published_at = excluded.published_at,
+         topic_ids = excluded.topic_ids, premium = excluded.premium, solution = excluded.solution, options = excluded.options, variables = excluded.variables,
+         answer_rule = excluded.answer_rule, typical_errors = excluded.typical_errors, published_at = excluded.published_at,
          unpublished_at = null
        where ${NEWER('q')}`,
       [
         q.itemId, q.itemType, q.questionId, q.lessonId ?? null, q.version, q.courseId, q.type, JSON.stringify(q.stem),
         JSON.stringify(q.answerKey), q.tolerance ?? null, q.units ?? null, q.symbolicForm ?? null, q.rubric ? JSON.stringify(q.rubric) : null,
         q.topicIds, q.premium, q.solution ? JSON.stringify(q.solution) : null, q.options ? JSON.stringify(q.options) : null,
-        q.variables ? JSON.stringify(q.variables) : null,
+        q.variables ? JSON.stringify(q.variables) : null, q.answerRule ? JSON.stringify(q.answerRule) : null,
+        q.typicalErrors ? JSON.stringify(q.typicalErrors) : null,
       ],
     );
   } else if (data.itemType === 'examTemplate') {

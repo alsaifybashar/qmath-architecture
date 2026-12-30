@@ -1,5 +1,7 @@
 import type { ExamsComponents } from '@qmath/contracts/api';
 import { problems } from '@qmath/server';
+import { gridOf } from '../../content/exam-source/index.js';
+import type { AnswerRule } from '../../content/exam-source/index.js';
 import { aiFeedbackFields, checkAnswer, iso } from './grading.js';
 import type { AiFeedback, Bilingual, Locale, Question, QuestionType } from './grading.js';
 
@@ -115,6 +117,9 @@ export interface ExamItemRow {
   stem: Bilingual;
   /** mc only; the same in every locale. */
   options?: string[] | null;
+  /** Only for the size of the answer (`grid`): neither leaves the server. */
+  answer_rule?: AnswerRule | null;
+  answer_key?: unknown;
   max_score: string | number;
   answer: unknown;
   status: ItemStatus | null;
@@ -123,13 +128,17 @@ export interface ExamItemRow {
   ai_feedback: AiFeedback | null;
 }
 
-export const toExamQuestion = (row: Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'options' | 'max_score'>, locale: Locale): Schemas['ExamQuestion'] => ({
-  questionId: row.question_id,
-  type: row.type,
-  stem: row.stem[locale],
-  maxScore: Number(row.max_score),
-  ...(row.options ? { options: row.options } : {}),
-});
+export function toExamQuestion(row: Pick<ExamItemRow, 'question_id' | 'type' | 'stem' | 'options' | 'max_score' | 'answer_rule' | 'answer_key'>, locale: Locale): Schemas['ExamQuestion'] {
+  const grid = gridOf(row.answer_rule, row.answer_key);
+  return {
+    questionId: row.question_id,
+    type: row.type,
+    stem: row.stem[locale],
+    maxScore: Number(row.max_score),
+    ...(row.options ? { options: row.options } : {}),
+    ...(grid ? { grid } : {}),
+  };
+}
 
 export const toResultItem = (row: ExamItemRow, locale: Locale): Schemas['ExamResultItem'] => ({
   questionId: row.question_id,

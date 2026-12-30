@@ -28,6 +28,13 @@ describe('createExamContentSource', () => {
     expect(calls[0]?.text).toContain('q.solution');
   });
 
+  it('carries the answer rule and the typical errors of a question that has them (ADR-0064)', async () => {
+    const [answerRule, typicalErrors] = [{ kind: 'matrix' }, [{ answer: '2|1', feedback: { en: 'a', sv: 'a' } }]];
+    const { db, calls } = fakeDb(() => [{ ...row, answer_rule: answerRule, typical_errors: typicalErrors }]);
+    expect(await createExamContentSource(db).question(Q, 3)).toMatchObject({ answerRule, typicalErrors });
+    expect(calls[0]?.text).toContain('q.answer_rule, q.typical_errors');
+  });
+
   it('carries the variables of a question that has them', async () => {
     const variables = [{ name: 'a', min: 1, max: 5, step: 1 }];
     const { db, calls } = fakeDb(() => [{ ...row, variables }]);

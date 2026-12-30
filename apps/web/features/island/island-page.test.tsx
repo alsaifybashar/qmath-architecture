@@ -232,6 +232,7 @@ describe('the island page', () => {
     answer = () => new Response(null, { status: 503 });
     await show('sv');
     expect(text()).toContain(m.failed);
+    expect([...document.querySelectorAll('.qm-work-links a')].map((a) => a.getAttribute('href'))).toEqual(['/sv/practice/review', '/sv/mistakes']);
     expect(three.scene.show).not.toHaveBeenCalled();
     answer = () => Response.json(week);
     await press(m.retry);

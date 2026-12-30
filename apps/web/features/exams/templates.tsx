@@ -4,8 +4,6 @@ import { useEffect, useState } from 'react';
 import { useSaleMessages, useShown } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { Contained } from '../exercises/contained';
-import { Readiness } from '../readiness/readiness';
 import { examsApi, forgetKeyOn, idempotencyKey, rememberNormalDraw, type ApiResult, type ExamTemplate } from './api';
 import { ExamHistory } from './history';
 import { examMessages, problemText } from './messages';
@@ -53,9 +51,6 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
   const items = templates.ok ? templates.body.items : [];
   return (
     <ExamHistory locale={locale} titles={new Map(items.map((t) => [t.templateId, t.title]))} m={m}>
-      <Contained fallback={null}>
-        <Readiness locale={locale} />
-      </Contained>
       {templates.ok ? null : (
         <StateScreen role="alert" pose="sad" text={problemText(m, locale, templates.problem)}>
           <button type="button" className="qm-button" onClick={() => void retry()}>

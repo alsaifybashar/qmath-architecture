@@ -23,11 +23,11 @@ describe.skipIf(url === undefined)('content exam-source against Postgres as qm_c
         [Q1, Q2, Q3, COURSE, AUTHOR],
       );
       await owner.query(
-        `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, author_id) values
-           ($1, 1, 'numeric', '{"en": "Old", "sv": "Gammal"}', '3', 0.5, $3),
-           ($1, 2, 'numeric', '{"en": "New", "sv": "Ny"}', '4', 0.1, $3),
-           ($1, 3, 'numeric', '{"en": "Newer", "sv": "Nyare"}', '5', 0.1, $3),
-           ($2, 1, 'tf', '{"en": "T", "sv": "T"}', 'true', null, $3)`,
+        `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, author_id, answer_rule, typical_errors) values
+           ($1, 1, 'numeric', '{"en": "Old", "sv": "Gammal"}', '3', 0.5, $3, null, null),
+           ($1, 2, 'numeric', '{"en": "New", "sv": "Ny"}', '4', 0.1, $3, null, null),
+           ($1, 3, 'symbolic', '{"en": "Newer", "sv": "Nyare"}', '"1|2"', null, $3, '{"kind": "matrix"}', '[{"answer": "2|1", "feedback": {"en": "a", "sv": "a"}}]'),
+           ($2, 1, 'tf', '{"en": "T", "sv": "T"}', 'true', null, $3, null, null)`,
         [Q1, Q2, AUTHOR],
       );
       const source = createExamContentSource(db);
@@ -35,7 +35,9 @@ describe.skipIf(url === undefined)('content exam-source against Postgres as qm_c
         itemId: Q1, itemType: 'examQuestion', questionId: Q1, version: 2, courseId: COURSE, type: 'numeric', stem: { en: 'New', sv: 'Ny' }, answerKey: 4, tolerance: 0.1, topicIds: ['alg'], premium: false,
       });
       // en is live at 2 and sv at 3: both versions are readable, an older one is not.
-      expect((await source.question(Q1, 3))?.answerKey).toBe(5);
+      expect(await source.question(Q1, 3)).toMatchObject({
+        answerKey: '1|2', answerRule: { kind: 'matrix' }, typicalErrors: [{ answer: '2|1', feedback: { en: 'a', sv: 'a' } }],
+      });
       expect(await source.question(Q1, 1)).toBeUndefined();
       expect(await source.question(Q2, 1)).toBeUndefined();
       expect(await source.question(Q3, 1)).toBeUndefined();

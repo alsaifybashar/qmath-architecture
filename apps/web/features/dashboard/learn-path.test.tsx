@@ -9,6 +9,7 @@ import { pathMessages } from '../../components/path/messages';
 import { parseClientConfig } from '../../components/shell/client-config';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import { LOCALES } from '../../i18n/config';
+import { reopenStudy } from '../island/focus/store';
 import type { Counts } from '../lessons/progress';
 import { DashboardView } from './dashboard-view';
 import { loadLearning } from './learning';
@@ -199,6 +200,7 @@ describe('the dashboard', () => {
     answers['/progress/courses/A'] = () => Response.json({ lessons: all });
     await show();
     expect(filled()).toEqual(['/en/exams']);
+    expect([...document.querySelectorAll('.qm-dash-path a')].map((a) => a.getAttribute('href'))).toEqual(['/en/exams', '/en/courses/A']);
     answers['catalog.json'] = () => Response.json({ courses: ['A', 'B'].map((courseId) => ({ courseId, title: courseId })) });
     // After the more exact path of the lessons.
     answers['/content/v1/progress'] = () => Response.json({ items: [{ courseId: 'A', lessonsCompleted: 6, lessonsTotal: 6 }] });
@@ -243,6 +245,25 @@ describe('the dashboard', () => {
     const choose = document.querySelector('.qm-path-choose');
     expect(choose?.querySelector('h2')?.textContent).toBe(pathMessages('en').choose);
     expect([...(choose?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'))).toEqual(['/en/courses/A', '/en/courses/B']);
+  });
+
+  it('has no list to choose from and no streak without courses', async () => {
+    answers['catalog.json'] = () => Response.json({ courses: [] });
+    await show();
+    expect(text()).toContain(pathMessages('en').noCourses);
+    expect(document.querySelector('.qm-dash-path ul')).toBeNull();
+    expect(streak()).toBeNull();
+  });
+
+  it('shows another student in the same tab their own lesson, also under the focus', async () => {
+    answers['/profile/v1/me'] = () => Response.json({ userId: 'U' });
+    await show();
+    document.querySelector<HTMLElement>('[aria-current=step]')?.focus();
+    answers['/profile/v1/me'] = () => Response.json({ userId: 'OTHER' });
+    answers['/progress/courses/A'] = () => Response.json({ lessons: all.slice(0, 3) });
+    await act(async () => void (await reopenStudy()));
+    await show();
+    expect(document.querySelector('[aria-current=step]')?.getAttribute('href')).toBe('/en/courses/A/lessons/4');
   });
 
   it('links to the courses when the catalogue fails', async () => {

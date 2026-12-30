@@ -2247,3 +2247,174 @@ tasks:
       - pnpm turbo run lint typecheck --filter=@qmath/e2e
     done_when: "A student who chooses the visual editor builds a fraction with a root on a phone and by keyboard, gets it marked right in an exercise and an exam, finds the choice kept after a reload, and still has the text field when the library is blocked; no page loads the library before the choice; browser tests cover each, and the owner has tried it on a phone."
     deploys_dev: true
+
+  - id: LRN-76
+    title: "The island counts open mistakes as the mistakes page does"
+    wave: 15
+    role: ts-backend
+    depends_on: [LRN-72]
+    owns_paths:
+      - packages/modules/src/exams/answer-history/**
+      - packages/modules/src/exams/repo/**
+      - packages/modules/src/adaptive/engine/insights.ts
+      - packages/modules/src/adaptive/engine/insights.test.ts
+      - packages/modules/src/adaptive/api/**
+      - packages/modules/test/integration/exams/answer-history.test.ts
+      - packages/modules/test/integration/exams/mistakes.test.ts
+      - packages/modules/test/integration/adaptive/**
+      - packages/contracts/openapi/adaptive.yaml
+      - packages/contracts/src/api/generated/adaptive.ts
+      - apps/web/app/api/adaptive/**
+      - docs/architecture/contracts/api.md
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/architecture/contracts/api.md#4.3, docs/architecture/contracts/api.md#4.6, packages/modules/src/exams/answer-history/index.ts, packages/modules/src/exams/repo/exams-repo.ts, packages/modules/src/adaptive/engine/insights.ts]
+    srs: [FR-ADP-03]
+    adrs: [ADR-0063]
+    description: >
+      `OPEN_MISTAKES`, `mistakes` and the mistakes per topic count exercises that `/mistakes` does not show (premium without access) and leave out ones it shows (the newest answer could not be read, or the wrong answer is older than the newest 1,000). A student who follows the number finds another list.
+      Add to exams' answer-history reader the open mistakes of a student (exerciseId and topicIds), with the same SQL condition as `mistakes()` in exams-repo.ts: one shared condition, not a copy. `open` in all three places comes from it. The reader also says for each answer whether the student can open the exercise now (published, and not premium without access), by that same condition.
+      `repaired` counts the exercises the student can open that were answered wrong, are right now and are not open. An open exercise is never repaired too: after wrong, right and then an unreadable answer it is on `/mistakes`, so it is open. `wrong` stays open and repaired together.
+      The read runs beside `answers` inside the same time limit; when it fails, the answer is as when exams cannot be read. No finding when nothing is open.
+      What stays different: an exercise in a lesson that is offline, which only content knows. Say so in the contract in place of the note on premium.
+      In the same file, `reviewToday` of the dashboard still says that the dashboard shows the first 3; no page does since LRN-69, so remove that sentence. No migration.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/contracts --filter=@qmath/web
+    done_when: "Integration tests give one student a premium mistake without access, an unreadable newest answer, an unpublished exercise, a repaired one and one that was wrong, then right, then unreadable, and the count of the insights equals the length of GET /exams/v1/mistakes in each case; no exercise is both open and repaired; another student's mistakes never count; and the contract no longer speaks of the first 3 reviews."
+    deploys_dev: true
+
+  - id: LRN-77
+    title: "Small leftovers of the new dashboard and island pages"
+    wave: 15
+    role: frontend
+    depends_on: [LRN-69]
+    owns_paths:
+      - apps/web/features/island/focus/**
+      - apps/web/components/path/**
+      - apps/web/features/dashboard/**
+      - apps/web/design/check-baseline.json
+      - tests/load/**
+      - docs/operations/load-test-report.md
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, apps/web/features/island/focus/dock.tsx, apps/web/components/path/lesson-path.tsx, apps/web/features/dashboard/dashboard.css, tests/load/scenarios.js]
+    srs: [FR-ADP-03, FR-GAM-01]
+    adrs: [ADR-0063]
+    description: >
+      (1) `/island` shows the running focus clock twice, in its card and in the corner. The corner clock stays away on `/island`, as the result text does already, and on every other page nothing changes. The room that the page keeps for it at the bottom goes too.
+      (2) `LessonPath` draws two lessons of the next chapter that dashboard.css hides, so they are in the page for nothing. Draw only the name of the next chapter and remove the CSS rule, the preview constant and what nothing uses any more. The dashboard is its only user.
+      (3) The load test still models the old dashboard. Its `dashboard` step makes the calls that the page makes now (read them from the code), and a new step loads `/island` with the insights, which are the most work for the server. Keep the shares of the mix at 1 in total.
+      Correct the table of journeys in load-test-report.md (§1) to the new steps and shares, and say there that the measured run (§3) used the old ones. Invent no new numbers.
+      (4) Remove the entry of dashboard.css from the design baseline: the file has nothing left to excuse.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+      - node --input-type=module --check < tests/load/scenarios.js
+    done_when: "Unit tests show no corner clock on /island and one on /exams while a session runs, the page of the path holds no lesson of the next chapter, the design check passes without the entry, and the load test calls only routes that the dashboard and the island page call today, and the table in the report has the same steps and shares as the script."
+    deploys_dev: true
+
+  - id: LRN-78
+    title: "Shared page heading, card, columns and quiet button, first on the island's own pages"
+    wave: 15
+    role: frontend
+    depends_on: [LRN-77]
+    owns_paths:
+      - apps/web/design/tokens.css
+      - apps/web/design/README.md
+      - apps/web/components/shell/**
+      - apps/web/features/island/progress/**
+      - apps/web/features/island/archive/**
+      - "apps/web/app/[locale]/(app)/island/progress/**"
+      - "apps/web/app/[locale]/(app)/island/map/**"
+      - "apps/web/app/[locale]/(app)/island/review/**"
+      - tests/e2e/journeys/island.spec.ts
+    inputs: [apps/web/design/README.md, docs/architecture/adr/ADR-0060-student-app-design-v2.md, docs/architecture/adr/ADR-0063-insights-on-the-island.md, apps/web/design/tokens.css, apps/web/features/island/archive/review-page.tsx, apps/web/features/lessons/lessons.css]
+    srs: [FR-LRN-01]
+    adrs: [ADR-0060, ADR-0063]
+    description: >
+      The first part of the alignment pass the owner approved. Today a back link has three classes and stands above, below or nowhere, a quiet button has four looks (`qm-inbox-quiet`, `qm-planner-quiet`, `qm-link-button`, a plain button), and `qm-panel` is given the padding of a card in two features.
+      Add the shared pieces, and no more: one component in components/shell for the top of a page (an optional back link above the `h1`); `.qm-back` in tokens.css with the look it has in lessons.css; `.qm-button-quiet`, a button without edge or shadow, 44 px high, for a link and a button; and `.qm-columns`, two equal columns with a gap of 1.5rem from 60rem and one below.
+      The component for the top adds no element around the back link and the `h1`: practice.css and exams.css style `#qm-content … > h1`, so the `h1` stays a direct child.
+      Write the rules in design/README.md: `.qm-card` for every block on a page, `.qm-panel` only for long text and exam questions, 1.5rem between blocks, no empty right half from 60rem, text at most 70 characters wide, and that exam questions and practice stay narrow on purpose. Do not touch lessons.css: another session changes it. LRN-92 removes its copy of `.qm-back`.
+      Use the pieces on `/island/progress`, `/island/map` and `/island/review/<week>`. Each has the back link to the island at the top; the map keeps no second one below. The week review is 48rem wide at the left edge: its card takes the width of the page, with the picture or list on one side and the words on the other, and the steps stay in the reading order.
+      Remove the styles that nothing uses any more. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+      - pnpm --filter @qmath/web design:check
+    done_when: "The three island pages have the same top, cards and gaps and no empty right half at 1440 and 1920 px, nothing scrolls sideways at 390 px or at 200 % text, focus and reading order are as before, design/README.md states the rules, the `h1` is a direct child of the content, and unit and browser tests cover the back link and the steps of the review."
+    deploys_dev: true
+
+  - id: LRN-79
+    title: "Notes, inbox and tutor use the width of the page"
+    wave: 15
+    role: frontend
+    depends_on: [LRN-78]
+    owns_paths:
+      - apps/web/features/notes/**
+      - apps/web/features/inbox/**
+      - apps/web/features/tutor/**
+      - "apps/web/app/[locale]/(app)/notes/**"
+      - "apps/web/app/[locale]/(app)/inbox/**"
+      - "apps/web/app/[locale]/(app)/tutor/**"
+      - apps/web/design/check-baseline.json
+    inputs: [apps/web/design/README.md, docs/architecture/adr/ADR-0060-student-app-design-v2.md, apps/web/features/notes/notes-view.tsx, apps/web/features/inbox/inbox-view.tsx, apps/web/features/tutor/views.tsx]
+    srs: [FR-LRN-01]
+    adrs: [ADR-0060]
+    description: >
+      Alignment pass with the pieces of LRN-78. Notes: two columns of cards from 60rem, in reading order row by row; opening one editor does not stretch its neighbour, and the text of a note stays at 70 characters. The note form on the lesson page (`note.tsx`) keeps its look.
+      Inbox: the list takes the width of the page. In a row the text (at most 70 characters) stands left, and the date, "Open" and "Mark as read" stand right from 60rem and below it on a phone. Its quiet button becomes the shared one.
+      Tutor: from 60rem the conversation is on the left and the question form beside it, and below that as now. It is off at launch: change the layout only, nothing in the requests, and do not switch it on.
+      Each page gets the shared top. The focus after "Show more", "Mark as read" and removing a note goes where it goes today. Lower the entry of notes.css in the design baseline if its fault is gone. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "The three pages have no empty right half at 1440 and 1920 px and one column at 390 px, nothing scrolls sideways at 200 % text, the focus and the read-out messages are as before, and the present unit tests of notes, inbox and tutor pass with new ones for the layout's order."
+    deploys_dev: true
+
+  - id: LRN-80
+    title: "Planner and subscription page in the shared look"
+    wave: 15
+    role: frontend
+    depends_on: [LRN-78]
+    owns_paths:
+      - apps/web/features/planner/**
+      - apps/web/features/study-plan/**
+      - apps/web/features/billing/**
+      - "apps/web/app/[locale]/(app)/planner/**"
+      - "apps/web/app/[locale]/(app)/billing/**"
+    inputs: [apps/web/design/README.md, docs/architecture/adr/ADR-0060-student-app-design-v2.md, apps/web/features/planner/planner-view.tsx, apps/web/features/planner/planner.css, apps/web/features/billing/billing.css]
+    srs: [FR-LRN-01, FR-PLN-01]
+    adrs: [ADR-0060]
+    description: >
+      Alignment pass with the pieces of LRN-78. The planner has two columns already: its panels become cards, `qm-planner-quiet` becomes the shared quiet button, gaps are 1.5rem and the page gets the shared top. The study plan inside a row keeps its width of text and its order.
+      The page of the subscription is 48rem at the left edge: its parts become cards in two columns. Billing is off at launch, so change the layout only and do not switch it on; the public price page keeps its own width.
+      The feature styles that the shared pieces replace go. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "Planner and subscription page have the shared top, cards, gaps and quiet button at every width, adding, editing, planning and removing an item work by keyboard with the focus as before, and their unit tests pass."
+    deploys_dev: true
+
+  - id: LRN-83
+    title: "Privacy papers for kind of mistake, confidence and time per exam question"
+    wave: 15
+    role: security
+    owns_paths:
+      - docs/architecture/security/dpia.md
+      - docs/operations/retention.md
+      - docs/operations/launch-checklist.md
+      - apps/web/features/legal/documents.ts
+      - apps/web/features/legal/legal.test.tsx
+    inputs: [docs/architecture/adr/ADR-0065-signals-from-the-student.md, docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/architecture/security/dpia.md, docs/operations/retention.md, docs/architecture/README.md#11.4, docs/architecture/README.md#11.5]
+    srs: [PRV-01, PRV-04, PRV-05]
+    adrs: [ADR-0065, ADR-0063, ADR-0019, ADR-0037]
+    description: >
+      Texts only. No column, route or page that collects a signal may be built before this task is on `main` (LRN-84 and later depend on it).
+      DPIA: add the three signals to P2 (kept with the answer) and P3 (used for findings and next steps), to the data categories and to the retention table: what, why, who sees it (only the student), where it never goes (events, logs, error reports, analytics, admin pages), what a student can take back, and that `LESSON_FIRST` in `recommendation.updated` can come from a signal.
+      Weigh the risks for students under 18: a profile of mistakes, pressure from being timed, and a wrong conclusion from few answers, each with its measure. Write the open questions for the DPO of ADR-0065 into §8. Decide none of them and mark the legal basis as proposed. Section 10 stays empty.
+      retention.md: the fields, the account lifetime as a proposal, and that they go with their attempt. Write down the plan for export and erasure: export names the columns `confidence`, `mistake_kind` and `seen_sec`; erasure needs no step of its own, because the rows go; each storing task proves both.
+      launch-checklist.md: a row "The flag exams.answer-signals is off in production until the DPO has signed the DPIA with the three signals", with how to see it (admin flag list and `client.json`).
+      Privacy page, in Swedish and English: say that the two questions (how sure, what went wrong) are optional, that the time per exam question is measured without a tap, and that none of the three is collected until it is switched on. Do not call the three signals together optional. Plain words, no promise that ADR-0065 leaves open.
+      The owner approves the text of the privacy page: launch gate 3.5 stays open, and its row names this paragraph.
+      Another session has changes to the legal pages that are not on `main` yet: touch only the paragraphs named here, and merge its version when it lands first.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "DPIA, retention table, launch checklist and the privacy page in both languages name the three signals, their purpose, period, export and erasure and that production waits for the DPO; a test checks both languages of the privacy page; the page calls only the two questions optional; and the DPO's questions, the signature and launch gate 3.5 are still open."
+    deploys_dev: true
