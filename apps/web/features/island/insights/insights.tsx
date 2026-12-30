@@ -22,8 +22,10 @@ export interface TopicWork {
   title: string;
   work?: Action | undefined;
 }
-/** The topics that are ready for review, or that this cannot be known. Undefined until it is. */
-type Reviews = Review[] | 'failed' | undefined;
+/** So many are enough to know that there is something to do. The rest is not looked up. */
+const ENOUGH = 5;
+/** The topics found that are ready for review: all of them, the first ones, or those before a failure. Undefined until it is known. */
+type Reviews = { topics: Review[]; found: 'all' | 'enough' | 'some' } | undefined;
 interface Shared {
   locale: Locale;
   owner: string | undefined;
@@ -41,18 +43,23 @@ export function useReviews(insights: Insights | undefined, owner: string | undef
   useEffect(() => {
     if (!insights) return setReviews(undefined);
     let live = true;
-    let failed = false;
-    let open: Review[] = [];
+    let found: NonNullable<Reviews>['found'] = 'all';
+    let topics: Review[] = [];
     const done = reviewedToday(owner);
     const due = insights.reviewToday.filter((t) => !done.includes(t.topicId));
     const read: typeof readExercises = async (ids, signal) => {
+      if (topics.length >= ENOUGH) {
+        found = 'enough';
+        // Ends the search without a request.
+        return { ok: false, problem: { status: 0 } };
+      }
       const exercises = await readExercises(ids, signal);
-      failed ||= !exercises.ok;
+      if (!exercises.ok) found = 'some';
       return exercises;
     };
-    // The number shows when all are counted, so that it does not grow.
-    void openReviews(due, (found) => (open = found), read, undefined, due.length).then(() => {
-      if (live) setReviews(failed ? 'failed' : open);
+    // The number shows at the end of the search, so that it does not grow.
+    void openReviews(due, (open) => (topics = open), read, undefined, due.length).then(() => {
+      if (live) setReviews({ topics, found });
     });
     return () => {
       live = false;
@@ -61,7 +68,7 @@ export function useReviews(insights: Insights | undefined, owner: string | undef
   return reviews;
 }
 
-const reviewCount = (reviews: Reviews) => (Array.isArray(reviews) ? reviews.length : 0);
+const reviewCount = (reviews: Reviews) => reviews?.topics.length ?? 0;
 const reviewAction = ({ locale, owner }: Shared, m: InsightMessages): Action => ({ href: reviewHref(locale), label: m.startReview, onClick: () => startReview(owner) });
 const mistakesAction = ({ locale }: Shared, m: InsightMessages): Action => ({ href: mistakesHref(locale), label: m.toMistakes });
 
@@ -73,7 +80,8 @@ interface View {
   tone: 'good' | 'work' | 'plain';
   tag: string;
   title: string;
-  figure: ReactNode;
+  /** Not there when only a part could be counted. */
+  figure?: ReactNode;
   versus: string;
   from: string;
   action?: Action | undefined;
@@ -90,7 +98,7 @@ function viewOf(finding: Finding, insights: Insights, shared: Shared, m: Insight
       return { tone: 'work', tag: m.worthTrying, title: m.hintsTitle, figure: <Of n={finding.withHint} all={finding.right} m={m} />, versus: m.hintsVersus(topic?.title), from: m.hintsFrom(finding.right), action: topic?.work };
     }
     case 'REVIEW_DUE':
-      return { tone: 'work', tag: m.toDo, title: m.reviewTitle(topicOf(Array.isArray(shared.reviews) ? shared.reviews[0]?.topicId : undefined)?.title), figure: count, versus: m.reviewsReady(count), from: m.reviewFrom, action: review };
+      return { tone: 'work', tag: m.toDo, title: m.reviewTitle(topicOf(shared.reviews?.topics[0]?.topicId)?.title), figure: reviewFigure(shared.reviews, m), versus: m.reviewsReady(count), from: m.reviewFrom, action: review };
     case 'OPEN_MISTAKES':
       return { tone: 'work', tag: m.toDo, title: m.mistakesTitle, figure: finding.open, versus: m.mistakesLeft(finding.open), from: m.mistakesFrom(finding.wrong), action: mistakes };
     default: {
@@ -106,7 +114,8 @@ function viewOf(finding: Finding, insights: Insights, shared: Shared, m: Insight
 /** When no finding is there to show. It praises only what went well. */
 function restView(insights: Insights, shared: Shared, m: InsightMessages): View {
   const { open = 0, repaired = 0 } = insights.mistakes ?? {};
-  const clear = Array.isArray(shared.reviews) && shared.reviews.length === 0 && open === 0;
+  const count = reviewCount(shared.reviews);
+  const clear = shared.reviews?.found === 'all' && count === 0 && open === 0;
   const words = clear ? { title: m.clearTitle, from: m.clearFrom } : { title: m.heading, from: m.numbersHint };
   const action = open > 0 ? mistakesAction(shared, m) : undefined;
   if (clear && repaired > 0) return { ...words, tone: 'good', tag: m.goingWell, figure: repaired, versus: m.nowRight(repaired) };
@@ -119,6 +128,15 @@ const Of = ({ n, all, m }: { n: number; all: number; m: InsightMessages }) => (
     {n} <small>{m.of(all)}</small>
   </>
 );
+
+const reviewFigure = (reviews: Reviews, m: InsightMessages) =>
+  reviews?.found === 'enough' ? (
+    <>
+      {ENOUGH} <small>{m.orMore}</small>
+    </>
+  ) : reviews?.found === 'all' ? (
+    reviews.topics.length
+  ) : undefined;
 
 const Figure = ({ children, text }: { children: ReactNode; text: string }) => (
   <p className="qm-ins-figure">
@@ -151,7 +169,7 @@ const Go = ({ action: { label, ...action } }: { action: Action }) => (
 function Body({ view }: { view: View }) {
   return (
     <>
-      <Figure text={view.versus}>{view.figure}</Figure>
+      {view.figure === undefined ? null : <Figure text={view.versus}>{view.figure}</Figure>}
       <p className="qm-ins-from">{view.from}</p>
       {view.action ? <Go action={view.action} /> : null}
     </>
@@ -271,17 +289,19 @@ export function MoreInsights({ insights, ...shared }: Shared & { insights: Insig
 function Numbers({ insights: { mistakes, levels }, ...shared }: Shared & { insights: Insights }) {
   const m = insightMessages(shared.locale);
   const { reviews } = shared;
+  const count = reviewCount(reviews);
+  const figure = reviewFigure(reviews, m);
   const all = mistakes ? mistakes.open + mistakes.repaired : 0;
   return (
     <section aria-labelledby="qm-numbers">
       <h2 id="qm-numbers">{m.numbers}</h2>
       {levels ? <p className="qm-ins-hint">{m.numbersHint}</p> : null}
       <div className="qm-card qm-ins-numbers">
-        {Array.isArray(reviews) ? (
+        {reviews?.found === 'all' || count > 0 ? (
           <div>
             <h3>{m.reviews}</h3>
-            <Figure text={m.reviewsReady(reviews.length)}>{reviews.length}</Figure>
-            {reviews.length > 0 ? <Go action={reviewAction(shared, m)} /> : null}
+            {figure === undefined ? null : <Figure text={m.reviewsReady(count)}>{figure}</Figure>}
+            {count > 0 ? <Go action={reviewAction(shared, m)} /> : null}
           </div>
         ) : null}
         {mistakes ? (

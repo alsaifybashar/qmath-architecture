@@ -31,6 +31,8 @@ export interface InsightMessages {
   practise: (topic: string) => string;
   reviewTitle: (topic: string | undefined) => string;
   reviewsReady: Count;
+  /** After a number that was not counted to the end. */
+  orMore: string;
   startReview: string;
   mistakesTitle: string;
   mistakesLeft: Count;
@@ -86,17 +88,17 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     IMPROVING: {
       title: 'You are right on the first try more often than before, in the same topics',
       versus: (other) => `right in your later answers, ${other} % in the earlier ones`,
-      from: (n) => `From ${n} answers in the same topic and level`,
+      from: (n) => `From ${n} answers, compared in the same topic and level`,
     },
     FORGETTING: {
       title: 'A break of two weeks or more goes together with fewer right answers',
       versus: (other) => `right after a break, ${other} % when you had practised within a week`,
-      from: (n) => `From ${n} answers in the same topic and level`,
+      from: (n) => `From ${n} answers, compared in the same topic and level`,
     },
     TOO_FAST: {
       title: 'Quick answers go together with fewer right answers',
       versus: (other) => `right when you took less than half your usual time, ${other} % otherwise`,
-      from: (n) => `From ${n} answers in the same level`,
+      from: (n) => `From ${n} answers, compared in the same level`,
     },
     hintsTitle: 'Many of your right answers used a hint',
     hintsVersus: (topic) => `right answers with a hint${topic ? `, most often in ${topic}` : ''}`,
@@ -105,6 +107,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     practise: (topic) => `Practise: ${topic}`,
     reviewTitle: (topic) => (topic ? `A good time to review: ${topic}` : 'A good time for a review'),
     reviewsReady: (n) => (n === 1 ? 'topic is ready for review' : 'topics are ready for review'),
+    orMore: 'or more',
     startReview: 'Start the review',
     mistakesTitle: 'Your mistakes are good practice',
     mistakesLeft: (n) => (n === 1 ? 'mistake left to go through' : 'mistakes left to go through'),
@@ -154,17 +157,17 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     IMPROVING: {
       title: 'Du har rätt på första försöket oftare än förut, i samma ämnen',
       versus: (other) => `rätt i dina senare svar, ${other} % i de tidigare`,
-      from: (n) => `Bygger på ${n} svar inom samma ämne och nivå`,
+      from: (n) => `Bygger på ${n} svar, jämförda inom samma ämne och nivå`,
     },
     FORGETTING: {
       title: 'Ett uppehåll på två veckor eller mer hänger ihop med färre rätta svar',
       versus: (other) => `rätt efter ett uppehåll, ${other} % när du hade övat inom en vecka`,
-      from: (n) => `Bygger på ${n} svar inom samma ämne och nivå`,
+      from: (n) => `Bygger på ${n} svar, jämförda inom samma ämne och nivå`,
     },
     TOO_FAST: {
       title: 'Snabba svar hänger ihop med färre rätta svar',
       versus: (other) => `rätt när du tog mindre än halva din vanliga tid, ${other} % annars`,
-      from: (n) => `Bygger på ${n} svar inom samma nivå`,
+      from: (n) => `Bygger på ${n} svar, jämförda inom samma nivå`,
     },
     hintsTitle: 'I många av dina rätta svar använde du en ledtråd',
     hintsVersus: (topic) => `rätta svar med ledtråd${topic ? `, oftast i ${topic}` : ''}`,
@@ -173,6 +176,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     practise: (topic) => `Öva: ${topic}`,
     reviewTitle: (topic) => (topic ? `Dags att repetera: ${topic}` : 'Dags att repetera'),
     reviewsReady: (n) => (n === 1 ? 'ämne att repetera' : 'ämnen att repetera'),
+    orMore: 'eller fler',
     startReview: 'Starta repetitionen',
     mistakesTitle: 'Dina misstag är bra övning',
     mistakesLeft: () => 'misstag kvar att gå igenom',

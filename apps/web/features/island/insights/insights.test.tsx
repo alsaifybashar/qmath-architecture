@@ -52,6 +52,8 @@ describe('the insights on the island page', () => {
   let islandAnswer: () => Response;
   /** The exercises that the student cannot open, or no answer from content. */
   let closed: string[] | 'down';
+  /** Content answers this many times, then fails. */
+  let answers: number;
   const m = insightMessages('en');
   const card = () => document.querySelector<HTMLElement>('.qm-ins-finding');
   const next = () => document.querySelector<HTMLElement>('.qm-ins-next');
@@ -76,11 +78,12 @@ describe('the insights on the island page', () => {
     dashboard = () => new Response(null, { status: 503 });
     islandAnswer = () => Response.json(island);
     closed = [];
+    answers = Infinity;
     localStorage.clear();
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/gamification/v1/island') return islandAnswer();
       if (url.startsWith('/api/content/v1/exercises?ids=')) {
-        if (closed === 'down') return new Response(null, { status: 503 });
+        if (closed === 'down' || answers-- <= 0) return new Response(null, { status: 503 });
         const ids = url.split('=')[1]?.split(',') ?? [];
         return Response.json({ items: ids.filter((id) => !closed.includes(id)).map((exerciseId) => ({ exerciseId })) });
       }
@@ -179,6 +182,37 @@ describe('the insights on the island page', () => {
     expect(reviewCard()).toEqual([m.reviewTitle(undefined), '5']);
     expect(rest()?.querySelector('.qm-ins-numbers .qm-number')?.textContent).toBe('5');
     expect(card()?.textContent).toContain(m.reviewFrom);
+  });
+
+  const many = (n: number) => Array.from({ length: n }, (_, i) => review(`T${i + 1}`));
+  const checks = () => asked().filter((url) => String(url).startsWith('/api/content/v1/exercises')).length;
+
+  it('stops the search at 5 topics, and says that there can be more', async () => {
+    insights = () => Response.json({ ...steady, findings: steady.findings.slice(2), reviewToday: many(50) });
+    await show();
+    expect(checks()).toBe(1);
+    expect(reviewCard()).toEqual([m.reviewTitle('Derivatives'), `5 ${m.orMore}`]);
+    expect(rest()?.querySelector('.qm-ins-numbers .qm-number')?.textContent).toBe(`5 ${m.orMore}`);
+  });
+
+  it('has the exact number when all topics are checked, also above 5', async () => {
+    insights = () => Response.json({ ...steady, findings: steady.findings.slice(2), reviewToday: many(10) });
+    closed = ['E-T2', 'E-T3'];
+    await show();
+    expect(checks()).toBe(2);
+    expect(reviewCard()).toEqual([m.reviewTitle('Derivatives'), '8']);
+  });
+
+  it('keeps the review without a number when a later part of the search fails', async () => {
+    insights = () => Response.json({ ...steady, findings: steady.findings.slice(2), reviewToday: many(50) });
+    closed = ['E-T2', 'E-T3'];
+    answers = 1;
+    await show();
+    expect(checks()).toBe(2);
+    expect(reviewCard()).toEqual([m.reviewTitle('Derivatives'), undefined]);
+    expect(links(card())).toEqual([[m.startReview, '/en/practice/review']]);
+    const part = rest()?.querySelector('.qm-ins-numbers > div') ?? null;
+    expect(part?.textContent).toBe(m.reviews + m.startReview);
   });
 
   it.each([['none opens', ['E-T1', 'E-T2']], ['content is down', 'down' as const]])('has no review when %s, and goes on with the next finding', async (_, now) => {
