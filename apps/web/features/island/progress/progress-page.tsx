@@ -162,18 +162,18 @@ function Achievements({ items, locale, m }: { items: readonly Achievement[]; loc
   );
 }
 
-/** This month and the rules for XP. Both need the island: its date is the day of the server, and it knows the daily limit. */
+/** This month, which needs the island because its date is the day of the server, and the rules for XP. */
 function ThisMonth({ progress, locale }: { progress: Progress; locale: Locale }) {
-  const { island } = useStudy();
+  const { island, failure } = useStudy();
   useEffect(() => void loadIsland(), []);
   const m = islandMessages(locale);
-  return island ? (
+  return island || failure ? (
     <>
-      <MonthCard days={progress.days} today={island.today.date} locale={locale} />
+      {island ? <MonthCard days={progress.days} today={island.today.date} locale={locale} /> : null}
       <section className="qm-card" aria-labelledby="qm-progress-how">
         <h2 id="qm-progress-how">{m.howHeading}</h2>
         <ul className="qm-progress-how">
-          {m.how(island.today.selfReportedMax).map((line) => (
+          {m.how(island?.today.selfReportedMax).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>

@@ -5,7 +5,8 @@
   justify-items: start;
 }
 
-.qm-focus-part {
+.qm-focus-part,
+.qm-focus progress {
   width: 100%;
 }
 

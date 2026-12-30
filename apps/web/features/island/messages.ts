@@ -17,8 +17,8 @@ export interface IslandMessages {
   /** After the XP of today. */
   ofGoal: (goal: number) => string;
   howHeading: string;
-  /** `selfReportedMax` is the most XP a day for what students report themselves. */
-  how: (selfReportedMax: number) => string[];
+  /** `selfReportedMax` is the most XP a day for what students report themselves. Without it the limit has no number. */
+  how: (selfReportedMax?: number) => string[];
   weekIsland: string;
   sceneLoading: string;
   noScene: string;
@@ -95,7 +95,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
       'Pass an exam: 30 XP, or 10 XP for taking it',
       'Become strong in a topic: 15 XP, once for each topic',
       'Unlock an achievement: 20 XP',
-      `Focus time gives 1 XP for every 3 minutes, and a finished planner item 2 XP. Together they give at most ${max} XP a day.`,
+      `Focus time gives 1 XP for every 3 minutes, and a finished planner item 2 XP. ${max === undefined ? 'Together they have a limit for each day.' : `Together they give at most ${max} XP a day.`}`,
     ],
     weekIsland: 'The island of this week',
     sceneLoading: 'Loading the 3D view…',
@@ -168,7 +168,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
       'Klara ett prov: 30 XP, eller 10 XP för att du gjorde det',
       'Bli stark i ett ämne: 15 XP, en gång per ämne',
       'Lås upp en utmärkelse: 20 XP',
-      `Fokustid ger 1 XP för var tredje minut och en avklarad punkt i planeringen 2 XP. Tillsammans ger de högst ${max} XP per dag.`,
+      `Fokustid ger 1 XP för var tredje minut och en avklarad punkt i planeringen 2 XP. ${max === undefined ? 'Tillsammans har de en gräns per dag.' : `Tillsammans ger de högst ${max} XP per dag.`}`,
     ],
     weekIsland: 'Veckans ö',
     sceneLoading: 'Laddar 3D-vyn…',

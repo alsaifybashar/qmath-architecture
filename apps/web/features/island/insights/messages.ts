@@ -38,7 +38,11 @@ export interface InsightMessages {
   toMistakes: string;
   clearTitle: string;
   clearFrom: string;
-  fromExercises: Count;
+  reviewFrom: string;
+  /** After the number of repaired mistakes. */
+  nowRight: Count;
+  /** Over plain numbers, good or not. */
+  rightNow: string;
   of: Count;
   /** After a count. */
   rightFirst: string;
@@ -82,17 +86,17 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     IMPROVING: {
       title: 'You are right on the first try more often than before, in the same topics',
       versus: (other) => `right in your later answers, ${other} % in the earlier ones`,
-      from: (n) => `From ${n} answers, compared inside the same topic and level`,
+      from: (n) => `From ${n} answers in the same topic and level`,
     },
     FORGETTING: {
       title: 'A break of two weeks or more goes together with fewer right answers',
       versus: (other) => `right after a break, ${other} % when you had practised within a week`,
-      from: (n) => `From ${n} answers, compared inside the same topic and level`,
+      from: (n) => `From ${n} answers in the same topic and level`,
     },
     TOO_FAST: {
       title: 'Quick answers go together with fewer right answers',
       versus: (other) => `right when you took less than half your usual time, ${other} % otherwise`,
-      from: (n) => `From ${n} answers, compared inside the same level`,
+      from: (n) => `From ${n} answers in the same level`,
     },
     hintsTitle: 'Many of your right answers used a hint',
     hintsVersus: (topic) => `right answers with a hint${topic ? `, most often in ${topic}` : ''}`,
@@ -108,7 +112,9 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     toMistakes: 'Go through my mistakes',
     clearTitle: 'No topic to review and no mistakes left',
     clearFrom: 'When there is something to work on, it stands here.',
-    fromExercises: (n) => `From the ${n} exercises you have answered`,
+    reviewFrom: 'From when you last practised, and how it went',
+    nowRight: (n) => (n === 1 ? 'mistake is now right' : 'mistakes are now right'),
+    rightNow: 'Right now',
     of: (n) => `of ${n}`,
     rightFirst: 'right on the first try',
     rightFirstHeading: 'Right on the first try',
@@ -133,7 +139,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     unlockNumbers: 'Your numbers',
     unlockNumbersHint: 'Topics to review, mistakes that are now right, and right on the first try at each level.',
     unlockPatternsAt: 'Later',
-    unlockPatternsHint: 'What goes together with right answers for you. They appear when you have enough answers to be sure, and that takes time.',
+    unlockPatternsHint: 'What goes together with right answers for you. A pattern appears when there is enough to go on, and that takes time.',
     history: 'Detailed history',
   },
   sv: {
@@ -148,17 +154,17 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     IMPROVING: {
       title: 'Du har rätt på första försöket oftare än förut, i samma ämnen',
       versus: (other) => `rätt i dina senare svar, ${other} % i de tidigare`,
-      from: (n) => `Från ${n} svar, jämförda inom samma ämne och nivå`,
+      from: (n) => `Bygger på ${n} svar inom samma ämne och nivå`,
     },
     FORGETTING: {
       title: 'Ett uppehåll på två veckor eller mer hänger ihop med färre rätta svar',
       versus: (other) => `rätt efter ett uppehåll, ${other} % när du hade övat inom en vecka`,
-      from: (n) => `Från ${n} svar, jämförda inom samma ämne och nivå`,
+      from: (n) => `Bygger på ${n} svar inom samma ämne och nivå`,
     },
     TOO_FAST: {
       title: 'Snabba svar hänger ihop med färre rätta svar',
       versus: (other) => `rätt när du tog mindre än halva din vanliga tid, ${other} % annars`,
-      from: (n) => `Från ${n} svar, jämförda inom samma nivå`,
+      from: (n) => `Bygger på ${n} svar inom samma nivå`,
     },
     hintsTitle: 'I många av dina rätta svar använde du en ledtråd',
     hintsVersus: (topic) => `rätta svar med ledtråd${topic ? `, oftast i ${topic}` : ''}`,
@@ -174,7 +180,9 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     toMistakes: 'Gå igenom mina misstag',
     clearTitle: 'Inget ämne att repetera och inga misstag kvar',
     clearFrom: 'När det finns något att öva på står det här.',
-    fromExercises: (n) => `Från de ${n} övningar du har svarat på`,
+    reviewFrom: 'Bygger på när du senast övade och hur det gick',
+    nowRight: () => 'misstag är nu rätt',
+    rightNow: 'Just nu',
     of: (n) => `av ${n}`,
     rightFirst: 'rätt på första försöket',
     rightFirstHeading: 'Rätt på första försöket',
@@ -185,7 +193,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     patterns: 'Mönster i dina svar',
     patternsHint: 'Bara dina egna svar. Sådant som hänger ihop, inte varför.',
     numbers: 'Dina siffror just nu',
-    numbersHint: 'Enkla antal från dina svar.',
+    numbersHint: 'Räknat direkt från dina svar.',
     reviews: 'Repetition',
     mistakes: 'Misstag',
     noMistakes: 'Inga misstag i dina svar.',
@@ -199,7 +207,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     unlockNumbers: 'Dina siffror',
     unlockNumbersHint: 'Ämnen att repetera, misstag som nu är rätt och rätt på första försöket på varje nivå.',
     unlockPatternsAt: 'Senare',
-    unlockPatternsHint: 'Vad som hänger ihop med rätta svar för dig. De visas när du har tillräckligt många svar för att det ska vara säkert, och det tar tid.',
+    unlockPatternsHint: 'Vad som hänger ihop med rätta svar för dig. Ett mönster visas när det finns tillräckligt att gå på, och det tar tid.',
     history: 'Detaljerad historik',
   },
 };

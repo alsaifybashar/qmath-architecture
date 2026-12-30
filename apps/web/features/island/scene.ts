@@ -21,7 +21,7 @@ const GROW_MS = 600;
 const NARROW = 560;
 /** What must fit at zoom 1: the tile from corner to corner, and from its lower edge to the top of the highest object. */
 const WIDE = TILE * Math.SQRT2 * 1.05;
-const HIGH = 8.6;
+const HIGH = 9.2;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const easeOutBack = (x: number) => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;

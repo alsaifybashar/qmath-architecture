@@ -18,6 +18,8 @@ import { ProgressPage } from '../progress/progress-page';
 import { HEIGHT, WIDTH, drawIsland } from './picture';
 
 let pathname = '/en/island';
+// React in the browser cannot render its server component.
+vi.mock('../island-page', async () => ({ IslandPage: (await import('../island-view')).IslandView }));
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
 vi.mock('../scene', () => ({ createScene: () => ({ show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), dispose: vi.fn() }) }));
 vi.mock('../../readiness/readiness', () => ({ Readiness: () => null }));

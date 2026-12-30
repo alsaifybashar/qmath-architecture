@@ -19,6 +19,8 @@ const three = vi.hoisted(() => ({
   options: undefined as { onPick: (topicId?: string) => void; onLost: () => void } | undefined,
   scene: { show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), dispose: vi.fn() },
 }));
+// React in the browser cannot render its server component; island-id.test.ts covers it.
+vi.mock('./island-page', async () => ({ IslandPage: (await import('./island-view')).IslandView }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/island', notFound: () => undefined }));
 vi.mock('./scene', () => ({
   createScene: (options: typeof three.options) => {
@@ -240,6 +242,18 @@ describe('the island page', () => {
     await fresh({ planner: { maintenance: true } });
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain('/api/planner/v1/habits');
     expect(headings()).toEqual([m.thisWeek]);
+  });
+
+  it('keeps the days when the part is closed and opened again', async () => {
+    const days = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/progress') || String(url).endsWith('/habits')).length;
+    await show();
+    await more();
+    const cards = () => document.querySelectorAll('.qm-ins-two h2').length;
+    expect([cards(), days()]).toEqual([2, 2]);
+    await act(async () => void ((document.querySelector('.qm-ins-more') as HTMLDetailsElement).open = false));
+    expect(cards()).toBe(2);
+    await more();
+    expect([cards(), days()]).toEqual([2, 2]);
   });
 
   it('shows no empty chart to a student without study days', async () => {

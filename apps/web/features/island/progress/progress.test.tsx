@@ -159,10 +159,12 @@ describe('the progress page', () => {
     expect(rows(m.strengthHeading)).toHaveLength(3);
   });
 
-  it.each(['en', 'sv'] as const)('has this month and how XP is earned, when the island can be read (%s)', async (locale) => {
+  it.each(['en', 'sv'] as const)('has this month when the island can be read, and always how XP is earned (%s)', async (locale) => {
     const m = islandMessages(locale);
     await show(locale);
-    expect(text()).not.toContain(m.howHeading);
+    expect([...rows(m.howHeading)].map((r) => r.textContent)).toEqual(m.how());
+    expect(text()).not.toContain('undefined');
+    expect(document.querySelector('.qm-progress-calendar')).toBeNull();
     await act(async () => root.unmount());
     root = createRoot(document.body.firstElementChild as Element);
     answers['/api/gamification/v1/island'] = () => Response.json({ today: { date: '2028-02-29', selfReportedMax: 20 } });

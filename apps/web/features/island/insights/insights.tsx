@@ -1,10 +1,11 @@
 'use client';
 
 import type { AdaptiveComponents } from '@qmath/contracts/api';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Locale } from '../../../i18n/config';
+import { openReviews, readExercises, type Review } from '../../dashboard/api';
 import { mistakesHref } from '../../mistakes/api';
-import { reviewHref } from '../../practice/review-set';
+import { reviewedToday, reviewHref, startReview } from '../../practice/review-set';
 import { useKeepFocus } from '../keep-focus';
 import type { Answer } from '../progress/use-answer';
 import { insightMessages, type InsightMessages } from './messages';
@@ -14,14 +15,19 @@ type Finding = Insights['findings'][number];
 interface Action {
   href: string;
   label: string;
+  onClick?: () => void;
 }
 /** A topic by its name in the catalogue, and where to work on it. It can be missing there, or not loaded yet. */
 export interface TopicWork {
   title: string;
   work?: Action | undefined;
 }
+/** The topics that are ready for review, or that this cannot be known. Undefined until it is. */
+type Reviews = Review[] | 'failed' | undefined;
 interface Shared {
   locale: Locale;
+  owner: string | undefined;
+  reviews: Reviews;
   topicOf: (topicId: string | undefined) => TopicWork | undefined;
 }
 
@@ -29,8 +35,42 @@ interface Shared {
 export const FIRST_NUMBERS = 10;
 const percent = (share: number) => Math.round(share * 100);
 
+/** As on the dashboard: without the topics reviewed today on this device, and without those that have no exercise the student can open. */
+export function useReviews(insights: Insights | undefined, owner: string | undefined): Reviews {
+  const [reviews, setReviews] = useState<Reviews>();
+  useEffect(() => {
+    if (!insights) return setReviews(undefined);
+    let live = true;
+    let failed = false;
+    let open: Review[] = [];
+    const done = reviewedToday(owner);
+    const due = insights.reviewToday.filter((t) => !done.includes(t.topicId));
+    const read: typeof readExercises = async (ids, signal) => {
+      const exercises = await readExercises(ids, signal);
+      failed ||= !exercises.ok;
+      return exercises;
+    };
+    // The number shows when all are counted, so that it does not grow.
+    void openReviews(due, (found) => (open = found), read, undefined, due.length).then(() => {
+      if (live) setReviews(failed ? 'failed' : open);
+    });
+    return () => {
+      live = false;
+    };
+  }, [insights, owner]);
+  return reviews;
+}
+
+const reviewCount = (reviews: Reviews) => (Array.isArray(reviews) ? reviews.length : 0);
+const reviewAction = ({ locale, owner }: Shared, m: InsightMessages): Action => ({ href: reviewHref(locale), label: m.startReview, onClick: () => startReview(owner) });
+const mistakesAction = ({ locale }: Shared, m: InsightMessages): Action => ({ href: mistakesHref(locale), label: m.toMistakes });
+
+const CODES: readonly string[] = ['IMPROVING', 'FORGETTING', 'TOO_FAST', 'HINTS', 'REVIEW_DUE', 'OPEN_MISTAKES'] satisfies Finding['code'][];
+/** Without a code that this page does not know yet, and without a review that turns out to have nothing to open. */
+const shownOf = (insights: Insights, reviews: Reviews) => insights.findings.filter((f) => CODES.includes(f.code) && (f.code !== 'REVIEW_DUE' || reviews === undefined || reviewCount(reviews) > 0));
+
 interface View {
-  tone: 'good' | 'work';
+  tone: 'good' | 'work' | 'plain';
   tag: string;
   title: string;
   figure: ReactNode;
@@ -39,26 +79,39 @@ interface View {
   action?: Action | undefined;
 }
 
-function viewOf(finding: Finding, insights: Insights, { locale, topicOf }: Shared, m: InsightMessages): View {
-  const review = { href: reviewHref(locale), label: m.startReview };
-  const mistakes = { href: mistakesHref(locale), label: m.toMistakes };
+function viewOf(finding: Finding, insights: Insights, shared: Shared, m: InsightMessages): View {
+  const { topicOf } = shared;
+  const count = reviewCount(shared.reviews);
+  const review = reviewAction(shared, m);
+  const mistakes = mistakesAction(shared, m);
   switch (finding.code) {
     case 'HINTS': {
       const topic = topicOf(finding.topicId);
       return { tone: 'work', tag: m.worthTrying, title: m.hintsTitle, figure: <Of n={finding.withHint} all={finding.right} m={m} />, versus: m.hintsVersus(topic?.title), from: m.hintsFrom(finding.right), action: topic?.work };
     }
     case 'REVIEW_DUE':
-      return { tone: 'work', tag: m.toDo, title: m.reviewTitle(topicOf(finding.topicId)?.title), figure: finding.count, versus: m.reviewsReady(finding.count), from: m.fromExercises(insights.firstTries ?? 0), action: review };
+      return { tone: 'work', tag: m.toDo, title: m.reviewTitle(topicOf(Array.isArray(shared.reviews) ? shared.reviews[0]?.topicId : undefined)?.title), figure: count, versus: m.reviewsReady(count), from: m.reviewFrom, action: review };
     case 'OPEN_MISTAKES':
       return { tone: 'work', tag: m.toDo, title: m.mistakesTitle, figure: finding.open, versus: m.mistakesLeft(finding.open), from: m.mistakesFrom(finding.wrong), action: mistakes };
     default: {
       const { title, versus, from } = m[finding.code];
       const good = finding.code === 'IMPROVING';
       // Without a topic to review or a mistake left there is nothing to send the student to.
-      const action = finding.code === 'FORGETTING' && insights.reviewToday.length > 0 ? review : finding.code === 'TOO_FAST' && insights.mistakes?.open ? mistakes : undefined;
+      const action = finding.code === 'FORGETTING' && count > 0 ? review : finding.code === 'TOO_FAST' && insights.mistakes?.open ? mistakes : undefined;
       return { tone: good ? 'good' : 'work', tag: good ? m.goingWell : m.worthTrying, title, figure: `${percent(finding.now)} %`, versus: versus(percent(finding.other)), from: from(finding.answers), action };
     }
   }
+}
+
+/** When no finding is there to show. It praises only what went well. */
+function restView(insights: Insights, shared: Shared, m: InsightMessages): View {
+  const { open = 0, repaired = 0 } = insights.mistakes ?? {};
+  const clear = Array.isArray(shared.reviews) && shared.reviews.length === 0 && open === 0;
+  const words = clear ? { title: m.clearTitle, from: m.clearFrom } : { title: m.heading, from: m.numbersHint };
+  const action = open > 0 ? mistakesAction(shared, m) : undefined;
+  if (clear && repaired > 0) return { ...words, tone: 'good', tag: m.goingWell, figure: repaired, versus: m.nowRight(repaired) };
+  const right = (insights.levels ?? []).reduce((sum, l) => sum + l.right, 0);
+  return { ...words, tone: 'plain', tag: m.rightNow, figure: <Of n={right} all={insights.firstTries ?? 0} m={m} />, versus: m.rightFirst, action };
 }
 
 const Of = ({ n, all, m }: { n: number; all: number; m: InsightMessages }) => (
@@ -69,20 +122,30 @@ const Of = ({ n, all, m }: { n: number; all: number; m: InsightMessages }) => (
 
 const Figure = ({ children, text }: { children: ReactNode; text: string }) => (
   <p className="qm-ins-figure">
-    <span className="qm-number">{children}</span> <span>{text}</span>
+    <span className="qm-number">{children}</span>{' '}
+    {/* The share it is compared with stands out. */}
+    <span>{text.split(/(\d+ %)/).map((part, n) => (n % 2 ? <span key={n}>{part}</span> : part))}</span>
   </p>
 );
 
 function Tag({ tone, children }: { tone: View['tone']; children: string }) {
   return (
     <p className="qm-ins-tag" data-tone={tone}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d={tone === 'good' ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 4v10M12 19.5v.01'} />
-      </svg>
+      {tone === 'plain' ? null : (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d={tone === 'good' ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 4v10M12 19.5v.01'} />
+        </svg>
+      )}
       {children}
     </p>
   );
 }
+
+const Go = ({ action: { label, ...action } }: { action: Action }) => (
+  <a className="qm-ins-link" {...action}>
+    {label}
+  </a>
+);
 
 /** What stands below the title of a finding. */
 function Body({ view }: { view: View }) {
@@ -90,11 +153,7 @@ function Body({ view }: { view: View }) {
     <>
       <Figure text={view.versus}>{view.figure}</Figure>
       <p className="qm-ins-from">{view.from}</p>
-      {view.action ? (
-        <a className="qm-ins-link" href={view.action.href}>
-          {view.action.label}
-        </a>
-      ) : null}
+      {view.action ? <Go action={view.action} /> : null}
     </>
   );
 }
@@ -108,25 +167,25 @@ export function FirstFinding({ answer, off, busy, again, ...shared }: Shared & {
   const insights = typeof answer === 'object' ? answer : undefined;
   const failed = off || typeof answer === 'string';
   const problem = failed ? m.failed : insights && !insights.answersAvailable ? m.unavailable : undefined;
-  const reviews = insights?.reviewToday.length ?? 0;
-  const [first] = insights?.findings ?? [];
+  const [first] = insights ? shownOf(insights, shared.reviews) : [];
   const tries = insights?.firstTries ?? 0;
-  const view: View | undefined =
-    !insights || problem || isNew(insights)
-      ? undefined
-      : first
-        ? viewOf(first, insights, shared, m)
-        : { tone: 'good', tag: m.goingWell, title: m.clearTitle, figure: <Of n={(insights.levels ?? []).reduce((sum, l) => sum + l.right, 0)} all={tries} m={m} />, versus: m.rightFirst, from: m.clearFrom };
+  const fresh = insights !== undefined && !problem && isNew(insights);
+  // Which topics can be reviewed is known a little later than the rest.
+  const waits = shared.reviews === undefined && (!first || first.code === 'REVIEW_DUE');
+  const view = !insights || problem || fresh || waits ? undefined : first ? viewOf(first, insights, shared, m) : restView(insights, shared, m);
+  const loading = problem ? busy && !off : !view && !fresh;
   return (
     <section className="qm-card qm-ins-finding" data-tone={view?.tone} aria-labelledby="qm-finding">
       {view ? <Tag tone={view.tone}>{view.tag}</Tag> : null}
       <h2 id="qm-finding" tabIndex={-1}>
-        {view?.title ?? (insights && !problem ? m.soFar : m.heading)}
+        {view?.title ?? (fresh ? m.soFar : m.heading)}
       </h2>
       {/* Always there, so that each change is read out. */}
-      <p role="status">{problem ?? (insights ? null : m.loading)}</p>
+      <p role="status" className={view || fresh ? 'qm-progress-sr' : undefined}>
+        {loading ? m.loading : (problem ?? view?.title ?? `${tries} ${m.unlockAfter(FIRST_NUMBERS - tries)}`)}
+      </p>
       {view ? <Body view={view} /> : null}
-      {insights && !problem && !view ? (
+      {fresh ? (
         <>
           <Figure text={m.unlockAfter(FIRST_NUMBERS - tries)}>
             {tries} <small>/ {FIRST_NUMBERS}</small>
@@ -142,15 +201,7 @@ export function FirstFinding({ answer, off, busy, again, ...shared }: Shared & {
             </button>
           )}
           {/* The mistakes come from exams: the answers that cannot be read are the same. */}
-          {failed ? (
-            <a className="qm-ins-link" href={mistakesHref(shared.locale)}>
-              {m.toMistakes}
-            </a>
-          ) : reviews > 0 ? (
-            <a className="qm-ins-link" href={reviewHref(shared.locale)}>
-              {m.startReview}
-            </a>
-          ) : null}
+          {failed ? <Go action={mistakesAction(shared, m)} /> : reviewCount(shared.reviews) > 0 ? <Go action={reviewAction(shared, m)} /> : null}
         </p>
       ) : null}
     </section>
@@ -160,7 +211,9 @@ export function FirstFinding({ answer, off, busy, again, ...shared }: Shared & {
 /** Behind "Show more": the other patterns and the counts, or what a new student unlocks. */
 export function MoreInsights({ insights, ...shared }: Shared & { insights: Insights }) {
   const m = insightMessages(shared.locale);
-  if (isNew(insights))
+  if (isNew(insights)) {
+    // The way to the student's own work, without a number: those come later (ADR-0063 point 4).
+    const work = [...(reviewCount(shared.reviews) > 0 ? [reviewAction(shared, m)] : []), ...(insights.mistakes?.open ? [mistakesAction(shared, m)] : [])];
     return (
       <section className="qm-card" aria-labelledby="qm-unlock">
         <h2 id="qm-unlock">{m.unlock}</h2>
@@ -177,10 +230,18 @@ export function MoreInsights({ insights, ...shared }: Shared & { insights: Insig
             </div>
           ))}
         </dl>
+        {work.map((action) => (
+          <p key={action.href}>
+            <Go action={action} />
+          </p>
+        ))}
       </section>
     );
+  }
   // The facts stand among the numbers below.
-  const others = insights.findings.slice(1).filter((f) => f.kind === 'claim');
+  const others = shownOf(insights, shared.reviews)
+    .slice(1)
+    .filter((f) => f.kind === 'claim');
   return (
     <>
       {others.length === 0 ? null : (
@@ -201,28 +262,28 @@ export function MoreInsights({ insights, ...shared }: Shared & { insights: Insig
           </ul>
         </section>
       )}
-      <Numbers insights={insights} locale={shared.locale} m={m} />
+      <Numbers insights={insights} {...shared} />
     </>
   );
 }
 
 /** Without the answers only the reviews are known. */
-function Numbers({ insights: { reviewToday, mistakes, levels }, locale, m }: { insights: Insights; locale: Locale; m: InsightMessages }) {
+function Numbers({ insights: { mistakes, levels }, ...shared }: Shared & { insights: Insights }) {
+  const m = insightMessages(shared.locale);
+  const { reviews } = shared;
   const all = mistakes ? mistakes.open + mistakes.repaired : 0;
   return (
     <section aria-labelledby="qm-numbers">
       <h2 id="qm-numbers">{m.numbers}</h2>
       {levels ? <p className="qm-ins-hint">{m.numbersHint}</p> : null}
       <div className="qm-card qm-ins-numbers">
-        <div>
-          <h3>{m.reviews}</h3>
-          <Figure text={m.reviewsReady(reviewToday.length)}>{reviewToday.length}</Figure>
-          {reviewToday.length > 0 ? (
-            <a className="qm-ins-link" href={reviewHref(locale)}>
-              {m.startReview}
-            </a>
-          ) : null}
-        </div>
+        {Array.isArray(reviews) ? (
+          <div>
+            <h3>{m.reviews}</h3>
+            <Figure text={m.reviewsReady(reviews.length)}>{reviews.length}</Figure>
+            {reviews.length > 0 ? <Go action={reviewAction(shared, m)} /> : null}
+          </div>
+        ) : null}
         {mistakes ? (
           <div>
             <h3>{m.mistakes}</h3>
@@ -233,11 +294,7 @@ function Numbers({ insights: { reviewToday, mistakes, levels }, locale, m }: { i
                 <Of n={mistakes.repaired} all={all} m={m} />
               </Figure>
             )}
-            {mistakes.open > 0 ? (
-              <a className="qm-ins-link" href={mistakesHref(locale)}>
-                {m.toMistakes}
-              </a>
-            ) : null}
+            {mistakes.open > 0 ? <Go action={mistakesAction(shared, m)} /> : null}
           </div>
         ) : null}
         {levels ? (
