@@ -115,9 +115,9 @@ beforeEach(() => {
     if (url.endsWith('/catalog.json')) return Response.json({ locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Derivatives' }] }] });
     if (url.endsWith('/lessons/L/exercises')) return Response.json({ items: [{ exerciseId: 'E', type: 'numeric', stem: 'Stem' }, { exerciseId: 'E2', type: 'numeric', stem: 'Stem' }] });
     if (url.endsWith('/attempts')) return Response.json({ correct: !String(init.body).includes('9'), score: 1, maxScore: 1, solution: 'S' });
-    if (slowCards && /progress$|habits$/.test(url)) return new Promise<Response>(() => undefined);
+    if (slowCards && /progress$|adaptive\/v1\/dashboard$/.test(url)) return new Promise<Response>(() => undefined);
     if (url.endsWith('/gamification/v1/progress')) return days ? Response.json({ days, topics: [] }) : new Response(null, { status: 500 });
-    if (url.endsWith('/habits')) return streak ? Response.json({ days: [{ date: '2027-01-05', active: true }], currentStreak: streak, longestStreak: streak }) : new Response(null, { status: 500 });
+    if (url.endsWith('/adaptive/v1/dashboard') && streak) return Response.json({ progress: [], strengths: [], weaknesses: [], studyHabits: { activeDaysLast30: 1, avgSessionMin: 5 }, streak: { current: streak, longest: streak } });
     return new Response(null, { status: 404 });
   }));
 });
@@ -322,12 +322,12 @@ describe('the focus timer', () => {
     expect(document.querySelector('.qm-island-card')).not.toBeNull();
   });
 
-  const cards = () => document.querySelector('.qm-ins-two')?.textContent ?? '';
+  const cards = () => [...document.querySelectorAll('.qm-ins-two')].map((part) => part.textContent).join('');
   const openMore = async () => {
     await act(async () => void ((document.querySelector('.qm-ins-more') as HTMLDetailsElement).open = true));
     await after(0);
   };
-  const SHOWN = /61 XP.*9 study days/;
+  const SHOWN = /17 min of focus.*longest 9/;
   const showCards = async () => {
     [days, streak] = [[{ date: '2027-01-05', xp: 61, focusMin: 17 }], 9];
     await show(<IslandPage locale="en" />);
@@ -352,8 +352,8 @@ describe('the focus timer', () => {
     user = 'U2';
     [days, streak] = [[], 2];
     await back();
-    expect(cards()).toContain('2 study days');
-    expect(cards()).not.toMatch(/61 XP|9 study days/);
+    expect(cards()).toContain('longest 2');
+    expect(cards()).not.toMatch(/17 min|longest 9/);
   });
 
   it('keeps the cards of a student when they cannot be read again', async () => {
@@ -413,27 +413,28 @@ describe('the focus timer', () => {
     ['the cards', () => <IslandPage locale="en" />, '.qm-ins-two'],
     ['the progress page', () => <ProgressPage locale="en" />, '.qm-progress'],
   ])('reads %s again for a student who comes back after another one whom nobody could name', async (_, page, part) => {
+    const [first, other] = part === '.qm-progress' ? ['61', '77'] : ['11 min of focus', '27 min of focus'];
     const shown = () => document.querySelector(part)?.textContent ?? '';
-    const study = (xp: number) => [{ date: '2027-01-05', xp, focusMin: 0 }];
+    const study = (xp: number) => [{ date: '2027-01-05', xp, focusMin: xp - 50 }];
     days = study(61);
     await show(page());
     if (part === '.qm-ins-two') await openMore();
     await back();
-    expect(shown()).toContain('61');
+    expect(shown()).toContain(first);
     user = 'U2';
     noMe = true;
     days = study(77);
     await back();
-    expect(shown()).toContain('77');
+    expect(shown()).toContain(other);
     user = 'U1';
     noMe = false;
     days = undefined;
     await back();
-    expect(shown()).not.toContain('77');
+    expect(shown()).not.toContain(other);
     days = study(61);
     await back();
     if (button(m.retry)) await press(m.retry);
-    expect(shown()).toContain('61');
+    expect(shown()).toContain(first);
   });
 
   it('takes the island away from another student, also after a return that did not say who it was', async () => {

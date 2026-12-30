@@ -73,6 +73,51 @@ export interface InsightMessages {
   unlockPatternsAt: string;
   unlockPatternsHint: string;
   history: string;
+  asTable: string;
+  details: string;
+  date: string;
+  result: string;
+  /** Above the parts that are read when the student opens them. */
+  restLoading: string;
+  restFailed: string;
+  firstTries: string;
+  firstTriesHint: string;
+  firstTriesLabel: (level: string, shares: string) => string;
+  laterHarder: string;
+  level: string;
+  answersUntil: string;
+  right: string;
+  lineNeeds: (n: number, needed: number) => string;
+  weeksHeading: string;
+  week: Count;
+  weekHead: string;
+  weekOpen: string;
+  focusTotal: (time: string, weeks: number) => string;
+  masteryNow: Count;
+  focusTime: string;
+  focusWeekly: string;
+  mastery: string;
+  masteryWeekly: string;
+  masteryLabel: (from: number, to: number) => string;
+  masteryHint: string;
+  lastSevenDays: string;
+  topics: string;
+  topicsHint: string;
+  onTheWay: string;
+  lastAnswers: string;
+  markRight: string;
+  markWrong: string;
+  answersCount: Count;
+  reviewNow: string;
+  reviewOn: (date: string) => string;
+  allTopics: Count;
+  fewerTopics: Count;
+  notPractised: Count;
+  rightWithHint: string;
+  repaired: string;
+  lastPractised: (date: string) => string;
+  readyNow: string;
+  nextReview: (date: string) => string;
 }
 
 const MESSAGES: Record<Locale, InsightMessages> = {
@@ -144,6 +189,50 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     unlockPatternsAt: 'Later',
     unlockPatternsHint: 'What goes together with right answers for you. A pattern appears when there is enough to go on, and that takes time.',
     history: 'Detailed history',
+    asTable: 'Show as a table',
+    details: 'Show details',
+    date: 'Date',
+    result: 'Result',
+    restLoading: 'Loading the rest of your numbers…',
+    restFailed: 'Some of your numbers cannot be shown right now. Nothing is lost.',
+    firstTries: 'First tries over time',
+    firstTriesHint: 'One line for each level. Each dot is 20 answers.',
+    firstTriesLabel: (level, shares) => `Right on the first try, ${level.toLowerCase()} exercises: ${shares}`,
+    laterHarder: 'Later topics are often harder, so a line can go down while you are learning.',
+    level: 'Level',
+    answersUntil: '20 answers up to',
+    right: 'Right',
+    lineNeeds: (n, needed) => `A line needs ${needed} answers at this level. You have ${n}.`,
+    weeksHeading: 'Focus time and mastery',
+    week: (n) => `Week ${n}`,
+    weekHead: 'Week',
+    weekOpen: '(so far)',
+    focusTotal: (time, weeks) => `${time} of focus in the last ${weeks} weeks.`,
+    masteryNow: (n) => `On average you master ${n} % of each topic you have met.`,
+    focusTime: 'Focus time',
+    focusWeekly: 'Focus time each week',
+    mastery: 'Mastery',
+    masteryWeekly: 'Mastery of the topics you have met',
+    masteryLabel: (from, to) => `Mastery of the topics you have met: from ${from} % to ${to} %`,
+    masteryHint: 'A new topic starts low, so the line can go down when you begin one.',
+    lastSevenDays: 'Focus minutes, last seven days',
+    topics: 'Your topics',
+    topicsHint: 'Weakest first, with how much of the topic you master. Choose one to see your numbers and what to do next.',
+    onTheWay: 'On the way',
+    lastAnswers: 'Last answers, oldest first',
+    markRight: 'right',
+    markWrong: 'wrong',
+    answersCount: (n) => (n === 1 ? '1 answer' : `${n} answers`),
+    reviewNow: 'Review: now',
+    reviewOn: (date) => `Review: ${date}`,
+    allTopics: (n) => `Show all ${n} topics`,
+    fewerTopics: (n) => `Show the ${n} weakest`,
+    notPractised: (n) => `Not practised yet (${n})`,
+    rightWithHint: 'Of these, right with a hint',
+    repaired: 'Mistakes that are now right',
+    lastPractised: (date) => `Last practised ${date}`,
+    readyNow: 'It is ready for a review now',
+    nextReview: (date) => `Next review ${date}`,
   },
   sv: {
     heading: 'Vad dina svar visar',
@@ -213,6 +302,50 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     unlockPatternsAt: 'Senare',
     unlockPatternsHint: 'Vad som hänger ihop med rätta svar för dig. Ett mönster visas när det finns tillräckligt att gå på, och det tar tid.',
     history: 'Detaljerad historik',
+    asTable: 'Visa som tabell',
+    details: 'Visa detaljer',
+    date: 'Datum',
+    result: 'Resultat',
+    restLoading: 'Laddar resten av dina siffror…',
+    restFailed: 'Några av dina siffror kan inte visas just nu. Inget har gått förlorat.',
+    firstTries: 'Första försök över tid',
+    firstTriesHint: 'En linje för varje nivå. Varje punkt är 20 svar.',
+    firstTriesLabel: (level, shares) => `Rätt på första försöket, ${level.toLowerCase()} övningar: ${shares}`,
+    laterHarder: 'Senare ämnen är ofta svårare, så en linje kan gå ner medan du lär dig.',
+    level: 'Nivå',
+    answersUntil: '20 svar till och med',
+    right: 'Rätt',
+    lineNeeds: (n, needed) => `En linje behöver ${needed} svar på den här nivån. Du har ${n}.`,
+    weeksHeading: 'Fokustid och behärskning',
+    week: (n) => `Vecka ${n}`,
+    weekHead: 'Vecka',
+    weekOpen: '(hittills)',
+    focusTotal: (time, weeks) => `${time} fokus de senaste ${weeks} veckorna.`,
+    masteryNow: (n) => `I snitt behärskar du ${n} % av varje ämne du har mött.`,
+    focusTime: 'Fokustid',
+    focusWeekly: 'Fokustid varje vecka',
+    mastery: 'Behärskat',
+    masteryWeekly: 'Hur väl du behärskar ämnena du har mött',
+    masteryLabel: (from, to) => `Hur väl du behärskar ämnena du har mött: från ${from} % till ${to} %`,
+    masteryHint: 'Ett nytt ämne börjar lågt, så linjen kan gå ner när du börjar på ett.',
+    lastSevenDays: 'Fokusminuter, senaste sju dagarna',
+    topics: 'Dina ämnen',
+    topicsHint: 'Svagast först, med hur mycket av ämnet du behärskar. Välj ett för att se dina siffror och vad du kan göra nu.',
+    onTheWay: 'På väg',
+    lastAnswers: 'Senaste svaren, äldst först',
+    markRight: 'rätt',
+    markWrong: 'fel',
+    answersCount: (n) => `${n} svar`,
+    reviewNow: 'Repetition: nu',
+    reviewOn: (date) => `Repetition: ${date}`,
+    allTopics: (n) => `Visa alla ${n} ämnen`,
+    fewerTopics: (n) => `Visa de ${n} svagaste`,
+    notPractised: (n) => `Inte övade än (${n})`,
+    rightWithHint: 'Av dem, rätt med ledtråd',
+    repaired: 'Misstag som nu är rätt',
+    lastPractised: (date) => `Övades senast ${date}`,
+    readyNow: 'Det är dags att repetera nu',
+    nextReview: (date) => `Repetera nästa gång ${date}`,
   },
 };
 

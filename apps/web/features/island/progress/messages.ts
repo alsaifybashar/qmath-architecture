@@ -33,8 +33,6 @@ export interface ProgressMessages {
   unlocked: string;
   countOf: (current: number, target: number) => string;
   monthHint: string;
-  lastSevenDays: string;
-  thisWeek: string;
 }
 
 const MESSAGES: Record<Locale, ProgressMessages> = {
@@ -70,8 +68,6 @@ const MESSAGES: Record<Locale, ProgressMessages> = {
     unlocked: 'Unlocked',
     countOf: (current, target) => `${current} of ${target}`,
     monthHint: 'Focus minutes for each day',
-    lastSevenDays: 'Last seven days',
-    thisWeek: 'This week',
   },
   sv: {
     heading: 'Dina framsteg',
@@ -105,8 +101,6 @@ const MESSAGES: Record<Locale, ProgressMessages> = {
     unlocked: 'Upplåst',
     countOf: (current, target) => `${current} av ${target}`,
     monthHint: 'Fokusminuter för varje dag',
-    lastSevenDays: 'Senaste sju dagarna',
-    thisWeek: 'Den här veckan',
   },
 };
 

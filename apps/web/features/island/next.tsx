@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { Pip } from '../../components/mascot/pip';
-import { isAvailable } from '../../components/shell/client-config';
-import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { dashboardApi, openNext, studyHref, type Dashboard, type Recommendation } from '../dashboard/api';
 import { COURSES, useLearning } from '../dashboard/learning';
@@ -12,7 +10,7 @@ import { FoundStep, StepView } from '../dashboard/next-step';
 import type { Catalog, Loaded } from '../lessons/bundles';
 import { useStudy } from './focus/store';
 import type { IslandMessages } from './messages';
-import { useAnswer } from './progress/use-answer';
+import type { Answer } from './progress/use-answer';
 
 /** As on the dashboard: `later` when the student put the recommendation off, `null` for the next lesson from the static content. Undefined until one is found. */
 export type Next = Recommendation | 'later' | null | undefined;
@@ -20,12 +18,9 @@ export type Next = Recommendation | 'later' | null | undefined;
 /** The next lesson does not wait longer than this for adaptive. */
 const SLOW_MS = 3_500;
 
-/** What adaptive recommends, when the student can open it. The first answer stays, because it stands under the pointer. */
-export function useNext(catalog: Loaded<Catalog>, locale: Locale): Next {
+/** What adaptive recommends in `answer` (nothing when it is `off`), when the student can open it. The first answer stays, because it stands under the pointer. */
+export function useNext(answer: Answer<Dashboard>, off: boolean, catalog: Loaded<Catalog>, locale: Locale): Next {
   const [next, setNext] = useState<Next>();
-  const settled = useConfigSettled();
-  const available = isAvailable(useModuleStatuses(), 'adaptive');
-  const { answer } = useAnswer<Dashboard>('/adaptive/v1/dashboard', settled && available);
   const { returns } = useStudy();
   // What may be another student gets a recommendation of their own.
   useEffect(() => setNext(undefined), [returns]);
@@ -40,14 +35,14 @@ export function useNext(catalog: Loaded<Catalog>, locale: Locale): Next {
     const show = (found: Next) => {
       if (live) setNext((shown) => (shown === undefined ? found : shown));
     };
-    if (typeof answer === 'string' || (settled && !available)) show(null);
+    if (typeof answer === 'string' || off) show(null);
     else if (answer === undefined) return;
     else if (!answer.topRecommendation) show(answer.recommendationSnoozed ? 'later' : null);
     else if (catalog.state !== 'loading') void openNext(answer.topRecommendation, locale, Promise.resolve(catalog), dashboardApi.recommendations()).then(show);
     return () => {
       live = false;
     };
-  }, [answer, settled, available, catalog, locale]);
+  }, [answer, off, catalog, locale]);
   return next;
 }
 

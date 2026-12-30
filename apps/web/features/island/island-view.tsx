@@ -7,25 +7,27 @@ import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { topicsById } from '../dashboard/api';
+import { topicsById, type Dashboard } from '../dashboard/api';
 import { dashboardMessages } from '../dashboard/messages';
 import { useReloadOnRestore } from '../exams/use-reload-on-restore';
 import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
-import type { Habits } from '../planner/api';
 import { useTopicLessons } from '../search/topic-lessons';
 import { archiveMessages } from './archive/messages';
 import { mapHref, reviewHref } from './archive/weeks';
 import { DailyGoal } from './focus/goal';
 import { loadIsland, useStudy } from './focus/store';
 import { FocusTimer } from './focus/timer';
-import { FirstFinding, MoreInsights, useReviews, type Insights, type TopicWork } from './insights/insights';
+import { ExamResults } from './insights/exam-results';
+import { HabitsCard } from './insights/habits';
+import { FirstFinding, isNew, MoreInsights, useReviews, type Insights, type TopicWork } from './insights/insights';
 import { insightMessages } from './insights/messages';
+import { FirstTries, WeeksCard } from './insights/over-time';
+import { Topics } from './insights/topics';
 import { useKeepFocus } from './keep-focus';
 import { MAX_LEVEL, daysLeft, lastDay, layoutOf, weekNumber, type Island } from './layout';
 import { islandMessages, type IslandMessages } from './messages';
 import { NextCard, useNext } from './next';
-import { StreakCard, WeekCard } from './progress/cards';
 import type { Progress } from './progress/days';
 import { useAnswer } from './progress/use-answer';
 import { Stage } from './stage';
@@ -103,19 +105,22 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const version = island && `${island.today.date} ${island.today.xp} ${island.today.focusMin}`;
   const adaptive = isAvailable(statuses, 'adaptive');
   const { answer: insights, ...asked } = useAnswer<Insights>('/adaptive/v1/insights', island !== undefined && settled && adaptive, version);
-  const { answer: progress, again: progressAgain } = useAnswer<Progress>('/gamification/v1/progress', island !== undefined && opened, version);
-  const { answer: habits, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', island !== undefined && opened && settled && isAvailable(statuses, 'planner'), version);
-  const reviews = useReviews(typeof insights === 'object' ? insights : undefined, owner);
-  const next = useNext(catalog, locale);
+  const { answer: dashboard, again: dashboardAgain } = useAnswer<Dashboard>('/adaptive/v1/dashboard', settled && adaptive);
+  const known = typeof insights === 'object' ? insights : undefined;
+  // Below 10 first tries the page has no numbers yet, so nothing more is read (ADR-0063 point 4).
+  const numbers = opened && (known ? !isNew(known) : insights !== undefined || (settled && !adaptive));
+  const { answer: progress, again: progressAgain } = useAnswer<Progress>('/gamification/v1/progress', island !== undefined && numbers, version);
+  const reviews = useReviews(known, owner);
+  const next = useNext(dashboard, settled && !adaptive, catalog, locale);
 
   useEffect(() => void loadIsland(), []);
-  // A card that could not be read has no button: it is tried again with each new report of the island.
+  // A part that could not be read has no button: it is tried again with each new report of the island.
   useEffect(() => {
     if (progress === 'failed') progressAgain();
-    if (habits === 'failed') habitsAgain();
+    if (numbers && dashboard === 'failed') dashboardAgain();
   }, [island]);
   // The island then says who is signed in.
-  const signedOut = [insights, progress, habits].includes('signedOut');
+  const signedOut = [insights, progress].includes('signedOut');
   useEffect(() => {
     if (signedOut) void loadIsland();
   }, [signedOut]);
@@ -127,8 +132,8 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : undefined), [catalog]);
   const keepFocus = useKeepFocus('qm-content');
   const lessonFirst = next && next !== 'later' && next.reasonCode === 'LESSON_FIRST' ? next : undefined;
-  const manyHints = typeof insights === 'object' && insights.findings.some((f) => f.code === 'HINTS');
-  const lessonsOf = useTopicLessons(locale, manyHints || lessonFirst !== undefined || (island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false));
+  const forTopics = known !== undefined && ((numbers && known.topics.length > 0) || known.findings.some((f) => f.code === 'HINTS'));
+  const lessonsOf = useTopicLessons(locale, forTopics || lessonFirst !== undefined || (island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false));
 
   if (failure === 'signedOut') return <SignInPrompt locale={locale} page />;
   if (!island || !layout) {
@@ -161,22 +166,24 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
         : lesson && { href: lesson.href, label: m.readLesson };
     return { ...t, title: topic?.title ?? d.topic(n + 1), work };
   });
-  /** For a finding: the lesson of the topic comes first, and practice when there is none. */
+  /** For the insights. */
   const topicOf = (topicId: string | undefined): TopicWork | undefined => {
     const topic = topicId === undefined ? undefined : listed?.get(topicId);
     if (!topicId || !topic) return undefined;
     const lesson = lessonsOf(topic.courseId, topic.title)[0];
-    const work = lesson
-      ? { href: lesson.href, label: i.readLesson(topic.title) }
-      : lessonsOf.loading || topic.hasExercises === false
-        ? undefined
-        : { href: practiceHref(locale, topic.courseId, topicId), label: i.practise(topic.title) };
-    return { title: topic.title, work };
+    const practice = topic.hasExercises === false ? undefined : { href: practiceHref(locale, topic.courseId, topicId), label: i.practise(topic.title) };
+    const work = lesson ? { href: lesson.href, label: i.readLesson(topic.title) } : lessonsOf.loading ? undefined : practice;
+    return { title: topic.title, work, practice };
   };
   const landmark = topics.find((t) => t.topicId === chosen);
   const { today, weekStart } = island;
   const nextTopic = next && next !== 'later' && next.topicId ? listed?.get(next.topicId)?.title : undefined;
   const dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).formatRange(new Date(weekStart), lastDay(weekStart));
+
+  const dashed = typeof dashboard === 'object' ? dashboard : undefined;
+  const days = typeof progress === 'object' ? progress.days : undefined;
+  const failed = !adaptive || [insights, dashboard, progress].some((answer) => typeof answer === 'string');
+  const restStatus = !opened || (known && !numbers) ? null : numbers && failed ? i.restFailed : [insights, dashboard, progress].includes(undefined) ? i.restLoading : null;
 
   const scene = (
     <section key="island" className="qm-ins-island" aria-label={m.weekIsland}>
@@ -234,12 +241,26 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
       >
         <summary>{i.more}</summary>
         <div className="qm-ins-page">
-          {typeof insights === 'object' ? <MoreInsights insights={insights} reviews={reviews} owner={owner} locale={locale} topicOf={topicOf} /> : null}
-          {/* Each card is left out when its numbers cannot be read or are all zero; the page is complete without them. */}
-          <div className="qm-ins-two">
-            {typeof progress === 'object' && progress.days.length > 0 ? <WeekCard days={progress.days} today={today.date} locale={locale} /> : null}
-            {typeof habits === 'object' && habits.days.some((day) => day.active) ? <StreakCard habits={habits} today={today.date} locale={locale} /> : null}
-          </div>
+          {known ? <MoreInsights insights={known} reviews={reviews} owner={owner} locale={locale} topicOf={topicOf} /> : null}
+          {/* Always there, so that each change is read out. */}
+          <p role="status" className={restStatus ? 'qm-ins-hint' : 'qm-progress-sr'}>
+            {restStatus}
+          </p>
+          {numbers ? (
+            <>
+              {/* Each part is left out when its numbers cannot be read or are all zero; the page is complete without them. */}
+              <div className="qm-ins-two">
+                {known?.levels ? <FirstTries levels={known.levels} locale={locale} /> : null}
+                <WeeksCard days={days} mastery={dashed?.progress} today={today.date} locale={locale} fold={!wide} />
+              </div>
+              {/* Without the catalogue the topics have no names yet. */}
+              {known && catalog.state !== 'loading' ? <Topics topics={known.topics} topicOf={topicOf} today={today.date} rows={wide ? 10 : 5} locale={locale} /> : null}
+              <div className="qm-ins-two">
+                <ExamResults results={dashed?.examResults} lost={dashed?.examTopics} topics={listed} locale={locale} m={d} fold={!wide} />
+                <HabitsCard dashboard={dashed} days={days} today={today.date} locale={locale} fold={!wide} />
+              </div>
+            </>
+          ) : null}
           <p className="qm-actions qm-ins-links">
             {island.reviewWeek === undefined ? null : (
               <a className="qm-button qm-button-secondary" href={reviewHref(locale, island.reviewWeek)}>

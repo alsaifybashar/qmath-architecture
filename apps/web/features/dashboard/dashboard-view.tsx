@@ -7,13 +7,14 @@ import { useConfigSettled, useModuleStatuses } from '../../components/shell/modu
 import { SignInPrompt, loadFailure } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { IslandCard } from '../island/focus/island-card';
+import { ExamResults } from '../island/insights/exam-results';
+import { HabitFigures } from '../island/insights/habits';
 import { catalogPath, isCatalog, loadBundle, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { mistakesHref } from '../mistakes/api';
 import { reviewedToday, reviewHref, startReview, tidy } from '../practice/review-set';
 import { Readiness } from '../readiness/readiness';
 import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
-import { ExamResults } from './exam-results';
 import { dashboardApi, firstOpen, openNext, openReviews, openTopics, progressLine, studyHref, topicsById, type Dashboard, type Recommendation, type Review, type Topics as TopicMap } from './api';
 import { LearnPath } from './learn-path';
 import { COURSES, useLearning, type Path } from './learning';
@@ -450,30 +451,7 @@ function Insights({ dashboard, open, lessonsOf, topics, locale, m }: InsightsPro
       </section>
       <section className="qm-card qm-dash-habit-card" aria-labelledby="qm-habits">
         <h2 id="qm-habits">{m.habitsHeading}</h2>
-        <dl className="qm-dash-habits">
-          <div>
-            <dt>{m.streak(streak.longest)}</dt>
-            <dd>
-              <span className="qm-number">{streak.current}</span> {m.days(streak.current)}
-            </dd>
-          </div>
-          <div>
-            <dt>{m.avgSession}</dt>
-            <dd>
-              <span className="qm-number">{Math.round(studyHabits.avgSessionMin)}</span> min
-            </dd>
-          </div>
-          <div>
-            <dt>{m.activeDays}</dt>
-            <dd>
-              <span className="qm-number">
-                {studyHabits.activeDaysLast30}
-                <small>/30</small>
-              </span>
-              <progress value={studyHabits.activeDaysLast30} max={30} aria-label={m.activeDays} />
-            </dd>
-          </div>
-        </dl>
+        <HabitFigures habits={studyHabits} streak={streak} m={m} />
       </section>
       <ExamResults results={examResults} lost={examTopics} topics={topics} open={open} locale={locale} m={m} />
       <Topics heading={m.strengths} items={strengths} topics={topics} locale={locale} m={m} strong />
