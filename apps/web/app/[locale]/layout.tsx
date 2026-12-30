@@ -1,11 +1,14 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import '../../features/consent/consent.css';
+import { AccountLinks } from '../../components/shell/account-links';
 import { LanguageSwitch } from '../../components/shell/language-switch';
 import { SiteLinks } from '../../components/shell/site-links';
 import { notFoundMetadata } from '../../components/shell/not-found';
 import { ConsentBanner } from '../../features/consent/banner';
+import { hasSessionCookie } from '../../features/account/session-cookie';
 import { isLocale } from '../../i18n/config';
 import { getMessages } from '../../i18n/messages';
 import { Tracking } from '../../tracking/tracking';
@@ -22,7 +25,8 @@ export async function generateMetadata({ params }: LocaleParams): Promise<Metada
 export default async function LocaleLayout({ children, params }: LocaleParams & { children: ReactNode }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  const { nav, legal } = getMessages(locale);
+  const { nav, legal, home } = getMessages(locale);
+  const signedIn = hasSessionCookie((await cookies()).getAll());
   return (
     <>
       <header className="qm-site-header">
@@ -35,6 +39,7 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
         </a>
         <SiteLinks locale={locale} messages={nav} />
         <LanguageSwitch locale={locale} messages={nav} />
+        {signedIn ? null : <AccountLinks locale={locale} messages={home} />}
       </header>
       <main className="qm-main">{children}</main>
       <footer className="qm-site-footer">
