@@ -1,22 +1,32 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
-import { isAvailable } from '../../components/shell/client-config';
-import { useModuleStatuses, useShown } from '../../components/shell/module-status';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
+import { isAvailable, isOff } from '../../components/shell/client-config';
+import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
-import { practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
+import { catalogPath, isCatalog, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
+import { useBundle } from '../lessons/use-bundle';
 import type { PlannerItem } from '../planner/api';
+import { Contained } from '../exercises/contained';
 import { TopicLessonName } from '../dashboard/topic-lesson';
-import type { TopicLessons } from '../search/topic-lessons';
+import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
 import { courseTopics, daysLeft, hasTopics, isAhead, loadExam, loadLearner, saveCourse, type Exam, type Learner, type TopicState } from './api';
 import { readinessMessages, type ReadinessMessages } from './messages';
+import './topics.css';
 
-const SHOWN_TOPICS = 5;
+/** Days to the next exam date in the planner and the topics of its course. It loads by itself, so it never holds up the exams. */
+export function Readiness({ locale }: { locale: Locale }) {
+  return isOff(useModuleStatuses(), 'planner') ? null : (
+    <Contained fallback={null}>
+      <Loading locale={locale} />
+    </Contained>
+  );
+}
 
-/** Days to the next exam date in the planner and the topics of its course. It loads by itself, so it never holds up the dashboard. */
-export function Readiness({ locale, catalog, lessonsOf, onNoExercise }: Pick<CardProps, 'locale' | 'catalog' | 'lessonsOf' | 'onNoExercise'>) {
-  const planner = useShown('planner');
-  const adaptive = isAvailable(useModuleStatuses(), 'adaptive');
+function Loading({ locale }: { locale: Locale }) {
+  const settled = useConfigSettled();
+  const statuses = useModuleStatuses();
+  const [planner, adaptive] = [isAvailable(statuses, 'planner'), isAvailable(statuses, 'adaptive')];
   const [now, setNow] = useState(() => new Date());
   const [exam, setExam] = useState<Exam>();
   const [learner, setLearner] = useState<Learner | 'failed'>();
@@ -25,9 +35,13 @@ export function Readiness({ locale, catalog, lessonsOf, onNoExercise }: Pick<Car
   const hasExam = typeof exam === 'object';
 
   const loading = exam === undefined;
+  const catalog = useBundle(hasExam ? catalogPath(locale) : undefined, isCatalog);
+  const [examWants, setExamWants] = useState(false);
+  const onNoExercise = useCallback(() => setExamWants(true), []);
+  const lessonsOf = useTopicLessons(locale, examWants);
 
   useEffect(() => {
-    if (!planner || !loading) return;
+    if (!settled || !planner || !loading) return;
     let live = true;
     const at = new Date();
     void loadExam(at).then((found) => {
@@ -38,7 +52,7 @@ export function Readiness({ locale, catalog, lessonsOf, onNoExercise }: Pick<Car
     return () => {
       live = false;
     };
-  }, [planner, loading]);
+  }, [settled, planner, loading]);
 
   useEffect(() => {
     if (!hasExam) return;
@@ -76,13 +90,10 @@ export function Readiness({ locale, catalog, lessonsOf, onNoExercise }: Pick<Car
     heading.current?.focus();
   }
 
-  if (!planner) return null;
-  return <ReadinessCard compact {...{ locale, catalog, exam, learner, now, saving, heading, lessonsOf, onNoExercise }} onChoose={(item, courseId) => void choose(item, courseId)} />;
+  return <ReadinessCard {...{ locale, catalog, exam: planner ? exam : 'failed', learner, now, saving, heading, lessonsOf, onNoExercise }} onChoose={(item, courseId) => void choose(item, courseId)} />;
 }
 
 interface CardProps {
-  /** The dashboard's: an exam that is not set, not loaded or not found takes no card, only a link to add one. */
-  compact?: boolean;
   locale: Locale;
   catalog: Loaded<Catalog>;
   exam: Exam | undefined;
@@ -91,27 +102,20 @@ interface CardProps {
   saving?: 'busy' | 'failed' | undefined;
   heading?: Ref<HTMLHeadingElement>;
   onChoose: (item: PlannerItem, courseId: string) => void;
-  lessonsOf?: TopicLessons | undefined;
+  lessonsOf: TopicLessons;
   /** A topic is shown that has no exercise to practise, so its lesson is wanted. */
-  onNoExercise?: (() => void) | undefined;
+  onNoExercise: () => void;
 }
 
-export function ReadinessCard({ compact = false, locale, catalog, exam, learner, now, saving, heading, onChoose, lessonsOf, onNoExercise }: CardProps) {
+export function ReadinessCard({ locale, catalog, exam, learner, now, saving, heading, onChoose, lessonsOf, onNoExercise }: CardProps) {
   const m = readinessMessages(locale);
   if (exam === 'signedOut') return null;
-  if (compact && (exam === undefined || exam === 'failed')) return null;
-  if (compact && exam === 'none') {
-    return (
-      <p className="qm-dash-wide">
-        <a href={`/${locale}/planner`}>{m.addExam}</a>
-      </p>
-    );
-  }
   return (
-    <section className="qm-card qm-dash-wide" aria-labelledby="qm-readiness">
+    <section className="qm-card qm-ready" aria-labelledby="qm-readiness">
       <h2 id="qm-readiness" ref={heading} tabIndex={-1}>
         {m.heading}
       </h2>
+      {/* The card is as high in all states, so that the exams below stay where they are. */}
       {exam === undefined ? (
         <p>{m.loading}</p>
       ) : exam === 'failed' ? (
@@ -119,8 +123,8 @@ export function ReadinessCard({ compact = false, locale, catalog, exam, learner,
       ) : exam === 'none' ? (
         <>
           <p>{m.noExam}</p>
-          <p className="qm-actions">
-            <a className="qm-button qm-button-secondary" href={`/${locale}/planner`}>{m.addExam}</a>
+          <p>
+            <a href={`/${locale}/planner`}>{m.addExam}</a>
           </p>
         </>
       ) : (
@@ -140,7 +144,7 @@ function Countdown({ exam, now, locale, m }: { exam: PlannerItem; now: Date; loc
       <p>
         {days > 0 ? <span className="qm-number">{days}</span> : null} {m.daysLeft(days)}
       </p>
-      <p>
+      <p className="qm-ready-quiet">
         {exam.title}, <time dateTime={exam.dueAt}>{new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(exam.dueAt))}</time>
       </p>
     </>
@@ -154,59 +158,58 @@ function Course({ locale, courses, exam, learner, saving, onChoose, lessonsOf, o
   const offered = courses.filter(hasTopics);
   const form = <CourseForm courses={offered} current={exam.courseId} saving={saving} onChoose={(courseId) => onChoose(exam, courseId)} m={m} />;
   if (course === undefined) return offered.length > 0 ? form : <p>{m.topicsUnavailable}</p>;
+  // The key folds it again after a change.
+  const change = offered.every((c) => c === course) ? null : (
+    <details key={exam.courseId}>
+      <summary>{m.changeCourse}</summary>
+      {form}
+    </details>
+  );
+  if (learner === undefined) return <p>{m.loading}</p>;
+  if (learner !== 'failed' && hasTopics(course)) return <TopicList {...{ course, learner, locale, lessonsOf, onNoExercise, change, m }} />;
   return (
     <>
-      {learner === undefined ? (
-        <p>{m.loading}</p>
-      ) : learner === 'failed' || !hasTopics(course) ? (
-        <p>
-          {course.title}. {m.topicsUnavailable}
-        </p>
-      ) : (
-        <TopicList {...{ course, learner, locale, lessonsOf, onNoExercise, m }} />
-      )}
-      {offered.every((c) => c === course) ? null : (
-        // The key folds it again after a change.
-        <details key={exam.courseId}>
-          <summary>{m.changeCourse}</summary>
-          {form}
-        </details>
-      )}
+      <p>
+        {course.title}. {m.topicsUnavailable}
+      </p>
+      {change}
     </>
   );
 }
 
-type TopicListProps = Pick<CardProps, 'locale' | 'lessonsOf' | 'onNoExercise'> & { course: Catalog['courses'][number]; learner: Learner; m: ReadinessMessages };
+type TopicListProps = Pick<CardProps, 'locale' | 'lessonsOf' | 'onNoExercise'> & { course: Catalog['courses'][number]; learner: Learner; /** The form for another course. */ change: ReactNode; m: ReadinessMessages };
 
-function TopicList({ course, learner, locale, lessonsOf, onNoExercise, m }: TopicListProps) {
+function TopicList({ course, learner, locale, lessonsOf, onNoExercise, change, m }: TopicListProps) {
   const topics = courseTopics(course, learner, locale);
   const noExercise = topics.some((t) => !t.practice);
   useEffect(() => {
-    if (noExercise) onNoExercise?.();
+    if (noExercise) onNoExercise();
   }, [noExercise, onNoExercise]);
   const list = (items: readonly TopicState[]) => (
     <ul className="qm-dash-topics">
       {items.map((t) => (
         <li key={t.topicId}>
-          {t.practice ? <a href={practiceHref(locale, course.courseId, t.topicId)}>{t.title}</a> : <TopicLessonName name={t.title} lesson={lessonsOf?.(course.courseId, t.title)[0]} locale={locale} />}
+          {t.practice ? <a href={practiceHref(locale, course.courseId, t.topicId)}>{t.title}</a> : <TopicLessonName name={t.title} lesson={lessonsOf(course.courseId, t.title)[0]} locale={locale} />}
           <span>{[t.practice || t.status !== 'new' ? m.status[t.status] : null, t.practice ? null : m.noExercises].filter(Boolean).join('. ')}</span>
         </li>
       ))}
     </ul>
   );
-  const rest = topics.slice(SHOWN_TOPICS);
+  const rest = topics.slice(1);
   return (
     <>
-      <p>
-        {course.title}. {topics[0] && learner.open.includes(topics[0].topicId) ? m.startWith : null} {topics.some((t) => t.practice && t.status === 'new') ? m.newMeans : null}
-      </p>
-      {list(topics.slice(0, SHOWN_TOPICS))}
-      {rest.length === 0 ? null : (
-        <details>
-          <summary>{m.moreTopics(rest.length)}</summary>
-          {list(rest)}
-        </details>
-      )}
+      <p className="qm-ready-quiet">{course.title}</p>
+      {list(topics.slice(0, 1))}
+      <div className="qm-ready-folds">
+        {rest.length === 0 ? null : (
+          <details>
+            <summary>{m.moreTopics(rest.length)}</summary>
+            {topics.some((t) => t.practice && t.status === 'new') ? <p>{m.newMeans}</p> : null}
+            {list(rest)}
+          </details>
+        )}
+        {change}
+      </div>
     </>
   );
 }
@@ -221,18 +224,16 @@ function CourseForm({ courses, current, saving, onChoose, m }: { courses: Catalo
   return (
     <form onSubmit={submit}>
       <p>{m.whichCourse}</p>
-      <p className="qm-actions">
-        <label>
-          {m.course}{' '}
-          <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-            {courses.map((c) => (
-              <option key={c.courseId} value={c.courseId}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" disabled={saving === 'busy'}>
+      <p className="qm-ready-course">
+        <select aria-label={m.course} value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+          {courses.map((c) => (
+            <option key={c.courseId} value={c.courseId}>
+              {c.title}
+            </option>
+          ))}
+        </select>
+        {/* No `type`: it submits without one, and tokens.css fills each button that has it. */}
+        <button className="qm-button qm-button-secondary" disabled={saving === 'busy'}>
           {m.showTopics}
         </button>
       </p>

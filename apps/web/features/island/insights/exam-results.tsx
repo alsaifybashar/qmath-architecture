@@ -6,10 +6,11 @@ import { mistakesHref } from '../../mistakes/api';
 import { dayFormat } from '../progress/days';
 import { AsTable, Chart, Fold, Line } from './chart';
 import { insightMessages } from './messages';
+import '../../readiness/topics.css';
 
 const percent = (x: number) => Math.round(x * 100);
 
-/** On the island page, and in the fold of the dashboard. With `fold` only the latest result stands open. */
+/** With `fold` only the latest result stands open. */
 export function ExamResults({ results, lost, topics, open, locale, m, fold = false }: { results: Dashboard['examResults']; lost: Dashboard['examTopics']; topics: Topics | undefined; open?: readonly string[] | undefined; locale: Locale; m: DashboardMessages; fold?: boolean }) {
   const last = results?.[results.length - 1];
   const first = results?.[0];
@@ -24,7 +25,7 @@ export function ExamResults({ results, lost, topics, open, locale, m, fold = fal
     return [{ topicId: t.topicId, title: topic.title, href }];
   });
   return (
-    <section className="qm-card qm-dash-wide" aria-labelledby="qm-exams">
+    <section className="qm-card" aria-labelledby="qm-exams">
       <h2 id="qm-exams">{m.examsHeading}</h2>
       <p>
         <span className="qm-number">{percent(last.share)}</span> <span className="qm-dash-unit">{m.examLatest(last.passed)}</span>

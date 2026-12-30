@@ -1,0 +1,110 @@
+/* A list of topics with a link and a word each: for an exam date and for the results of exams. */
+.qm-dash-topics {
+  display: grid;
+  gap: 1.25rem;
+  margin-bottom: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.qm-dash-topics li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-4);
+  justify-content: space-between;
+}
+
+.qm-dash-topics li:has(a:not(.qm-dash-lesson)) {
+  align-items: center;
+}
+
+.qm-dash-topics a {
+  justify-self: start;
+}
+
+.qm-dash-topics a:not(.qm-dash-lesson) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.qm-dash-topics .qm-dash-lesson {
+  padding-block: var(--qm-space-3);
+}
+
+/* Large enough to press, but no higher than the text, because the link can come after the rows below it. */
+.qm-dash-topics a.qm-dash-lesson {
+  margin-block: calc(-1 * var(--qm-space-3));
+}
+
+.qm-dash-topics span.qm-dash-lesson small {
+  visibility: hidden;
+}
+
+.qm-dash-topics span:last-child {
+  color: var(--qm-muted);
+}
+
+/* No wider than a line of text, so that the word stays near its topic. */
+.qm-ready {
+  box-sizing: border-box;
+  max-width: 48rem;
+  min-height: 18rem;
+  margin-bottom: var(--qm-space-6);
+}
+
+.qm-ready > p {
+  margin-block: var(--qm-space-1);
+}
+
+.qm-ready .qm-number {
+  font-size: 2.25rem;
+}
+
+.qm-ready > p > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.qm-ready > .qm-dash-topics {
+  margin-block: var(--qm-space-1);
+}
+
+.qm-ready-quiet {
+  color: var(--qm-muted);
+}
+
+.qm-ready summary {
+  display: list-item;
+  align-content: center;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.qm-ready form > p {
+  margin-block: var(--qm-space-1) var(--qm-space-2);
+}
+
+/* One line, also on a phone. */
+.qm-ready-course {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+}
+
+.qm-ready-course select {
+  flex: 1 1 6rem;
+  min-width: 0;
+  max-width: 24rem;
+}
+
+.qm-ready-folds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-6);
+}
+
+.qm-ready-folds details[open] {
+  flex-basis: 100%;
+}

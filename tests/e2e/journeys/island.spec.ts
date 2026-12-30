@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, postInternal, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, see, signUp } from './journey.js';
+import { COURSE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, openLandmarks, openMore, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -12,7 +12,6 @@ test.describe('the island of the week (ADR-0059)', () => {
   let stack: Stack;
   let page: Page;
   let userId = '';
-  const openMore = () => page.getByText('Show more about my studies').click();
   const timer = () => page.getByRole('region', { name: 'Focus timer' });
 
   /** In the module's own copy, which its routes read for up to 30 s (README §4.5). They check it before the session: 503 or 401. */
@@ -61,7 +60,8 @@ test.describe('the island of the week (ADR-0059)', () => {
     await expect(async () => {
       await pump(stack, ['gamification']);
       await page.goto('/en/island');
-      await page.getByText('Landmarks this week (1)').click({ timeout: 15_000 });
+      await expect(page.getByText('Landmarks this week (1)')).toBeVisible({ timeout: 15_000 });
+      await openLandmarks(page);
       await expect(landmark).toContainText('3 XP', { timeout: 15_000 });
     }).toPass(SETTLE);
     await see(page.getByText('3 / 40 XP to level 2')).toBeVisible();
@@ -97,7 +97,7 @@ test.describe('the island of the week (ADR-0059)', () => {
       [userId, LIMITS_TOPIC],
     );
     await page.goto('/en/island');
-    await openMore();
+    await openMore(page);
     await page.getByRole('link', { name: 'Open the week in review' }).click();
     await see(page).toHaveURL(`/en/island/review/${last?.week}`);
     await page.getByRole('button', { name: 'Next' }).click();
@@ -110,7 +110,7 @@ test.describe('the island of the week (ADR-0059)', () => {
     await see(page.locator(`main a[href="/en/island/review/${last?.week}"]`)).toBeVisible();
 
     await page.goto('/en/island');
-    await openMore();
+    await openMore(page);
     await see(page.getByRole('link', { name: 'Your islands' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open the week in review' })).toHaveCount(0);
   });
@@ -160,7 +160,7 @@ test.describe('the island of the week (ADR-0059)', () => {
 
       test('each topic opens its numbers and one action, with the keyboard', async () => {
         await open({ json: insights });
-        await openMore();
+        await openMore(page);
         const topics = page.getByRole('region', { name: 'Your topics' });
         const limits = topics.getByRole('button', { name: /^Limits To work on, 20 %/ });
         await see(limits).toContainText('Last answers, oldest first: right, wrong, right, wrong, right.');
@@ -193,7 +193,7 @@ test.describe('the island of the week (ADR-0059)', () => {
       test('a new student sees what the answers unlock', async () => {
         await open({ json: { ...insights, findings: [], firstTries: 4 } });
         await see(page.getByRole('region', { name: 'So far' })).toContainText('6 more, and you see your first numbers');
-        await openMore();
+        await openMore(page);
         await see(page.getByRole('region', { name: 'What you unlock' })).toBeVisible();
         await see(page.getByRole('region', { name: 'Your topics' })).toHaveCount(0);
       });

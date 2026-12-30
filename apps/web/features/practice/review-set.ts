@@ -55,7 +55,7 @@ export function tidy(owner: string | undefined): void {
   forgetEarlier();
 }
 
-/** The topics the student reviewed today on this device, for the dashboard: an answer reaches the adaptive module some seconds later. */
+/** The topics the student reviewed today on this device, for the island page: an answer reaches the adaptive module some seconds later. */
 export const reviewedToday = (owner: string | undefined): string[] => reviewedIn(ofToday(loadSaved(owner, REVIEW, undefined)));
 
 export const startReview = (owner: string | undefined) => update(owner, REVIEW, undefined, (set) => ({ ...set, asked: true }) as SavedReview);

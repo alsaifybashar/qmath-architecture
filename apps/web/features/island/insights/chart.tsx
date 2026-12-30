@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import './results.css';
 import type { Locale } from '../../../i18n/config';
 import { insightMessages } from './messages';
@@ -61,12 +61,19 @@ export const Fold = ({ when, title, children }: { when: boolean; title: string; 
     <>{children}</>
   );
 
+/** Can be reached with the keyboard only when it is wider than its place, as with large text. Only then it needs a name of its own. */
 export function AsTable({ name, head, rows, locale }: { name: string; head: readonly string[]; rows: readonly (readonly string[])[]; locale: Locale }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const sizes = new ResizeObserver(([entry]) => entry && setScrolls(entry.target.scrollWidth > entry.target.clientWidth));
+    if (box.current) sizes.observe(box.current);
+    return () => sizes.disconnect();
+  }, []);
   return (
     <Fold when title={insightMessages(locale).asTable}>
-      {/* Scrolls by itself when the text is large. */}
-      <div className="qm-ins-table" role="group" aria-label={name} tabIndex={0}>
-        <table aria-label={name}>
+      <div ref={box} className="qm-ins-table" {...(scrolls ? { role: 'group', 'aria-label': name, tabIndex: 0 } : {})}>
+        <table>
           <thead>
             <tr>
               {head.map((cell) => (

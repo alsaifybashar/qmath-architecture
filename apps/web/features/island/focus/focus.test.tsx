@@ -7,7 +7,7 @@ import { parseClientConfig } from '../../../components/shell/client-config';
 import { shellMessages } from '../../../components/shell/messages';
 import { ModuleStatusContext } from '../../../components/shell/module-status';
 import { LOCALES } from '../../../i18n/config';
-import { DashboardPage } from '../../dashboard/dashboard-view';
+import { DashboardView } from '../../dashboard/dashboard-view';
 import { exerciseMessages } from '../../exercises/messages';
 import { LessonExercises } from '../../exercises/views';
 import { BIOMES, layoutOf, type Biome, type Island } from '../layout';
@@ -85,7 +85,7 @@ const reload = async (page: ReactNode) => {
   await leave();
   await show(page);
 };
-const Dashboard = ({ owner = 'U1' }: { owner?: string | undefined }) => <DashboardPage locale="en" owner={owner} dashboard="failed" next={null} slow={false} busy={false} catalog={{ state: 'loading' }} onLater={() => {}} />;
+const Dashboard = ({ owner = 'U1' }: { owner?: string | undefined }) => <DashboardView locale="en" owner={owner} />;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
@@ -594,7 +594,7 @@ describe('the daily goal', () => {
     expect(vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]?.body).toBe('{"dailyXp":70}');
     expect(pressed()).toBe('70 XP');
     expect(text()).toContain(m.goalSaved);
-    expect(text()).toContain(m.todayXp(22, 40));
+    expect(text()).toContain(`22 ${m.ofGoal(40)}`);
   });
 
   it('takes one goal at a time', async () => {
@@ -742,19 +742,19 @@ describe('the XP after an answer', () => {
 });
 
 describe('the island on the dashboard', () => {
-  it('has a picture, the level, the XP and goal of today, and a link', async () => {
+  it('has a picture, the level and a link, and nothing more', async () => {
     pathname = '/en/dashboard';
     await show(<Dashboard />);
     const card = document.querySelector('.qm-island-card');
     expect(card?.querySelector('canvas')?.getAttribute('aria-label')).toBe(m.picture(3));
-    for (const part of [m.level(3), m.weekXp(100), m.todayXp(22, 40)]) expect(card?.textContent).toContain(part);
+    expect(card?.textContent).toBe(m.heading + m.level(3) + m.toIsland);
     expect(card?.querySelector('a')?.getAttribute('href')).toBe('/en/island');
     // One request for the card and the clock.
     expect(count(ISLAND)).toBe(1);
     const draw = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
     island = { ...week, topics: [...week.topics], today: { ...week.today, xp: 25 } };
     await back();
-    expect(text()).toContain(m.todayXp(25, 40));
+    expect(count(ISLAND)).toBe(2);
     expect(draw).not.toHaveBeenCalled();
     draw.mockRestore();
   });
@@ -763,15 +763,17 @@ describe('the island on the dashboard', () => {
     down = true;
     await show(<Dashboard />, modules);
     expect(document.querySelector('.qm-island-card')).toBeNull();
-    expect(document.querySelector('.qm-dash-next')).not.toBeNull();
+    expect(document.querySelector('.qm-dash-path')).not.toBeNull();
   });
 
   it('does not take the dashboard with it when it cannot be drawn', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     island = { weekStart: '2027-01-04' } as Island;
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ putImageData: () => undefined } as never);
     await show(<Dashboard />);
     expect(document.querySelector('.qm-island-card')).toBeNull();
-    expect(document.querySelector('.qm-dash-next')).not.toBeNull();
+    expect(document.querySelector('.qm-dash-path')).not.toBeNull();
+    canvas.mockRestore();
     quiet.mockRestore();
   });
 

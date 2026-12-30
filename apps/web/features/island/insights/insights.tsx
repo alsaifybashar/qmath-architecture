@@ -39,7 +39,7 @@ interface Shared {
 export const FIRST_NUMBERS = 10;
 export const percent = (share: number) => Math.round(share * 100);
 
-/** As on the dashboard: without the topics reviewed today on this device, and without those that have no exercise the student can open. */
+/** Without the topics reviewed today on this device, and without those that have no exercise the student can open. */
 export function useReviews(insights: Insights | undefined, owner: string | undefined): Reviews {
   const [reviews, setReviews] = useState<Reviews>();
   useEffect(() => {
@@ -60,7 +60,7 @@ export function useReviews(insights: Insights | undefined, owner: string | undef
       return exercises;
     };
     // The number shows at the end of the search, so that it does not grow.
-    void openReviews(due, (open) => (topics = open), read, undefined, due.length).then(() => {
+    void openReviews(due, (open) => (topics = open), read).then(() => {
       if (live) setReviews({ topics, found });
     });
     return () => {

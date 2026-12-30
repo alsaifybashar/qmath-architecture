@@ -12,7 +12,6 @@ export interface ReadinessMessages {
   changeCourse: string;
   showTopics: string;
   saveFailed: string;
-  startWith: string;
   newMeans: string;
   status: Record<Status, string>;
   noExercises: string;
@@ -33,7 +32,6 @@ const MESSAGES: Record<Locale, ReadinessMessages> = {
     changeCourse: 'Change course',
     showTopics: 'Show topics',
     saveFailed: 'The course was not saved. Try again.',
-    startWith: 'Start with the topic at the top.',
     newMeans: '“Not started” means that you have not answered any exercises on the topic yet.',
     status: { practice: 'Needs practice', new: 'Not started', strong: 'Strong' },
     noExercises: 'No exercises yet',
@@ -52,7 +50,6 @@ const MESSAGES: Record<Locale, ReadinessMessages> = {
     changeCourse: 'Byt kurs',
     showTopics: 'Visa ämnen',
     saveFailed: 'Kursen sparades inte. Försök igen.',
-    startWith: 'Börja med ämnet överst.',
     newMeans: '”Inte påbörjat” betyder att du inte har svarat på några uppgifter i ämnet än.',
     status: { practice: 'Behöver övas', new: 'Inte påbörjat', strong: 'Starkt' },
     noExercises: 'Inga uppgifter än',

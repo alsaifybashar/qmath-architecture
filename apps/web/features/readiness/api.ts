@@ -11,7 +11,7 @@ export interface TopicState {
   practice: boolean;
 }
 
-/** `none`: no exam date ahead. `signedOut` shows nothing, because the dashboard itself asks to sign in. */
+/** `none`: no exam date ahead. `signedOut` shows nothing, because the exam page itself asks to sign in. */
 export type Exam = PlannerItem | 'none' | 'signedOut' | 'failed';
 export interface Learner {
   /** Mastery by topic. */

@@ -40,7 +40,6 @@ describe('ExamResults', () => {
     expect(doc.querySelector('p')?.textContent).toBe(`40 ${m.examLatest(false)}`);
     // Every result in a table; the label of the chart stays short.
     expect([...doc.querySelectorAll('tbody td')].map((td) => td.textContent)).toEqual([`80 %, ${m.passed}`, `40 %, ${m.notPassed}`]);
-    expect(doc.querySelector('table')?.getAttribute('aria-label')).toBe(m.examsHeading);
     expect(doc.body.textContent).toContain(m.examsKey);
   });
 

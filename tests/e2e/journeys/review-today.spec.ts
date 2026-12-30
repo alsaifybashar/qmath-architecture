@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, postInternal, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, COURSE_TITLE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, openProgress, see, signUp } from './journey.js';
+import { COURSE, COURSE_TITLE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, openMore, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -16,7 +16,16 @@ test.describe('review today: a practised topic returns when it is due', () => {
   let page: Page;
   let userId = '';
 
-  const card = () => page.getByRole('region', { name: 'Review today' });
+  /** On the island page, behind "Show more" while the student has few answers. */
+  const start = () => page.getByRole('link', { name: 'Start the review' }).first();
+  const seeReview = () =>
+    // The page gives up on the exercises of a due topic after 5 s, so a slow runner may need another load.
+    expect(async () => {
+      expect(await (await page.request.get('/api/adaptive/v1/insights')).json()).toMatchObject({ reviewToday: [{ topicId: LIMITS_TOPIC }] });
+      await page.goto('/en/island');
+      await openMore(page);
+      await expect(start()).toBeVisible({ timeout: 15_000 });
+    }).toPass(SETTLE);
   /** Waits until adaptive has stored `dates` dates of practice on limits, all answered right. */
   const practised = (dates: number) =>
     expect(async () => {
@@ -25,14 +34,14 @@ test.describe('review today: a practised topic returns when it is due', () => {
         Array.from({ length: dates }, () => ({ topic_id: LIMITS_TOPIC, failed: false })),
       );
     }).toPass(SETTLE);
-  /** The page draws the card some time after the rest, so the answer it draws from is checked too. */
-  const seeNoCard = async () => {
-    const answer = page.waitForResponse((res) => res.url().endsWith('/api/adaptive/v1/dashboard'));
-    await page.goto('/en/dashboard');
+  /** The page shows the review some time after the rest, so the answer it comes from is checked too. */
+  const seeNoReview = async () => {
+    const answer = page.waitForResponse((res) => res.url().endsWith('/api/adaptive/v1/insights'));
+    await page.goto('/en/island');
     expect(await (await answer).json()).toMatchObject({ reviewToday: [] });
-    await openProgress(page);
-    await see(page.getByRole('heading', { name: 'Study habits' })).toBeVisible();
-    await see(card()).toHaveCount(0);
+    await openMore(page);
+    await see(page.getByRole('region', { name: 'What you unlock' })).toBeVisible();
+    await see(page.getByRole('link', { name: 'Start the review' })).toHaveCount(0);
   };
 
   test.beforeAll(async ({ browser }) => {
@@ -55,44 +64,34 @@ test.describe('review today: a practised topic returns when it is due', () => {
     await stack?.end();
   });
 
-  test('on the day of a right answer the dashboard shows no review', async () => {
+  test('on the day of a right answer the island page shows no review', async () => {
     await page.goto('/en/courses');
     await lessonWithExercise(page);
     await practised(1);
-    await seeNoCard();
+    await seeNoReview();
   });
 
-  test('30 days later the topic is due, and its link opens practice on it', async () => {
+  test('30 days later the topic is due, and practice on it is open', async () => {
     await stack.sql('update adaptive.practice_days set day = day - 30 where user_id = $1', [userId]);
-    const topic = card().getByRole('link', { name: 'Limits', exact: true });
-    // The page gives up on the exercises of a due topic after 5 s, so a slow runner may need another load.
-    await expect(async () => {
-      await page.goto('/en/dashboard');
-      await expect(topic).toBeVisible({ timeout: 15_000 });
-    }).toPass(SETTLE);
-    await topic.click();
-    await see(page).toHaveURL(new RegExp(`/en/practice/${COURSE}/${LIMITS_TOPIC}$`));
+    await seeReview();
+    await page.goto(`/en/practice/${COURSE}/${LIMITS_TOPIC}`);
     await see(page.getByRole('heading', { name: `${COURSE_TITLE}: Limits` })).toBeVisible();
   });
 
-  test('a right answer in practice takes the topic off the dashboard', async () => {
+  test('a right answer in practice takes the topic off the island page', async () => {
     const exercise = await exerciseInSet(page, 'What is');
     await exercise.getByRole('radio', { name: '0', exact: true }).check();
     await exercise.getByRole('button', { name: 'Check answer' }).click();
     await see(exercise.getByText('Correct · 1 / 1 points', { exact: true })).toBeVisible();
     await practised(2);
-    await seeNoCard();
+    await seeNoReview();
   });
 
-  test('due again, the review is one set, says how it went, and takes the topic off the dashboard', async () => {
+  test('due again, the review is one set, says how it went, and takes the topic off the island page', async () => {
     // The two dates of practice are 30 days apart, so the topic returns at most 37 days after the last one.
     await stack.sql('update adaptive.practice_days set day = day - 90 where user_id = $1', [userId]);
-    const start = card().getByRole('link', { name: 'Start the review' });
-    await expect(async () => {
-      await page.goto('/en/dashboard');
-      await expect(start).toBeVisible({ timeout: 15_000 });
-    }).toPass(SETTLE);
-    await start.click();
+    await seeReview();
+    await start().click();
     await see(page).toHaveURL(/\/en\/practice\/review$/);
 
     await see(page.getByText(`0 of ${EXERCISES.length} answered`, { exact: true })).toBeVisible();
@@ -117,6 +116,6 @@ test.describe('review today: a practised topic returns when it is due', () => {
     }).toPass(SETTLE);
     await page.getByRole('button', { name: 'Look for more to review' }).click();
     await see(page.getByText('There is nothing to review right now.')).toBeVisible();
-    await seeNoCard();
+    await seeNoReview();
   });
 });
