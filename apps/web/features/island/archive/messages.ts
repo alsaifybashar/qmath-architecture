@@ -46,8 +46,6 @@ export interface ArchiveMessages {
   repeatFailed: string;
   toCourses: string;
 
-  waitingHeading: string;
-  waiting: string;
   openReview: string;
 }
 
@@ -105,8 +103,6 @@ const MESSAGES: Record<Locale, ArchiveMessages> = {
     repeatFailed: 'We cannot suggest topics right now. You find all practice in your courses.',
     toCourses: 'To the courses',
 
-    waitingHeading: 'A finished island',
-    waiting: 'See what you did last time and find the island on your map.',
     openReview: 'Open the week in review',
   },
   sv: {
@@ -160,8 +156,6 @@ const MESSAGES: Record<Locale, ArchiveMessages> = {
     repeatFailed: 'Vi kan inte föreslå ämnen just nu. All övning finns i dina kurser.',
     toCourses: 'Till kurserna',
 
-    waitingHeading: 'En färdig ö',
-    waiting: 'Se vad du gjorde senast och hitta ön på din karta.',
     openReview: 'Öppna veckan i korthet',
   },
 };

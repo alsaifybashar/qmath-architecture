@@ -1,21 +1,3 @@
-.qm-island,
-.qm-island-main,
-.qm-island-side {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--qm-space-6);
-  align-content: start;
-  min-width: 0;
-}
-
-.qm-island-side > p {
-  margin: 0;
-}
-
-.qm-island-side:empty {
-  display: none;
-}
-
 .qm-island-stage {
   position: relative;
   box-sizing: border-box;
@@ -156,32 +138,6 @@
   text-align: center;
 }
 
-.qm-island-chosen {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qm-space-3) var(--qm-space-6);
-  align-items: center;
-  justify-content: space-between;
-}
-
-.qm-island-action {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.qm-island-action > * {
-  grid-area: 1 / 1;
-}
-
-.qm-island-action > [inert] {
-  visibility: hidden;
-}
-
-.qm-island-hint {
-  margin: 0;
-  color: var(--qm-muted);
-}
-
 .qm-island-next {
   display: flex;
   gap: var(--qm-space-4) var(--qm-space-6);
@@ -203,11 +159,6 @@
 
 .qm-island-next > div > :last-child {
   margin-bottom: 0;
-}
-
-.qm-island-chosen p {
-  flex: 1 1 14rem;
-  margin: 0;
 }
 
 .qm-island-week {
@@ -256,31 +207,8 @@
   color: var(--qm-muted);
 }
 
-.qm-island progress {
+.qm-island-progress progress {
   width: 100%;
-}
-
-.qm-island-today {
-  --qm-meter: var(--qm-accent);
-}
-
-.qm-main .qm-island-links {
-  max-width: none;
-}
-
-.qm-island-links a {
-  flex: 1 1 auto;
-  padding-inline: var(--qm-space-3);
-}
-
-.qm-island-how {
-  display: grid;
-  gap: var(--qm-space-2);
-  margin: 0;
-  padding: 0;
-  color: var(--qm-muted);
-  font-size: var(--qm-text-sm);
-  list-style: none;
 }
 
 .qm-island-list {
@@ -360,36 +288,9 @@
   }
 }
 
-/* The next action still fits on the first screen of a phone. */
-@media (max-width: 39.99rem) {
-  .qm-island-main {
-    gap: var(--qm-space-4);
-  }
-}
-
 @media (min-width: 40rem) {
   .qm-main .qm-island-hold,
   .qm-island-stage {
     aspect-ratio: 3 / 2;
-  }
-}
-
-/* The island as large as it can be, with today beside it and the rest below. */
-@media (min-width: 72rem) {
-  .qm-island {
-    grid-template: auto auto 1fr / minmax(0, 1fr) 20rem;
-  }
-
-  .qm-island-today {
-    grid-area: 1 / 2 / span 3;
-  }
-
-  .qm-island-days {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  /* The month beside the two short cards. */
-  .qm-island-days > :nth-child(3) {
-    grid-area: 1 / 2 / span 2;
   }
 }

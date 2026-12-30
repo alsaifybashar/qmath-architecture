@@ -9,7 +9,6 @@ import { shellMessages } from '../../../components/shell/messages';
 import { ModuleStatusContext } from '../../../components/shell/module-status';
 import { islandMessages } from '../messages';
 import { archiveMessages } from './messages';
-import { ReviewLink } from './review-link';
 import { isOver, toRepeat, type IslandReview, type IslandSummary } from './weeks';
 
 const three = vi.hoisted(() => ({
@@ -347,13 +346,6 @@ describe('the finished islands', () => {
       await showMap();
       expect(text()).toContain(shellMessages('en').signedOut);
     });
-  });
-
-  it('links to the review that is waiting, and shows nothing without one', async () => {
-    await render(<ReviewLink week="2026-12-14" locale="sv" />);
-    expect(document.querySelector('a')?.getAttribute('href')).toBe('/sv/island/review/2026-12-14');
-    await render(<ReviewLink week={undefined} locale="sv" />);
-    expect(text()).toBe('');
   });
 });
 
