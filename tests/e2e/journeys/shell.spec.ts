@@ -59,7 +59,7 @@ test('wide: the rail scrolls and covers neither the footer nor the consent banne
 const edges = (page: Page) =>
   page.evaluate(() => {
     const rect = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect(NaN, NaN);
-    const [rail, content, brand, end] = [rect('.qm-app-nav'), rect('#qm-content'), rect('.qm-brand'), rect('.qm-site-header > :last-child')];
+    const [rail, content, brand, end] = [rect('.qm-app-nav'), rect('#qm-content'), rect('.qm-brand'), rect('.qm-site-header > nav:not(.qm-site-links)')];
     const { clientWidth, scrollWidth } = document.documentElement;
     return { rail: rail.left, logo: brand.left, sideways: scrollWidth - clientWidth, before: content.left - rail.right, after: clientWidth - content.right, width: content.width, header: end.right - content.right };
   });
