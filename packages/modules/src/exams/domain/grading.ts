@@ -114,7 +114,8 @@ export function checkAnswer(question: Question, answer: unknown): Grade | 'symbo
       }
       const equals = (key: unknown) => isWithinTolerance(value, Number(key), question.tolerance ?? 0);
       const close = equals(question.answerKey);
-      if (close && question.units && unit?.trim() !== question.units) return { ...grade(false), feedback: WRONG_UNIT };
+      // A typical error is a number in the unit of the question: 981 cm is not the error 981 m.
+      if (question.units && unit?.trim() !== question.units) return close ? wrong(undefined, 'WRONG_UNIT') : wrong(undefined);
       return close ? grade(true) : wrong(question.typicalErrors?.find((e) => equals(e.answer)));
     }
     case 'symbolic':

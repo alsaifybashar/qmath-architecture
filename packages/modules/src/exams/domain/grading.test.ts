@@ -154,6 +154,7 @@ describe('checkAnswer', () => {
     const n = q({ type: 'numeric', answerKey: 1, tolerance: 0.5, units: 'm', typicalErrors: [{ answer: 2, feedback: { en: 'Two!', sv: 'Två!' } }] });
     expect(checkAnswer(n, { value: 2.5, unit: 'm' })).toMatchObject({ correct: false, feedback: { sv: 'Två!' } });
     expect(checkAnswer(n, { value: 2.6, unit: 'm' })).toMatchObject({ feedback: { en: 'Not correct.' } });
+    expect(checkAnswer(n, { value: 2, unit: 'cm' })).toMatchObject({ feedback: { en: 'Not correct.' } });
     // Right within the tolerance of both: the key decides.
     expect(checkAnswer(n, { value: 1.5, unit: 'm' })).toMatchObject({ correct: true });
     expect(checkAnswer(n, { value: 1.5, unit: 's' })).toMatchObject({ feedback: { en: 'Check the unit.' } });
