@@ -41,6 +41,15 @@ def matched(answer, key, errors, **extra):
     ("sin(x)^2/2+C", "-cos(2x)/4+C"),
     ("-ln(abs(cos(x)))+C", "ln(abs(1/cos(x)))+C"),
     ("2sqrt(x)+C", "2x^(1/2)+C"),
+    # abs() in the key hides that it is complex for some x.
+    ("2ln(1+sqrt(x))+C", "2ln(abs(1+sqrt(x)))+C"),
+    ("ln(ln(x))+C", "ln(abs(ln(x)))+C"),
+    ("ln(x+sqrt(x^2-1))+C", "ln(abs(x+sqrt(x^2-1)))+C"),
+    ("ln(x+sqrt(x^2+a))+C", "ln(abs(x+sqrt(x^2+a)))+C"),
+    # Slow ones.
+    ("ln(abs(tan(x/2+pi/4)))/2-ln(abs(tan(x/2-pi/4)))/2+C", "ln(abs(tan(x/2+pi/4)))+C"),
+    ("ln(abs(tan(2x+pi/3)))+ln(abs(tan(x+pi/4)))+C", "ln(abs(tan(2x+pi/3)))+ln(abs(tan(x+pi/4)))+C"),
+    ("1.6*10^-19*x+C", "1.6*10^-19*x+C"),
     # The key has no constant, and a is a number of the question.
     ("x^2/2+C", "x^2/2"),
     ("a*x+b", "a*x+C"),
@@ -70,6 +79,9 @@ def test_antiderivative_without_a_constant(answer, key):
     ("x^2+C", "x^2/2+C"),
     ("x", "x^2/2+C"),
     ("2x+C", "a*x+C"),
+    ("5+C", "1.6*10^-19*x+C"),
+    # Undefined for x > 0.
+    ("x^2/2+C+(abs(x)+x)/(abs(x)-x)", "x^2/2+C"),
     # Equal on one side of 0 only.
     ("x*abs(x)/2+C", "x^2/2+C"),
     ("x^2/2+C", "x*abs(x)/2+C"),
@@ -169,6 +181,8 @@ def test_other_vectors(answer, key, expected):
     ("2x", "2x", ["2x"], {}, (*CORRECT, None)),
     ("2x", "3x", ["x+", "1/0", "", "2x"], {}, (*INCORRECT, 3)),
     ("x+", "x", ["x"], {}, (*UNREADABLE, None)),
+    ("2x", "3x", [], {}, (*INCORRECT, None)),
+    ("x+" * 1100 + "x", "x", ["x"], {}, ("UNDETERMINED", "TOO_LARGE", None)),
     # The author need not think of the constant, and neither need the student.
     ("cos(x)", "sin(x)+C", ["cos(x)+C"], {"rule": X}, (*INCORRECT, 0)),
     ("cos(x)+K", "sin(x)+C", ["cos(x)"], {"rule": X}, (*INCORRECT, 0)),

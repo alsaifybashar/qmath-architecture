@@ -45,6 +45,7 @@ REAL_MAX_OPS = 60
 REAL_MAX_NESTING = 3
 # The slope of an antiderivative is measured over this step. At 160 digits the difference keeps about 130 of them.
 STEP = sp.Float("1e-30", DIGITS)
+SLOPE_POINTS = 5
 MAX_CELLS = 5
 MAX_TYPICAL_ERRORS = 5
 
@@ -290,15 +291,20 @@ def slope(expr, point, x):
         return None
 
 
+def same_slope(one, other):
+    return cmath.isclose(one, other, rel_tol=1e-9, abs_tol=ROUNDING_LEFTOVER)
+
+
 def antiderivative_verdict(a, k, variable, needs_constant):
     """
-    Two antiderivatives of one function have the same slope wherever that of the key is real. The value cannot be compared:
+    Two antiderivatives of one function have the same slope wherever the key is real. The value cannot be compared:
     ln(x) and ln(3x) differ by a constant, and ln(abs(x)) and ln(x) by another one on each side of 0.
     """
     x = sp.Symbol(variable)
     symbols = [x, *sorted((a.free_symbols | k.free_symbols) - {x}, key=str)]
     try:
-        rough_key = in_floats(k, symbols)
+        # Every part, because abs() hides a complex one: 2ln(abs(1+sqrt(x))) has a real value for x < 0 too.
+        rough_parts = [in_floats(part, symbols) for part in (k, *k.atoms(sp.Function, sp.Pow))]
     except (TypeError, AttributeError, ValueError, ArithmeticError):
         raise Undetermined("NOT_COMPARABLE") from None
     rng = random.Random(0)
@@ -308,39 +314,36 @@ def antiderivative_verdict(a, k, variable, needs_constant):
         found = 0
         for _ in range(REAL_DRAWS):
             values = [rng.uniform(-reach, reach) for _ in symbols]
-            # In floats, only to skip points where the slope is clearly not real.
             try:
-                step = 1e-6 * reach
-                rough = rough_key([values[0] + step, *values[1:]]) - rough_key([values[0] - step, *values[1:]])
-                if abs(rough.imag) > 1e-3 * abs(rough):
+                if any(abs(z.imag) > 1e-6 * max(1, abs(z)) for z in (part(values) for part in rough_parts)):
                     continue
             except (ValueError, ArithmeticError):
                 continue
             slow += 1
             if slow > REAL_MAX_SLOW:
                 break
-            point = {s: sp.Float(v, DIGITS) for s, v in zip(symbols, values)}
+            # An exact pi makes SymPy take tan(x+pi/4) apart, which is slow.
+            point = {sp.pi: sp.pi.evalf(DIGITS), **{s: sp.Float(v, DIGITS) for s, v in zip(symbols, values)}}
             expected = slope(k, point, x)
             if expected is None or abs(expected.imag) >= ROUNDING_LEFTOVER:
                 continue
             actual = slope(a, point, x)
-            if actual is None:
-                continue
-            if not cmath.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-9):
+            # Undefined where the key is real is wrong too, or an answer could hide the points where it differs.
+            if actual is None or not same_slope(actual, expected):
                 return "INCORRECT", None
             points.append(point)
             found += 1
-            if found == REAL_POINTS:
+            if found == SLOPE_POINTS:
                 break
-    if len(points) < REAL_POINTS:
+    if len(points) < SLOPE_POINTS:
         raise Undetermined("NOT_COMPARABLE")
     if not needs_constant:
         return "CORRECT", None
-    pairs = list(zip(points, points[1:REAL_POINTS]))
+    pairs = list(zip(points, points[1:SLOPE_POINTS]))
 
     def bends(letter):
         """Whether the letter changes the slope of the key, as a does in a*x + C. Then it belongs to the question."""
-        return any(not cmath.isclose(slope(k, p, x) or 0, slope(k, {**p, letter: q[letter]}, x) or 0, rel_tol=1e-9, abs_tol=1e-9) for p, q in pairs)
+        return any(not same_slope(slope(k, p, x) or 0, slope(k, {**p, letter: q[letter]}, x) or 0) for p, q in pairs)
 
     free = [s for s in a.free_symbols - {x} if s not in k.free_symbols or not bends(s)]
     # The letter must do something: it does not in x + (C+1)^2 - C^2 - 2C.
@@ -460,7 +463,7 @@ def _child(conn, req, cid):
         result = ("UNDETERMINED", "ERROR")
     # Before the search for a typical error, which may never end: the verdict stands without it.
     conn.send(result)
-    if req.get("typicalErrors"):
+    if req.get("typicalErrors") is not None:
         conn.send(typical_error(req) if result[0] == "INCORRECT" and result[1] != "MISSING_CONSTANT" else None)
 
 
@@ -469,8 +472,9 @@ def grade(req, cid=""):
     Returns {verdict, reason}, and `matched` for a request with typical errors. A hostile input is killed after TIME_LIMIT_S
     and graded UNDETERMINED.
     """
+    matched = {} if req.get("typicalErrors") is None else {"matched": None}
     if any(len(str(req.get(f) or "").encode()) > MAX_INPUT_BYTES for f in ("answer", "answerKey", "units")):
-        return {"verdict": "UNDETERMINED", "reason": "TOO_LARGE"}
+        return {"verdict": "UNDETERMINED", "reason": "TOO_LARGE", **matched}
     # fork + Pipe: Vercel's Lambda runtime has no /dev/shm, so Queue and Pool are unavailable.
     ctx = multiprocessing.get_context("fork")
     parent, child = ctx.Pipe(duplex=False)
@@ -487,7 +491,8 @@ def grade(req, cid=""):
 
     try:
         verdict, reason = receive(("UNDETERMINED", "TIMEOUT"), ("UNDETERMINED", "TOO_COMPLEX"))
-        matched = {"matched": receive(None, None)} if req.get("typicalErrors") else {}
+        if matched:
+            matched = {"matched": receive(None, None)}
     finally:
         proc.kill()
         proc.join()

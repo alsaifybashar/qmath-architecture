@@ -39,14 +39,14 @@ ADR-0064. Without a rule nothing changes.
 | `{"kind": "matrix"}` | The same size, and each cell equals that of the key as a formula | `WRONG_SIZE` |
 | `{"kind": "basis"}` | The columns are independent, as many as those of the key, and span the same space. One column is a vector of any length other than 0, such as an eigenvector | `WRONG_SIZE` when the number of rows differs |
 
-- **Antiderivative:** slopes are compared at points where that of the key is real, drawn like those of `arcsin`. A letter that changes the slope of the key, such as `a` in `a*x + C`, belongs to the question and is no free constant. The key decides on both sides of 0: `arccos(1/x)` and `arctan(sqrt(x^2-1))` are both used for x > 1, but they are not equal, because their slopes differ for x < -1.
+- **Antiderivative:** slopes are compared at points where every part of the key is real, drawn from ranges up to [-100, 100]. An answer that is undefined at such a point is wrong. A letter that changes the slope of the key, such as `a` in `a*x + C`, belongs to the question and is no free constant. The key decides on both sides of 0: `arccos(1/x)` and `arctan(sqrt(x^2-1))` are both used for x > 1, but they are not equal, because their slopes differ for x < -1. For the same reason `x*ln(x) - x` is not equal to `x*ln(abs(x)) - x`: write the key without `abs` when the question is about x > 0. Other letters are drawn negative too, so `arctan(x/sqrt(a^2-x^2))` is not equal to `arcsin(x/a)`, which holds for a > 0 only.
 - **Matrix and basis:** `;` separates cells and `|` separates rows, so `1;2,5|3;4` has a decimal comma. A vector is one column: `1|2|3`. At most 5 rows and 5 columns, else `TOO_LARGE`. Rows of different length and empty cells are a `PARSE_ERROR`. The cells of a basis are real numbers. A basis key whose columns depend on each other is `NOT_COMPARABLE`.
 
 ## Typical errors
 
-After `INCORRECT` the answer is compared with each typical error by the same rule, or by tolerance and units. For an antiderivative the constant does not count here. `matched` is `null` for `MISSING_CONSTANT`, which is the better message. An error that cannot be read is skipped.
+After `INCORRECT` the answer is compared with each typical error by the same rule, or by tolerance and units. For an antiderivative the constant does not count here. `matched` is `null` for `MISSING_CONSTANT`, which is the better message. An error that cannot be read is skipped. With `units` it is a number without a unit, like the key.
 
-The verdict is sent before this search. When the search takes the rest of the 2 s, the verdict stands with `matched: null`, and an error after a very slow one is not found.
+The verdict is sent before this search. When the search takes the rest of the 2 s, the verdict stands with `matched: null`, and an error after a very slow one is not found. Only then can `matched` differ between two equal requests.
 
 ## Limits
 
