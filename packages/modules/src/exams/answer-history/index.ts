@@ -1,0 +1,48 @@
+import type { ModuleDb } from '../../db.js';
+
+const NEWEST = 1000;
+
+/** One answer to an exercise, without its text, score or feedback. */
+export interface AnswerRecord {
+  exerciseId: string;
+  topicIds: string[];
+  answeredAt: string;
+  /** UNDETERMINED is an answer that could not be read; its `correct` is false. */
+  status: 'GRADED' | 'UNDETERMINED';
+  correct: boolean;
+  /** 0 is not measured. */
+  durationSec: number;
+  hintsUsed: number;
+  /** Counts all the student's attempts at the exercise, also those without a verdict, as in `exercise.attempted`. */
+  attemptNo: number;
+}
+
+export interface AnswerHistory {
+  /** The student's newest 1,000 exercise answers with a verdict, newest first. A database failure throws. */
+  answers(userId: string): Promise<AnswerRecord[]>;
+}
+
+/**
+ * Exams' reader for modules that may not read its tables (README §4.3): adaptive computes the insights from it (ADR-0063).
+ * Runs on exams' own role; the user is a filter, as the system actor sees every row.
+ */
+export function createAnswerHistory(db: ModuleDb): AnswerHistory {
+  return {
+    async answers(userId) {
+      const { rows } = await db.run({ kind: 'system' }, (tx) =>
+        tx.query<Omit<AnswerRecord, 'answeredAt'> & { answeredAt: Date }>(
+          `select x.exercise_id as "exerciseId", b.topic_ids as "topicIds", x.created_at as "answeredAt", x.status, x.correct,
+                  x.duration_sec as "durationSec", x.hints_used as "hintsUsed", x.attempt_no as "attemptNo"
+             from (select attempt_id, exercise_id, created_at, status, correct, duration_sec, hints_used,
+                          row_number() over (partition by exercise_id order by created_at, attempt_id)::int as attempt_no
+                     from exams.exercise_attempts where user_id = $1) x
+             join exams.question_bank b on b.item_id = x.exercise_id
+            where x.status in ('GRADED', 'UNDETERMINED')
+            order by x.created_at desc, x.attempt_id desc limit $2`,
+          [userId, NEWEST],
+        ),
+      );
+      return rows.map((r) => ({ ...r, answeredAt: r.answeredAt.toISOString() }));
+    },
+  };
+}
