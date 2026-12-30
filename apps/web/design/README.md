@@ -21,7 +21,7 @@ A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR
 - **Type.** Overlock in the weights 400, 700 and 900. A weight of 800 shows as 900, and 600 as 700. Nothing smaller than `--qm-text-sm`, except labels inside charts (13 px). Maths keeps its own rendering.
 - **Shared pieces:** `.qm-card`, `.qm-panel`, `.qm-number`, `.qm-notice`, `.qm-button`, `.qm-actions`, and a native `<progress>` for every meter (`--qm-meter: var(--qm-good)` for done, `var(--qm-accent)` for time or XP).
 - **Touch targets** are at least 44 px high.
-- **Motion** is short, says something (right, done, start here) and stops under `prefers-reduced-motion`. Nothing moves for more than 5 seconds, and a wrong answer never moves.
+- **Motion** is short, says something (right, done, start here) and stops under `prefers-reduced-motion`. Nothing moves for more than 5 seconds, and a wrong answer never moves. On the landing page, drawings may also move with the scroll; text and buttons never wait for it.
 - **The mascot** is decoration: inline SVG, `aria-hidden`, never the only carrier of a message.
 - **Everything is self-hosted**: the CSP refuses any external font, image or stylesheet.
 
