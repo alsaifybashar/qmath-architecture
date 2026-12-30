@@ -14,13 +14,12 @@ export type Topics = ReadonlyMap<string, Omit<NonNullable<Catalog['courses'][num
 export type ApiResult<T> = { ok: true; body: T } | { ok: false; status: number };
 
 /** One same-origin call to the adaptive module. Never throws: a network failure is status 0. */
-export async function call<T>(path: string, init: RequestInit = {}, fetchImpl: typeof fetch = fetch): Promise<ApiResult<T>> {
+async function call<T>(path: string): Promise<ApiResult<T>> {
   try {
-    const response = await fetchImpl(`/api/adaptive/v1${path}`, {
-      ...init,
+    const response = await fetch(`/api/adaptive/v1${path}`, {
       credentials: 'same-origin',
       signal: AbortSignal.timeout(10_000),
-      headers: { accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: { accept: 'application/json' },
     });
     if (!response.ok) return { ok: false, status: response.status };
     return { ok: true, body: (await response.json().catch(() => undefined)) as T };
@@ -33,15 +32,12 @@ export const dashboardApi = {
   dashboard: () => call<Dashboard>('/dashboard'),
   mastery: () => call<Schemas['MasteryList']>('/mastery'),
   recommendations: () => call<{ items: Recommendation[] }>('/recommendations'),
-  dismiss: (recommendationId: string, snoozeDays?: number) =>
-    call<undefined>(`/recommendations/${encodeURIComponent(recommendationId)}/dismiss`, { method: 'POST', body: JSON.stringify(snoozeDays === undefined ? {} : { snoozeDays }) }),
 };
 
-const SHOWN_REVIEWS = 3;
 /** 5 topics of at most 10 exercises: content answers for 50 at a time. */
 const REVIEW_BATCH = 5;
 const REVIEWS_MS = 5_000;
-/** Two calls of up to 1 s after each other, the list and then content. The "study next" card offers nothing to press until the check ends. */
+/** Two calls of up to 1 s after each other, the list and then content. The "study next" card of the island page offers nothing to press until the check ends. */
 const NEXT_MS = 2_500;
 
 export const readExercises = (ids: readonly string[], signal: AbortSignal) =>
@@ -52,7 +48,7 @@ export const readExercises = (ids: readonly string[], signal: AbortSignal) =>
  * an exercise goes offline with its lesson, and may not exist in the student's language. When content is down there is
  * nothing to practise either. One time limit covers all the calls. Stops at `wanted` topics.
  */
-export async function openReviews(due: readonly Review[], show: (found: Review[]) => void, read = readExercises, signal = AbortSignal.timeout(REVIEWS_MS), wanted = SHOWN_REVIEWS): Promise<void> {
+export async function openReviews(due: readonly Review[], show: (found: Review[]) => void, read = readExercises, signal = AbortSignal.timeout(REVIEWS_MS), wanted = due.length): Promise<void> {
   const found: Review[] = [];
   for (let i = 0; i < due.length && found.length < wanted; i += REVIEW_BATCH) {
     const batch = due.slice(i, i + REVIEW_BATCH);
@@ -152,16 +148,9 @@ export function studyHref(locale: string, { type, id, courseId, topicId }: Pick<
 
 /**
  * Topics by ID, over all courses. A topic can be missing: only those of a published item are listed. A malformed
- * one is skipped, so a bad catalogue never takes the dashboard down.
+ * one is skipped, so a bad catalogue never takes a page down.
  */
 export function topicsById(catalog: Pick<Catalog, 'courses'>): Topics {
   const topics = catalog.courses.flatMap((c) => (Array.isArray(c.topics) ? c.topics.map((t) => ({ ...t, courseId: c.courseId })) : []));
   return new Map(topics.filter((t) => typeof t.title === 'string').map(({ topicId, ...topic }) => [topicId, topic]));
-}
-
-/** Points for an SVG polyline of mastery over time in a `width` x `height` box (mastery is 0–1). */
-export function progressLine(points: readonly { mastery: number }[], width: number, height: number): string {
-  if (points.length === 0) return '';
-  const step = points.length === 1 ? 0 : width / (points.length - 1);
-  return points.map((p, i) => `${(i * step).toFixed(1)},${(height - Math.min(1, Math.max(0, p.mastery)) * height).toFixed(1)}`).join(' ');
 }

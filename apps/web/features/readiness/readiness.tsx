@@ -1,20 +1,22 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import { isAvailable } from '../../components/shell/client-config';
 import { useModuleStatuses, useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
-import { practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
+import { catalogPath, isCatalog, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
+import { useBundle } from '../lessons/use-bundle';
 import type { PlannerItem } from '../planner/api';
 import { TopicLessonName } from '../dashboard/topic-lesson';
-import type { TopicLessons } from '../search/topic-lessons';
+import { useTopicLessons, type TopicLessons } from '../search/topic-lessons';
 import { courseTopics, daysLeft, hasTopics, isAhead, loadExam, loadLearner, saveCourse, type Exam, type Learner, type TopicState } from './api';
 import { readinessMessages, type ReadinessMessages } from './messages';
+import './topics.css';
 
 const SHOWN_TOPICS = 5;
 
-/** Days to the next exam date in the planner and the topics of its course. It loads by itself, so it never holds up the dashboard. */
-export function Readiness({ locale, catalog, lessonsOf, onNoExercise }: Pick<CardProps, 'locale' | 'catalog' | 'lessonsOf' | 'onNoExercise'>) {
+/** Days to the next exam date in the planner and the topics of its course. It loads by itself, so it never holds up the exams. */
+export function Readiness({ locale }: { locale: Locale }) {
   const planner = useShown('planner');
   const adaptive = isAvailable(useModuleStatuses(), 'adaptive');
   const [now, setNow] = useState(() => new Date());
@@ -25,6 +27,10 @@ export function Readiness({ locale, catalog, lessonsOf, onNoExercise }: Pick<Car
   const hasExam = typeof exam === 'object';
 
   const loading = exam === undefined;
+  const catalog = useBundle(hasExam ? catalogPath(locale) : undefined, isCatalog);
+  const [examWants, setExamWants] = useState(false);
+  const onNoExercise = useCallback(() => setExamWants(true), []);
+  const lessonsOf = useTopicLessons(locale, examWants);
 
   useEffect(() => {
     if (!planner || !loading) return;
@@ -81,7 +87,7 @@ export function Readiness({ locale, catalog, lessonsOf, onNoExercise }: Pick<Car
 }
 
 interface CardProps {
-  /** The dashboard's: an exam that is not set, not loaded or not found takes no card, only a link to add one. */
+  /** Above the exams: a date that is not set takes no card, only a link to add one. */
   compact?: boolean;
   locale: Locale;
   catalog: Loaded<Catalog>;
@@ -99,16 +105,13 @@ interface CardProps {
 export function ReadinessCard({ compact = false, locale, catalog, exam, learner, now, saving, heading, onChoose, lessonsOf, onNoExercise }: CardProps) {
   const m = readinessMessages(locale);
   if (exam === 'signedOut') return null;
-  if (compact && (exam === undefined || exam === 'failed')) return null;
-  if (compact && exam === 'none') {
-    return (
-      <p className="qm-dash-wide">
-        <a href={`/${locale}/planner`}>{m.addExam}</a>
-      </p>
-    );
+  if (compact && exam === 'failed') return null;
+  if (compact && (exam === undefined || exam === 'none')) {
+    // Empty while it loads, so that the exams below do not move when the link comes.
+    return <p className="qm-ready">{exam ? <a href={`/${locale}/planner`}>{m.addExam}</a> : null}</p>;
   }
   return (
-    <section className="qm-card qm-dash-wide" aria-labelledby="qm-readiness">
+    <section className="qm-card qm-ready" aria-labelledby="qm-readiness">
       <h2 id="qm-readiness" ref={heading} tabIndex={-1}>
         {m.heading}
       </h2>

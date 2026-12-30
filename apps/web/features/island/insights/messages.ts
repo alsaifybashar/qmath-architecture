@@ -328,7 +328,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     focusWeekly: 'Fokustid varje vecka',
     mastery: 'Behärskat',
     masteryWeekly: 'Så mycket behärskar du av ämnena du har börjat med',
-    masteryLabel: (from, to) => `Hur väl du behärskar ämnena du har mött: från ${from} % till ${to} %`,
+    masteryLabel: (from, to) => `Hur väl du behärskar ämnena du har börjat med: från ${from} % till ${to} %`,
     masteryHint: 'Ett nytt ämne börjar lågt, så linjen kan gå ner när du börjar på ett.',
     lastSevenDays: 'Fokusminuter, senaste sju dagarna',
     topics: 'Dina ämnen',

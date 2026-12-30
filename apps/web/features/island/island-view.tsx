@@ -144,7 +144,7 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : undefined), [catalog]);
   const keepFocus = useKeepFocus('qm-content');
   const dashed = typeof dashboard === 'object' ? dashboard : undefined;
-  // As on the dashboard: the public catalogue counts only free exercises, so a premium student may still have one there.
+  // The public catalogue counts only free exercises, so a premium student may still have one there.
   const unsure = opened && [...(numbers && known ? known.topics : []), ...(dashed?.examTopics ?? [])].some((t) => listed?.get(t.topicId)?.hasExercises === false);
   const [open, setOpen] = useState<readonly string[]>();
   useEffect(() => {

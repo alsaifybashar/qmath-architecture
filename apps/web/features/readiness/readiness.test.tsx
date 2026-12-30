@@ -225,9 +225,10 @@ describe('ReadinessCard', () => {
     }
   });
 
-  it('in the compact card, shows only a link where there is no exam, and nothing while it loads or when it fails', () => {
-    expect(render({ compact: true, exam: 'none' })).toBe(`<p class="qm-dash-wide"><a href="/en/planner">${m.addExam}</a></p>`);
-    for (const exam of [undefined, 'failed' as const]) expect(render({ compact: true, exam })).toBe('');
+  it('in the compact card, shows only a link where there is no exam, an empty line while it loads and nothing when it fails', () => {
+    expect(render({ compact: true, exam: 'none' })).toBe(`<p class="qm-ready"><a href="/en/planner">${m.addExam}</a></p>`);
+    expect(render({ compact: true, exam: undefined })).toBe('<p class="qm-ready"></p>');
+    expect(render({ compact: true, exam: 'failed' })).toBe('');
     expect(render({ compact: true })).toContain(m.daysLeft(10));
   });
 
@@ -247,7 +248,7 @@ describe('ReadinessCard', () => {
     expect(html).not.toContain(m.topicsUnavailable);
   });
 
-  it('says so with the planner down, and leaves a signed-out visitor to the dashboard', () => {
+  it('says so with the planner down, and leaves a signed-out visitor to the exam page', () => {
     expect(render({ exam: 'failed' })).toContain(m.examUnavailable);
     expect(render({ exam: 'signedOut' })).toBe('');
   });

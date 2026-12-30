@@ -91,7 +91,7 @@ describe('the island page', () => {
     const m = islandMessages(locale);
     await show(locale);
     expect(document.querySelector(`[aria-label="${m.level(4)}"]`)?.textContent).toBe('4');
-    for (const part of [m.toNextLevel(13, 40, 5), m.daysLeft(4), m.todayXp(22, 40)]) expect(text()).toContain(part);
+    for (const part of [m.toNextLevel(13, 40, 5), m.daysLeft(4), `22 ${m.ofGoal(40)}`]) expect(text()).toContain(part);
     expect(text()).toMatch(locale === 'en' ? /Week 1, Jan 4\s–\s10/ : /Vecka 1, 4–10 jan/);
     expect(document.querySelector<HTMLProgressElement>('.qm-island-progress progress')?.value).toBe(13);
   });

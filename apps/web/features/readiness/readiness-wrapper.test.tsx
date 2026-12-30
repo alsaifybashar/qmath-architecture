@@ -9,26 +9,33 @@ import { readinessMessages } from './messages';
 import { Readiness } from './readiness';
 
 const m = readinessMessages('en');
-const catalog = { state: 'ok' as const, data: { locale: 'en' as const, courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Limits' }] }] } };
+const course = { courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Limits' }] };
+const search = { lessons: [{ lessonId: 'L1', courseId: 'C', title: 'About limits', premium: false, topics: ['Limits'], headings: [] }] };
 const exam: PlannerItem = { itemId: 'I', type: 'examDate', title: 'Final', dueAt: new Date(2027, 0, 12, 9).toISOString(), reminders: [], completed: false };
 
 describe('Readiness', () => {
   let root: Root;
   let items: PlannerItem[];
   let patch: () => Response;
+  let topic: object;
   const calls: string[] = [];
   const text = () => document.body.textContent;
-  const show = (modules: object = {}) =>
-    act(async () => root.render(<ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}><Readiness locale="en" catalog={catalog} /></ModuleStatusContext>));
+  const show = async (modules: object = {}) => {
+    await act(async () => root.render(<ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}><Readiness locale="en" /></ModuleStatusContext>));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  };
   const submit = () => act(async () => document.querySelector('form')?.requestSubmit());
 
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 10, 23, 0) });
     items = [exam];
+    topic = course;
     calls.length = 0;
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       calls.push(`${init?.method ?? 'GET'} ${url.split('?')[0]}`);
+      if (url.endsWith('/catalog.json')) return Response.json({ locale: 'en', courses: [topic] });
+      if (url.endsWith('/search.json')) return Response.json(search);
       if (init?.method === 'PATCH') return patch();
       return Response.json({ items: url.includes('/planner/') ? items : [] });
     });
@@ -77,7 +84,7 @@ describe('Readiness', () => {
   it('does not call adaptive in maintenance, and keeps the days left', async () => {
     items = [{ ...exam, courseId: 'C' }];
     await show({ adaptive: { maintenance: true } });
-    expect(calls).toEqual(['GET /api/planner/v1/items']);
+    expect(calls.filter((c) => c.includes('/api/'))).toEqual(['GET /api/planner/v1/items']);
     expect(text()).toContain('2 days left');
     expect(text()).toContain(m.topicsUnavailable);
   });
@@ -97,5 +104,16 @@ describe('Readiness', () => {
     vi.setSystemTime(new Date(2027, 0, 13, 8));
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
     expect(text()).toContain(m.addExam);
+  });
+
+  it('links a topic without an exercise to its first lesson, and asks for the lessons only then', async () => {
+    items = [{ ...exam, courseId: 'C' }];
+    await show();
+    expect(calls).not.toContain('GET /content/v1/en/search.json');
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    topic = { ...course, topics: [{ topicId: 'T1', title: 'Limits', hasExercises: false }] };
+    await show();
+    expect(document.querySelector('a')?.getAttribute('href')).toBe('/en/courses/C/lessons/L1');
   });
 });

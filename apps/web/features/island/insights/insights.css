@@ -379,6 +379,8 @@
 /* A row that opens, not a button in shape: the title and the share, the bar, the last answers, then the dates. With large text the share goes below the title. */
 .qm-ins-topics button {
   --qm-meter: var(--qm-muted);
+  /* Room for the focus ring when it is scrolled to an edge. */
+  scroll-margin-block: var(--qm-space-2);
   display: flex;
   flex-wrap: wrap;
   gap: var(--qm-space-1) var(--qm-space-4);

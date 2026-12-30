@@ -12,7 +12,7 @@ import { useStudy } from './focus/store';
 import type { IslandMessages } from './messages';
 import type { Answer } from './progress/use-answer';
 
-/** As on the dashboard: `later` when the student put the recommendation off, `null` for the next lesson from the static content. Undefined until one is found. */
+/** `later` when the student put the recommendation off, `null` for the next lesson from the static content. Undefined until one is found. */
 export type Next = Recommendation | 'later' | null | undefined;
 
 /** The next lesson does not wait longer than this for adaptive. */
