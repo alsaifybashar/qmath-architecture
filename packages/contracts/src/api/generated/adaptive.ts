@@ -175,7 +175,7 @@ export interface components {
         };
         /** @description Opaque entity ID (a ULID, optionally with a type prefix such as les_). */
         Id: string;
-        /** @description IMPROVING: later against earlier answers on the same topic and level. FORGETTING: after a break of 14 days or more against within 7 days. TOO_FAST: under half the usual time against the rest. */
+        /** @description IMPROVING: later against earlier answers on the same topic and level. FORGETTING: after a break of 14 days or more against within 7 days; only exercise answers count as practice, so an exam on the topic does not end a break (known limit). TOO_FAST: under half the usual time against the rest. */
         InsightComparison: {
             answers: number;
             /** @enum {string} */
@@ -219,7 +219,7 @@ export interface components {
             /** @description First tries that were right. */
             right: number;
         };
-        /** @description Exercises answered wrong at least once: open while the latest answer is wrong, repaired when it is right. */
+        /** @description Published exercises answered wrong at least once: open while the latest readable answer is wrong, repaired when it is right. Adaptive does not know which exercises are premium, so these count too when the student has no access any more; GET /exams/v1/mistakes leaves them out and can be shorter or empty. */
         InsightMistakes: {
             open: number;
             repaired: number;
@@ -246,7 +246,7 @@ export interface components {
         /** @description Counts come from the newest 1,000 exercise answers. An answer that could not be read is left out: it is not a wrong answer. Without the answers (answersAvailable is false) findings is empty, and firstTries, levels, mistakes and the counts of each topic are absent. */
         Insights: {
             answersAvailable: boolean;
-            /** @description In a fixed order, claims before facts. A claim is a pattern that passed its test; say "goes together with", never a cause. */
+            /** @description In a fixed order, claims before facts. A claim is a pattern that passed its test; say "goes together with", never a cause. A finding can name a topic that is not in topics, such as one the student only repeated. */
             findings: components["schemas"]["InsightFinding"][];
             /** @description Exercises whose first answer is among the counted ones. Facts are shown from 10. */
             firstTries?: number;
@@ -269,12 +269,12 @@ export interface components {
              * @description The last date the topic was practised, in an exercise or a graded exam (Europe/Stockholm). Absent when reviewOn is.
              */
             lastPractisedOn?: string;
-            /** @description A topic never practised has the starting value 0.3: it is not weak. See reviewOn. */
+            /** @description A topic never practised has the starting value 0.3: it is not weak. Never practised means no reviewOn and answers 0 or absent. */
             mastery: number;
             mistakes?: components["schemas"]["InsightMistakes"];
             /**
              * Format: date
-             * @description When the topic returns for review (Europe/Stockholm); past or today when due. Absent for a topic never practised, one the student only read about.
+             * @description When the topic returns for review (Europe/Stockholm); past or today when due. Absent for a topic the student only read about. An exercise that moved to such a topic later gives it answers without a reviewOn: it is practised.
              */
             reviewOn?: string;
             /** @description First tries that were right. */

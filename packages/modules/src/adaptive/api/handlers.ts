@@ -223,9 +223,10 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
       return { ...t, ...(on === undefined || last === undefined ? {} : { reviewOn: on, lastPractisedOn: last }) };
     });
     if (answers === undefined) return ok({ answersAvailable: false, findings: [], reviewToday: due, topics });
-    const levels = await deps.db.run(system, (tx) => repo.exerciseLevels(tx, [...new Set(answers.map((a) => a.exerciseId))]));
+    const states = await deps.db.run(system, (tx) => repo.exerciseStates(tx, [...new Set(answers.map((a) => a.exerciseId))]));
     const { topics: counts, ...found } = insights(
-      answers.map((a) => ({ ...a, difficulty: levels.get(a.exerciseId) ?? null })),
+      // An exercise that has not reached the topic graph yet is published.
+      answers.map((a) => ({ ...a, ...(states.get(a.exerciseId) ?? { difficulty: null, published: true }) })),
       due.map((t) => t.topicId),
     );
     return ok({ answersAvailable: true, ...found, reviewToday: due, topics: topics.map((t) => ({ ...t, ...(counts.get(t.topicId) ?? NO_ANSWERS) })) });

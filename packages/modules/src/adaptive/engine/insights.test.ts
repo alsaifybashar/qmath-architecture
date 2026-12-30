@@ -7,7 +7,7 @@ import { reviewDate } from './review.js';
 
 const answer = (i: number, over: Partial<Answer> = {}): Answer => ({
   exerciseId: `e${i}`, topicIds: ['t'], difficulty: 'medium', answeredAt: new Date(Date.UTC(2026, 0, 1 + i, 12)).toISOString(),
-  status: 'GRADED', correct: true, durationSec: 60, hintsUsed: 0, attemptNo: 1, ...over,
+  status: 'GRADED', correct: true, durationSec: 60, hintsUsed: 0, attemptNo: 1, published: true, ...over,
 });
 const many = (n: number, over: (i: number) => Partial<Answer>) => Array.from({ length: n }, (_, i) => answer(i, over(i)));
 const claimsOf = (answers: readonly Answer[]) => claims(measure(toRows(answers)));
@@ -100,7 +100,7 @@ function simulate(profile: Profile, n: number, seed: number): Answer[] {
       const next = `T${String(Math.min(TOPICS - 1, Number(t.id.slice(1)) + 1)).padStart(2, '0')}`;
       answers.push({
         exerciseId: id, topicIds: id.endsWith('-0') ? [t.id, next] : [t.id], difficulty: id.endsWith('-1') ? null : level, answeredAt: new Date(clock).toISOString(),
-        status, correct, durationSec: r.u() < 0.15 ? 0 : Math.min(3600, Math.max(1, Math.round(sec))), hintsUsed, attemptNo: item.attempts,
+        status, correct, durationSec: r.u() < 0.15 ? 0 : Math.min(3600, Math.max(1, Math.round(sec))), hintsUsed, attemptNo: item.attempts, published: true,
       });
       clock += sec * 1000 + 20_000;
       seenToday.set(t.id, warm + 1);
@@ -130,6 +130,57 @@ describe('patterns', () => {
       expect(share(steady), `steady ${code}`).toBeLessThanOrEqual(0.1);
     }
     expect(steady.filter((c) => c.length === 0).length / STUDENTS).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('measures exactly what the engine of the report measures', () => {
+    // Calculated with docs/plans/insights/engine/insights.ts: [answers on each side, gap, z].
+    const measured = (p: Profile) => {
+      const { improving, forgetting, forgettingByLevel, tooFast, fastWrong, ...rest } = measure(toRows(simulate(p, 1000, 5000)));
+      const round = (x: number) => Math.round(x * 1e6) / 1e6;
+      const [i, f, l, t] = [improving, forgetting, forgettingByLevel, tooFast].map((g) => [g.nowN, g.otherN, round(g.gap), round(g.z)]);
+      return { ...rest, improving: i, forgetting: f, forgettingByLevel: l, tooFast: t, fastWrong: fastWrong.length };
+    };
+    expect({ forgetting: measured('forgetting'), rushing: measured('rushing') }).toEqual({
+      forgetting: {
+        firstTries: 489,
+        improving: [160, 169, -0.143921, -2.772736],
+        forgetting: [47, 91, -0.309152, -3.13428],
+        forgettingByLevel: [69, 370, -0.148174, -2.40346],
+        tooFast: [33, 393, 0.006208, 0.067622],
+        fastWrong: 12, hints: { right: 50, withHint: 15, topicId: 'T30' }, mistakes: { wrong: 218, repaired: 95 },
+      },
+      rushing: {
+        firstTries: 542,
+        improving: [181, 194, -0.062928, -1.260009],
+        forgetting: [70, 103, -0.115034, -1.50996],
+        forgettingByLevel: [95, 357, -0.028407, -0.527861],
+        tooFast: [97, 361, -0.205144, -3.73737],
+        fastWrong: 49, hints: { right: 50, withHint: 8, topicId: 'T39' }, mistakes: { wrong: 206, repaired: 148 },
+      },
+    });
+  });
+
+  it('claims a pattern from each limit on, and not just below it', () => {
+    const none = measure([]);
+    const gap = (sign: 1 | -1, over: { side?: number; gap?: number; z?: number }) => ({
+      ...none.improving, nowN: over.side ?? 10, otherN: 10, gap: sign * (over.gap ?? 0.1), z: sign * (over.z ?? 2.33),
+    });
+    const agrees = { ...none.improving, z: -1 };
+    for (const [over, holds] of [[{}, true], [{ side: 9 }, false], [{ gap: 0.099 }, false], [{ z: 2.32 }, false]] as const) {
+      expect(claims({ ...none, improving: gap(1, over) }), 'improving').toEqual(holds ? ['IMPROVING'] : []);
+      expect(claims({ ...none, forgetting: gap(-1, over), forgettingByLevel: agrees }), 'forgetting').toEqual(holds ? ['FORGETTING'] : []);
+      expect(claims({ ...none, tooFast: gap(-1, over) }), 'too fast').toEqual(holds ? ['TOO_FAST'] : []);
+    }
+    expect(claims({ ...none, forgetting: gap(-1, {}), forgettingByLevel: { ...agrees, z: -0.99 } })).toEqual([]);
+    // The lower bound for 25 of 50 is 0.344, for 24 it is 0.326.
+    expect(claims({ ...none, hints: { right: 50, withHint: 25, topicId: 't' } })).toEqual(['HINTS']);
+    expect(claims({ ...none, hints: { right: 50, withHint: 24, topicId: 't' } })).toEqual([]);
+  });
+
+  it('counts the days since the last earlier date, not since an answer of the same day', () => {
+    const at = (day: number, hour: number) => ({ answeredAt: new Date(Date.UTC(2026, 0, day, hour)).toISOString() });
+    const rows = toRows([answer(0, at(1, 9)), answer(1, at(15, 9)), answer(2, at(15, 10)), answer(3, at(15, 11)), answer(4, at(16, 9))]);
+    expect(rows.map((r) => r.daysSince)).toEqual([undefined, 14, 14, 14, 1]);
   });
 
   it('claims nothing below 10 answers on a side, however clear the difference', () => {
@@ -225,6 +276,13 @@ describe('insights', () => {
       ['u', { answers: 1, firstTries: 1, right: 1, rightWithHint: 1, mistakes: { open: 0, repaired: 0 }, lastFive: [true] }],
     ]));
     expect(mistakes).toEqual({ open: 1, repaired: 1 });
+  });
+
+  it('counts no mistake in an unpublished exercise, but keeps its answers in the counts', () => {
+    const { firstTries, mistakes, findings, topics } = insights(many(12, (i) => ({ correct: i > 1, published: i !== 0 })), []);
+    expect({ firstTries, mistakes }).toEqual({ firstTries: 12, mistakes: { open: 1, repaired: 0 } });
+    expect(findings).toEqual([{ code: 'OPEN_MISTAKES', kind: 'fact', open: 1, wrong: 1 }]);
+    expect(topics.get('t')).toMatchObject({ answers: 12, right: 10, mistakes: { open: 1, repaired: 0 } });
   });
 
   it('gives the right first tries of each level in groups of 20 up to the newest, by Stockholm date; no level is medium', () => {

@@ -448,6 +448,14 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
           { topicId: T3, mastery: 0.3, answers: 0, firstTries: 0, right: 0, rightWithHint: 0, mistakes: { open: 0, repaired: 0 }, lastFive: [] },
         ],
       });
+      // Unpublished: no mistake to repair any more, but the answer and its level still count.
+      await owner.query('update adaptive.topic_items set unpublished_at = now() where item_id = $1', [E1]);
+      expect((await call(api.getInsights, '/insights', { token: a.token() })).body).toMatchObject({
+        firstTries: 2,
+        levels: [{}, { firstTries: 1 }, { difficulty: 'hard', firstTries: 1, right: 0 }],
+        mistakes: { open: 0, repaired: 0 },
+        topics: [{ topicId: T1, answers: 1, mistakes: { open: 0, repaired: 0 } }, {}, {}],
+      });
       // B's token with A's auth user as sub, and A's ID in the query: still B, who has nothing.
       const bAsSubA = signToken({ ...claimsOf(b.token()), sub: a.authId });
       expect((await call(api.getInsights, `/insights?userId=${a.uid}`, { token: bAsSubA })).body).toMatchObject({ firstTries: 0, reviewToday: [], topics: [] });
