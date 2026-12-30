@@ -381,6 +381,7 @@ describe('answer rule and typical errors', () => {
     ['no wrong answer', [KEY, ...typical(1).slice(1)], ['1 missingField']],
     ['a sixth', [KEY, ...typical(6)], ['7 typicalNumber', '8 typicalNumber', '9 typicalNumber']],
     ['bold', [KEY, '**Typical error 1:** 3'], ['7 misspeltField']],
+    ['a random number in a text', [KEY, ...typical(1, '3', 'Se', 'Not ${{a}}$')], ['9 typicalPlaceholder']],
     ['broken maths', [KEY, ...typical(1, '3', '$\\frac{1$')], ['8 maths']],
     ['a text that is too long', [KEY, ...typical(1, '3', 'x'.repeat(501))], ['8 tooLong']],
   ])('refuses %s', (_what, fields, expected) => {

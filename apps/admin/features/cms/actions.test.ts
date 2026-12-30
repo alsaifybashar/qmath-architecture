@@ -522,6 +522,15 @@ describe('saveQuestion', () => {
     expect(await sent({ type: 'mc', answerKey: '["a"]', options: 'a\nb', typical1: 'b', ...text })).toEqual({ answerKey: ['a'], typicalErrors: [{ answer: 'b', feedback }] });
   });
 
+  it('counts a line break as the form does, so that a text as long as it allows is saved', async () => {
+    reply = { ok: true, body: { questionId: ID } };
+    const typed = `${'x'.repeat(249)}\r\n${'x'.repeat(250)}`;
+    await expect(saveQuestion({}, form({ ...fields, questionId: ID, typical1: '5', typicalEn1: typed, typicalSv1: typed }))).rejects.toThrow('done=question');
+    const [error] = (calls[0]?.init.body as { typicalErrors: { feedback: { en: string } }[] }).typicalErrors;
+    expect(error?.feedback.en).toBe(typed.replace('\r', ''));
+    expect(error?.feedback.en).toHaveLength(500);
+  });
+
   it('names the field and the reason, in the language of the console, of a faulty rule, key or typical error', async () => {
     const refused = async (extra: Record<string, string>) => {
       const { errors } = await saveQuestion({}, form({ ...fields, questionId: ID, tolerance: '', type: 'symbolic', ...extra }));
@@ -692,11 +701,11 @@ describe('saveQuestion', () => {
     });
 
     it.each([
-      [{ answerKey: 'xy' }, 'Answer key: The grader cannot read "xy" in this answer key.'],
-      [{ answerKey: 'x+1)' }, 'Answer key: The grader cannot read ")" in this answer key.'],
-      [{ answerKey: '1/2x' }, 'Answer key: The grader can misread "1/2x" in this answer key.'],
+      [{ answerKey: 'xy' }, 'Answer key: The grader cannot read "xy".'],
+      [{ answerKey: 'x+1)' }, 'Answer key: The grader cannot read ")".'],
+      [{ answerKey: '1/2x' }, 'Answer key: The grader can misread "1/2x".'],
       [{ answerKey: '10 000' }, 'Answer key: The grader reads "10 000" as two numbers to multiply.'],
-      [{ symbolicForm: 'e^2x' }, 'Symbolic form: The grader can misread "e^2x" in this answer key.'],
+      [{ symbolicForm: 'e^2x' }, 'Symbolic form: The grader can misread "e^2x".'],
     ])('is refused with the key %o, saying what to correct', async (over, text) => {
       expect(await refusals(over)).toEqual([expect.stringContaining(text)]);
     });

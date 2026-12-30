@@ -82,6 +82,16 @@ describe('answer rules and typical errors', () => {
     expect(plan('symbolic', ['Answer rule: basis', 'Answer key: 1;0|0;1/2', ...typical(1, '1|0')])).toEqual({ problems: [], warnings: undefined });
   });
 
+  it('does not call an unreadable typical error an answer key', () => {
+    for (const [messages, about] of [[m, /^The grader .*"/], [sv, /^Rättaren .*"/]] as const) {
+      for (const wrong of ['xy', '1/2x']) {
+        const text = plan('symbolic', ['Answer key: x', ...typical(1, wrong)], messages).problems?.[0]?.text;
+        expect(text).toMatch(about);
+        expect(text).not.toMatch(/answer key|facit/i);
+      }
+    }
+  });
+
   it('warns about a constant without a rule, and imports the file', () => {
     expect(plan('symbolic', ['Answer key: x^2 + C'])).toEqual({ problems: [], warnings: [{ line: 6, where: 'Exam question 1, Answer key', text: m.imports.lacksRule }] });
     expect(plan('symbolic', ['Answer rule: antiderivative x', 'Answer key: x^2 + C']).warnings).toBeUndefined();

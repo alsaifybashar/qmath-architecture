@@ -1561,7 +1561,7 @@ export interface components {
         QuestionTypicalErrors: {
             /** @description mc: a wrong option. numeric: a number in the unit of the question. symbolic: a formula of at most 500 characters, for a matrix or basis in the form of the key. */
             answer: unknown;
-            /** @description Markdown with LaTeX, never blank. */
+            /** @description Markdown with LaTeX. Never blank, and 400 for {{...}}. */
             feedback: {
                 en: string;
                 sv: string;

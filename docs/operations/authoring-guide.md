@@ -314,7 +314,7 @@ Without a rule, a symbolic answer is right when it has the same value as the key
 A typical error is a wrong answer that you expect, with a text. A student who gives that answer reads your text instead of "Not correct.". It gives no points, and nothing tells the student that the error was expected. In an exam, the text is shown with the result.
 
 - **Say what went wrong, not the answer.** Good: "You have differentiated the outer function. What does the chain rule say about the inner one?" Not good: "Wrong, it is $2x\cos(x^2)$." An exercise can be tried again.
-- Write the text in Swedish and English, at most 500 characters each. Markdown and maths, no widgets.
+- Write the text in Swedish and English, at most 500 characters each. Markdown and maths, no widgets and no `{{...}}`.
 - Write the wrong answer as you would write the key: for multiple choice one of the wrong options, exactly as written; for numeric a number with a decimal point; for symbolic an expression, and with `matrix` or `basis` one with cells. A matrix of the wrong size works too, such as the transpose.
 - **Numeric:** the number is in the unit of the question, and written without it. For the key `9.81` in `m`, the error `981` is the answer 981 m. An answer of 981 cm has the wrong unit, and is not this error.
 - **The first match counts.** Answers are compared in the order you write them: with the same rule as the key, and for numbers with the same tolerance. If two errors lie so close that their tolerances overlap, a student between them gets the text of the first one. Put the more specific error first.

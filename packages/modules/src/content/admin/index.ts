@@ -504,8 +504,12 @@ function assertQuestion(input: QuestionContent): void {
   // First: an emptied field often leaves a key such as a*b too, and this says why.
   const unfilled = unfilledPlaceholders(input);
   if (unfilled.length > 0) throw problems.validationFailed(unfilled);
-  // Content shows a hint before exams draws the numbers.
-  const drawn = (input.hints ?? []).flatMap((hint, i) => (['en', 'sv'] as const).flatMap((l) => (hint[l].includes('{{') ? [{ path: `hints.${i}.${l}`, message: 'A hint cannot hold {{...}}' }] : [])));
+  // Content shows a hint before exams draws the numbers, and typical errors do not work with random numbers.
+  const undrawn = [
+    ...(input.hints ?? []).map((text, i) => ({ text, path: `hints.${i}`, message: 'A hint cannot hold {{...}}' })),
+    ...(input.typicalErrors ?? []).map(({ feedback }, i) => ({ text: feedback, path: `typicalErrors.${i}.feedback`, message: 'The text of a typical error cannot hold {{...}}' })),
+  ];
+  const drawn = undrawn.flatMap(({ text, path, message }) => (['en', 'sv'] as const).flatMap((l) => (text[l].includes('{{') ? [{ path: `${path}.${l}`, message }] : [])));
   if (drawn.length > 0) throw problems.validationFailed(drawn);
   const key = input.answerKey;
   const options = input.options;

@@ -61,7 +61,8 @@ const TRANSITIONS: Record<string, { handler: Handler; path: string; versioned: b
 };
 
 const NO_PARAMS = { params: Promise.resolve({}) };
-const field = (f: FormData, name: string) => String(f.get(name) ?? '');
+/** A form sends a line break as \r\n, which `maxLength` counts as one character and the routes as two. */
+const field = (f: FormData, name: string) => String(f.get(name) ?? '').replaceAll('\r\n', '\n');
 const refOf = (id: string | undefined) => (id === undefined ? '' : `&ref=${encodeURIComponent(id)}`);
 
 /**

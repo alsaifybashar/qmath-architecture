@@ -714,6 +714,7 @@ describe('content admin port', () => {
         [{ answerKey: '0|0' }, 'answerKey'],
         [{ answerRule: { kind: 'antiderivative', variable: 'x' } }, 'answerRule'],
         [{ typicalErrors: [{ ...typicalErrors[0], answer: '1|2' }] }, 'typicalErrors.0.answer'],
+        [{ typicalErrors: [...typicalErrors, { answer: '3|1', feedback: { en: 'Not ${{a}}$', sv: 'ok' } }] }, 'typicalErrors.1.feedback.en'],
         [{ typicalErrors: [{ answer: '2|1', feedback: { en: 'ok', sv: '<img src=x>' } }] }, 'typicalErrors[0].feedback.sv'],
       ] as const) {
         const { port, calls } = bank({ version: 1, type: 'symbolic' }, [exerciseItem]);
