@@ -89,8 +89,11 @@ describe('Readiness', () => {
     expect(text()).toContain(m.topicsUnavailable);
   });
 
-  it('calls and shows nothing with the planner in maintenance', async () => {
+  it('calls nothing with the planner in maintenance and says so, and is not there when it is switched off', async () => {
     await show({ planner: { maintenance: true } });
+    expect(calls).toEqual([]);
+    expect(text()).toContain(m.examUnavailable);
+    await show({ planner: { enabled: false } });
     expect(calls).toEqual([]);
     expect(text()).toBe('');
   });

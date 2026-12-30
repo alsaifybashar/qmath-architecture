@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import type { Locale } from '../../i18n/config';
 import { examsApi, type ExamPage } from './api';
 import type { ExamMessages } from './messages';
@@ -34,9 +35,12 @@ export function Attempts({ items, titles, locale, m, ref }: { ref?: Ref<HTMLULis
   );
 }
 
+/** The place on the page for a running attempt, above what stands before the exams. */
+export const RUNNING = 'qm-exam-running';
+
 /**
- * "Your exams", below the exams on offer (`children`). A running attempt stands above them instead: its clock is ticking. Loads on
- * its own, so a failure here never stops a student from starting an exam.
+ * "Your exams", below the exams on offer (`children`). A running attempt stands at the top of the page instead (`RUNNING`): its
+ * clock is ticking. Rendered from here, so it goes with the exams in maintenance and needs no second request. Loads on its own, so a failure here never stops a student from starting an exam.
  */
 export function ExamHistory({ locale, titles, m, children }: { locale: Locale; titles: ReadonlyMap<string, string>; m: ExamMessages; children?: ReactNode }) {
   const [items, setItems] = useState<ExamPage['items']>([]);
@@ -94,13 +98,16 @@ export function ExamHistory({ locale, titles, m, children }: { locale: Locale; t
       ) : null}
     </section>
   );
+  const clock =
+    running.length > 0 ? (
+      <div className="qm-card qm-exam-running">
+        <Attempts items={running} titles={titles} locale={locale} m={m} />
+      </div>
+    ) : null;
+  const top = clock && document.getElementById(RUNNING);
   return (
     <>
-      {running.length > 0 ? (
-        <div className="qm-card qm-exam-running">
-          <Attempts items={running} titles={titles} locale={locale} m={m} />
-        </div>
-      ) : null}
+      {top ? createPortal(clock, top) : clock}
       {children}
       {past.length > 0 || cursor || failed ? history : null}
     </>

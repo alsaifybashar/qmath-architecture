@@ -250,8 +250,9 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
       </p>
     </section>
   );
+  // What may be another student does not see how the reminder of the one before went.
   const nextCard = (
-    <NextCard key="next" next={next} putOffNext={putOffNext} topic={nextTopic} lesson={lessonFirst?.courseId ? lessonsOf(lessonFirst.courseId, nextTopic)[0]?.href : undefined} fresh={island.xp === 0} catalog={catalog} locale={locale} m={m} />
+    <NextCard key={`next ${returns}`} next={next} putOffNext={putOffNext} topic={nextTopic} lesson={lessonFirst?.courseId ? lessonsOf(lessonFirst.courseId, nextTopic)[0]?.href : undefined} fresh={island.xp === 0} catalog={catalog} locale={locale} m={m} />
   );
   const goal = <DailyGoal key="goal" island={island} m={m} />;
   const timer = <FocusTimer key="timer" island={island} courses={catalog.state === 'ok' ? catalog.data.courses : []} locale={locale} m={m} />;

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseClientConfig } from '../../components/shell/client-config';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import { dashboardMessages } from '../dashboard/messages';
+import { reopenStudy } from './focus/store';
 import { IslandView } from './island-view';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/island' }));
@@ -97,11 +98,12 @@ describe('"Study next" on the island page', () => {
     expect(document.activeElement?.id).toBe('qm-next');
   });
 
-  it('shows the courses when there is no other recommendation, also when the first was already replaced', async () => {
-    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L1') } }, '/recommendations': { body: { items: [lesson('L1')] } }, 'outline.json': { body: outline('L1') } });
+  it('shows the next lesson when there is no other recommendation, also when the first was already replaced', async () => {
+    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L1') } }, '/recommendations': { body: { items: [lesson('L1')] } }, 'outline.json': { body: outline('L3', 'L1') } });
     await after(0);
+    expect(href()).toBe('/en/courses/C/lessons/L1');
     await press();
-    expect(href()).toBe('/en/courses');
+    expect(href()).toBe('/en/courses/C/lessons/L3');
     expect(later()).toBeNull();
   });
 
@@ -116,11 +118,23 @@ describe('"Study next" on the island page', () => {
     expect(href()).toBe(target);
   });
 
-  it('suggests no lesson to a student who put the recommendation off, only the courses', async () => {
+  it('starts fresh when another student returns in the tab', async () => {
+    await show({ '/dashboard': { body: { ...empty, topRecommendation: lesson('L1') } }, '/dismiss': { status: 503 }, 'outline.json': { body: outline('L1') } });
+    await after(0);
+    await press();
+    expect(text()).toContain(m.laterFailed);
+    answers['/profile/v1/me'] = { body: { userId: 'OTHER' } };
+    await act(async () => void reopenStudy());
+    await after(100);
+    expect(href()).toBe('/en/courses/C/lessons/L1');
+    expect(text()).not.toContain(m.laterFailed);
+  });
+
+  it('suggests the next lesson to a student who put the recommendation off before', async () => {
     await show({ '/dashboard': { body: { ...empty, recommendationSnoozed: true } }, 'outline.json': { body: outline('L1') } });
     await after(0);
-    expect(text()).toContain(m.noRecommendation);
-    expect(href()).toBe('/en/courses');
+    expect(text()).toContain(m.nextLesson('Title L1'));
+    expect(href()).toBe('/en/courses/C/lessons/L1');
   });
 
   it('keeps practice on a topic whose recommended exercise is not in this language, when another one is', async () => {

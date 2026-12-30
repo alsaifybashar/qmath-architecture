@@ -49,7 +49,7 @@
 .qm-ready {
   box-sizing: border-box;
   max-width: 48rem;
-  min-height: 16rem;
+  min-height: 18rem;
   margin-bottom: var(--qm-space-6);
 }
 
@@ -71,7 +71,7 @@
   margin-block: var(--qm-space-1);
 }
 
-.qm-ready-exam {
+.qm-ready-quiet {
   color: var(--qm-muted);
 }
 
@@ -82,6 +82,29 @@
   cursor: pointer;
 }
 
-.qm-ready select {
-  max-width: 100%;
+.qm-ready form > p {
+  margin-block: var(--qm-space-1) var(--qm-space-2);
+}
+
+/* One line, also on a phone. */
+.qm-ready-course {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+}
+
+.qm-ready-course select {
+  flex: 1 1 6rem;
+  min-width: 0;
+  max-width: 24rem;
+}
+
+.qm-ready-folds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-6);
+}
+
+.qm-ready-folds details[open] {
+  flex-basis: 100%;
 }

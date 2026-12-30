@@ -6,16 +6,16 @@ import { useConfigSettled } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { dashboardApi, firstOpen, openNext, studyHref, type Dashboard, type Recommendation } from '../dashboard/api';
-import { COURSES, useLearning } from '../dashboard/learning';
+import { useLearning } from '../dashboard/learning';
 import { dashboardMessages } from '../dashboard/messages';
-import { FoundStep, StepView } from '../dashboard/next-step';
+import { FoundStep } from '../dashboard/next-step';
 import type { Catalog, Loaded } from '../lessons/bundles';
 import { useStudy } from './focus/store';
 import type { IslandMessages } from './messages';
 import type { Answer } from './progress/use-answer';
 
-/** `later` when the student put the recommendation off and there is no other, `null` for the next lesson from the static content. Undefined until one is found. */
-export type Next = Recommendation | 'later' | 'signedOut' | null | undefined;
+/** `null` for the next lesson from the static content, also when the student put the only recommendation off. Undefined until one is found. */
+export type Next = Recommendation | 'signedOut' | null | undefined;
 
 /** The next lesson does not wait longer than this for adaptive. */
 const SLOW_MS = 3_500;
@@ -26,7 +26,7 @@ async function putOff(rec: Recommendation, locale: Locale, catalog: Loaded<Catal
   if (!dismissed.ok && dismissed.status !== 404 && dismissed.status !== 409) return dismissed.status === 401 ? 'signedOut' : undefined;
   const more = await dashboardApi.recommendations();
   const others = more.ok && Array.isArray(more.body?.items) ? more.body.items.filter((r) => r.recommendationId !== rec.recommendationId) : [];
-  return (await firstOpen(others, locale, Promise.resolve(catalog))) ?? 'later';
+  return (await firstOpen(others, locale, Promise.resolve(catalog))) ?? null;
 }
 
 interface NextStep {
@@ -57,7 +57,7 @@ export function useNext(answer: Answer<Dashboard>, off: boolean, catalog: Loaded
     if (!waiting) return;
     if (typeof answer === 'string' || off) show(null);
     else if (answer === undefined) return;
-    else if (!answer.topRecommendation) show(answer.recommendationSnoozed ? 'later' : null);
+    else if (!answer.topRecommendation) show(null);
     else if (catalog.state !== 'loading') void openNext(answer.topRecommendation, locale, Promise.resolve(catalog), dashboardApi.recommendations()).then(show);
     return () => {
       live = false;
@@ -101,8 +101,6 @@ export function NextCard({ next, putOffNext, topic, lesson, fresh, catalog, loca
         <FoundStep found={learning?.step} locale={locale} m={d} />
       ) : next === 'signedOut' ? (
         <SignInPrompt locale={locale} message={d.laterSignedOut} />
-      ) : next === 'later' ? (
-        <StepView step={COURSES} locale={locale} m={d} />
       ) : (
         <>
           <p>{topic === undefined ? next.reason[locale] : `${next.reason[locale]}: ${topic}`}</p>

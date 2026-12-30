@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
-import { isAvailable } from '../../components/shell/client-config';
+import { isAvailable, isOff } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { catalogPath, isCatalog, practiceHref, type Catalog, type Loaded } from '../lessons/bundles';
@@ -16,17 +16,17 @@ import './topics.css';
 
 /** Days to the next exam date in the planner and the topics of its course. It loads by itself, so it never holds up the exams. */
 export function Readiness({ locale }: { locale: Locale }) {
-  // Its place is kept until the config has answered, so that the exams below do not move.
-  return isAvailable(useModuleStatuses(), 'planner') ? (
+  return isOff(useModuleStatuses(), 'planner') ? null : (
     <Contained fallback={null}>
       <Loading locale={locale} />
     </Contained>
-  ) : null;
+  );
 }
 
 function Loading({ locale }: { locale: Locale }) {
   const settled = useConfigSettled();
-  const adaptive = isAvailable(useModuleStatuses(), 'adaptive');
+  const statuses = useModuleStatuses();
+  const [planner, adaptive] = [isAvailable(statuses, 'planner'), isAvailable(statuses, 'adaptive')];
   const [now, setNow] = useState(() => new Date());
   const [exam, setExam] = useState<Exam>();
   const [learner, setLearner] = useState<Learner | 'failed'>();
@@ -41,7 +41,7 @@ function Loading({ locale }: { locale: Locale }) {
   const lessonsOf = useTopicLessons(locale, examWants);
 
   useEffect(() => {
-    if (!settled || !loading) return;
+    if (!settled || !planner || !loading) return;
     let live = true;
     const at = new Date();
     void loadExam(at).then((found) => {
@@ -52,7 +52,7 @@ function Loading({ locale }: { locale: Locale }) {
     return () => {
       live = false;
     };
-  }, [settled, loading]);
+  }, [settled, planner, loading]);
 
   useEffect(() => {
     if (!hasExam) return;
@@ -90,7 +90,7 @@ function Loading({ locale }: { locale: Locale }) {
     heading.current?.focus();
   }
 
-  return <ReadinessCard {...{ locale, catalog, exam, learner, now, saving, heading, lessonsOf, onNoExercise }} onChoose={(item, courseId) => void choose(item, courseId)} />;
+  return <ReadinessCard {...{ locale, catalog, exam: planner ? exam : 'failed', learner, now, saving, heading, lessonsOf, onNoExercise }} onChoose={(item, courseId) => void choose(item, courseId)} />;
 }
 
 interface CardProps {
@@ -144,7 +144,7 @@ function Countdown({ exam, now, locale, m }: { exam: PlannerItem; now: Date; loc
       <p>
         {days > 0 ? <span className="qm-number">{days}</span> : null} {m.daysLeft(days)}
       </p>
-      <p className="qm-ready-exam">
+      <p className="qm-ready-quiet">
         {exam.title}, <time dateTime={exam.dueAt}>{new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(exam.dueAt))}</time>
       </p>
     </>
@@ -198,17 +198,18 @@ function TopicList({ course, learner, locale, lessonsOf, onNoExercise, change, m
   const rest = topics.slice(1);
   return (
     <>
+      <p className="qm-ready-quiet">{course.title}</p>
       {list(topics.slice(0, 1))}
-      {rest.length === 0 ? change : (
-        <details>
-          <summary>{m.moreTopics(rest.length)}</summary>
-          <p>
-            {course.title}. {topics.some((t) => t.practice && t.status === 'new') ? m.newMeans : null}
-          </p>
-          {list(rest)}
-          {change}
-        </details>
-      )}
+      <div className="qm-ready-folds">
+        {rest.length === 0 ? null : (
+          <details>
+            <summary>{m.moreTopics(rest.length)}</summary>
+            {topics.some((t) => t.practice && t.status === 'new') ? <p>{m.newMeans}</p> : null}
+            {list(rest)}
+          </details>
+        )}
+        {change}
+      </div>
     </>
   );
 }
@@ -223,17 +224,14 @@ function CourseForm({ courses, current, saving, onChoose, m }: { courses: Catalo
   return (
     <form onSubmit={submit}>
       <p>{m.whichCourse}</p>
-      <p className="qm-actions">
-        <label>
-          {m.course}{' '}
-          <select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-            {courses.map((c) => (
-              <option key={c.courseId} value={c.courseId}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-        </label>
+      <p className="qm-ready-course">
+        <select aria-label={m.course} value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+          {courses.map((c) => (
+            <option key={c.courseId} value={c.courseId}>
+              {c.title}
+            </option>
+          ))}
+        </select>
         {/* No `type`: it submits without one, and tokens.css fills each button that has it. */}
         <button className="qm-button qm-button-secondary" disabled={saving === 'busy'}>
           {m.showTopics}

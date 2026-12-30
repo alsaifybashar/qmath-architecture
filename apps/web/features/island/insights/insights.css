@@ -78,8 +78,15 @@
 }
 
 .qm-ins-next > p {
+  overflow-wrap: anywhere;
+  hyphens: auto;
   align-self: start;
   margin: var(--qm-space-1) 0 0;
+}
+
+/* Whether the reminder was saved. */
+.qm-ins-next > .qm-actions + p {
+  grid-column: 1 / -1;
 }
 
 .qm-ins-next > .qm-pip {

@@ -1,8 +1,11 @@
 import { expect, type Page } from '@playwright/test';
-import { hasLocalStack, WEB_URL } from '../support/stack.js';
+import { hasLocalStack, WEB_URL, webIsUp } from '../support/stack.js';
 import { test } from '../support/test.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
+test.beforeAll(async () => {
+  test.skip(!(await webIsUp()), 'needs pnpm dev start: the student app does not answer on 127.0.0.1:3000');
+});
 
 const IDS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 const TOPICS = ['Limits', 'Derivatives', 'Integrals'].map((title, i) => ({ topicId: `T${i}`, title, hasExercises: true }));
@@ -56,6 +59,16 @@ for (const [width, height] of [[390, 844], [1366, 768]] as const) {
     const card = page.getByRole('region', { name: 'Exam readiness' });
     await expect(card.getByRole('link', { name: 'Limits' })).toBeVisible();
     await expect(card).toContainText('2 more topics');
+    expect((await start.boundingBox())?.y).toBe(before);
+  });
+
+  test(`exams at ${width}x${height}: an exam date without a course moves nothing either`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, 'exams', 2, {});
+    const start = page.getByRole('button', { name: 'Start exam' });
+    await expect(start).toBeVisible();
+    const before = (await start.boundingBox())?.y;
+    await expect(page.getByRole('button', { name: 'Show topics' })).toBeVisible();
     expect((await start.boundingBox())?.y).toBe(before);
   });
 }

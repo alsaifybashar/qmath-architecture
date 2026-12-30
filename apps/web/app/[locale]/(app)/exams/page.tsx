@@ -18,6 +18,8 @@ export default async function ExamsPage({ params }: { params: Promise<{ locale: 
   return (
     <>
       <h1>{examMessages(locale).heading}</h1>
+      {/* Filled by the exams below while an attempt runs. */}
+      <div id="qm-exam-running" />
       {/* Neither needs exams, so both stay while it is in maintenance. */}
       <Readiness locale={locale} />
       <ModuleGate module="exams" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>

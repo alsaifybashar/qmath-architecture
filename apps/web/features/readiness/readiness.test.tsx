@@ -165,6 +165,7 @@ describe('ReadinessCard', () => {
     // The weakest one, and the others folded.
     const [shown, folded] = html.split('<details>');
     expect(shown?.match(/<li>/g)).toHaveLength(1);
+    expect(shown).toContain('Calculus');
     expect(folded).toContain(m.moreTopics(3));
   });
 
@@ -250,7 +251,7 @@ describe('ReadinessCard', () => {
     for (const item of [without, exam({ courseId: 'GONE' })]) {
       const html = render({ exam: item, saving: 'failed' });
       expect(html).toContain('<option value="C" selected="">Calculus</option>');
-      expect(html).toMatch(/<label>Course <select/);
+      expect(html).toContain('<select aria-label="Course">');
       expect(html).toContain(`<p role="alert">${m.saveFailed}</p>`);
       expect(html).not.toContain('<li>');
     }
