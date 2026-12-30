@@ -3,8 +3,9 @@
 - **Status:** Draft, 2026-12-21. Not valid until the DPO signs §10. The DPIA is a launch gate (ADR-0037, README §11.6, traceability G-1).
 - **Controller:** the Qmath operator (the platform owner). **DPO:** to be named in §10.
 - **Scope:** the free launch of the student app (`qmath-web`) and the admin app (`qmath-admin`), as built at commit `8704b26`. **The tutor and billing modules are off** (per-module maintenance), so no data goes to Amazon Bedrock, Anthropic or Stripe at launch. Turning either on needs a revision of this DPIA (§9).
-- **Sources:** README §2, §5, §10–§11; [`retention.md`](../../operations/retention.md); [`prelaunch-review.md`](../prelaunch-review.md); [`stride.md`](stride.md); ADR-0019, ADR-0037, ADR-0043, ADR-0047, ADR-0048, ADR-0050, ADR-0051.
+- **Sources:** README §2, §5, §10–§11; [`retention.md`](../../operations/retention.md); [`prelaunch-review.md`](../prelaunch-review.md); [`stride.md`](stride.md); ADR-0019, ADR-0037, ADR-0043, ADR-0047, ADR-0048, ADR-0050, ADR-0051, ADR-0063, ADR-0065 (Proposed).
 - Lawful bases marked *proposed* are the authors' proposal. The DPO decides them.
+- **Three planned signals** (ADR-0065, Proposed; not built, not collected): kind of mistake, confidence and time per exam question. They are described here before any code exists. The flag `exams.answer-signals` keeps them off, and in production it stays off until the DPO has signed §10 with them included ([launch checklist](../../operations/launch-checklist.md) row 3.14).
 
 ## 1. Why a DPIA
 
@@ -15,8 +16,8 @@ ADR-0037 makes it mandatory. The processing also meets several Art. 35 and IMY c
 | # | Processing | Purpose | Lawful basis (*proposed*) | Module |
 |---|---|---|---|---|
 | P1 | Account, sign-in, optional TOTP | Provide the service; secure access | Art. 6(1)(b) contract | profile, Supabase Auth |
-| P2 | Lessons, exercises, exams, progress, the student's own notes and bookmarks in lessons | Provide the service | Art. 6(1)(b) | content, exams |
-| P3 | Learner model, recommendations, dashboard; insights: patterns and counts from the student's own exercise answers (right or wrong, time, hints, dates, and the topic and level of the exercise), shown only to the student, computed on request and not stored (ADR-0063) | Personalised practice (profiling, no legal effect) | Art. 6(1)(b); DPO to confirm (README §16 Q14) | adaptive |
+| P2 | Lessons, exercises, exams, progress, the student's own notes and bookmarks in lessons. **Planned, off:** the three signals of ADR-0065, kept with the answer (below) | Provide the service | Art. 6(1)(b); for the three signals proposed only, the DPO decides (§8 question 11) | content, exams |
+| P3 | Learner model, recommendations, dashboard; insights: patterns and counts from the student's own exercise answers (right or wrong, time, hints, dates, and the topic and level of the exercise), shown only to the student, computed on request and not stored (ADR-0063). **Planned, off:** the three signals used for counts shown to the student, and the first two for next steps (below) | Personalised practice (profiling, no legal effect) | Art. 6(1)(b); DPO to confirm (README §16 Q14); for the three signals see §8 question 11 | adaptive |
 | P4 | Planner, habits, iCal feed | Study planning the student sets up | Art. 6(1)(b) | planner |
 | P5 | Points, achievements, weekly islands, focus sessions (start, end and chosen topic), daily goal; the old city until its tables are dropped | Motivation | Art. 6(1)(b) | gamification |
 | P6 | In-app inbox and email | Service messages; reminders the student turns on | Art. 6(1)(b); marketing email only with consent (Art. 6(1)(a)) | notifications, Resend |
@@ -28,6 +29,20 @@ ADR-0037 makes it mandatory. The processing also meets several Art. 35 and IMY c
 
 AI grading needs the tutor module, so it is off too: exam questions that need AI grading stay pending until it is on. AI grades are final with no human review (ADR-0047); that Art. 22 position (README §16 Q6, Q13) is for the revision that turns the tutor on.
 
+**The three planned signals (ADR-0065, Proposed).** Nothing in this table is collected while the flag is off: the pages do not ask or measure, and exams stores nothing even when a request holds a signal.
+
+| Signal | What | How it is given | What the student can take back |
+|---|---|---|---|
+| Kind of mistake (`mistake_kind`) | After a wrong answer to an exercise: a slip, did not know the method, or misread the question | Optional, one tap | Can be changed and taken back |
+| Confidence (`confidence`) | Sure or unsure, sent with the answer to an exercise | Optional; nothing is chosen beforehand, and it never blocks the answer | Can be left out. The plan has no way to change it after the answer is sent |
+| Time per exam question (`seen_sec`) | The seconds a question was on the screen while the exam page was visible, sent with autosave | **Measured without a tap; not optional in the plan.** Whether a line in the privacy text is enough or a setting is needed is open (ADR-0065, question 2, for the owner) | Nothing in the plan |
+
+- **Why:** an answer says whether it was right, not why it was wrong. The student sees three plain counts on `/island`: the topic where they were most often sure but wrong, their most common kind of mistake, and the exam questions that took most time. Kind of mistake and confidence can also change the next step: the lesson first, a similar exercise, or an earlier review. The time is used only for its count.
+- **Who sees them:** only the student, on their own page and in their own export. No admin page shows them.
+- **Where they never go:** events, logs, error reports and analytics. The stored idempotency records hold no signal. Adaptive reads them from exams and stores no copy. None of them is free text.
+- **What can be inferred:** a stored recommendation and the event `recommendation.updated` carry the reason code `LESSON_FIRST`. It exists today, and with the signals on it can also come from "did not know the method". The event does not say which.
+- **What does not depend on them:** grades, mastery, points and exam results.
+
 ## 3. Data categories and data subjects
 
 **Data subjects:** students (including minors 13–17), admins.
@@ -36,7 +51,7 @@ AI grading needs the tutor module, so it is off too: exam questions that need AI
 |---|---|---|---|
 | Identity and contact | Email, password hash, auth user ID, `qmathUserId`, TOTP factor | Supabase Auth; `profile.identity_map`, `profile.users` | No |
 | Preferences and consent | Locale, timezone, theme; consent ledger | `profile` | No |
-| Learning data | Lesson progress, notes (free text) and bookmarks in lessons, exercise and exam attempts and answers (an exercise attempt also holds the seconds the page was visible and the hints opened), the questions of each exam and exercise as shown, scores | `content`, `exams`, Storage `exam-artifacts` | No; exam results of minors |
+| Learning data | Lesson progress, notes (free text) and bookmarks in lessons, exercise and exam attempts and answers (an exercise attempt also holds the seconds the page was visible and the hints opened; **planned, off:** kind of mistake, confidence and the seconds each exam question was visible, ADR-0065), the questions of each exam and exercise as shown, scores | `content`, `exams`, Storage `exam-artifacts` | No; exam results of minors |
 | Learner profile | Per-skill mastery, dates of practice per topic and whether an exercise or the topic's part of an exam gave less than half of its points that date, exercises attempted with the time of the last wrong (less than half of the points) and the last right answer to each, recommendations, study habits | `adaptive`, `planner` | Profiling |
 | Gamification | Points with day and topics, achievements, weekly islands, focus sessions (when a student studied, minutes and chosen topic), daily goal; the old city until its tables are dropped | `gamification` | No |
 | Notifications | Inbox items, preferences, hashed suppressed addresses | `notifications`; Resend | No |
@@ -56,6 +71,7 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 |---|---|---|
 | Account and profile | Account lifetime; inactive 24 months → warning → erasure | Erasure flow. The date of last activity is recorded at sign-in and token refresh, at most once a day. The daily `profile-inactivity` job warns, and starts the erasure 30 days later if the account stays inactive; it skips suspended accounts (open question). Activity counts from `last_active_at` or the Auth last sign-in (D-07, PRF-03b) |
 | Learning data (with lesson notes and bookmarks), learner profile, planner, islands, focus sessions, daily goal; the old city until its tables are dropped | Account lifetime (completed planner items 12 months) | Erasure handlers; module retention jobs |
+| **Planned, off:** kind of mistake, confidence and time per exam question (ADR-0065) | *Proposed:* account lifetime, like the answer they belong to. The DPO decides whether it should be shorter (§8 question 12) | Columns on the answer's own row, erased with it |
 | Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days | Erasure and cancellation handlers; `planner-retention` |
 | Raw analytics and device signals | 30 days | `analytics-retention` |
 | Curated pseudonymous analytics | 24 months | `analytics-retention` |
@@ -105,6 +121,9 @@ Likelihood and severity are after the listed measures. STRIDE IDs refer to [`str
 | R-10 | Data leaves the EU | Functions and database in the EU; only static, non-personal files on the global CDN; no Bedrock at launch | Low | Medium |
 | R-11 | Loss of data (outage, corruption) | Supabase daily backups (Pro), nightly off-site dump, restore runbook RB-01 with a drill | Low once one off-site dump is green | Medium |
 | R-12 | Breach not detected or reported late | Sentry alerts, audit log, RB-09 breach runbook with the 72 h IMY decision | Medium (one maintainer, no pen test) | High |
+| R-13 | Planned signals: a profile of a minor's mistakes and doubts is misused or feels like a judgement | Three fixed kinds and sure/unsure, no free text; only the student sees them; no admin page, event, log or analytics row has them; kept in one place and erased with the answer; plain counts, never a cause or a reproach; off until the DPO signs | Low | Medium |
+| R-14 | Planned signals: a student, often a minor, feels pressure from being timed in an exam | The privacy page says that the time is measured without a tap; the time changes no grade or exam result; at most 3 questions are shown, after the exam is finished. Open: a setting to turn it off (ADR-0065, question 2) | Medium until question 2 is answered | Low |
+| R-15 | Planned signals: a wrong conclusion from few answers | Minimum numbers before a count is shown: 10 first tries with a confidence, 3 of them sure and wrong in the topic; 10 wrong answers with a kind; at least half of the exam's questions measured. A next step has no such minimum: it can change after one or two taps. It only suggests, and the student can choose another exercise | Low | Low |
 
 ## 7. Accepted decisions and their conditions
 
@@ -135,12 +154,17 @@ The user (as PO) decided the launch scope, D-03, D-04 and D-18 (accept, with the
 8. D-09: confirm 30 days of retention for Sentry and PostHog, as the user accepted on 2026-12-20.
 9. Supabase platform log retention (API, Postgres, Auth, Storage): accept the plan default or require at most 30 days (retention.md).
 10. Confirm the breach roles in README §11.7 and RB-09 while there is one maintainer (ADR-0048).
+11. ADR-0065: the legal basis of the three signals. Contract, as proposed for P2 and P3, or consent? Does it differ for students under 18?
+12. ADR-0065: may the signals be kept as long as the account, like the answers, or for a shorter time?
+13. ADR-0065: must students who already have an account be told before the flag is turned on? The privacy page says that the signals are not switched on yet, so its text must change when the flag is turned on, and the page promises to tell students in the app before a change applies.
+
+The flag `exams.answer-signals` stays off in production until questions 11 to 13 are answered. Two questions of ADR-0065 are for the owner: who the DPO is (§10), and whether the student gets a setting for the time per exam question. Until the owner answers the second question, the time per exam question is neither stored nor counted.
 
 ## 9. Residual risk and review
 
-With the conditions in §7 met, the residual risk to data subjects is judged **acceptable** by the authors. Prior consultation with IMY (Art. 36) is not proposed. The DPO confirms or rejects this in §10.
+With the conditions in §7 met, the residual risk to data subjects is judged **acceptable** by the authors. This does not cover the three planned signals (R-13 to R-15). Prior consultation with IMY (Art. 36) is not proposed. The DPO confirms or rejects this in §10.
 
-Review this DPIA before the tutor or billing is turned on, at 1,000 registered students, after any SEV1 that involves personal data, and at least yearly.
+Review this DPIA before the tutor, billing or `exams.answer-signals` is turned on, at 1,000 registered students, after any SEV1 that involves personal data, and at least yearly.
 
 ## 10. Sign-off
 
