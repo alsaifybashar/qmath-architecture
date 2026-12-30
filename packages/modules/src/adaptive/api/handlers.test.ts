@@ -1,6 +1,7 @@
 import { MaintenanceChecker, createIdempotencyRunner, problems } from '@qmath/server';
 import type { HttpResult, IdempotencyRecord, IdempotencyStore } from '@qmath/server';
 import { describe, expect, it, vi } from 'vitest';
+import type { AnswerRecord } from '../../exams/answer-history/index.js';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { contractErrors } from './contract.test-helper.js';
 import { createAdaptiveApi } from './handlers.js';
@@ -16,7 +17,7 @@ const recRow = { recommendation_id: REC, item_type: 'lesson', item_id: ITEM, rea
 
 type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
 
-function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined; order?: readonly string[] | Error | Promise<string[]> } = {}) {
+function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined; order?: readonly string[] | Error | Promise<string[]>; answers?: AdaptiveApiDeps['answers'] } = {}) {
   const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
   const orderReads: string[] = [];
   const errors: unknown[][] = [];
@@ -48,6 +49,7 @@ function setup(respond: Responder = () => [], options: { maintenance?: boolean; 
       if (options.order instanceof Error) throw options.order;
       return options.order ?? [];
     },
+    answers: options.answers ?? (async () => []),
     onError: (...args) => void errors.push(args),
     configured: () => true,
     version: 'abc123',
@@ -240,6 +242,112 @@ describe('GET /v1/mastery', () => {
   it('rejects a malformed courseId', async () => {
     const { error } = await call(setup().api.getMastery, undefined, { path: '/api/adaptive/v1/mastery?courseId=x' });
     expect(error?.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('GET /v1/insights', () => {
+  const READ_ABOUT = '01JF9A00000000000000000006';
+  /** TOPIC was practised and is due since 9 December, READ_ABOUT only read about. */
+  const state: Responder = (text) => {
+    if (text.includes('adaptive.practice_days')) return [{ topic_id: TOPIC, day: '2026-12-08', failed: true }];
+    if (text.includes('adaptive.mastery')) return [{ topic_id: TOPIC, mastery: '0.2000' }, { topic_id: READ_ABOUT, mastery: '0.3000' }];
+    if (text.includes('unnest')) return [{ topic_id: TOPIC, course_id: COURSE, exercise_ids: [ITEM] }];
+    if (text.includes('difficulty is not null')) return [{ item_id: exercise(0), difficulty: 'hard' }];
+    return undefined;
+  };
+  const exercise = (i: number) => `01JF9A00000000000000001${String(i).padStart(3, '0')}`;
+  /** Newest first, as exams gives them; the first of all, an answer to a hard exercise, was wrong. */
+  const history = (n: number): AnswerRecord[] =>
+    Array.from({ length: n }, (_, i) => ({
+      exerciseId: exercise(i % 1000), topicIds: [TOPIC], answeredAt: new Date(Date.UTC(2024, 0, 1 + i, 8)).toISOString(), status: 'GRADED' as const,
+      correct: i > 0, durationSec: 60, hintsUsed: i === 1 ? 1 : 0, attemptNo: 1,
+    })).reverse();
+  const held = { reviewToday: [{ topicId: TOPIC, courseId: COURSE, exerciseIds: [ITEM] }] };
+  const partial = { answersAvailable: false, findings: [], ...held, topics: [{ topicId: TOPIC, mastery: 0.2, reviewOn: '2026-12-09' }, { topicId: READ_ABOUT, mastery: 0.3 }] };
+
+  it('counts the answers of the user of the token, whoever the request names', async () => {
+    const asked: string[] = [];
+    const { api, calls } = setup(state, { answers: async (userId) => (asked.push(userId), history(12)) });
+    const { result } = await call(api.getInsights, undefined, { path: `/api/adaptive/v1/insights?userId=${REC}&qm:uid=${REC}`, headers: { 'x-user-id': REC } });
+    expect(result).toMatchObject({ status: 200, headers: { 'cache-control': 'private, no-store' } });
+    expect(contractErrors('Insights', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({
+      answersAvailable: true,
+      firstTries: 12,
+      findings: [{ code: 'REVIEW_DUE', kind: 'fact', topicId: TOPIC, count: 1 }, { code: 'OPEN_MISTAKES', kind: 'fact', open: 1, wrong: 1 }],
+      levels: [
+        { difficulty: 'easy', firstTries: 0, right: 0, groups: [] },
+        { difficulty: 'medium', firstTries: 11, right: 11, groups: [] },
+        { difficulty: 'hard', firstTries: 1, right: 0, groups: [] },
+      ],
+      mistakes: { open: 1, repaired: 0 },
+      ...held,
+      topics: [
+        { topicId: TOPIC, mastery: 0.2, reviewOn: '2026-12-09', answers: 12, firstTries: 12, right: 11, rightWithHint: 1, lastFive: [true, true, true, true, true] },
+        // Mastery 0.3 is only the starting value: no answers and no review date.
+        { topicId: READ_ABOUT, mastery: 0.3, answers: 0, firstTries: 0, right: 0, rightWithHint: 0, lastFive: [] },
+      ],
+    });
+    expect(asked).toEqual([USER]);
+    const own = calls.filter((q) => !q.text.includes('topic_items'));
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.every((q) => q.actor.kind === 'student' && q.values[0] === USER)).toBe(true);
+    expect(calls.filter((q) => !own.includes(q)).every((q) => q.actor.kind === 'system' && !JSON.stringify(q.values).includes(USER))).toBe(true);
+  });
+
+  it('keeps to the contract with patterns', async () => {
+    // Quick answers are wrong, the later half is better, and every right answer used a hint.
+    const answers = history(80).map((a, i) => ({ ...a, hintsUsed: 1, correct: i < 40 || i % 4 === 0, durationSec: i < 40 || i % 4 === 0 ? 60 : 5 }));
+    const { result } = await call(setup(state, { answers: async () => answers }).api.getInsights, undefined);
+    expect(contractErrors('Insights', result?.body)).toEqual([]);
+    expect(result?.body).toMatchObject({ findings: [{ code: 'IMPROVING' }, { code: 'TOO_FAST' }, { code: 'HINTS' }] });
+  });
+
+  it('serves a new student', async () => {
+    const { result } = await call(setup().api.getInsights, undefined);
+    expect(contractErrors('Insights', result?.body)).toEqual([]);
+    expect(result?.body).toMatchObject({ answersAvailable: true, firstTries: 0, findings: [], reviewToday: [], topics: [] });
+  });
+
+  it('answers with what adaptive holds when exams fails, and reports the error without the user', async () => {
+    const down = new Error('exams is down');
+    const { api, errors } = setup(state, { answers: async () => Promise.reject(down) });
+    const { result } = await call(api.getInsights, undefined);
+    expect(contractErrors('Insights', result?.body)).toEqual([]);
+    expect(result).toMatchObject({ status: 200 });
+    expect(result?.body).toEqual(partial);
+    expect(errors).toEqual([[down, 'corr-0001-test']]);
+  });
+
+  it('does the same after 1.5 s without the answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, errors } = setup(state, { answers: () => new Promise(() => undefined) });
+      let settled = false;
+      const answer = call(api.getInsights, undefined).finally(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(1_400);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      expect((await answer).result?.body).toEqual(partial);
+      expect(errors).toEqual([[expect.objectContaining({ message: 'the answers took longer than 1500 ms' }), 'corr-0001-test']]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes well under the 10 s of the route for 1,000 answers', async () => {
+    const { api } = setup(state, { answers: async () => history(1000) });
+    const start = performance.now();
+    expect((await call(api.getInsights, undefined)).result?.body).toMatchObject({ firstTries: 1000 });
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
+  it('answers 401 without a token and 503 MAINTENANCE in maintenance, without reading the answers', async () => {
+    const answers = vi.fn(async () => []);
+    expect((await call(setup(state, { token: undefined, answers }).api.getInsights, undefined)).error?.code).toBe('UNAUTHENTICATED');
+    const { error } = await call(setup(state, { maintenance: true, answers }).api.getInsights, undefined, { path: '/api/adaptive/v1/insights' });
+    expect(error?.code).toBe('MAINTENANCE');
+    expect(answers).not.toHaveBeenCalled();
   });
 });
 

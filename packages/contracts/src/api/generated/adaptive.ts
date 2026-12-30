@@ -35,6 +35,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Patterns and counts from the student's own exercise answers, computed on request and never stored (ADR-0063) */
+        get: operations["getInsights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mastery": {
         parameters: {
             query?: never;
@@ -158,6 +175,107 @@ export interface components {
         };
         /** @description Opaque entity ID (a ULID, optionally with a type prefix such as les_). */
         Id: string;
+        /** @description IMPROVING: later against earlier answers on the same topic and level. FORGETTING: after a break of 14 days or more against within 7 days. TOO_FAST: under half the usual time against the rest. */
+        InsightComparison: {
+            answers: number;
+            /** @enum {string} */
+            code: "IMPROVING" | "FORGETTING" | "TOO_FAST";
+            /** @description TOO_FAST only: the newest quick first tries that were wrong, oldest first. The student may not be able to open them all. */
+            exerciseIds?: components["schemas"]["Id"][];
+            /** @constant */
+            kind: "claim";
+            /** @description Share of right first tries in the situation of the claim. */
+            now: number;
+            other: number;
+            /** @description FORGETTING only: the topic whose review has been due longest. Absent when none is due. */
+            topicId?: components["schemas"]["Id"];
+        };
+        InsightFinding: components["schemas"]["InsightComparison"] | components["schemas"]["InsightHints"] | components["schemas"]["InsightReviewDue"] | components["schemas"]["InsightOpenMistakes"];
+        InsightHints: {
+            /** @constant */
+            code: "HINTS";
+            /** @constant */
+            kind: "claim";
+            /** @description The latest right first tries. */
+            right: number;
+            /** @description The topic with most of them. Absent when the exercises have no topic. */
+            topicId?: components["schemas"]["Id"];
+            /** @description How many of right used a hint. */
+            withHint: number;
+        };
+        InsightLevel: {
+            /** @enum {string} */
+            difficulty: "easy" | "medium" | "hard";
+            firstTries: number;
+            /** @description The first tries in groups of 20, oldest group first, counted back from the newest one. The oldest that fill no group are left out. */
+            groups: {
+                right: number;
+                /**
+                 * Format: date
+                 * @description Europe/Stockholm date of the last answer in the group.
+                 */
+                until: string;
+            }[];
+            /** @description First tries that were right. */
+            right: number;
+        };
+        InsightOpenMistakes: {
+            /** @constant */
+            code: "OPEN_MISTAKES";
+            /** @constant */
+            kind: "fact";
+            open: number;
+            /** @description Open and repaired together. */
+            wrong: number;
+        };
+        InsightReviewDue: {
+            /** @constant */
+            code: "REVIEW_DUE";
+            /** @description The length of reviewToday. */
+            count: number;
+            /** @constant */
+            kind: "fact";
+            /** @description The first of reviewToday. */
+            topicId: components["schemas"]["Id"];
+        };
+        /** @description Counts come from the newest 1,000 exercise answers. An answer that could not be read is left out: it is not a wrong answer. Without the answers (answersAvailable is false) findings is empty, and firstTries, levels, mistakes and the counts of each topic are absent. */
+        Insights: {
+            answersAvailable: boolean;
+            /** @description In a fixed order, claims before facts. A claim is a pattern that passed its test; say "goes together with", never a cause. */
+            findings: components["schemas"]["InsightFinding"][];
+            /** @description Exercises whose first answer is among the counted ones. Facts are shown from 10. */
+            firstTries?: number;
+            /** @description Easy, medium, hard. An exercise without a level counts as medium. */
+            levels?: components["schemas"]["InsightLevel"][];
+            /** @description Exercises answered wrong at least once, by their latest answer. */
+            mistakes?: {
+                open: number;
+                repaired: number;
+            };
+            /** @description As in Dashboard. */
+            reviewToday: components["schemas"]["ReviewTopic"][];
+            /** @description Every topic with a mastery value, by topicId. */
+            topics: components["schemas"]["InsightTopic"][];
+        };
+        InsightTopic: {
+            /** @description Exercise answers counted here. 0 with a reviewOn: practised in an exam, or with no readable answer among the newest 1,000. */
+            answers?: number;
+            firstTries?: number;
+            /** @description Right or wrong for the last answers, repeats too, oldest first. */
+            lastFive?: boolean[];
+            /** @description A topic never practised has the starting value 0.3: it is not weak. See reviewOn. */
+            mastery: number;
+            /**
+             * Format: date
+             * @description When the topic returns for review (Europe/Stockholm); past or today when due. Absent for a topic never practised, one the student only read about.
+             */
+            reviewOn?: string;
+            /** @description First tries that were right. */
+            right?: number;
+            /** @description Of right, those with a hint. */
+            rightWithHint?: number;
+            topicId: components["schemas"]["Id"];
+        };
         MasteryList: {
             courseId?: components["schemas"]["Id"];
             items: components["schemas"]["TopicMastery"][];
@@ -340,6 +458,28 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Health"];
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Insights, also when the answers cannot be read (answersAvailable is false) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Insights"];
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             default: components["responses"]["ProblemDefault"];
         };

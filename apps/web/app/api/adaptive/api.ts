@@ -4,6 +4,7 @@ import { createIdempotencyRunner } from '@qmath/server';
 import { createModuleDb, pgIdempotencyStore } from '@qmath/modules';
 import { adaptiveMaintenance, reportAdaptiveError } from '@qmath/modules/adaptive/ops';
 import { createCoursePlan } from '@qmath/modules/content/course-plan';
+import { createAnswerHistory } from '@qmath/modules/exams/answer-history';
 // Relative path until @qmath/modules exports its adaptive module, as for content.
 import { createAdaptiveApi } from '../../../../../packages/modules/dist/adaptive/index.js';
 import type { AdaptiveApi } from '../../../../../packages/modules/dist/adaptive/index.js';
@@ -23,6 +24,8 @@ function build(): AdaptiveApi {
       bearerToken(request.headers.get('authorization')) ?? (await sessionAccessToken(createSessionClient(await cookies()))),
     // On content's own role: adaptive never reads content tables (README §4.3).
     exerciseOrder: createCoursePlan(createModuleDb('content')).exerciseOrder,
+    // On exams' own role: adaptive never reads exams tables (README §4.3).
+    answers: createAnswerHistory(createModuleDb('exams')).answers,
     onError: reportAdaptiveError,
     configured: () => Boolean(process.env['ADAPTIVE_DATABASE_URL'] && supabaseUrl && process.env['SUPABASE_ANON_KEY']),
     version: process.env['VERCEL_GIT_COMMIT_SHA'] ?? 'dev',

@@ -60,6 +60,15 @@ paths:
         '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/insights:
+    get:
+      operationId: getInsights
+      summary: Patterns and counts from the student's own exercise answers, computed on request and never stored (ADR-0063)
+      x-qmath-auth: student
+      responses:
+        '200': { description: 'Insights, also when the answers cannot be read (answersAvailable is false)', content: { application/json: { schema: { $ref: '#/components/schemas/Insights' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/practice-sets:
     post:
       operationId: createPracticeSet
@@ -122,6 +131,95 @@ components:
       properties:
         courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
         items: { type: array, items: { $ref: '#/components/schemas/TopicMastery' } }
+    Insights:
+      type: object
+      required: [answersAvailable, findings, reviewToday, topics]
+      description: 'Counts come from the newest 1,000 exercise answers. An answer that could not be read is left out: it is not a wrong answer. Without the answers (answersAvailable is false) findings is empty, and firstTries, levels, mistakes and the counts of each topic are absent.'
+      properties:
+        answersAvailable: { type: boolean }
+        findings: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/InsightFinding' }, description: 'In a fixed order, claims before facts. A claim is a pattern that passed its test; say "goes together with", never a cause.' }
+        firstTries: { type: integer, minimum: 0, description: 'Exercises whose first answer is among the counted ones. Facts are shown from 10.' }
+        levels: { type: array, minItems: 3, maxItems: 3, items: { $ref: '#/components/schemas/InsightLevel' }, description: 'Easy, medium, hard. An exercise without a level counts as medium.' }
+        mistakes:
+          type: object
+          required: [open, repaired]
+          description: 'Exercises answered wrong at least once, by their latest answer.'
+          properties:
+            open: { type: integer, minimum: 0 }
+            repaired: { type: integer, minimum: 0 }
+        reviewToday: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/ReviewTopic' }, description: 'As in Dashboard.' }
+        topics: { type: array, items: { $ref: '#/components/schemas/InsightTopic' }, description: 'Every topic with a mastery value, by topicId.' }
+    InsightFinding:
+      oneOf:
+        - $ref: '#/components/schemas/InsightComparison'
+        - $ref: '#/components/schemas/InsightHints'
+        - $ref: '#/components/schemas/InsightReviewDue'
+        - $ref: '#/components/schemas/InsightOpenMistakes'
+    InsightComparison:
+      type: object
+      required: [code, kind, now, other, answers]
+      description: 'IMPROVING: later against earlier answers on the same topic and level. FORGETTING: after a break of 14 days or more against within 7 days. TOO_FAST: under half the usual time against the rest.'
+      properties:
+        code: { type: string, enum: [IMPROVING, FORGETTING, TOO_FAST] }
+        kind: { type: string, const: claim }
+        now: { type: number, minimum: 0, maximum: 1, description: 'Share of right first tries in the situation of the claim.' }
+        other: { type: number, minimum: 0, maximum: 1 }
+        answers: { type: integer, minimum: 20 }
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'FORGETTING only: the topic whose review has been due longest. Absent when none is due.' }
+        exerciseIds: { type: array, maxItems: 50, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'TOO_FAST only: the newest quick first tries that were wrong, oldest first. The student may not be able to open them all.' }
+    InsightHints:
+      type: object
+      required: [code, kind, withHint, right]
+      properties:
+        code: { type: string, const: HINTS }
+        kind: { type: string, const: claim }
+        withHint: { type: integer, minimum: 0, maximum: 50, description: 'How many of right used a hint.' }
+        right: { type: integer, minimum: 10, maximum: 50, description: 'The latest right first tries.' }
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'The topic with most of them. Absent when the exercises have no topic.' }
+    InsightReviewDue:
+      type: object
+      required: [code, kind, topicId, count]
+      properties:
+        code: { type: string, const: REVIEW_DUE }
+        kind: { type: string, const: fact }
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id', description: 'The first of reviewToday.' }
+        count: { type: integer, minimum: 1, description: 'The length of reviewToday.' }
+    InsightOpenMistakes:
+      type: object
+      required: [code, kind, open, wrong]
+      properties:
+        code: { type: string, const: OPEN_MISTAKES }
+        kind: { type: string, const: fact }
+        open: { type: integer, minimum: 1 }
+        wrong: { type: integer, minimum: 1, description: 'Open and repaired together.' }
+    InsightLevel:
+      type: object
+      required: [difficulty, firstTries, right, groups]
+      properties:
+        difficulty: { type: string, enum: [easy, medium, hard] }
+        firstTries: { type: integer, minimum: 0 }
+        right: { type: integer, minimum: 0, description: 'First tries that were right.' }
+        groups:
+          type: array
+          description: 'The first tries in groups of 20, oldest group first, counted back from the newest one. The oldest that fill no group are left out.'
+          items:
+            type: object
+            required: [until, right]
+            properties:
+              until: { type: string, format: date, description: 'Europe/Stockholm date of the last answer in the group.' }
+              right: { type: integer, minimum: 0, maximum: 20 }
+    InsightTopic:
+      type: object
+      required: [topicId, mastery]
+      properties:
+        topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
+        mastery: { type: number, minimum: 0, maximum: 1, description: 'A topic never practised has the starting value 0.3: it is not weak. See reviewOn.' }
+        reviewOn: { type: string, format: date, description: 'When the topic returns for review (Europe/Stockholm); past or today when due. Absent for a topic never practised, one the student only read about.' }
+        answers: { type: integer, minimum: 0, description: 'Exercise answers counted here. 0 with a reviewOn: practised in an exam, or with no readable answer among the newest 1,000.' }
+        firstTries: { type: integer, minimum: 0 }
+        right: { type: integer, minimum: 0, description: 'First tries that were right.' }
+        rightWithHint: { type: integer, minimum: 0, description: 'Of right, those with a hint.' }
+        lastFive: { type: array, maxItems: 5, items: { type: boolean }, description: 'Right or wrong for the last answers, repeats too, oldest first.' }
     ProgressPoint:
       type: object
       required: [date, mastery]

@@ -16,7 +16,7 @@ ADR-0037 makes it mandatory. The processing also meets several Art. 35 and IMY c
 |---|---|---|---|---|
 | P1 | Account, sign-in, optional TOTP | Provide the service; secure access | Art. 6(1)(b) contract | profile, Supabase Auth |
 | P2 | Lessons, exercises, exams, progress, the student's own notes and bookmarks in lessons | Provide the service | Art. 6(1)(b) | content, exams |
-| P3 | Learner model, recommendations, dashboard | Personalised practice (profiling, no legal effect) | Art. 6(1)(b); DPO to confirm (README §16 Q14) | adaptive |
+| P3 | Learner model, recommendations, dashboard; insights: patterns and counts from the student's own exercise answers (right or wrong, time, hints, dates), shown only to the student, computed on request and not stored (ADR-0063) | Personalised practice (profiling, no legal effect) | Art. 6(1)(b); DPO to confirm (README §16 Q14) | adaptive |
 | P4 | Planner, habits, iCal feed | Study planning the student sets up | Art. 6(1)(b) | planner |
 | P5 | Points, achievements, weekly islands, focus sessions (start, end and chosen topic), daily goal; the old city until its tables are dropped | Motivation | Art. 6(1)(b) | gamification |
 | P6 | In-app inbox and email | Service messages; reminders the student turns on | Art. 6(1)(b); marketing email only with consent (Art. 6(1)(a)) | notifications, Resend |

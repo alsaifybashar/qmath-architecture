@@ -61,6 +61,7 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
         await expect(call(api.getDashboard, '/dashboard', { token })).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
         await expect(call(api.listRecommendations, '/recommendations', { token })).rejects.toMatchObject({ status: 401 });
         await expect(call(api.getMastery, '/mastery', { token })).rejects.toMatchObject({ status: 401 });
+        await expect(call(api.getInsights, '/insights', { token })).rejects.toMatchObject({ status: 401 });
         await expect(call(api.createPracticeSet, '/practice-sets', { token, body: { courseId: COURSE, size: 1, focus: 'weak' } })).rejects.toMatchObject({
           status: 401,
         });
@@ -403,6 +404,57 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
     }
   });
 
+  it('computes the insights from the caller\'s own answers in exams and the levels in the topic graph (LRN-65)', async () => {
+    const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
+    try {
+      const db = dbFor('adaptive');
+      const exams = dbFor('exams');
+      const [a, b] = [await signIn(owner, NOW_MS, 'lrn65-a'), await signIn(owner, NOW_MS, 'lrn65-b')];
+      const noon = Math.floor(NOW_MS / DAY) * DAY + DAY / 2;
+      await seed(owner, db, a, noon);
+      await owner.query('update adaptive.topic_items set difficulty = $2 where item_id = $1', [E1, 'hard']);
+      // Read about, never practised.
+      await owner.query('insert into adaptive.mastery (user_id, topic_id, course_id, mastery, attempts, source_event_at) values ($1, $2, $3, 0.3, 0, now())', [a.uid, T3, COURSE]);
+      for (const [exerciseId, topicId] of [[E1, T1], [E2, T2]]) {
+        await owner.query(
+          `insert into exams.question_bank (item_id, item_type, question_id, version, course_id, type, stem, answer_key, topic_ids, published_at)
+           values ($1, 'exercise', $1, 1, $2, 'tf', '{"en": "A", "sv": "A"}', 'true', $3, now())`,
+          [exerciseId, COURSE, [topicId]],
+        );
+      }
+      for (const [i, [exerciseId, correct, hints]] of ([[E1, false, 0], [E2, true, 1], [E2, true, 0]] as const).entries()) {
+        await exams.run({ kind: 'system' }, (tx) => tx.query(
+          `insert into exams.exercise_attempts (attempt_id, user_id, exercise_id, question_version, answer, status, correct, duration_sec, hints_used, created_at)
+           values ($1, $2, $3, 1, 'true', 'GRADED', $4, 60, $5, $6)`,
+          [id(600 + i), a.uid, exerciseId, correct, hints, new Date(noon + i * 60_000).toISOString()],
+        ));
+      }
+      const api = adaptiveApi(db, noon + 2 * DAY, undefined, true, undefined, exams);
+      const { status, body } = await call(api.getInsights, '/insights', { token: a.token() });
+      expect(status).toBe(200);
+      expect(contractErrors('Insights', body)).toEqual([]);
+      const none = { firstTries: 0, right: 0, groups: [] };
+      expect(body).toEqual({
+        answersAvailable: true,
+        firstTries: 2,
+        findings: [],
+        levels: [{ difficulty: 'easy', ...none }, { difficulty: 'medium', firstTries: 1, right: 1, groups: [] }, { difficulty: 'hard', ...none, firstTries: 1 }],
+        mistakes: { open: 1, repaired: 0 },
+        reviewToday: [{ topicId: T1, courseId: COURSE, exerciseIds: [E3, E1] }],
+        topics: [
+          { topicId: T1, mastery: expect.any(Number), reviewOn: new Date(noon + DAY).toISOString().slice(0, 10), answers: 1, firstTries: 1, right: 0, rightWithHint: 0, lastFive: [false] },
+          { topicId: T2, mastery: expect.any(Number), reviewOn: expect.any(String), answers: 2, firstTries: 1, right: 1, rightWithHint: 1, lastFive: [true, true] },
+          { topicId: T3, mastery: 0.3, answers: 0, firstTries: 0, right: 0, rightWithHint: 0, lastFive: [] },
+        ],
+      });
+      // B's token with A's auth user as sub, and A's ID in the query: still B, who has nothing.
+      const bAsSubA = signToken({ ...claimsOf(b.token()), sub: a.authId });
+      expect((await call(api.getInsights, `/insights?userId=${a.uid}`, { token: bAsSubA })).body).toMatchObject({ firstTries: 0, reviewToday: [], topics: [] });
+    } finally {
+      await rollback();
+    }
+  });
+
   it('takes the student from qm:uid only and isolates students by RLS', async () => {
     const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
     try {
@@ -462,6 +514,7 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       await expect(call(api.getDashboard, '/dashboard', { token: t })).rejects.toMatchObject({ status: 503, code: 'MAINTENANCE' });
       await expect(call(api.listRecommendations, '/recommendations', { token: t })).rejects.toMatchObject({ code: 'MAINTENANCE' });
       await expect(call(api.getMastery, '/mastery', { token: t })).rejects.toMatchObject({ code: 'MAINTENANCE' });
+      await expect(call(api.getInsights, '/insights', { token: t })).rejects.toMatchObject({ code: 'MAINTENANCE' });
       await expect(call(api.createPracticeSet, '/practice-sets', { token: t, body: { courseId: COURSE, size: 1, focus: 'weak' } })).rejects.toMatchObject({
         code: 'MAINTENANCE',
       });
