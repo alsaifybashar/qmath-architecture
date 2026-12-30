@@ -1,46 +1,59 @@
 .qm-home {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(2.5rem, 5vw, 4rem);
-  justify-items: center;
-  padding-top: clamp(1rem, 3vw, 2.5rem);
+  gap: clamp(3rem, 7vw, 6rem);
 }
 
+.qm-home h2,
+.qm-home h3,
+.qm-home p {
+  margin: 0;
+}
+
+/* Graph paper that fades out towards the edges. */
 .qm-home-hero {
+  position: relative;
+  isolation: isolate;
   display: grid;
-  justify-items: center;
-  text-align: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 4rem);
+  align-items: start;
+  padding-block: clamp(1rem, 3vw, 2rem);
+}
+
+.qm-home-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(var(--qm-hairline) 1px, transparent 1px) 0 0 / 2.5rem 2.5rem,
+    linear-gradient(90deg, var(--qm-hairline) 1px, transparent 1px) 0 0 / 2.5rem 2.5rem;
+  mask-image: radial-gradient(closest-side, black 30%, transparent);
 }
 
 .qm-home-intro {
   display: grid;
-  justify-items: center;
-  gap: var(--qm-space-4);
+  gap: var(--qm-space-6);
   max-width: 40rem;
 }
 
 .qm-home-intro h1 {
   margin: 0;
-  font-size: clamp(2.75rem, 6vw, 4.5rem);
+  font-size: clamp(2.75rem, 5.5vw, 4.5rem);
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.05;
 }
 
 .qm-home-intro p {
-  margin: 0;
   color: var(--qm-muted);
   font-size: clamp(1.125rem, 1.4vw, var(--qm-text-lg));
   font-weight: 600;
 }
 
-.qm-home-intro .qm-actions {
-  justify-content: center;
-  margin-top: var(--qm-space-2);
-}
-
 .qm-home-intro .qm-button {
-  min-width: 15rem;
+  min-width: 12rem;
   min-height: 3.5rem;
   font-size: var(--qm-text-md);
 }
@@ -54,19 +67,250 @@
   font-weight: 800;
 }
 
-.qm-home .qm-card-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+.qm-home-trust {
+  display: grid;
+  gap: var(--qm-space-1);
+  justify-items: start;
+}
+
+.qm-home-trust span {
+  font-size: var(--qm-text-sm);
+}
+
+/* Pip stands on the top edge of the card. */
+.qm-home-play {
+  display: grid;
+  justify-items: center;
+}
+
+.qm-home-play > .qm-pip {
+  justify-self: end;
+  margin: 0 var(--qm-space-6) -8px 0;
+}
+
+.qm-slope {
+  display: grid;
+  gap: var(--qm-space-3);
+  box-sizing: border-box;
   width: 100%;
-  max-width: 64rem;
+  max-width: 26rem;
+  text-align: center;
 }
 
-.qm-home .qm-card-grid h2 {
-  font-size: 1.25rem;
+.qm-slope svg {
+  width: 100%;
+  height: auto;
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
+  cursor: grab;
+  /* Sideways moves the point, up and down still scrolls the page. */
+  touch-action: pan-y;
 }
 
-.qm-home .qm-card-grid p {
+.qm-slope svg:active {
+  cursor: grabbing;
+}
+
+.qm-slope-axis {
+  stroke: var(--qm-border);
+  stroke-width: 1.5;
+}
+
+.qm-slope-curve {
+  fill: none;
+  stroke: var(--qm-text);
+  stroke-width: 4;
+}
+
+.qm-slope-tangent {
+  stroke: var(--qm-primary);
+  stroke-width: 4;
+}
+
+.qm-slope-halo {
+  fill: var(--qm-primary);
+  opacity: 0.2;
+}
+
+.qm-slope-point {
+  fill: var(--qm-primary);
+  stroke: var(--qm-bg);
+  stroke-width: 3;
+}
+
+.qm-slope input {
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+}
+
+.qm-slope-sentence {
+  font-size: var(--qm-text-lg);
+  font-weight: 800;
+}
+
+/* Room for the longer text, so nothing jumps when it appears. */
+.qm-slope-hint {
+  min-height: 3rem;
+  color: var(--qm-muted);
+  font-weight: 600;
+}
+
+.qm-home-section {
+  display: grid;
+  gap: var(--qm-space-6);
+}
+
+.qm-home-section > h2,
+.qm-home-band h2:not(.qm-try h2) {
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.qm-home-steps,
+.qm-home-facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-home-steps {
+  counter-reset: step;
+}
+
+.qm-home-steps li {
+  display: grid;
+  gap: var(--qm-space-3);
+  align-content: start;
+}
+
+.qm-home-steps h3::before {
+  content: counter(step);
+  counter-increment: step;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-right: var(--qm-space-2);
+  border-radius: 50%;
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-home-steps p,
+.qm-home-facts p {
   color: var(--qm-muted);
   font-size: 1.0625rem;
+}
+
+.qm-step-art {
+  width: 100%;
+  height: auto;
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
+}
+
+.qm-home-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--qm-space-6);
+}
+
+.qm-home-facts li {
+  display: grid;
+  gap: var(--qm-space-2);
+  align-content: start;
+  padding-top: var(--qm-space-4);
+  border-top: 4px solid var(--qm-primary);
+}
+
+/* A full block of violet. Only primary-text is readable on it, for text and focus rings alike. */
+.qm-home-band {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(1.5rem, 6vw, 5rem);
+  border-radius: calc(2 * var(--qm-radius-lg));
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
+}
+
+.qm-home-band > p,
+.qm-home-turn > div p {
+  font-size: var(--qm-text-lg);
+  font-weight: 600;
+}
+
+.qm-home-turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-6);
+  align-items: center;
+}
+
+.qm-home-turn > div {
+  display: grid;
+  gap: var(--qm-space-4);
+}
+
+.qm-home-turn .qm-try-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.qm-home-closing {
+  display: grid;
+  gap: var(--qm-space-4);
+  justify-items: center;
+  text-align: center;
+}
+
+.qm-home-closing .qm-button {
+  min-width: 15rem;
+  min-height: 3.5rem;
+  margin-top: var(--qm-space-2);
+  font-size: var(--qm-text-md);
+}
+
+.qm-home-closing :focus-visible {
+  outline-color: var(--qm-primary-text);
+}
+
+/* Pip is violet too, so Pip gets a light disc. */
+.qm-home-pip {
+  display: grid;
+  place-items: center;
+  width: 8rem;
+  height: 8rem;
+  border-radius: 50%;
+  background: var(--qm-bg);
+}
+
+.qm-home-shapes {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  opacity: 0.35;
+}
+
+@media (max-width: 47.99rem) {
+  .qm-home-shapes {
+    display: none;
+  }
+}
+
+/* The text starts at the top, not the middle: the privacy banner would cover the buttons on a first visit. */
+@media (min-width: 60rem) {
+  .qm-home-hero {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  .qm-home-turn {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
 }
 
 .qm-try {
@@ -170,59 +414,17 @@
   border-top: 2px solid var(--qm-hairline);
 }
 
-.qm-home-trust {
-  display: grid;
-  gap: var(--qm-space-1);
-  justify-items: center;
-}
-
-.qm-home-trust span {
-  font-size: var(--qm-text-sm);
-}
-
-.qm-home .qm-card-grid {
-  counter-reset: step;
-}
-
-.qm-home .qm-card-grid h2::before {
-  content: counter(step);
-  counter-increment: step;
-  display: inline-grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  margin-right: var(--qm-space-2);
-  border-radius: 50%;
-  background: var(--qm-primary);
-  color: var(--qm-primary-text);
-  font-size: var(--qm-text-sm);
-}
-
 .qm-try {
   padding: clamp(1.25rem, 3vw, 2rem);
-  border: 1px solid var(--qm-hairline);
-  border-radius: var(--qm-radius-lg);
+  border: 0;
   background: var(--qm-bg);
-  box-shadow: 0 12px 40px color-mix(in srgb, var(--qm-text) 12%, transparent);
+  color: var(--qm-text);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-
-  .qm-home-hero,
-  .qm-try {
+  .qm-home-intro,
+  .qm-home-play {
     animation: qm-home-rise 0.5s ease-out both;
-  }
-
-  .qm-home .qm-card,
-  .qm-home .qm-button {
-    transition: transform 0.18s ease, box-shadow 0.18s ease;
-  }
-
-  .qm-home .qm-card:hover {
-    transform: translateY(-2px);
   }
 }
 

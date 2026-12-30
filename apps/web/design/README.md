@@ -11,6 +11,7 @@ A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR
 ## Rules
 
 - **Colour carries one meaning each.** Violet (`--qm-primary`) for the main action, the current lesson and links. Green (`--qm-good`) for correct, done and strong. Red (`--qm-bad`) for wrong and overdue. Amber (`--qm-accent`) for XP, time, streak and "to work on". Never colour alone: add a word or an icon.
+- **Violet blocks** are for the landing page only (`.qm-home-band`): one around the sample question and one that closes the page. Text and focus rings on them use `--qm-primary-text`, the only colour tested on violet.
 - **Contrast.** Text 4.5:1, control edges and focus rings 3:1, in both themes (tested).
 - **Spacing** on the 4/8 px scale (`--qm-space-*`). Hero, question and result screens are centred on one axis; cards have the same padding on all sides; siblings have equal gaps.
 - **Shapes.** Cards `--qm-radius-lg` (16 px) with a 2 px `--qm-hairline` border, controls `--qm-radius` (12 px). No glass, no blur, no shadows on cards.
