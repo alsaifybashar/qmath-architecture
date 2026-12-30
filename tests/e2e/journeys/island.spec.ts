@@ -80,6 +80,12 @@ test.describe('the island of the week (ADR-0059)', () => {
     await see(timer().getByRole('timer')).toHaveText(/^24:\d\d$/);
     await page.reload();
     await see(timer().getByRole('timer')).toHaveText(/^2[34]:\d\d$/);
+    // On a phone the clock is on the first screen when the page opens.
+    const size = page.viewportSize() ?? { width: 1280, height: 720 };
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await see(timer().getByRole('timer')).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize(size);
     await timer().getByRole('button', { name: 'End now' }).click();
     await see(timer().getByText(/^Session finished: \d min gave 0 XP\.$/)).toBeVisible();
     await page.reload();
