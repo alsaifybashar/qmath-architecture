@@ -83,8 +83,11 @@ test.describe('the island of the week (ADR-0059)', () => {
     // On a phone the clock is on the first screen when the page opens.
     const size = page.viewportSize() ?? { width: 1280, height: 720 };
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.reload();
-    await see(timer().getByRole('timer')).toBeInViewport({ ratio: 1 });
+    await page.goto('/en/island');
+    await see(timer().getByRole('timer')).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const clock = (await timer().getByRole('timer').boundingBox()) ?? { y: NaN, height: NaN };
+    expect(clock.y + clock.height).toBeLessThan((await page.locator('.qm-app-nav').boundingBox())?.y ?? NaN);
     await page.setViewportSize(size);
     await timer().getByRole('button', { name: 'End now' }).click();
     await see(timer().getByText(/^Session finished: \d min gave 0 XP\.$/)).toBeVisible();
