@@ -172,6 +172,10 @@
   margin-block: var(--qm-space-4);
 }
 
+.qm-ins-table {
+  overflow-x: auto;
+}
+
 .qm-ins-fold table {
   width: 100%;
   border-collapse: collapse;

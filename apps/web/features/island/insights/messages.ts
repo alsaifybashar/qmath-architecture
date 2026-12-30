@@ -103,6 +103,7 @@ export interface InsightMessages {
   lastSevenDays: string;
   topics: string;
   topicsHint: string;
+  marksHint: string;
   onTheWay: string;
   lastAnswers: string;
   markRight: string;
@@ -195,8 +196,8 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     result: 'Result',
     restLoading: 'Loading the rest of your numbers…',
     restFailed: 'Some of your numbers cannot be shown right now. Nothing is lost.',
-    firstTries: 'First tries over time',
-    firstTriesHint: 'One line for each level. Each dot is 20 answers.',
+    firstTries: 'Right on the first try over time',
+    firstTriesHint: 'Each dot shows how many of 20 answers were right on the first try.',
     firstTriesLabel: (level, shares) => `Right on the first try, ${level.toLowerCase()} exercises: ${shares}`,
     laterHarder: 'Later topics are often harder, so a line can go down while you are learning.',
     level: 'Level',
@@ -217,6 +218,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     masteryHint: 'A new topic starts low, so the line can go down when you begin one.',
     lastSevenDays: 'Focus minutes, last seven days',
     topics: 'Your topics',
+    marksHint: 'The marks are your latest answers, newest on the right.',
     topicsHint: 'Weakest first, with how much of the topic you master. Choose one to see your numbers and what to do next.',
     onTheWay: 'On the way',
     lastAnswers: 'Last answers, oldest first',
@@ -308,8 +310,8 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     result: 'Resultat',
     restLoading: 'Laddar resten av dina siffror…',
     restFailed: 'Några av dina siffror kan inte visas just nu. Inget har gått förlorat.',
-    firstTries: 'Första försök över tid',
-    firstTriesHint: 'En linje för varje nivå. Varje punkt är 20 svar.',
+    firstTries: 'Rätt på första försöket över tid',
+    firstTriesHint: 'Varje punkt visar hur många av 20 svar som blev rätt på första försöket.',
     firstTriesLabel: (level, shares) => `Rätt på första försöket, ${level.toLowerCase()} övningar: ${shares}`,
     laterHarder: 'Senare ämnen är ofta svårare, så en linje kan gå ner medan du lär dig.',
     level: 'Nivå',
@@ -321,15 +323,16 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     weekHead: 'Vecka',
     weekOpen: '(hittills)',
     focusTotal: (time, weeks) => `${time} fokus de senaste ${weeks} veckorna.`,
-    masteryNow: (n) => `I snitt behärskar du ${n} % av varje ämne du har mött.`,
+    masteryNow: (n) => `I snitt behärskar du ${n} % av ämnena du har börjat med.`,
     focusTime: 'Fokustid',
     focusWeekly: 'Fokustid varje vecka',
     mastery: 'Behärskat',
-    masteryWeekly: 'Hur väl du behärskar ämnena du har mött',
+    masteryWeekly: 'Så mycket behärskar du av ämnena du har börjat med',
     masteryLabel: (from, to) => `Hur väl du behärskar ämnena du har mött: från ${from} % till ${to} %`,
     masteryHint: 'Ett nytt ämne börjar lågt, så linjen kan gå ner när du börjar på ett.',
     lastSevenDays: 'Fokusminuter, senaste sju dagarna',
     topics: 'Dina ämnen',
+    marksHint: 'Markeringarna är dina senaste svar, det nyaste till höger.',
     topicsHint: 'Svagast först, med hur mycket av ämnet du behärskar. Välj ett för att se dina siffror och vad du kan göra nu.',
     onTheWay: 'På väg',
     lastAnswers: 'Senaste svaren, äldst först',
@@ -341,7 +344,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     allTopics: (n) => `Visa alla ${n} ämnen`,
     fewerTopics: (n) => `Visa de ${n} svagaste`,
     notPractised: (n) => `Inte övade än (${n})`,
-    rightWithHint: 'Av dem, rätt med ledtråd',
+    rightWithHint: 'Varav med ledtråd',
     repaired: 'Misstag som nu är rätt',
     lastPractised: (date) => `Övades senast ${date}`,
     readyNow: 'Det är dags att repetera nu',

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import './progress/progress.css';
 import './insights/insights.css';
-import { isAvailable } from '../../components/shell/client-config';
+import { isAvailable, isOff } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
@@ -205,8 +205,10 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).formatRange(new Date(weekStart), lastDay(weekStart));
 
   const days = typeof progress === 'object' ? progress.days : undefined;
-  const reads = numbers ? [insights, dashboard, progress, habits] : [insights, dashboard];
-  const failed = (numbers && !(adaptive && planner)) || reads.some((answer) => typeof answer === 'string');
+  // Switched off on purpose is no failure: the streak is then left out without a word.
+  const noPlanner = isOff(statuses, 'planner');
+  const reads = numbers ? [insights, dashboard, progress, ...(noPlanner ? [] : [habits])] : [insights, dashboard];
+  const failed = (numbers && !(adaptive && (planner || noPlanner))) || reads.some((answer) => typeof answer === 'string');
   const restStatus = !opened ? null : failed ? i.restFailed : reads.includes(undefined) ? i.restLoading : null;
 
   const scene = (
@@ -275,12 +277,12 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
               {/* Each part is left out when its numbers cannot be read or are all zero; the page is complete without them. */}
               {numbers ? (
                 <>
+                  {/* Without the catalogue the topics have no names yet. */}
+                  {known && catalog.state !== 'loading' ? <Topics topics={known.topics} topicOf={topicOf} today={today.date} rows={wide ? 10 : 5} locale={locale} /> : null}
                   <div className="qm-ins-two">
                     {known?.levels ? <FirstTries levels={known.levels} locale={locale} /> : null}
                     <WeeksCard days={days} mastery={dashed?.progress} today={today.date} locale={locale} fold={!wide} />
                   </div>
-                  {/* Without the catalogue the topics have no names yet. */}
-                  {known && catalog.state !== 'loading' ? <Topics topics={known.topics} topicOf={topicOf} today={today.date} rows={wide ? 10 : 5} locale={locale} /> : null}
                 </>
               ) : null}
               <div className="qm-ins-two">

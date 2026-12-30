@@ -348,11 +348,10 @@
 }
 
 .qm-ins-card .qm-progress-switch {
-  flex-wrap: nowrap;
   margin: 0 0 var(--qm-space-3);
 }
 
-/* So that the three levels share a row on a phone. */
+/* So that the three levels share a row on most phones. */
 .qm-ins-card .qm-progress-switch button {
   padding-inline: var(--qm-space-3);
   letter-spacing: normal;
@@ -377,11 +376,11 @@
   border-top: 2px solid var(--qm-hairline);
 }
 
-/* A row that opens, not a button in shape: the title and the share, the bar, the last answers, then the dates. */
+/* A row that opens, not a button in shape: the title and the share, the bar, the last answers, then the dates. With large text the share goes below the title. */
 .qm-ins-topics button {
   --qm-meter: var(--qm-muted);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--qm-space-1) var(--qm-space-4);
   align-items: center;
   width: 100%;
@@ -414,8 +413,7 @@
 }
 
 .qm-ins-topics progress {
-  grid-column: 1 / -1;
-  grid-row: 2;
+  flex: 1 0 100%;
   width: 100%;
   height: 0.75rem;
 }
@@ -426,29 +424,30 @@
   font-weight: 400;
 }
 
+/* All after the title and the share. */
+.qm-ins-topics button > :not(:first-child, :nth-child(3)) {
+  order: 1;
+}
+
 .qm-ins-topics button > :first-child {
+  flex: 1 1 8rem;
   hyphens: auto;
   overflow-wrap: anywhere;
 }
 
-.qm-ins-topics button > :nth-child(odd) {
-  text-align: right;
-}
-
-.qm-ins-topics button > :is(:first-child, :last-child) {
-  text-align: left;
-}
-
 .qm-ins-topics button > :last-child {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
 }
 
-.qm-ins-marks-five {
+.qm-ins-topics .qm-ins-marks-five {
   display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   gap: var(--qm-space-1);
 }
 
 .qm-ins-marks-five svg {
+  flex: none;
   box-sizing: border-box;
   width: 1.25rem;
   height: 1.25rem;
@@ -467,8 +466,20 @@
   stroke: var(--qm-bad);
 }
 
+/* The system colours leave out backgrounds and shadows. */
+@media (forced-colors: active) {
+  .qm-ins-topics button[aria-expanded='true'] {
+    border-left: 4px solid Highlight;
+  }
+
+  .qm-ins-marks-five svg {
+    stroke: CanvasText;
+  }
+}
+
 .qm-ins-topic {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-3);
   align-content: start;
   padding: var(--qm-space-4);
@@ -477,6 +488,23 @@
 
 .qm-ins-topic > :is(h3, p) {
   margin: 0;
+}
+
+/* With large text the count goes below its name. */
+.qm-ins-topic .qm-ins-levels div {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.qm-ins-topic dd {
+  white-space: nowrap;
+}
+
+/* A long name in large text. */
+.qm-ins-topic .qm-button {
+  min-width: 0;
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 
 /* Right below the row, which says the name. */
@@ -629,13 +657,13 @@ button.qm-ins-all {
 
   /* One line for each topic. */
   .qm-ins-topics button {
+    display: grid;
     grid-template-columns: minmax(9rem, 3fr) minmax(2rem, 2fr) 7.5rem 7.25rem 5.5rem 8.5rem;
     gap: var(--qm-space-3);
   }
 
-  .qm-ins-topics button > :nth-child(n) {
-    grid-area: auto;
-    text-align: left;
+  .qm-ins-topics button > :nth-child(n):nth-child(n) {
+    order: 0;
   }
 
   .qm-ins-topics button > :last-child {
