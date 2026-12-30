@@ -40,6 +40,29 @@ body:has(.qm-consent) {
   gap: var(--qm-space-2);
 }
 
+/* Phones: the same text and choices in less room, so the page behind can be used. */
+@media (max-width: 47.99rem) {
+  .qm-consent {
+    padding: var(--qm-space-3) var(--qm-space-4);
+  }
+
+  .qm-consent p {
+    margin-block: var(--qm-space-1);
+    line-height: 1.4;
+  }
+
+  .qm-consent .qm-consent-actions {
+    grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+    margin-top: var(--qm-space-2);
+  }
+
+  .qm-consent-actions button {
+    padding-inline: 0;
+    letter-spacing: 0;
+    line-height: 1.2;
+  }
+}
+
 /* Very narrow or zoomed screens: leave room for the focused field, and keep every choice in view. */
 @media (max-width: 23.99rem) {
   .qm-consent {
@@ -63,9 +86,9 @@ body:has(.qm-consent) {
 
   .qm-consent .qm-consent-actions {
     position: sticky;
-    bottom: calc(-1 * var(--qm-space-4));
-    margin-bottom: calc(-1 * var(--qm-space-4));
-    padding-block: var(--qm-space-2) var(--qm-space-4);
+    bottom: calc(-1 * var(--qm-space-3));
+    margin-bottom: calc(-1 * var(--qm-space-3));
+    padding-block: var(--qm-space-2) var(--qm-space-3);
     background: var(--qm-bg);
   }
 }
