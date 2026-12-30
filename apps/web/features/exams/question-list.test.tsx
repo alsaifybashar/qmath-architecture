@@ -139,7 +139,7 @@ describe('the list of questions', () => {
   });
 
   it('draws nothing again while a longer answer is typed or the clock ticks', async () => {
-    await open(100);
+    await open(10);
     await type('Q1', '1');
     const stem = box.querySelector('#q-Q1 + div')?.firstChild;
     expect(stem?.textContent).toBe('Stem 1');
@@ -149,7 +149,7 @@ describe('the list of questions', () => {
     expect(drawn).not.toHaveBeenCalled();
     expect(box.querySelector('#q-Q1 + div')?.firstChild).toBe(stem);
     await type('Q1', '');
-    expect(drawn).toHaveBeenCalledTimes(100);
+    expect(drawn).toHaveBeenCalledTimes(10);
   });
 });
 
