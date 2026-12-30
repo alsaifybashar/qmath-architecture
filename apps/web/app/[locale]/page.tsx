@@ -2,6 +2,8 @@ import { sessionAccessToken } from '@qmath/authz';
 import { notFound } from 'next/navigation';
 import '../../features/home/home.css';
 import { Pip } from '../../components/mascot/pip';
+import { IslandGrowth } from '../../features/home/island-growth';
+import { Play } from '../../features/home/play';
 import { SampleExercise } from '../../features/home/sample';
 import { SlopeExplorer } from '../../features/home/slope-explorer';
 import { ClosingShapes, StepArt } from '../../features/home/step-art';
@@ -59,12 +61,15 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           <SlopeExplorer m={home.slope} locale={locale} />
         </div>
       </div>
+      <IslandGrowth m={home.island} />
       <section className="qm-home-section" aria-labelledby="steps-heading">
         <h2 id="steps-heading">{home.stepsHeading}</h2>
         <ol className="qm-card-grid qm-home-steps">
           {home.points.map(({ title, text }, i) => (
             <li key={title} className="qm-card">
-              <StepArt step={i} />
+              <Play className="qm-step-art">
+                <StepArt step={i} />
+              </Play>
               <h3>{title}</h3>
               <p>{text}</p>
             </li>
@@ -91,9 +96,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       </section>
       <section className="qm-home-band qm-home-closing" aria-labelledby="closing-heading">
         <ClosingShapes />
-        <span className="qm-home-pip">
+        <Play className="qm-home-pip">
           <Pip pose="cheer" size={88} />
-        </span>
+        </Play>
         <h2 id="closing-heading">{home.closing.heading}</h2>
         <p>{home.closing.text}</p>
         <a className="qm-button qm-button-secondary" href={signedIn ? homePath(locale) : `/${locale}/sign-up`}>

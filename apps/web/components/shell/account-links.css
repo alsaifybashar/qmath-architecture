@@ -1,0 +1,35 @@
+.qm-account-links {
+  display: flex;
+  gap: var(--qm-space-4);
+  align-items: center;
+  font-size: var(--qm-text-sm);
+}
+
+.qm-account-links a:not(.qm-button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.qm-account-links .qm-button {
+  min-height: 2.75rem;
+  padding-inline: var(--qm-space-4);
+}
+
+/* Also right after sign-in, when the shared header may still be the visitor's. */
+body:has(.qm-app-nav) .qm-account-links {
+  display: none;
+}
+
+/* Two rows on a phone: the ways in beside the name, the rest below. */
+@media (max-width: 47.99rem) {
+  .qm-site-header:has(.qm-account-links) nav {
+    order: 1;
+  }
+
+  .qm-site-header:has(.qm-account-links) .qm-site-links {
+    margin-left: 0;
+  }
+}

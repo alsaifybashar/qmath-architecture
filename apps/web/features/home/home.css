@@ -162,6 +162,7 @@
 }
 
 .qm-home-section > h2,
+.qm-home-island h2,
 .qm-home-band h2:not(.qm-try h2) {
   font-size: clamp(2rem, 4vw, 3rem);
   letter-spacing: -0.01em;
@@ -206,10 +207,70 @@
 }
 
 .qm-step-art {
-  width: 100%;
-  height: auto;
+  overflow: hidden;
   border-radius: var(--qm-radius);
   background: var(--qm-surface);
+}
+
+.qm-step-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qm-home-island {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.5rem, 5vw, 4rem);
+  align-items: center;
+}
+
+.qm-home-island canvas {
+  width: 100%;
+  max-width: 42rem;
+  height: auto;
+  margin-inline: auto;
+  image-rendering: pixelated;
+}
+
+/* The picture is drawn by script. */
+@media (scripting: none) {
+  .qm-home-island canvas {
+    display: none;
+  }
+}
+
+.qm-home-island > div {
+  display: grid;
+  gap: var(--qm-space-4);
+}
+
+.qm-home-island p {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-lg);
+}
+
+.qm-home-island ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-home-island li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--qm-space-4);
+  padding-block: var(--qm-space-3);
+  border-bottom: 2px solid var(--qm-hairline);
+}
+
+.qm-home-island .qm-home-level {
+  color: var(--qm-text);
+  font-weight: 800;
+}
+
+.qm-home-island progress {
+  width: 100%;
 }
 
 .qm-home-facts {
@@ -310,6 +371,10 @@
 
   .qm-home-turn {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+
+  .qm-home-island {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   }
 }
 
@@ -425,6 +490,94 @@
   .qm-home-intro,
   .qm-home-play {
     animation: qm-home-rise 0.5s ease-out both;
+  }
+
+  /* A drawing waits until it is seen (play.tsx), then plays once. */
+  .qm-draw {
+    stroke-dasharray: 1 2;
+  }
+
+  [data-play='wait'] .qm-draw {
+    stroke-dashoffset: 1;
+    visibility: hidden;
+  }
+
+  [data-play='wait'] .qm-fill {
+    transform: scaleX(0);
+  }
+
+  [data-play='wait'] .qm-pip {
+    animation: none;
+  }
+
+  [data-play='go'] .qm-draw {
+    animation: qm-draw 1.2s 0.2s ease-in-out backwards;
+  }
+
+  .qm-fill {
+    transform-origin: 24px 0;
+  }
+
+  [data-play='go'] .qm-fill {
+    animation: qm-fill 1s 0.4s ease-out backwards;
+  }
+
+  .qm-hands {
+    transform-origin: 180px 66px;
+  }
+
+  [data-play='go'] .qm-hands {
+    animation: qm-hands 1.6s 0.2s ease-in-out;
+  }
+
+  /* The shapes move only while the page is scrolled. Browsers without scroll timelines show them still. */
+  @supports (animation-timeline: view()) {
+    .qm-home-closing {
+      view-timeline: --qm-closing;
+    }
+
+    .qm-home-shapes path,
+    .qm-home-shapes circle {
+      --drift: 3rem;
+      animation: qm-drift linear both;
+      animation-timeline: --qm-closing;
+    }
+
+    .qm-home-shapes :nth-child(3n) {
+      --drift: 6rem;
+    }
+
+    .qm-home-shapes :nth-child(3n + 1) {
+      --drift: -2rem;
+    }
+  }
+}
+
+@keyframes qm-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes qm-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes qm-hands {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes qm-drift {
+  from {
+    transform: translateY(var(--drift));
+  }
+
+  to {
+    transform: translateY(calc(-1 * var(--drift)));
   }
 }
 
