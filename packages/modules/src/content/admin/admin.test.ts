@@ -693,6 +693,35 @@ describe('content admin port', () => {
       });
     });
 
+    it('stores a rule and typical errors with the question, and puts only the size of the matrix in the exercise version', async () => {
+      const answerRule = { kind: 'basis' as const };
+      const typicalErrors = [{ answer: '2|1', feedback: { en: 'Look at $x$.', sv: 'Se på $x$.' } }];
+      const input = { type: 'symbolic' as const, stem, answerKey: '1|2', answerRule, typicalErrors };
+      for (const [item, grid] of [[exerciseItem, { rows: 2, cols: 1 }], [examItem, undefined]] as const) {
+        const { port, calls } = bank({ version: 1, type: 'symbolic' }, [item]);
+        await port.updateQuestion(EDITOR, QID, input);
+        expect(calls.find((c) => c.text.includes('insert into content.questions'))?.values.slice(15)).toEqual([JSON.stringify(answerRule), JSON.stringify(typicalErrors)]);
+        const body = String(calls.find((c) => c.text.includes('insert into content.item_versions'))?.values.at(-1));
+        expect((JSON.parse(body) as { grid?: unknown }).grid).toEqual(grid);
+        expect(body).not.toMatch(/basis|typical|Look at|2\|1/);
+      }
+      const without = bank({ version: 1, type: 'symbolic' }, [exerciseItem]);
+      await without.port.updateQuestion(EDITOR, QID, { type: 'symbolic', stem, answerKey: 'x' });
+      expect(without.calls.find((c) => c.text.includes('insert into content.questions'))?.values.slice(15)).toEqual([null, null]);
+      expect(String(without.calls.find((c) => c.text.includes('insert into content.item_versions'))?.values.at(-1))).not.toContain('grid');
+
+      for (const [over, path] of [
+        [{ answerKey: '0|0' }, 'answerKey'],
+        [{ answerRule: { kind: 'antiderivative', variable: 'x' } }, 'answerRule'],
+        [{ typicalErrors: [{ ...typicalErrors[0], answer: '1|2' }] }, 'typicalErrors.0.answer'],
+        [{ typicalErrors: [{ answer: '2|1', feedback: { en: 'ok', sv: '<img src=x>' } }] }, 'typicalErrors[0].feedback.sv'],
+      ] as const) {
+        const { port, calls } = bank({ version: 1, type: 'symbolic' }, [exerciseItem]);
+        await expect(port.updateQuestion(EDITOR, QID, { ...input, ...over } as typeof input)).rejects.toMatchObject({ code: 'VALIDATION_FAILED', extra: { errors: [expect.objectContaining({ path })] } });
+        expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+      }
+    });
+
     describe('random numbers (LRN-04b)', () => {
       const variables = [{ name: 'a', min: 2, max: 4, step: 1 }];
       const random = { type: 'numeric' as const, stem: { en: 'Halve ${{a}}$.', sv: 'Halvera ${{a}}$.' }, answerKey: 'a/2', solution: { en: '{{a/2}}', sv: '{{a/2}}' }, units: 'm', variables };
