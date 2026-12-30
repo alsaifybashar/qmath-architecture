@@ -5,6 +5,7 @@ import { checkMaintenance, hashBody, parseJsonBody, problems, readBody, readIdem
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { z } from 'zod';
 import type { ModuleDb } from '../../db.js';
+import type { AnswerRecord } from '../../exams/answer-history/index.js';
 import {
   ULID,
   dismissSchema,
@@ -15,6 +16,7 @@ import {
   strengthsAndWeaknesses,
   studyHabits,
 } from '../domain/learner.js';
+import { NO_ANSWERS, insights } from '../engine/insights.js';
 import { reviewDates, stockholmDate } from '../engine/review.js';
 import * as repo from '../repo/adaptive-repo.js';
 import type { MasteryRow, RecommendationRow } from '../repo/adaptive-repo.js';
@@ -23,8 +25,8 @@ const MODULE = 'adaptive';
 const HEADERS = { 'cache-control': 'private, no-store' };
 const RECOMMENDATIONS = 20;
 const REVIEW_TOPICS = 50;
-/** Longer than any healthy read of the course order. A database that hangs would otherwise use the whole 10 s of the route. */
-const ORDER_MS = 1_500;
+/** Longer than any healthy read from another module. A database that hangs would otherwise use the whole 10 s of the route. */
+const READ_MS = 1_500;
 
 export interface ApiContext {
   correlationId: string;
@@ -41,6 +43,8 @@ export interface AdaptiveApiDeps {
   accessToken: (request: Request) => Promise<string | undefined>;
   /** Content's order of a course's live exercises. */
   exerciseOrder: (courseId: string) => Promise<readonly string[]>;
+  /** Exams' history of a student's exercise answers. It sees every student: call it only with the user of the token. */
+  answers: (userId: string) => Promise<readonly AnswerRecord[]>;
   /** Gets an error that the route answers without. */
   onError: (error: unknown, correlationId: string) => void;
   /** True when every environment variable the module needs is present. */
@@ -61,11 +65,11 @@ function parse<S extends z.ZodType>(schema: S, raw: string): z.infer<S> {
   return result.data;
 }
 
-/** Rejects when `read` takes longer than `ms`; what it does after that is ignored. */
-async function inTime<T>(read: Promise<T>, ms: number): Promise<T> {
+/** Rejects when `read` takes longer than `READ_MS`; what it does after that is ignored. */
+async function inTime<T>(read: Promise<T>, what: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`the course order took longer than ${ms} ms`)), ms);
+    timer = setTimeout(() => reject(new Error(`${what} took longer than ${READ_MS} ms`)), READ_MS);
   });
   try {
     return await Promise.race([read, late]);
@@ -199,6 +203,35 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
     return ok({ ...(courseId ? { courseId } : {}), items: rows.map(toMastery) });
   };
 
+  /** Computed on request and never stored (ADR-0063). Without the answers of exams it holds what adaptive knows itself. */
+  const getInsights: AdaptiveHandler = async (request, ctx) => {
+    const c = await caller(request);
+    const { mastery, reviewOn, practised } = await deps.db.run(c.student, async (tx) => {
+      const mastery = (await repo.mastery(tx, c.uid, undefined)).map(toMastery);
+      const days = await repo.practiceDays(tx, c.uid);
+      const practised = new Map<string, string>();
+      for (const d of days) if (d.day > (practised.get(d.topic_id) ?? '')) practised.set(d.topic_id, d.day);
+      return { mastery, reviewOn: reviewDates(days, new Map(mastery.map((t) => [t.topicId, t.mastery]))), practised };
+    });
+    const due = await reviewToday(reviewOn);
+    const answers = await inTime(deps.answers(c.uid), 'the answers').catch((error: unknown) => {
+      deps.onError(error, ctx.correlationId);
+      return undefined;
+    });
+    const topics = mastery.map((t) => {
+      const [on, last] = [reviewOn.get(t.topicId), practised.get(t.topicId)];
+      return { ...t, ...(on === undefined || last === undefined ? {} : { reviewOn: on, lastPractisedOn: last }) };
+    });
+    if (answers === undefined) return ok({ answersAvailable: false, findings: [], reviewToday: due, topics });
+    const states = await deps.db.run(system, (tx) => repo.exerciseStates(tx, [...new Set(answers.map((a) => a.exerciseId))]));
+    const { topics: counts, ...found } = insights(
+      // An exercise that has not reached the topic graph yet is published.
+      answers.map((a) => ({ ...a, ...(states.get(a.exerciseId) ?? { difficulty: null, published: true }) })),
+      due.map((t) => t.topicId),
+    );
+    return ok({ answersAvailable: true, ...found, reviewToday: due, topics: topics.map((t) => ({ ...t, ...(counts.get(t.topicId) ?? NO_ANSWERS) })) });
+  };
+
   const createPracticeSet: AdaptiveHandler = async (request, ctx) => {
     const c = await caller(request);
     const raw = await readBody(request);
@@ -215,7 +248,7 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
       // Practice must not fail for its order: without it the set follows the IDs.
       const order =
         input.focus === 'weak' && input.topicId === undefined
-          ? await inTime(deps.exerciseOrder(input.courseId), ORDER_MS).catch((error: unknown) => {
+          ? await inTime(deps.exerciseOrder(input.courseId), 'the course order').catch((error: unknown) => {
               deps.onError(error, ctx.correlationId);
               return [];
             })
@@ -235,7 +268,7 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
     return ok({ status: 'ok', module: MODULE, version: deps.version });
   };
 
-  return { getDashboard, listRecommendations, dismissRecommendation, getMastery, createPracticeSet, getHealth };
+  return { getDashboard, listRecommendations, dismissRecommendation, getMastery, getInsights, createPracticeSet, getHealth };
 }
 
 export type AdaptiveApi = ReturnType<typeof createAdaptiveApi>;

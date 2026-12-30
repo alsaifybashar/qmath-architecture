@@ -168,6 +168,15 @@ export async function courseExercises(tx: Sql, courseId: string, topicId: string
   return rows;
 }
 
+/** The level of each exercise and whether it is published; unpublished ones too. `topic_items` is readable to the system actor only. */
+export async function exerciseStates(tx: Sql, exerciseIds: string[]): Promise<Map<string, { difficulty: Difficulty | null; published: boolean }>> {
+  const { rows } = await tx.query<{ item_id: string; difficulty: Difficulty | null; published: boolean }>(
+    'select item_id, difficulty, unpublished_at is null as published from adaptive.topic_items where item_id = any($1)',
+    [exerciseIds],
+  );
+  return new Map(rows.map((r) => [r.item_id, { difficulty: r.difficulty, published: r.published }]));
+}
+
 export async function healthProbe(tx: Sql): Promise<void> {
   await tx.query('select 1 from adaptive.topic_items limit 1');
 }
