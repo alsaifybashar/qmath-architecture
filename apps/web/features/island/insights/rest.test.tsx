@@ -6,6 +6,7 @@ import { parseClientConfig } from '../../../components/shell/client-config';
 import { ModuleStatusContext } from '../../../components/shell/module-status';
 import type { Dashboard } from '../../dashboard/api';
 import { dashboardMessages } from '../../dashboard/messages';
+import { loadIsland } from '../focus/store';
 import { IslandView } from '../island-view';
 import type { Island } from '../layout';
 import { islandMessages } from '../messages';
@@ -56,6 +57,8 @@ const dash: Dashboard = {
   examTopics: [{ topicId: 'T2', lostPoints: 4 }],
 };
 const days = [{ date: '2026-12-31', xp: 9, focusMin: 45 }, { date: '2027-01-05', xp: 9, focusMin: 90 }, { date: '2027-01-06', xp: 22, focusMin: 30 }];
+// The streak of adaptive is one that ended.
+const habits = { days: [], currentStreak: 0, longestStreak: 6 };
 const catalog = (locale: string) => ({
   locale,
   courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Continuity' }, { topicId: 'T2', title: 'Integrals' }, { topicId: 'T3', title: 'Series' }] }],
@@ -97,6 +100,7 @@ describe('the rest of the island page', () => {
       '/api/adaptive/v1/insights': () => Response.json(steady),
       '/api/adaptive/v1/dashboard': () => Response.json(dash),
       '/api/gamification/v1/progress': () => Response.json({ days, topics: [] }),
+      '/api/planner/v1/habits': () => Response.json(habits),
       'en/catalog.json': () => Response.json(catalog('en')),
       'sv/catalog.json': () => Response.json(catalog('sv')),
       'search.json': () => Response.json(search),
@@ -203,6 +207,20 @@ describe('the rest of the island page', () => {
     expect(part('qm-weeks')?.textContent).toContain(m.masteryHint);
   });
 
+  it('takes the streak from the planner, where it ends, and leaves out only the streak without it', async () => {
+    const figures = () => [...(part('qm-habits')?.querySelectorAll('dl > div') ?? [])].map((div) => div.textContent);
+    const others = [`${d.avgSession}28 min`, `${d.activeDays}16/30`];
+    await show();
+    await toggle(true);
+    expect(figures()).toEqual([`${d.streak(6)}0 ${d.days(0)}`, ...others]);
+    answers['/api/planner/v1/habits'] = () => new Response(null, { status: 503 });
+    await show();
+    await toggle(true);
+    expect(figures()).toEqual(others);
+    expect(parts()).toHaveLength(5);
+    expect(rest().textContent).toContain(m.restFailed);
+  });
+
   it.each([
     ['/api/gamification/v1/progress', ['qm-first-tries', 'qm-weeks', 'qm-topics', 'qm-exams', 'qm-habits']],
     ['/api/adaptive/v1/dashboard', ['qm-first-tries', 'qm-weeks', 'qm-topics', 'qm-habits']],
@@ -247,7 +265,53 @@ describe('the rest of the island page', () => {
     expect(rest().querySelector('.qm-ins-topic dl')?.childElementCount).toBe(0);
   });
 
-  it('shows a new student none of it, and does not ask for it', async () => {
+  it('leaves the average out when it is a strong one, and keeps the chart', async () => {
+    answers['/api/adaptive/v1/dashboard'] = () => Response.json({ ...dash, progress: [{ date: '2027-01-05', mastery: 0.7 }] });
+    await show();
+    await toggle(true);
+    expect(part('qm-weeks')?.querySelector('p')?.textContent).toBe(m.focusTotal('2 h 45 min', 8));
+    expect(part('qm-weeks')?.querySelectorAll('.qm-dash-chart')).toHaveLength(2);
+  });
+
+  it('reads the dashboard again with new study, and when the part is opened after a failure', async () => {
+    const ok = answers['/api/adaptive/v1/dashboard'] as () => Response;
+    answers['/api/adaptive/v1/dashboard'] = () => new Response(null, { status: 503 });
+    await show();
+    expect(asked('/adaptive/v1/dashboard')).toBe(1);
+    answers['/api/adaptive/v1/dashboard'] = ok;
+    await toggle(true);
+    expect(part('qm-exams')).not.toBeNull();
+    const before = asked('/adaptive/v1/dashboard');
+    answers['/api/gamification/v1/island'] = () => Response.json({ ...island, xp: 140, today: { ...island.today, xp: 29 } });
+    await act(async () => void (await loadIsland()));
+    expect(asked('/adaptive/v1/dashboard')).toBe(before + 1);
+  });
+
+  it('gives a premium student the practice that the free catalogue does not know', async () => {
+    const some = catalog('en');
+    answers['en/catalog.json'] = () => Response.json({ ...some, courses: some.courses.map((c) => ({ ...c, topics: c.topics.map((t) => ({ ...t, hasExercises: false })) })) });
+    answers['/api/adaptive/v1/recommendations'] = () => Response.json({ items: [{ recommendationId: 'R', type: 'exercise', id: 'E', courseId: 'C', topicId: 'T2', reasonCode: 'WEAK_TOPIC', reason: { en: 'x', sv: 'x' } }] });
+    const exams = () => part('qm-exams')?.querySelector('.qm-dash-topics')?.innerHTML;
+    await show();
+    await toggle(true);
+    expect(exams()).toContain(d.noExercisesYet);
+    answers['/api/content/v1/exercises?ids=E'] = () => Response.json({ items: [{ exerciseId: 'E', type: 'numeric', stem: 'x' }] });
+    await show();
+    await toggle(true);
+    expect(exams()).toContain('href="/en/practice/C/T2"');
+  });
+
+  it('shows a new student the exams as soon as there is one, and asks for nothing more', async () => {
+    answers['/api/adaptive/v1/dashboard'] = () => Response.json({ ...dash, examResults: dash.examResults?.slice(1) });
+    answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, firstTries: 9 });
+    await show();
+    await toggle(true);
+    expect(parts()).toEqual(['qm-exams']);
+    expect([asked('/gamification/v1/progress'), asked('/planner/')]).toEqual([0, 0]);
+  });
+
+  it('shows a new student without an exam none of it, and does not ask for it', async () => {
+    answers['/api/adaptive/v1/dashboard'] = () => Response.json({ ...dash, examResults: undefined, examTopics: undefined });
     answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, firstTries: 9 });
     await show();
     await toggle(true);
@@ -257,6 +321,7 @@ describe('the rest of the island page', () => {
   });
 
   it('has no empty cards when there is no exam, habit or topic', async () => {
+    answers['/api/planner/v1/habits'] = () => Response.json({ ...habits, longestStreak: 0 });
     answers['/api/adaptive/v1/dashboard'] = () => Response.json({ ...dash, progress: [], examResults: undefined, examTopics: undefined, studyHabits: { activeDaysLast30: 0, avgSessionMin: 0 }, streak: { current: 0, longest: 0 } });
     answers['/api/gamification/v1/progress'] = () => Response.json({ days: [], topics: [] });
     answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, levels: steady.levels?.map((l) => ({ ...l, groups: [] })), topics: [] });
@@ -271,6 +336,6 @@ describe('the rest of the island page', () => {
     await show();
     await toggle(true);
     for (const id of ['qm-weeks', 'qm-exams', 'qm-habits']) expect(part(id)?.querySelector(':scope > details > summary')?.textContent).toBe(m.details);
-    expect(part('qm-habits')?.querySelector(':scope > dl')?.textContent).toContain(d.streak(5));
+    expect(part('qm-habits')?.querySelector(':scope > dl')?.textContent).toContain(d.streak(6));
   });
 });

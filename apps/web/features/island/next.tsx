@@ -35,6 +35,7 @@ export function useNext(answer: Answer<Dashboard>, off: boolean, catalog: Loaded
     const show = (found: Next) => {
       if (live) setNext((shown) => (shown === undefined ? found : shown));
     };
+    if (!waiting) return;
     if (typeof answer === 'string' || off) show(null);
     else if (answer === undefined) return;
     else if (!answer.topRecommendation) show(answer.recommendationSnoozed ? 'later' : null);
@@ -42,7 +43,7 @@ export function useNext(answer: Answer<Dashboard>, off: boolean, catalog: Loaded
     return () => {
       live = false;
     };
-  }, [answer, off, catalog, locale]);
+  }, [waiting, answer, off, catalog, locale]);
   return next;
 }
 

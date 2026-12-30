@@ -115,9 +115,9 @@ beforeEach(() => {
     if (url.endsWith('/catalog.json')) return Response.json({ locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Derivatives' }] }] });
     if (url.endsWith('/lessons/L/exercises')) return Response.json({ items: [{ exerciseId: 'E', type: 'numeric', stem: 'Stem' }, { exerciseId: 'E2', type: 'numeric', stem: 'Stem' }] });
     if (url.endsWith('/attempts')) return Response.json({ correct: !String(init.body).includes('9'), score: 1, maxScore: 1, solution: 'S' });
-    if (slowCards && /progress$|adaptive\/v1\/dashboard$/.test(url)) return new Promise<Response>(() => undefined);
+    if (slowCards && /progress$|habits$/.test(url)) return new Promise<Response>(() => undefined);
     if (url.endsWith('/gamification/v1/progress')) return days ? Response.json({ days, topics: [] }) : new Response(null, { status: 500 });
-    if (url.endsWith('/adaptive/v1/dashboard') && streak) return Response.json({ progress: [], strengths: [], weaknesses: [], studyHabits: { activeDaysLast30: 1, avgSessionMin: 5 }, streak: { current: streak, longest: streak } });
+    if (url.endsWith('/habits')) return streak ? Response.json({ days: [], currentStreak: streak, longestStreak: streak }) : new Response(null, { status: 500 });
     return new Response(null, { status: 404 });
   }));
 });

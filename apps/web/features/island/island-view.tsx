@@ -1,17 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import './progress/progress.css';
 import './insights/insights.css';
 import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { topicsById, type Dashboard } from '../dashboard/api';
+import { dashboardApi, openTopics, topicsById, type Dashboard } from '../dashboard/api';
 import { dashboardMessages } from '../dashboard/messages';
 import { useReloadOnRestore } from '../exams/use-reload-on-restore';
 import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
+import type { Habits } from '../planner/api';
 import { useTopicLessons } from '../search/topic-lessons';
 import { archiveMessages } from './archive/messages';
 import { mapHref, reviewHref } from './archive/weeks';
@@ -79,7 +80,7 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const d = dashboardMessages(locale);
   const a = archiveMessages(locale);
   const i = insightMessages(locale);
-  const { island, failure } = useStudy();
+  const { island, failure, returns } = useStudy();
   const { biome, weekStart: week, topics: studied } = island ?? {};
   const [shownLevel, setShownLevel] = useState<number>();
   const [chosen, setChosen] = useState<string>();
@@ -107,20 +108,31 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const { answer: insights, ...asked } = useAnswer<Insights>('/adaptive/v1/insights', island !== undefined && settled && adaptive, version);
   const { answer: dashboard, again: dashboardAgain } = useAnswer<Dashboard>('/adaptive/v1/dashboard', settled && adaptive);
   const known = typeof insights === 'object' ? insights : undefined;
-  // Below 10 first tries the page has no numbers yet, so nothing more is read (ADR-0063 point 4).
+  // Below 10 first tries the page has no numbers yet, so nothing more is read (ADR-0063 point 4). When the insights or the
+  // answers cannot be read, nobody knows how many there are, and the rest shows without that limit.
   const numbers = opened && (known ? !isNew(known) : insights !== undefined || (settled && !adaptive));
   const { answer: progress, again: progressAgain } = useAnswer<Progress>('/gamification/v1/progress', island !== undefined && numbers, version);
+  const planner = isAvailable(statuses, 'planner');
+  const { answer: habits, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', island !== undefined && numbers && settled && planner, version);
   const reviews = useReviews(known, owner);
   const next = useNext(dashboard, settled && !adaptive, catalog, locale);
 
   useEffect(() => void loadIsland(), []);
-  // A part that could not be read has no button: it is tried again with each new report of the island.
+  // The next step asks for the dashboard before the island is known, so the first version is no reason to read it again.
+  const shownVersion = useRef(version);
   useEffect(() => {
+    if (shownVersion.current !== undefined && shownVersion.current !== version) dashboardAgain();
+    shownVersion.current = version;
+  }, [version]);
+  // A part that could not be read has no button: it is tried again with each new report of the island, and when the student opens it.
+  useEffect(() => {
+    if (!moreOpen) return;
     if (progress === 'failed') progressAgain();
-    if (numbers && dashboard === 'failed') dashboardAgain();
-  }, [island]);
+    if (habits === 'failed') habitsAgain();
+    if (dashboard === 'failed') dashboardAgain();
+  }, [island, moreOpen]);
   // The island then says who is signed in.
-  const signedOut = [insights, progress].includes('signedOut');
+  const signedOut = [insights, progress, habits].includes('signedOut');
   useEffect(() => {
     if (signedOut) void loadIsland();
   }, [signedOut]);
@@ -131,6 +143,18 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const layout = useMemo(() => (biome && week && studied && level !== undefined ? layoutOf({ biome, weekStart: week, topics: studied }, level) : undefined), [biome, week, studied, level]);
   const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : undefined), [catalog]);
   const keepFocus = useKeepFocus('qm-content');
+  const dashed = typeof dashboard === 'object' ? dashboard : undefined;
+  // As on the dashboard: the public catalogue counts only free exercises, so a premium student may still have one there.
+  const unsure = opened && [...(numbers && known ? known.topics : []), ...(dashed?.examTopics ?? [])].some((t) => listed?.get(t.topicId)?.hasExercises === false);
+  const [open, setOpen] = useState<readonly string[]>();
+  useEffect(() => {
+    let live = true;
+    setOpen(undefined);
+    if (unsure) void openTopics(dashboardApi.recommendations()).then((found) => live && setOpen(found));
+    return () => {
+      live = false;
+    };
+  }, [unsure, returns]);
   const lessonFirst = next && next !== 'later' && next.reasonCode === 'LESSON_FIRST' ? next : undefined;
   const forTopics = known !== undefined && ((numbers && known.topics.length > 0) || known.findings.some((f) => f.code === 'HINTS'));
   const lessonsOf = useTopicLessons(locale, forTopics || lessonFirst !== undefined || (island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false));
@@ -171,7 +195,7 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
     const topic = topicId === undefined ? undefined : listed?.get(topicId);
     if (!topicId || !topic) return undefined;
     const lesson = lessonsOf(topic.courseId, topic.title)[0];
-    const practice = topic.hasExercises === false ? undefined : { href: practiceHref(locale, topic.courseId, topicId), label: i.practise(topic.title) };
+    const practice = topic.hasExercises === false && !open?.includes(topicId) ? undefined : { href: practiceHref(locale, topic.courseId, topicId), label: i.practise(topic.title) };
     const work = lesson ? { href: lesson.href, label: i.readLesson(topic.title) } : lessonsOf.loading ? undefined : practice;
     return { title: topic.title, work, practice };
   };
@@ -180,10 +204,10 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const nextTopic = next && next !== 'later' && next.topicId ? listed?.get(next.topicId)?.title : undefined;
   const dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).formatRange(new Date(weekStart), lastDay(weekStart));
 
-  const dashed = typeof dashboard === 'object' ? dashboard : undefined;
   const days = typeof progress === 'object' ? progress.days : undefined;
-  const failed = !adaptive || [insights, dashboard, progress].some((answer) => typeof answer === 'string');
-  const restStatus = !opened || (known && !numbers) ? null : numbers && failed ? i.restFailed : [insights, dashboard, progress].includes(undefined) ? i.restLoading : null;
+  const reads = numbers ? [insights, dashboard, progress, habits] : [insights, dashboard];
+  const failed = (numbers && !(adaptive && planner)) || reads.some((answer) => typeof answer === 'string');
+  const restStatus = !opened ? null : failed ? i.restFailed : reads.includes(undefined) ? i.restLoading : null;
 
   const scene = (
     <section key="island" className="qm-ins-island" aria-label={m.weekIsland}>
@@ -246,18 +270,23 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
           <p role="status" className={restStatus ? 'qm-ins-hint' : 'qm-progress-sr'}>
             {restStatus}
           </p>
-          {numbers ? (
+          {opened ? (
             <>
               {/* Each part is left out when its numbers cannot be read or are all zero; the page is complete without them. */}
+              {numbers ? (
+                <>
+                  <div className="qm-ins-two">
+                    {known?.levels ? <FirstTries levels={known.levels} locale={locale} /> : null}
+                    <WeeksCard days={days} mastery={dashed?.progress} today={today.date} locale={locale} fold={!wide} />
+                  </div>
+                  {/* Without the catalogue the topics have no names yet. */}
+                  {known && catalog.state !== 'loading' ? <Topics topics={known.topics} topicOf={topicOf} today={today.date} rows={wide ? 10 : 5} locale={locale} /> : null}
+                </>
+              ) : null}
               <div className="qm-ins-two">
-                {known?.levels ? <FirstTries levels={known.levels} locale={locale} /> : null}
-                <WeeksCard days={days} mastery={dashed?.progress} today={today.date} locale={locale} fold={!wide} />
-              </div>
-              {/* Without the catalogue the topics have no names yet. */}
-              {known && catalog.state !== 'loading' ? <Topics topics={known.topics} topicOf={topicOf} today={today.date} rows={wide ? 10 : 5} locale={locale} /> : null}
-              <div className="qm-ins-two">
-                <ExamResults results={dashed?.examResults} lost={dashed?.examTopics} topics={listed} locale={locale} m={d} fold={!wide} />
-                <HabitsCard dashboard={dashed} days={days} today={today.date} locale={locale} fold={!wide} />
+                {/* From the first graded exam on, whatever the number of first tries. */}
+                <ExamResults results={dashed?.examResults} lost={dashed?.examTopics} topics={listed} open={open} locale={locale} m={d} fold={!wide} />
+                {numbers ? <HabitsCard dashboard={dashed} streak={typeof habits === 'object' ? habits : undefined} days={days} today={today.date} locale={locale} fold={!wide} /> : null}
               </div>
             </>
           ) : null}

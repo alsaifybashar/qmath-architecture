@@ -178,7 +178,11 @@ test.describe('the island of the week (ADR-0059)', () => {
         await tries.getByText('Show as a table').click();
         await see(tries.getByRole('table')).toContainText('15 of 20 (75 %)');
         await see(page.locator('main .qm-button:not(.qm-button-secondary):visible')).toHaveCount(1);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+        // The narrowest page with the timer in the third column, and with the topic beside its list.
+        for (const wide of [1024, 1280]) {
+          await page.setViewportSize({ width: wide, height: 800 });
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${wide} px`).toBeLessThanOrEqual(0);
+        }
       });
 
       test('a new student sees what the answers unlock', async () => {

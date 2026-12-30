@@ -5,6 +5,7 @@ import type { Locale } from '../../../i18n/config';
 import type { Dashboard } from '../../dashboard/api';
 import { weekNumber } from '../layout';
 import { addDays, dayFormat, minutes, monday, total, type StudyDay } from '../progress/days';
+import { STRONG } from '../progress/strength';
 import { AsTable, Chart, CHART, Fold, Line, TALL } from './chart';
 import { percent, type Insights } from './insights';
 import { insightMessages } from './messages';
@@ -79,7 +80,7 @@ export function WeeksCard({ days, mastery, today, locale, fold }: { days: readon
   return (
     <section className="qm-card qm-ins-card" aria-labelledby="qm-weeks">
       <h2 id="qm-weeks">{m.weeksHeading}</h2>
-      <p className="qm-ins-hint">{[focus > 0 ? m.focusTotal(minutes(focus), WEEKS) : null, to ? m.masteryNow(percent(to.share)) : null].filter(Boolean).join(' ')}</p>
+      <p className="qm-ins-hint">{[focus > 0 ? m.focusTotal(minutes(focus), WEEKS) : null, to && to.share < STRONG ? m.masteryNow(percent(to.share)) : null].filter(Boolean).join(' ')}</p>
       <Fold when={fold} title={m.details}>
         {focus > 0 ? (
           <>

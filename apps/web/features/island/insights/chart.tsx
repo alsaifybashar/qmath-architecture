@@ -5,7 +5,7 @@ import { insightMessages } from './messages';
 
 export const CHART = { width: 600, height: 200 } as const;
 /** For a chart that has a card of its own. */
-export const TALL = 340;
+export const TALL = 480;
 
 /** The frame of each chart: three lines with their values, and the first and last date below. Its numbers also stand in an `AsTable`. */
 export function Chart({ label, scale = ['100 %', '50 %', '0 %'], ends, height = CHART.height, children }: { label: string; scale?: readonly string[]; height?: number; ends: readonly [string, string]; children: ReactNode }) {

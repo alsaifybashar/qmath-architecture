@@ -104,6 +104,7 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
         examResults: [{ date: day(30), share: 0.4, passed: false }, { date: day(3), share: 0.7, passed: true }],
         examTopics: [{ topicId: LIMITS_TOPIC, lostPoints: 4 }],
       },
+      '**/api/planner/v1/habits': { days: [], currentStreak: 3, longestStreak: 5 },
       '**/api/gamification/v1/progress': { days: [{ date: day(8), xp: 20, focusMin: 50 }, { date: day(0), xp: 10, focusMin: 25 }], topics: [] },
     };
     for (const [url, json] of Object.entries(answers)) await page.route(url, (route) => route.fulfill({ json }));

@@ -647,8 +647,8 @@ button.qm-ins-all {
 @media (min-width: 80rem) {
   .qm-ins-topics[data-open='true'] {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 33%;
-    column-gap: var(--qm-space-6);
+    grid-template-columns: minmax(0, 1fr) 30%;
+    column-gap: var(--qm-space-4);
   }
 
   .qm-ins-topics[data-open='true'] > li {
