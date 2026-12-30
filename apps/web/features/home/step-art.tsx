@@ -8,16 +8,16 @@ const ART: readonly ReactNode[] = [
     <rect x="24" y="22" width="96" height="12" rx="6" fill="var(--qm-primary)" />
     {line(48, 192)}
     {line(64, 160)}
-    <path d="M24 116Q72 116 96 98T216 84" fill="none" stroke="var(--qm-primary)" strokeWidth="4" strokeLinecap="round" />
+    <path className="qm-draw" pathLength="1" d="M24 116Q72 116 96 98T216 84" fill="none" stroke="var(--qm-primary)" strokeWidth="4" strokeLinecap="round" />
     <path d="M24 84V120H216" fill="none" stroke="var(--qm-border)" strokeWidth="2" strokeLinecap="round" />
   </>,
   <>
     {line(24, 128)}
     <rect x="24" y="48" width="88" height="32" rx="8" fill="var(--qm-bg)" stroke="var(--qm-hairline)" strokeWidth="2" />
     <rect x="128" y="48" width="88" height="32" rx="8" fill="var(--qm-bg)" stroke="var(--qm-good)" strokeWidth="3" />
-    <path d="M162 64l7 7 13-14" fill="none" stroke="var(--qm-good)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+    <path className="qm-draw" pathLength="1" d="M162 64l7 7 13-14" fill="none" stroke="var(--qm-good)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
     <rect x="24" y="96" width="192" height="12" rx="6" fill="var(--qm-hairline)" />
-    <rect x="24" y="96" width="136" height="12" rx="6" fill="var(--qm-good)" />
+    <rect x="24" y="96" width="136" height="12" rx="6" fill="var(--qm-good)" className="qm-fill" />
   </>,
   <>
     {line(28, 104)}
@@ -25,13 +25,13 @@ const ART: readonly ReactNode[] = [
     {line(76, 104)}
     {line(96, 72)}
     <circle cx="180" cy="66" r="36" fill="var(--qm-bg)" stroke="var(--qm-primary)" strokeWidth="4" />
-    <path d="M180 44V66L194 76" fill="none" stroke="var(--qm-primary)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+    <path className="qm-hands" d="M180 44V66L194 76" fill="none" stroke="var(--qm-primary)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
   </>,
 ];
 
 export function StepArt({ step }: { step: number }) {
   return (
-    <svg viewBox="0 0 240 132" className="qm-step-art" aria-hidden="true" focusable="false">
+    <svg viewBox="0 0 240 132" aria-hidden="true" focusable="false">
       {ART[step]}
     </svg>
   );
