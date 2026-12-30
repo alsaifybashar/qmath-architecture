@@ -2247,3 +2247,494 @@ tasks:
       - pnpm turbo run lint typecheck --filter=@qmath/e2e
     done_when: "A student who chooses the visual editor builds a fraction with a root on a phone and by keyboard, gets it marked right in an exercise and an exam, finds the choice kept after a reload, and still has the text field when the library is blocked; no page loads the library before the choice; browser tests cover each, and the owner has tried it on a phone."
     deploys_dev: true
+
+  - id: LRN-76
+    title: "The island counts open mistakes as the mistakes page does"
+    wave: 15
+    role: ts-backend
+    depends_on: [LRN-72]
+    owns_paths:
+      - packages/modules/src/exams/answer-history/**
+      - packages/modules/src/exams/repo/**
+      - packages/modules/src/adaptive/engine/insights.ts
+      - packages/modules/src/adaptive/engine/insights.test.ts
+      - packages/modules/src/adaptive/api/**
+      - packages/modules/test/integration/exams/answer-history.test.ts
+      - packages/modules/test/integration/exams/mistakes.test.ts
+      - packages/modules/test/integration/adaptive/**
+      - packages/contracts/openapi/adaptive.yaml
+      - packages/contracts/src/api/generated/adaptive.ts
+      - apps/web/app/api/adaptive/**
+      - docs/architecture/contracts/api.md
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/architecture/contracts/api.md#4.3, docs/architecture/contracts/api.md#4.6, packages/modules/src/exams/answer-history/index.ts, packages/modules/src/exams/repo/exams-repo.ts, packages/modules/src/adaptive/engine/insights.ts]
+    srs: [FR-ADP-03]
+    adrs: [ADR-0063]
+    description: >
+      `OPEN_MISTAKES`, `mistakes` and the mistakes per topic count exercises that `/mistakes` does not show (premium without access) and leave out ones it shows (the newest answer could not be read, or the wrong answer is older than the newest 1,000). A student who follows the number finds another list.
+      Add to exams' answer-history reader the open mistakes of a student (exerciseId and topicIds), with the same SQL condition as `mistakes()` in exams-repo.ts: one shared condition, not a copy. `open` in all three places comes from it. `repaired` keeps its meaning but leaves out premium exercises the student cannot open. `wrong` stays open and repaired together.
+      The read runs beside `answers` inside the same time limit; when it fails, the answer is as when exams cannot be read. No finding when nothing is open.
+      What stays different: an exercise in a lesson that is offline, which only content knows. Say so in the contract in place of the note on premium.
+      In the same file, `reviewToday` of the dashboard still says that the dashboard shows the first 3; no page does since LRN-69, so remove that sentence. No migration.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/contracts --filter=@qmath/web
+    done_when: "Integration tests give one student a premium mistake without access, an unreadable newest answer, an unpublished exercise and a repaired one, and the count of the insights equals the length of GET /exams/v1/mistakes in each case; another student's mistakes never count; and the contract no longer speaks of the first 3 reviews."
+    deploys_dev: true
+
+  - id: LRN-77
+    title: "Small leftovers of the new dashboard and island pages"
+    wave: 15
+    role: frontend
+    depends_on: [LRN-69]
+    owns_paths:
+      - apps/web/features/island/focus/**
+      - apps/web/components/path/**
+      - apps/web/features/dashboard/**
+      - apps/web/design/check-baseline.json
+      - tests/load/**
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, apps/web/features/island/focus/dock.tsx, apps/web/components/path/lesson-path.tsx, apps/web/features/dashboard/dashboard.css, tests/load/scenarios.js]
+    srs: [FR-ADP-03, FR-GAM-01]
+    adrs: [ADR-0063]
+    description: >
+      (1) `/island` shows the running focus clock twice, in its card and in the corner. The corner clock stays away on `/island`, as the result text does already, and on every other page nothing changes. The room that the page keeps for it at the bottom goes too.
+      (2) `LessonPath` draws two lessons of the next chapter that dashboard.css hides, so they are in the page for nothing. Draw only the name of the next chapter and remove the CSS rule, the preview constant and what nothing uses any more. The dashboard is its only user.
+      (3) The load test still models the old dashboard. Its `dashboard` step makes the calls that the page makes now (read them from the code), and a new step loads `/island` with the insights, which are the most work for the server. Keep the shares of the mix at 1 in total.
+      (4) Remove the entry of dashboard.css from the design baseline: the file has nothing left to excuse.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+      - node --input-type=module --check < tests/load/scenarios.js
+    done_when: "Unit tests show no corner clock on /island and one on /exams while a session runs, the page of the path holds no lesson of the next chapter, the design check passes without the entry, and the load test calls only routes that the dashboard and the island page call today."
+    deploys_dev: true
+
+  - id: LRN-78
+    title: "Shared page heading, card, columns and quiet button, first on the island's own pages"
+    wave: 15
+    role: frontend
+    depends_on: [LRN-77]
+    owns_paths:
+      - apps/web/design/tokens.css
+      - apps/web/design/README.md
+      - apps/web/components/shell/**
+      - apps/web/features/island/progress/**
+      - apps/web/features/island/archive/**
+      - "apps/web/app/[locale]/(app)/island/progress/**"
+      - "apps/web/app/[locale]/(app)/island/map/**"
+      - "apps/web/app/[locale]/(app)/island/review/**"
+      - tests/e2e/journeys/island.spec.ts
+    inputs: [apps/web/design/README.md, docs/architecture/adr/ADR-0060-student-app-design-v2.md, docs/architecture/adr/ADR-0063-insights-on-the-island.md, apps/web/design/tokens.css, apps/web/features/island/archive/review-page.tsx, apps/web/features/lessons/lessons.css]
+    srs: [FR-LRN-01]
+    adrs: [ADR-0060, ADR-0063]
+    description: >
+      The first part of the alignment pass the owner approved. Today a back link has three classes and stands above, below or nowhere, a quiet button has four looks (`qm-inbox-quiet`, `qm-planner-quiet`, `qm-link-button`, a plain button), and `qm-panel` is given the padding of a card in two features.
+      Add the shared pieces, and no more: one component in components/shell for the top of a page (an optional back link above the `h1`); `.qm-back` in tokens.css with the look it has in lessons.css; `.qm-button-quiet`, a button without edge or shadow, 44 px high, for a link and a button; and `.qm-columns`, two equal columns with a gap of 1.5rem from 60rem and one below.
+      Write the rules in design/README.md: `.qm-card` for every block on a page, `.qm-panel` only for long text and exam questions, 1.5rem between blocks, no empty right half from 60rem, text at most 70 characters wide, and that exam questions and practice stay narrow on purpose. Do not touch lessons.css: another session changes it. LRN-92 removes its copy of `.qm-back`.
+      Use the pieces on `/island/progress`, `/island/map` and `/island/review/<week>`. Each has the back link to the island at the top; the map keeps no second one below. The week review is 48rem wide at the left edge: its card takes the width of the page, with the picture or list on one side and the words on the other, and the steps stay in the reading order.
+      Remove the styles that nothing uses any more. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+      - pnpm --filter @qmath/web design:check
+    done_when: "The three island pages have the same top, cards and gaps and no empty right half at 1440 and 1920 px, nothing scrolls sideways at 390 px or at 200 % text, focus and reading order are as before, design/README.md states the rules, and unit and browser tests cover the back link and the steps of the review."
+    deploys_dev: true
+
+  - id: LRN-79
+    title: "Notes, inbox and tutor use the width of the page"
+    wave: 15
+    role: frontend
+    depends_on: [LRN-78]
+    owns_paths:
+      - apps/web/features/notes/**
+      - apps/web/features/inbox/**
+      - apps/web/features/tutor/**
+      - "apps/web/app/[locale]/(app)/notes/**"
+      - "apps/web/app/[locale]/(app)/inbox/**"
+      - "apps/web/app/[locale]/(app)/tutor/**"
+      - apps/web/design/check-baseline.json
+    inputs: [apps/web/design/README.md, docs/architecture/adr/ADR-0060-student-app-design-v2.md, apps/web/features/notes/notes-view.tsx, apps/web/features/inbox/inbox-view.tsx, apps/web/features/tutor/views.tsx]
+    srs: [FR-LRN-01]
+    adrs: [ADR-0060]
+    description: >
+      Alignment pass with the pieces of LRN-78. Notes: two columns of cards from 60rem, in reading order row by row; opening one editor does not stretch its neighbour, and the text of a note stays at 70 characters. The note form on the lesson page (`note.tsx`) keeps its look.
+      Inbox: the list takes the width of the page. In a row the text (at most 70 characters) stands left, and the date, "Open" and "Mark as read" stand right from 60rem and below it on a phone. Its quiet button becomes the shared one.
+      Tutor: from 60rem the conversation is on the left and the question form beside it, and below that as now. It is off at launch: change the layout only, nothing in the requests, and do not switch it on.
+      Each page gets the shared top. The focus after "Show more", "Mark as read" and removing a note goes where it goes today. Lower the entry of notes.css in the design baseline if its fault is gone. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "The three pages have no empty right half at 1440 and 1920 px and one column at 390 px, nothing scrolls sideways at 200 % text, the focus and the read-out messages are as before, and the present unit tests of notes, inbox and tutor pass with new ones for the layout's order."
+    deploys_dev: true
+
+  - id: LRN-80
+    title: "Planner and subscription page in the shared look"
+    wave: 15
+    role: frontend
+    depends_on: [LRN-78]
+    owns_paths:
+      - apps/web/features/planner/**
+      - apps/web/features/study-plan/**
+      - apps/web/features/billing/**
+      - "apps/web/app/[locale]/(app)/planner/**"
+      - "apps/web/app/[locale]/(app)/billing/**"
+    inputs: [apps/web/design/README.md, docs/architecture/adr/ADR-0060-student-app-design-v2.md, apps/web/features/planner/planner-view.tsx, apps/web/features/planner/planner.css, apps/web/features/billing/billing.css]
+    srs: [FR-LRN-01, FR-PLN-01]
+    adrs: [ADR-0060]
+    description: >
+      Alignment pass with the pieces of LRN-78. The planner has two columns already: its panels become cards, `qm-planner-quiet` becomes the shared quiet button, gaps are 1.5rem and the page gets the shared top. The study plan inside a row keeps its width of text and its order.
+      The page of the subscription is 48rem at the left edge: its parts become cards in two columns. Billing is off at launch, so change the layout only and do not switch it on; the public price page keeps its own width.
+      The feature styles that the shared pieces replace go. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "Planner and subscription page have the shared top, cards, gaps and quiet button at every width, adding, editing, planning and removing an item work by keyboard with the focus as before, and their unit tests pass."
+    deploys_dev: true
+
+  - id: LRN-81
+    title: "My mistakes in two columns, and one top on practice and review"
+    wave: 15
+    role: frontend
+    depends_on: [LRN-78, LRN-75]
+    owns_paths:
+      - apps/web/features/mistakes/**
+      - apps/web/features/practice/**
+      - "apps/web/app/[locale]/(app)/mistakes/**"
+      - "apps/web/app/[locale]/(app)/practice/**"
+      - tests/e2e/journeys/review-today.spec.ts
+    inputs: [apps/web/design/README.md, docs/architecture/adr/ADR-0058-solution-on-request-after-a-wrong-answer.md, apps/web/features/mistakes/mistakes-view.tsx, apps/web/features/practice/practice.css, apps/web/features/practice/practice-view.tsx]
+    srs: [FR-LRN-01, FR-ADP-02]
+    adrs: [ADR-0060, ADR-0055]
+    description: >
+      Waits for LRN-75, so that nobody changes the answer field at the same time. Mistakes: the exercises of a topic stand in two columns from 80rem, where each column still has room for a grid of 5 by 5 boxes or the visual editor; below that one column. An exercise that opens its solution does not stretch the one beside it, Tab goes through one exercise after the other, and "Show older mistakes" puts the focus on the first new one as today.
+      Practice and review stay 40rem wide and centred on purpose: one question at a time. They get the shared top with a back link, practice to its course and the review to the island, and "New exercises" becomes the shared quiet button. On a phone the question and "Check answer" still fit on one screen as often as today.
+      Change nothing in features/exercises: when a style there stands in the way, say so in the PR. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+      - pnpm --filter @qmath/web design:check
+    done_when: "At 1440 px a student sees two mistakes side by side and answers each by keyboard in reading order, at 390 px one below the other without sideways scroll, practice and review lead back with one link at the top, and unit tests and the review journey cover it."
+    deploys_dev: true
+
+  - id: LRN-82
+    title: "Exam pages in the shared look, and axe on every signed-in page"
+    wave: 15
+    role: frontend
+    depends_on: [LRN-75, LRN-79, LRN-80, LRN-81]
+    owns_paths:
+      - apps/web/features/exams/**
+      - apps/web/features/readiness/**
+      - "apps/web/app/[locale]/(app)/exams/**"
+      - tests/e2e/journeys/accessibility.spec.ts
+      - tests/e2e/journeys/full-chain.spec.ts
+      - tests/e2e/journeys/student.spec.ts
+    inputs: [apps/web/design/README.md, docs/architecture/adr/ADR-0060-student-app-design-v2.md, apps/web/features/exams/exams.css, apps/web/features/exams/result.tsx, tests/e2e/journeys/accessibility.spec.ts]
+    srs: [FR-LRN-01, FR-EXM-05]
+    adrs: [ADR-0060, ADR-0063]
+    description: >
+      The end of the alignment pass for pages that no other session changes. `/exams`: the shared top, readiness, running exams, the list and "Your exams" as cards with 1.5rem between them and no empty right half at any number of exams.
+      The result has the back link at the top in place of `qm-exam-back` at the bottom; it stays out of the print. A running exam gets no back link, and its questions and the result stay narrow and centred on purpose. Do not change saving, the clock, the submit or the print.
+      Extend the axe run to `/island/progress`, `/mistakes`, `/notes`, `/inbox`, `/planner`, `/practice/review` and `/courses` with made-up data, in both themes. A fault on a page outside the owned paths is reported in the PR with its rule and element, and that page is left out of the run with a note, never the rule switched off.
+      Screenshots at 390, 1024, 1440 and 1920 px, light and dark, in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+      - pnpm --filter @qmath/web design:check
+    done_when: "The exam list has the shared look with one and with many exams, a result leads back from the top and prints as before, an exam in progress works as before, and axe finds no serious fault on the pages in the run."
+    deploys_dev: true
+
+  - id: LRN-83
+    title: "Privacy papers for kind of mistake, confidence and time per exam question"
+    wave: 15
+    role: security
+    owns_paths:
+      - docs/architecture/security/dpia.md
+      - docs/operations/retention.md
+      - docs/operations/launch-checklist.md
+      - apps/web/features/legal/documents.ts
+      - apps/web/features/legal/legal.test.tsx
+    inputs: [docs/architecture/adr/ADR-0065-signals-from-the-student.md, docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/architecture/security/dpia.md, docs/operations/retention.md, docs/architecture/README.md#11.4, docs/architecture/README.md#11.5]
+    srs: [PRV-01, PRV-04, PRV-05]
+    adrs: [ADR-0065, ADR-0063, ADR-0019, ADR-0037]
+    description: >
+      Texts only. No column, route or page that collects a signal may be built before this task is on `main` (LRN-84 and later depend on it).
+      DPIA: add the three signals to P2 (kept with the answer) and P3 (used for findings and next steps), to the data categories and to the retention table: what, why, who sees it (only the student), where it never goes (events, logs, error reports, analytics, admin pages), what a student can take back, and that `LESSON_FIRST` in `recommendation.updated` can come from a signal.
+      Weigh the risks for students under 18: a profile of mistakes, pressure from being timed, and a wrong conclusion from few answers, each with its measure. Write the open questions for the DPO of ADR-0065 into §8. Decide none of them and mark the legal basis as proposed. Section 10 stays empty.
+      retention.md: the fields, the account lifetime as a proposal, and that they go with their attempt. Write down the plan for export and erasure: export names the columns `confidence`, `mistake_kind` and `seen_sec`; erasure needs no step of its own, because the rows go; each storing task proves both.
+      launch-checklist.md: a row "The flag exams.answer-signals is off in production until the DPO has signed the DPIA with the three signals", with how to see it (admin flag list and `client.json`).
+      Privacy page, in Swedish and English: name the signals as optional, say that they are not collected until they are switched on, and that the time per exam question is measured without a tap. Plain words, no promise that ADR-0065 leaves open.
+      Another session has changes to the legal pages that are not on `main` yet: touch only the paragraphs named here, and merge its version when it lands first.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "DPIA, retention table, launch checklist and the privacy page in both languages name the three signals, their purpose, period, export and erasure and that production waits for the DPO; a test checks both languages of the privacy page; and the DPO's questions and signature are still open."
+    deploys_dev: true
+
+  - id: LRN-84
+    title: "One switch for the student's signals, off by default, on page and server"
+    wave: 16
+    role: ts-backend
+    depends_on: [LRN-83, LRN-72]
+    owns_paths:
+      - supabase/migrations/*_admin_answer_signals_flag.sql
+      - supabase/migrations/*_exams_answer_signals_switch.sql
+      - supabase/tests/admin/answer_signals_flag.test.sql
+      - supabase/tests/exams/answer_signals_switch.test.sql
+      - packages/contracts/src/events/**
+      - packages/contracts/test/**
+      - packages/modules/src/admin/domain/**
+      - packages/modules/src/admin/client-config/**
+      - packages/modules/src/admin/api/**
+      - packages/modules/src/exams/events/**
+      - packages/modules/src/exams/answer-signals/**
+      - packages/modules/test/integration/admin/**
+      - packages/modules/test/integration/exams/answer-signals-switch.test.ts
+      - apps/web/components/shell/client-config.ts
+      - apps/web/components/shell/client-config.test.ts
+      - apps/web/components/shell/module-status.tsx
+      - docs/architecture/README.md
+      - docs/architecture/contracts/events.md
+    inputs: [docs/architecture/adr/ADR-0065-signals-from-the-student.md, docs/architecture/README.md#4.5, docs/architecture/contracts/events.md, packages/modules/src/admin/domain/config.ts, packages/modules/src/admin/client-config/index.ts, packages/modules/src/maintenance.ts, apps/web/components/shell/client-config.ts]
+    srs: [PRV-01, FR-ADM-06]
+    adrs: [ADR-0065, ADR-0010]
+    description: >
+      A flag cannot reach a server route today: modules never read `admin.flags`, `client.json` holds `module.*` flags only and `config.deployed` holds only the modules in maintenance. Migrations need a timestamp later than 20270105071000.
+      (1) A migration adds the flag `exams.answer-signals`, `enabled = false`, in every environment, with a description that says it stays off in production until the DPO has signed (launch-checklist.md).
+      (2) `client.json` gets `features: {answerSignals: true}` only while it is on. `config.deployed` gets the additive field `features`, the full list of features that are on, built from a fixed list in code and never from raw flag keys. Add it to events.md as earlier additive fields were added.
+      (3) Exams stores the list in a new column on its `maintenance_state` row, default empty, with the time guard that is there. `answer-signals/index.ts` exports `answerSignalsOn(db)`, cached for 30 s; no row, an older event without the field and a failed read are all off.
+      (4) The web shell exports a hook for it. Here missing or malformed means off, the opposite of the modules, so write a test for each.
+      Nothing uses the switch yet, so no page changes. Never switch it on in a migration, a seed or a script.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/contracts --filter=@qmath/web --filter=@qmath/admin
+    done_when: "On a fresh database the signals are off for the page and for exams; an admin turns the flag on and both see it within the present cache times, and off again; no row, an old event, an out-of-order event, a broken client.json and a failed read all mean off; maintenance works as before; and unit, integration and pgTAP tests prove each. Production is off after the release without anyone doing anything."
+    deploys_dev: true
+
+  - id: LRN-85
+    title: "Exams stores confidence and the kind of mistake with an answer"
+    wave: 16
+    role: ts-backend
+    depends_on: [LRN-84, LRN-76]
+    owns_paths:
+      - supabase/migrations/*_exams_attempt_signals.sql
+      - supabase/tests/exams/attempt_signals.test.sql
+      - packages/modules/src/exams/**
+      - packages/modules/test/integration/exams/**
+      - packages/contracts/openapi/exams.yaml
+      - packages/contracts/src/api/generated/exams.ts
+      - apps/web/app/api/exams/**
+      - tests/e2e/gdpr/**
+      - docs/architecture/README.md
+      - docs/architecture/contracts/api.md
+    inputs: [docs/architecture/adr/ADR-0065-signals-from-the-student.md, docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3, packages/modules/src/exams/api/handlers.ts, packages/modules/src/exams/events/privacy.ts]
+    srs: [FR-EXM-03, PRV-05]
+    adrs: [ADR-0065, ADR-0058]
+    description: >
+      Expand migration, later than 20270105071000: `exams.exercise_attempts` gets nullable `confidence` (`sure`, `unsure`) and `mistake_kind` (`slip`, `method`, `misread`), both checked in SQL, `mistake_kind` only where `correct` is false. No backfill.
+      `POST /v1/exercises/{exerciseId}/attempts` takes an optional `confidence`; another value is `400`. New route `PUT /v1/exercise-attempts/{attemptId}/mistake-kind` with `{kind}`, null to take it back: only the caller's own attempt (`404` otherwise), only a graded wrong one (`409 CONFLICT` for a right, waiting or unreadable one). Sending the same again changes nothing, so it needs no `Idempotency-Key`. Contract first, api.md too.
+      Both values come back with the attempt, so that a page shows them after a reload.
+      While the switch of LRN-84 is off, `confidence` is accepted and dropped without a trace, the new route answers `404`, and responses hold neither value.
+      The export names both columns; the erasure deletes them with their row: prove it. They are not in `exercise.attempted`, any other event, a log line or an error report, and no grade, score or solution rule reads them. The stored idempotent response of the present routes may hold `confidence`; it is exported and erased already.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/contracts --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "With the switch on, a student's confidence and kind of mistake are stored, changed, taken back, exported and erased, and nobody else can read or set them; with it off, which is the case in production until the DPO has signed, a request that carries them leaves nothing in the database; a test compares the events, the log lines and the grade with and without them; and unit, integration and pgTAP tests prove each."
+    deploys_dev: true
+
+  - id: LRN-86
+    title: "Exams stores how long an exam question was on the screen"
+    wave: 16
+    role: ts-backend
+    depends_on: [LRN-85]
+    owns_paths:
+      - supabase/migrations/*_exams_item_seen_sec.sql
+      - supabase/tests/exams/item_seen_sec.test.sql
+      - packages/modules/src/exams/**
+      - packages/modules/test/integration/exams/**
+      - packages/contracts/openapi/exams.yaml
+      - packages/contracts/src/api/generated/exams.ts
+      - docs/architecture/README.md
+      - docs/architecture/contracts/api.md
+    inputs: [docs/architecture/adr/ADR-0065-signals-from-the-student.md, docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3, packages/modules/src/exams/api/handlers.ts, packages/modules/src/exams/events/privacy.ts]
+    srs: [FR-EXM-05, PRV-05]
+    adrs: [ADR-0065]
+    description: >
+      Expand migration, later than that of LRN-85: `exams.attempt_items` gets nullable `seen_sec`, 0 or more; null is not measured.
+      `PUT /v1/exams/{attemptId}/answers/{questionId}` takes an optional `seenSec`, the total for this question so far. The server keeps the larger of the stored and the sent value, so a late, repeated or second-tab save never lowers it, and clamps it to the length of the exam; what is not a number is `400`. A refused save (`409`) stores nothing.
+      `GET /v1/exams/{attemptId}` gives the stored values back, so that a reload counts on, and the review gives them per question. Absent when not measured. Contract and api.md in the same PR.
+      While the switch is off, `seenSec` is accepted and dropped, and no response has it. Export names the column, erasure deletes the row. It is in no event (`exam.submitted` and `exam.graded` keep their fields), log or error report, and never changes a score, the deadline or `passed`.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/contracts --filter=@qmath/web
+    done_when: "With the switch on the seconds of a question grow, never fall, survive a reload, come back in the review, are exported and erased; with it off, as in production until the DPO has signed, nothing is stored even when a request has them; an autosave without the field works as today; and unit, integration and pgTAP tests prove each."
+    deploys_dev: true
+
+  - id: LRN-87
+    title: "Students say how sure they are and what went wrong, if they like"
+    wave: 16
+    role: frontend
+    depends_on: [LRN-85, LRN-81]
+    owns_paths:
+      - apps/web/features/exercises/**
+      - apps/web/features/practice/**
+      - apps/web/features/mistakes/**
+      - tests/e2e/journeys/question-types.spec.ts
+      - tests/e2e/support/**
+    inputs: [docs/architecture/adr/ADR-0065-signals-from-the-student.md, docs/architecture/contracts/api.md#4.3, docs/plans/insights/prototype.html, apps/web/features/exercises/views.tsx, apps/web/design/README.md]
+    srs: [FR-LRN-01, FR-EXM-03]
+    adrs: [ADR-0065, ADR-0058, ADR-0060]
+    description: >
+      Only while the switch of LRN-84 is on; else the pages are as today, also while the configuration is loading or cannot be read, and nothing moves when it arrives.
+      Above "Check answer": "How sure are you?" with "Sure" and "Unsure", nothing chosen beforehand, and a second press takes it back. "Check answer" never waits for it, and Enter in the answer field still sends. It is empty again for the next try.
+      After a wrong answer, in the feedback and after the author's text: "What happened?" with "A slip", "I did not know the method" and "I misread the question", and the word "optional". One tap saves it, shows the choice and can be changed or taken back. Not for a right, waiting or unreadable answer. It never hides or delays "Try again", "Show the solution" or "Next".
+      When saving fails, the choice goes back and one short line says so; practice goes on. Show the stored choice after a reload on a lesson page. Keep neither value in the browser's storage: the privacy page lists what is stored there.
+      Same in lessons, practice, the review and my mistakes, because they share the exercise. Not in exams. Words without blame, in Swedish and English; targets of 44 px; names and states for screen readers; the choice is not shown by colour alone.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "With the switch on, a student answers with and without either question by keyboard only and by touch at 390 px, in both languages, and changes and takes back a choice; with it off, as in production until the DPO has signed, neither question is in the page and no request has the fields; unit and browser tests cover both, and axe finds no serious fault."
+    deploys_dev: true
+
+  - id: LRN-88
+    title: "An exam counts the time per question and the review shows it"
+    wave: 16
+    role: frontend
+    depends_on: [LRN-86, LRN-82]
+    owns_paths:
+      - apps/web/features/exams/**
+      - tests/e2e/journeys/student.spec.ts
+      - tests/e2e/journeys/full-chain.spec.ts
+    inputs: [docs/architecture/adr/ADR-0065-signals-from-the-student.md, docs/architecture/contracts/api.md#4.3, apps/web/features/exams/attempt.tsx, apps/web/features/exams/attempt-session.ts, apps/web/features/exams/review.tsx]
+    srs: [FR-EXM-05]
+    adrs: [ADR-0065]
+    description: >
+      Only while the switch of LRN-84 is on; else nothing is counted, sent or shown. All questions of an exam stand on one page, so one question counts at a time: the one with the focus, else the one that fills most of the screen. Count only while the page is visible, and stop when the student has neither scrolled, typed nor pressed anything for 2 minutes.
+      Send the total with the present autosave. When a student comes back to an answered question and reads on, send the new total once on leaving it, with the same answer and its own typing time, so that it never replaces a newer answer from another tab. A question never answered has no save and stays unmeasured. Go on from the server's value after a reload.
+      The clock, saving, the retries, the submit at the deadline and the warnings about unsaved answers work as before; a failed count never shows as an unsaved answer and never blocks the submit.
+      During the exam no time per question is shown: it would press. In the review each question has "About 4 min" beside its points, rounded, without a verdict, and none where it was not measured.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "Tests with a fake clock prove the count for scrolling, focus, a hidden tab, a pause and a reload, and that two tabs never lose an answer; the review shows the time per question; with the switch off, as in production until the DPO has signed, no request has the field and the pages are as today; and the exam journeys pass."
+    deploys_dev: true
+
+  - id: LRN-89
+    title: "Insights from confidence, kind of mistake and exam time"
+    wave: 16
+    role: ts-backend
+    depends_on: [LRN-86]
+    owns_paths:
+      - packages/modules/src/exams/answer-history/**
+      - packages/modules/src/adaptive/engine/insights.ts
+      - packages/modules/src/adaptive/engine/insights.test.ts
+      - packages/modules/src/adaptive/api/**
+      - packages/modules/test/integration/exams/answer-history.test.ts
+      - packages/modules/test/integration/adaptive/**
+      - packages/contracts/openapi/adaptive.yaml
+      - packages/contracts/src/api/generated/adaptive.ts
+      - apps/web/app/api/adaptive/**
+      - docs/architecture/README.md
+      - docs/architecture/contracts/api.md
+    inputs: [docs/architecture/adr/ADR-0065-signals-from-the-student.md, docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.6, packages/modules/src/adaptive/engine/insights.ts]
+    srs: [FR-ADP-01, FR-ADP-03]
+    adrs: [ADR-0065, ADR-0063]
+    description: >
+      Exams' answer-history reader gives `confidence` and `mistakeKind` with each answer, and the seconds per question of the newest finished exam with its attemptId and the place of each question. While the switch is off it gives none of them, also when old rows hold some.
+      `GET /api/adaptive/v1/insights` gets three facts, plain counts without a claim, additive in the contract: `SURE_BUT_WRONG` (the topic with most first tries that were sure and wrong, from 10 answers with a confidence and 3 of them in that topic), `MISTAKE_KIND` (the most common kind, from 10 wrong answers with a kind and a clear lead over the next), and `EXAM_TIME` (up to 3 questions of the newest finished exam that took most time, only when at least half of its questions were measured).
+      They come after the present findings in the fixed order, and at most three findings show, as ADR-0063 says. An answer without a signal is never counted as unsure or as another kind. The numbers of the present findings do not change.
+      The reads share the time limit of the present one. No signal is stored in adaptive, logged or sent on. Unit tests for each limit from both sides, on made-up students.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/contracts --filter=@qmath/web
+    done_when: "Tests show each fact from enough answers and none one answer below its limit, the same response as today for a student without signals and for everybody while the switch is off, as in production until the DPO has signed, and never another student's data."
+    deploys_dev: true
+
+  - id: LRN-90
+    title: "The island page shows the findings from the student's own signals"
+    wave: 16
+    role: frontend
+    depends_on: [LRN-89, LRN-87]
+    owns_paths:
+      - apps/web/features/island/insights/**
+      - tests/e2e/journeys/island.spec.ts
+    inputs: [docs/architecture/adr/ADR-0065-signals-from-the-student.md, docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/plans/insights/prototype.html, docs/architecture/contracts/api.md#4.6, apps/web/features/island/insights/insights.tsx]
+    srs: [FR-ADP-03]
+    adrs: [ADR-0065, ADR-0063]
+    description: >
+      Show the three facts of LRN-89 with the present cards, each with its number, "from N answers" and one action: sure but wrong leads to the lesson of the topic, the kind of mistake to the lesson after "did not know the method" and to my mistakes after a slip or a misread question, and exam time to the review of that exam.
+      The page shows facts only as the first finding today and leaves them out behind "Show more"; there these three stand with the numbers, each only when it is given.
+      Words in Swedish and English that count and never judge: "You were sure and it was wrong 4 times in Integrals", not "You overrate yourself". No comparison with others and no red. The page is as today when none of them comes, and an unknown code still shows nothing.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "A student with enough signals sees each fact with its count and one action that leads to the right place, at 390 and 1440 px in both languages; a student without them, and every student in production until the DPO has signed, sees the page of today; and unit and browser tests cover both."
+    deploys_dev: true
+
+  - id: LRN-91
+    title: "Next steps and practice use the kind of mistake and confidence"
+    wave: 16
+    role: ts-backend
+    depends_on: [LRN-89]
+    owns_paths:
+      - packages/modules/src/adaptive/**
+      - packages/modules/test/integration/adaptive/**
+      - apps/web/app/api/adaptive/**
+      - apps/web/app/api/internal/consumers/adaptive/**
+      - apps/web/app/api/internal/jobs/**
+      - docs/architecture/README.md
+      - docs/architecture/contracts/api.md
+    inputs: [docs/architecture/adr/ADR-0065-signals-from-the-student.md, docs/architecture/README.md#5.6, packages/modules/src/adaptive/engine/ranking.ts, packages/modules/src/adaptive/engine/recommendations.ts, packages/modules/src/adaptive/engine/review.ts, packages/modules/src/adaptive/domain/learner.ts]
+    srs: [FR-ADP-01, FR-ADP-02]
+    adrs: [ADR-0065, ADR-0055, ADR-0063]
+    description: >
+      More input for the ranking that is there, no second one. One pure function turns the student's answers from exams' reader into three values per topic, and `rankRecommendations`, `selectPracticeItems` and `reviewDate` take them as an optional input. Without it their result is the same as today, item by item.
+      (1) `method` in two of the last three wrong answers with a kind: a weak topic gets the present reason `LESSON_FIRST`; `EARLIER_TOPIC` still wins. No new reason code.
+      (2) `slip`: the wrong answers marked so among the latest misses do not count towards the two misses in a row, so practice and next steps stay at the student's level and offer a similar exercise, not an easier one.
+      (3) Right but unsure: when every right answer of the topic's last practice day was unsure, the wait until the review is half as long, at least one day. A failed day keeps its rule.
+      `adaptive.mastery` with its `misses`, the answers that count as evidence, the exam readiness and the insights do not change, and adaptive stores no signal.
+      Read the signals before the transaction of the consumer and the nightly job, with a limit of 1.5 s, and log a failure without the user's ID. A slow or closed exams must never delay a message, send it back to the queue or fail a practice set: then rank without signals. The nightly job reads only students it ranks again. Every place that shows a review date uses the same one.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web
+    done_when: "Tests show each of the three rules and its limit, the same order as today without signals, with the switch off (as in production until the DPO has signed) and when exams fails or is slow, unchanged mastery rows and no signal in recommendation.updated beyond the present reason code; and the dashboard, the island and the review name the same review date."
+    deploys_dev: true
+
+  - id: LRN-92
+    title: "Courses, lesson and formula pages in the shared look"
+    wave: 17
+    role: frontend
+    depends_on: [LRN-82, LRN-88, LRN-90, LRN-91]
+    owns_paths:
+      - apps/web/features/lessons/**
+      - apps/web/features/formulas/**
+      - apps/web/features/search/**
+      - "apps/web/app/[locale]/(app)/courses/**"
+      - tests/e2e/journeys/lesson-progress.spec.ts
+    inputs: [apps/web/design/README.md, docs/architecture/adr/ADR-0060-student-app-design-v2.md, apps/web/features/lessons/views.tsx, apps/web/features/lessons/lessons.css, apps/web/features/formulas/views.tsx]
+    srs: [FR-LRN-01]
+    adrs: [ADR-0060]
+    description: >
+      Do not start before the owner or the driver has confirmed that the other session's work on the courses and lesson pages is on `main`: it was not committed on 2026-12-30. Without that, stop and ask.
+      The rest of the alignment pass, on the code as it is then. Courses, course and formulas get the shared top, cards, gaps and quiet button; the link to the notes stops looking like a second back link. The copy of `.qm-back` in lessons.css goes.
+      Lesson: the card has no empty right side on a wide screen, while its text stays at 70 characters: widgets, tables, long formulas and exercises may use the whole card, and the text stands in line with them. The list of the course stays beside it.
+      A lesson must still render with every backend down, nothing may move while the student reads, and the printed formula sheet stays as it is. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+      - pnpm --filter @qmath/web design:check
+    done_when: "The course, lesson and formula pages have the shared top, cards and gaps, a lesson at 1440 and 1920 px has no empty half and no line of text over 70 characters, it renders with every API blocked, and the unit tests and the lesson journey pass."
+    deploys_dev: true
+
+  - id: LRN-93
+    title: "Account and legal pages in the shared look"
+    wave: 17
+    role: frontend
+    depends_on: [LRN-82, LRN-83, LRN-88, LRN-90, LRN-91]
+    owns_paths:
+      - apps/web/features/account/**
+      - apps/web/features/legal/**
+      - "apps/web/app/[locale]/(app)/account/**"
+    inputs: [apps/web/design/README.md, docs/architecture/adr/ADR-0060-student-app-design-v2.md, apps/web/features/account/account.css, apps/web/features/legal/view.tsx]
+    srs: [FR-LRN-01, PRV-05]
+    adrs: [ADR-0060]
+    description: >
+      Do not start before the owner or the driver has confirmed that the other session's work on the account and legal pages is on `main`: it was not committed on 2026-12-30. Without that, stop and ask.
+      The rest of the alignment pass, on the code as it is then. Account: the shared top, cards and quiet button, and the settings in two columns from 60rem. The forms for signing in and up share account.css and keep their look.
+      Legal pages: layout only, not one word of the text, with lines of at most 70 characters; they are public and keep their public width. The button for deleting the account does not come closer to a harmless one. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "The account page has the shared top, cards and gaps and no empty right half at 1440 px, export, deletion, consent and two-factor sign-in work by keyboard as before, the sign-in pages look the same, and the texts of the legal pages are unchanged."
+    deploys_dev: true
