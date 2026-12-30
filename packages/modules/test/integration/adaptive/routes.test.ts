@@ -434,6 +434,7 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       expect(status).toBe(200);
       expect(contractErrors('Insights', body)).toEqual([]);
       const none = { firstTries: 0, right: 0, groups: [] };
+      const lastPractisedOn = new Date(noon).toISOString().slice(0, 10);
       expect(body).toEqual({
         answersAvailable: true,
         firstTries: 2,
@@ -442,9 +443,9 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
         mistakes: { open: 1, repaired: 0 },
         reviewToday: [{ topicId: T1, courseId: COURSE, exerciseIds: [E3, E1] }],
         topics: [
-          { topicId: T1, mastery: expect.any(Number), reviewOn: new Date(noon + DAY).toISOString().slice(0, 10), answers: 1, firstTries: 1, right: 0, rightWithHint: 0, lastFive: [false] },
-          { topicId: T2, mastery: expect.any(Number), reviewOn: expect.any(String), answers: 2, firstTries: 1, right: 1, rightWithHint: 1, lastFive: [true, true] },
-          { topicId: T3, mastery: 0.3, answers: 0, firstTries: 0, right: 0, rightWithHint: 0, lastFive: [] },
+          { topicId: T1, mastery: expect.any(Number), reviewOn: new Date(noon + DAY).toISOString().slice(0, 10), lastPractisedOn, answers: 1, firstTries: 1, right: 0, rightWithHint: 0, mistakes: { open: 1, repaired: 0 }, lastFive: [false] },
+          { topicId: T2, mastery: expect.any(Number), reviewOn: expect.any(String), lastPractisedOn, answers: 2, firstTries: 1, right: 1, rightWithHint: 1, mistakes: { open: 0, repaired: 0 }, lastFive: [true, true] },
+          { topicId: T3, mastery: 0.3, answers: 0, firstTries: 0, right: 0, rightWithHint: 0, mistakes: { open: 0, repaired: 0 }, lastFive: [] },
         ],
       });
       // B's token with A's auth user as sub, and A's ID in the query: still B, who has nothing.

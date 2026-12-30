@@ -109,8 +109,19 @@ interface Measures {
   tooFast: Gap;
   fastWrong: string[];
   hints: { right: number; withHint: number; topicId: string | undefined };
-  mistakes: { wrong: number; repaired: number };
+  mistakes: Mistakes;
 }
+
+/** `wrong` counts the exercises answered wrong at least once, `repaired` those of them that are right now. */
+interface Mistakes { wrong: number; repaired: number }
+
+/** The latest answer decides, as on /mistakes. */
+function countMistakes(rows: readonly Row[]): Mistakes {
+  const wrong = [...groupBy(rows, (r) => r.exerciseId).values()].filter((own) => own.some((r) => !r.correct));
+  return { wrong: wrong.length, repaired: wrong.filter((own) => own.at(-1)?.correct).length };
+}
+
+const openAndRepaired = ({ wrong, repaired }: Mistakes) => ({ open: wrong - repaired, repaired });
 
 export function measure(rows: readonly Row[]): Measures {
   const tries = rows.filter((r) => r.first);
@@ -136,7 +147,6 @@ export function measure(rows: readonly Row[]): Measures {
 
   const rightTries = tries.filter((r) => r.correct).slice(-LIMITS.hintWindow);
   const hinted = rightTries.filter((r) => r.hintsUsed > 0);
-  const byExercise = [...groupBy(rows, (r) => r.exerciseId).values()].filter((own) => own.some((r) => !r.correct));
   return {
     firstTries: tries.length,
     improving,
@@ -148,8 +158,7 @@ export function measure(rows: readonly Row[]): Measures {
       right: rightTries.length, withHint: hinted.length,
       topicId: [...groupBy(hinted.flatMap((r) => r.topicIds), (t) => t)].sort((a, b) => b[1].length - a[1].length)[0]?.[0],
     },
-    // The latest answer decides, as on /mistakes.
-    mistakes: { wrong: byExercise.length, repaired: byExercise.filter((own) => own.at(-1)?.correct).length },
+    mistakes: countMistakes(rows),
   };
 }
 
@@ -199,9 +208,9 @@ function findingsOf(m: Measures, due: readonly string[]): Finding[] {
 }
 
 /** The counts of the page beside the findings: readable answers only. */
-interface TopicCounts { answers: number; firstTries: number; right: number; rightWithHint: number; lastFive: boolean[] }
+interface TopicCounts { answers: number; firstTries: number; right: number; rightWithHint: number; mistakes: { open: number; repaired: number }; lastFive: boolean[] }
 
-export const NO_ANSWERS: TopicCounts = { answers: 0, firstTries: 0, right: 0, rightWithHint: 0, lastFive: [] };
+export const NO_ANSWERS: TopicCounts = { answers: 0, firstTries: 0, right: 0, rightWithHint: 0, mistakes: { open: 0, repaired: 0 }, lastFive: [] };
 
 function countTopic(own: readonly Row[]): TopicCounts {
   const tries = own.filter((r) => r.first);
@@ -209,6 +218,7 @@ function countTopic(own: readonly Row[]): TopicCounts {
   return {
     answers: own.length, firstTries: tries.length, right: right.length,
     rightWithHint: right.filter((r) => r.hintsUsed > 0).length,
+    mistakes: openAndRepaired(countMistakes(own)),
     lastFive: own.slice(-5).map((r) => r.correct),
   };
 }
@@ -231,7 +241,7 @@ export function insights(answers: readonly Answer[], due: readonly string[]) {
     firstTries: m.firstTries,
     findings: findingsOf(m, due),
     levels: DIFFICULTY_LEVELS.map((d) => countLevel(d, rows)),
-    mistakes: { open: m.mistakes.wrong - m.mistakes.repaired, repaired: m.mistakes.repaired },
+    mistakes: openAndRepaired(m.mistakes),
     topics: new Map([...byTopic].map(([topicId, own]) => [topicId, countTopic(own.map((r) => r.row))])),
   };
 }

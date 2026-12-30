@@ -206,9 +206,12 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
   /** Computed on request and never stored (ADR-0063). Without the answers of exams it holds what adaptive knows itself. */
   const getInsights: AdaptiveHandler = async (request, ctx) => {
     const c = await caller(request);
-    const { mastery, reviewOn } = await deps.db.run(c.student, async (tx) => {
+    const { mastery, reviewOn, practised } = await deps.db.run(c.student, async (tx) => {
       const mastery = (await repo.mastery(tx, c.uid, undefined)).map(toMastery);
-      return { mastery, reviewOn: reviewDates(await repo.practiceDays(tx, c.uid), new Map(mastery.map((t) => [t.topicId, t.mastery]))) };
+      const days = await repo.practiceDays(tx, c.uid);
+      const practised = new Map<string, string>();
+      for (const d of days) if (d.day > (practised.get(d.topic_id) ?? '')) practised.set(d.topic_id, d.day);
+      return { mastery, reviewOn: reviewDates(days, new Map(mastery.map((t) => [t.topicId, t.mastery]))), practised };
     });
     const due = await reviewToday(reviewOn);
     const answers = await inTime(deps.answers(c.uid), 'the answers').catch((error: unknown) => {
@@ -216,8 +219,8 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
       return undefined;
     });
     const topics = mastery.map((t) => {
-      const on = reviewOn.get(t.topicId);
-      return { ...t, ...(on === undefined ? {} : { reviewOn: on }) };
+      const [on, last] = [reviewOn.get(t.topicId), practised.get(t.topicId)];
+      return { ...t, ...(on === undefined || last === undefined ? {} : { reviewOn: on, lastPractisedOn: last }) };
     });
     if (answers === undefined) return ok({ answersAvailable: false, findings: [], reviewToday: due, topics });
     const levels = await deps.db.run(system, (tx) => repo.exerciseLevels(tx, [...new Set(answers.map((a) => a.exerciseId))]));

@@ -219,6 +219,11 @@ export interface components {
             /** @description First tries that were right. */
             right: number;
         };
+        /** @description Exercises answered wrong at least once: open while the latest answer is wrong, repaired when it is right. */
+        InsightMistakes: {
+            open: number;
+            repaired: number;
+        };
         InsightOpenMistakes: {
             /** @constant */
             code: "OPEN_MISTAKES";
@@ -247,11 +252,7 @@ export interface components {
             firstTries?: number;
             /** @description Easy, medium, hard. An exercise without a level counts as medium. */
             levels?: components["schemas"]["InsightLevel"][];
-            /** @description Exercises answered wrong at least once, by their latest answer. */
-            mistakes?: {
-                open: number;
-                repaired: number;
-            };
+            mistakes?: components["schemas"]["InsightMistakes"];
             /** @description As in Dashboard. */
             reviewToday: components["schemas"]["ReviewTopic"][];
             /** @description Every topic with a mastery value, by topicId. */
@@ -263,8 +264,14 @@ export interface components {
             firstTries?: number;
             /** @description Right or wrong for the last answers, repeats too, oldest first. */
             lastFive?: boolean[];
+            /**
+             * Format: date
+             * @description The last date the topic was practised, in an exercise or a graded exam (Europe/Stockholm). Absent when reviewOn is.
+             */
+            lastPractisedOn?: string;
             /** @description A topic never practised has the starting value 0.3: it is not weak. See reviewOn. */
             mastery: number;
+            mistakes?: components["schemas"]["InsightMistakes"];
             /**
              * Format: date
              * @description When the topic returns for review (Europe/Stockholm); past or today when due. Absent for a topic never practised, one the student only read about.

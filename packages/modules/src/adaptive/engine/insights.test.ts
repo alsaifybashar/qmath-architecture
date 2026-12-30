@@ -203,7 +203,7 @@ describe('insights', () => {
     expect(toRows(answers).map((r) => [r.first, r.daysSince])).toEqual([[false, 20]]);
     const { firstTries, mistakes, topics } = insights(answers, []);
     expect({ firstTries, mistakes }).toEqual({ firstTries: 0, mistakes: { open: 0, repaired: 0 } });
-    expect(topics.get('t')).toEqual({ answers: 1, firstTries: 0, right: 0, rightWithHint: 0, lastFive: [true] });
+    expect(topics.get('t')).toEqual({ answers: 1, firstTries: 0, right: 0, rightWithHint: 0, mistakes: { open: 0, repaired: 0 }, lastFive: [true] });
   });
 
   it('counts a repeat as no first try when the history is cut before the first one', () => {
@@ -221,8 +221,8 @@ describe('insights', () => {
     ];
     const { topics, mistakes } = insights(answers.toReversed(), []);
     expect(topics).toEqual(new Map([
-      ['t', { answers: 6, firstTries: 5, right: 3, rightWithHint: 1, lastFive: [true, true, false, true, true] }],
-      ['u', { answers: 1, firstTries: 1, right: 1, rightWithHint: 1, lastFive: [true] }],
+      ['t', { answers: 6, firstTries: 5, right: 3, rightWithHint: 1, mistakes: { open: 1, repaired: 1 }, lastFive: [true, true, false, true, true] }],
+      ['u', { answers: 1, firstTries: 1, right: 1, rightWithHint: 1, mistakes: { open: 0, repaired: 0 }, lastFive: [true] }],
     ]));
     expect(mistakes).toEqual({ open: 1, repaired: 1 });
   });

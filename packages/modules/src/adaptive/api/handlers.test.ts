@@ -249,7 +249,7 @@ describe('GET /v1/insights', () => {
   const READ_ABOUT = '01JF9A00000000000000000006';
   /** TOPIC was practised and is due since 9 December, READ_ABOUT only read about. */
   const state: Responder = (text) => {
-    if (text.includes('adaptive.practice_days')) return [{ topic_id: TOPIC, day: '2026-12-08', failed: true }];
+    if (text.includes('adaptive.practice_days')) return ['2026-12-08', '2026-12-05'].map((day) => ({ topic_id: TOPIC, day, failed: true }));
     if (text.includes('adaptive.mastery')) return [{ topic_id: TOPIC, mastery: '0.2000' }, { topic_id: READ_ABOUT, mastery: '0.3000' }];
     if (text.includes('unnest')) return [{ topic_id: TOPIC, course_id: COURSE, exercise_ids: [ITEM] }];
     if (text.includes('difficulty is not null')) return [{ item_id: exercise(0), difficulty: 'hard' }];
@@ -263,7 +263,7 @@ describe('GET /v1/insights', () => {
       correct: i > 0, durationSec: 60, hintsUsed: i === 1 ? 1 : 0, attemptNo: 1,
     })).reverse();
   const held = { reviewToday: [{ topicId: TOPIC, courseId: COURSE, exerciseIds: [ITEM] }] };
-  const partial = { answersAvailable: false, findings: [], ...held, topics: [{ topicId: TOPIC, mastery: 0.2, reviewOn: '2026-12-09' }, { topicId: READ_ABOUT, mastery: 0.3 }] };
+  const partial = { answersAvailable: false, findings: [], ...held, topics: [{ topicId: TOPIC, mastery: 0.2, reviewOn: '2026-12-09', lastPractisedOn: '2026-12-08' }, { topicId: READ_ABOUT, mastery: 0.3 }] };
 
   it('counts the answers of the user of the token, whoever the request names', async () => {
     const asked: string[] = [];
@@ -283,9 +283,9 @@ describe('GET /v1/insights', () => {
       mistakes: { open: 1, repaired: 0 },
       ...held,
       topics: [
-        { topicId: TOPIC, mastery: 0.2, reviewOn: '2026-12-09', answers: 12, firstTries: 12, right: 11, rightWithHint: 1, lastFive: [true, true, true, true, true] },
-        // Mastery 0.3 is only the starting value: no answers and no review date.
-        { topicId: READ_ABOUT, mastery: 0.3, answers: 0, firstTries: 0, right: 0, rightWithHint: 0, lastFive: [] },
+        { topicId: TOPIC, mastery: 0.2, reviewOn: '2026-12-09', lastPractisedOn: '2026-12-08', answers: 12, firstTries: 12, right: 11, rightWithHint: 1, mistakes: { open: 1, repaired: 0 }, lastFive: [true, true, true, true, true] },
+        // Mastery 0.3 is only the starting value: no answers and no dates.
+        { topicId: READ_ABOUT, mastery: 0.3, answers: 0, firstTries: 0, right: 0, rightWithHint: 0, mistakes: { open: 0, repaired: 0 }, lastFive: [] },
       ],
     });
     expect(asked).toEqual([USER]);

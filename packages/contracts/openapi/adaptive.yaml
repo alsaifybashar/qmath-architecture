@@ -140,15 +140,16 @@ components:
         findings: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/InsightFinding' }, description: 'In a fixed order, claims before facts. A claim is a pattern that passed its test; say "goes together with", never a cause.' }
         firstTries: { type: integer, minimum: 0, description: 'Exercises whose first answer is among the counted ones. Facts are shown from 10.' }
         levels: { type: array, minItems: 3, maxItems: 3, items: { $ref: '#/components/schemas/InsightLevel' }, description: 'Easy, medium, hard. An exercise without a level counts as medium.' }
-        mistakes:
-          type: object
-          required: [open, repaired]
-          description: 'Exercises answered wrong at least once, by their latest answer.'
-          properties:
-            open: { type: integer, minimum: 0 }
-            repaired: { type: integer, minimum: 0 }
+        mistakes: { $ref: '#/components/schemas/InsightMistakes' }
         reviewToday: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/ReviewTopic' }, description: 'As in Dashboard.' }
         topics: { type: array, items: { $ref: '#/components/schemas/InsightTopic' }, description: 'Every topic with a mastery value, by topicId.' }
+    InsightMistakes:
+      type: object
+      required: [open, repaired]
+      description: 'Exercises answered wrong at least once: open while the latest answer is wrong, repaired when it is right.'
+      properties:
+        open: { type: integer, minimum: 0 }
+        repaired: { type: integer, minimum: 0 }
     InsightFinding:
       oneOf:
         - $ref: '#/components/schemas/InsightComparison'
@@ -215,10 +216,12 @@ components:
         topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
         mastery: { type: number, minimum: 0, maximum: 1, description: 'A topic never practised has the starting value 0.3: it is not weak. See reviewOn.' }
         reviewOn: { type: string, format: date, description: 'When the topic returns for review (Europe/Stockholm); past or today when due. Absent for a topic never practised, one the student only read about.' }
+        lastPractisedOn: { type: string, format: date, description: 'The last date the topic was practised, in an exercise or a graded exam (Europe/Stockholm). Absent when reviewOn is.' }
         answers: { type: integer, minimum: 0, description: 'Exercise answers counted here. 0 with a reviewOn: practised in an exam, or with no readable answer among the newest 1,000.' }
         firstTries: { type: integer, minimum: 0 }
         right: { type: integer, minimum: 0, description: 'First tries that were right.' }
         rightWithHint: { type: integer, minimum: 0, description: 'Of right, those with a hint.' }
+        mistakes: { $ref: '#/components/schemas/InsightMistakes' }
         lastFive: { type: array, maxItems: 5, items: { type: boolean }, description: 'Right or wrong for the last answers, repeats too, oldest first.' }
     ProgressPoint:
       type: object
