@@ -5,7 +5,7 @@ A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR
 ## Themes
 
 - Light and dark are one design: same layout, shapes and hues, only the lightness of the tokens differs. A student picks `light`, `dark` or `system` (profile field `theme`). The choice is the cookie `qm-theme`, read in `app/layout.tsx` and set as `data-theme` on `<html>`, so there is no flash.
-- The default is `DEFAULT_THEME` in `theme.ts`: `dark` until every page uses tokens only, then `light`.
+- The default is `DEFAULT_THEME` in `theme.ts`: `light`.
 - A colour exists only as a token inside a `/* theme: … */` block of `tokens.css`. `contrast.test.ts` reads those blocks, so a new colour for text or a control edge is added there first, in both themes.
 
 ## Rules
@@ -14,9 +14,11 @@ A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR
 - **Violet blocks** are for the landing page only (`.qm-home-band`): one around the sample question and one that closes the page. Text and focus rings on them use `--qm-primary-text`, the only colour tested on violet.
 - **Contrast.** Text 4.5:1, control edges and focus rings 3:1, in both themes (tested).
 - **Spacing** on the 4/8 px scale (`--qm-space-*`). Hero, question and result screens are centred on one axis; cards have the same padding on all sides; siblings have equal gaps.
+- **Page width.** Signed-in pages (`/dashboard`, `/courses` and the rest of `app/[locale]/(app)`) share one width, `--qm-page` (112rem, menu included), so the edges of the header, the content and the footer are the same on each of them. Public pages are 90rem. Paragraphs and lists of text are at most `70ch` wide.
+- **Menu.** From 72rem the menu is a rail of icons at the left edge of the screen, under the logo. It opens over the page on hover and keyboard focus, and the page does not move. The content is centred in the room beside it, and the consent banner stands clear of the open menu. Below 72rem the menu is tabs along the bottom (`components/shell/shell.css`).
 - **Shapes.** Cards `--qm-radius-lg` (16 px) with a 2 px `--qm-hairline` border, controls `--qm-radius` (12 px). No glass, no blur, no shadows on cards.
 - **Chunky buttons.** The face sits on a 4 px edge that flattens when pressed. `.qm-button` and `button[type=submit]` are primary; `.qm-button-secondary` and a plain `<button>` are quiet; a disabled button is flat.
-- **Type.** Nunito (variable, 400–900): 800 for headings and buttons, 600–700 for text. Nothing smaller than `--qm-text-sm`, except labels inside charts (13 px). Maths keeps its own rendering.
+- **Type.** Overlock in the weights 400, 700 and 900. A weight of 800 shows as 900, and 600 as 700. Nothing smaller than `--qm-text-sm`, except labels inside charts (13 px). Maths keeps its own rendering.
 - **Shared pieces:** `.qm-card`, `.qm-panel`, `.qm-number`, `.qm-notice`, `.qm-button`, `.qm-actions`, and a native `<progress>` for every meter (`--qm-meter: var(--qm-good)` for done, `var(--qm-accent)` for time or XP).
 - **Touch targets** are at least 44 px high.
 - **Motion** is short, says something (right, done, start here) and stops under `prefers-reduced-motion`. Nothing moves for more than 5 seconds, and a wrong answer never moves.
