@@ -88,6 +88,13 @@ describe('the progress page', () => {
     expect(text()).toContain('2028');
   });
 
+  it.each(['en', 'sv'] as const)('has the link back to the island above the heading (%s)', async (locale) => {
+    const m = progressMessages(locale);
+    await show(locale);
+    expect([...(document.body.firstElementChild?.children ?? [])].slice(0, 2).map((e) => [e.tagName, e.textContent])).toEqual([['P', m.back], ['H1', m.heading]]);
+    expect(document.querySelector('.qm-back a')?.getAttribute('href')).toBe(`/${locale}/island`);
+  });
+
   it('switches the heatmap between XP and focus time', async () => {
     const m = progressMessages('en');
     await show();

@@ -1,9 +1,8 @@
 .qm-map,
-.qm-map-sea {
+.qm-week {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-6);
-  align-content: start;
-  min-width: 0;
 }
 
 .qm-map-labels span {
@@ -26,28 +25,18 @@
   cursor: pointer;
 }
 
-.qm-map-sea > p {
-  margin: 0;
-}
-
 /* Below the newest island, where the sea ends. */
 .qm-map .qm-island-tools {
   top: auto;
   bottom: var(--qm-space-4);
 }
 
-.qm-review {
-  display: grid;
-  gap: var(--qm-space-6);
-  max-width: 48rem;
+/* The words stand beside the middle of the picture. */
+.qm-week .qm-columns:has(.qm-island-scene) > :last-child {
+  align-self: center;
 }
 
-.qm-review .qm-card,
-.qm-review nav {
-  min-width: 0;
-}
-
-.qm-review ol {
+.qm-week ol {
   display: flex;
   gap: var(--qm-space-3);
   margin: 0;
@@ -55,24 +44,24 @@
   list-style: none;
 }
 
-.qm-review nav button {
+.qm-week nav button {
   width: 2.875rem;
   padding: 0;
 }
 
-.qm-review nav button[aria-current='step'] {
+.qm-week nav button[aria-current='step'] {
   border-color: var(--qm-primary);
   background: var(--qm-primary);
   color: var(--qm-primary-text);
 }
 
-.qm-review h2:focus {
+.qm-week h2:focus {
   outline: none;
 }
 
 /* The system colours leave out backgrounds and shadows. */
 @media (forced-colors: active) {
-  .qm-review nav button[aria-current='step'] {
+  .qm-week nav button[aria-current='step'] {
     border-color: Highlight;
     background: Highlight;
     color: HighlightText;
@@ -87,18 +76,19 @@
   }
 }
 
-/* The sea as wide as the page, and the weeks below it in columns. */
+/* The weeks fill the row, however few they are. */
+.qm-map .qm-island-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  column-gap: var(--qm-space-6);
+}
+
+.qm-map .qm-island-list li:first-child {
+  border-top: 2px solid var(--qm-hairline);
+}
+
+/* The sea as wide as the page. */
 @media (min-width: 60rem) {
   .qm-map :is(.qm-island-hold, .qm-island-stage) {
     aspect-ratio: 2;
-  }
-
-  .qm-map .qm-island-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: var(--qm-space-6);
-  }
-
-  .qm-map .qm-island-list li:first-child {
-    border-top: 2px solid var(--qm-hairline);
   }
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SignInPrompt, loadFailure } from '../../../components/shell/sign-in-prompt';
 import type { Locale } from '../../../i18n/config';
 import { dashboardApi, topicsById, type Topics } from '../../dashboard/api';
@@ -25,36 +25,35 @@ interface StepProps {
   a: ArchiveMessages;
 }
 
-function Finished({ review: { island, topics: studied }, topics, m, a }: StepProps) {
+function Picture({ review: { island, topics: studied }, topics, m, a }: StepProps) {
   const [shown, setShown] = useState(island.level);
   const [chosen, setChosen] = useState<string>();
   const [broken, setBroken] = useState(false);
   const onBroken = useCallback(() => setBroken(true), []);
   const layout = useMemo(() => layoutOf({ ...island, topics: studied }, shown), [island, studied, shown]);
   const words = useMemo(() => ({ ...m, scene: a.scene, levelNow: m.level }), [m, a]);
-  return (
-    <>
-      {broken ? (
-        <p role="status" className="qm-notice">
-          {a.noScene}
-        </p>
-      ) : (
-        <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShown} onBroken={onBroken} m={words} />
-      )}
-      <p>
-        <strong>
-          {m.level(island.level)}
-          {island.xp > 0 ? `, ${a.xp(island.xp)}` : null}
-        </strong>
-        <br />
-        {a.finished}
-      </p>
-    </>
+  return broken ? (
+    <p role="status" className="qm-notice">
+      {a.noScene}
+    </p>
+  ) : (
+    <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShown} onBroken={onBroken} m={words} />
   );
 }
 
+const Finished = ({ review: { island }, m, a }: StepProps) => (
+  <p>
+    <strong>
+      {m.level(island.level)}
+      {island.xp > 0 ? `, ${a.xp(island.xp)}` : null}
+    </strong>
+    <br />
+    {a.finished}
+  </p>
+);
+
 /** Only what there was: a zero would be a reproach, also for work that gave no XP because of the daily limit. */
-function Did({ review: { island, bySource }, topics, m, a }: StepProps) {
+function Did({ review: { island, bySource }, a }: StepProps) {
   const focus = bySource.find((s) => s.source === 'focus.session');
   const lines = [
     ...bySource.flatMap(({ source, count, xp }) => {
@@ -64,35 +63,35 @@ function Did({ review: { island, bySource }, topics, m, a }: StepProps) {
     ...(island.focusMin > 0 ? [{ id: 'focus', text: `${a.focus}: ${a.minutes(island.focusMin)}`, xp: focus?.xp ?? 0 }] : []),
   ];
   return (
+    <ul className="qm-island-list">
+      {lines.map(({ id, text, xp }) => (
+        <li key={id}>
+          <strong>{text}</strong>
+          {xp > 0 ? <span>{a.xp(xp)}</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const Studied = ({ topics, m, a }: StepProps) =>
+  topics.length === 0 ? null : (
     <>
+      <h3>{a.topics}</h3>
       <ul className="qm-island-list">
-        {lines.map(({ id, text, xp }) => (
-          <li key={id}>
-            <strong>{text}</strong>
-            {xp > 0 ? <span>{a.xp(xp)}</span> : null}
+        {topics.map((t) => (
+          <li key={t.topicId}>
+            <strong>{t.title}</strong>
+            <span>
+              {t.xp > 0 ? a.xp(t.xp) : null}
+              {t.xp > 0 && t.strong ? ' · ' : null}
+              {t.strong ? <span className="qm-island-strong">{m.strong}</span> : null}
+            </span>
           </li>
         ))}
       </ul>
-      {topics.length === 0 ? null : (
-        <>
-          <h3>{a.topics}</h3>
-          <ul className="qm-island-list">
-            {topics.map((t) => (
-              <li key={t.topicId}>
-                <strong>{t.title}</strong>
-                <span>
-                  {t.xp > 0 ? a.xp(t.xp) : null}
-                  {t.xp > 0 && t.strong ? ' · ' : null}
-                  {t.strong ? <span className="qm-island-strong">{m.strong}</span> : null}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
     </>
   );
-}
 
 interface RepeatProps {
   mastery: readonly TopicMastery[] | 'failed' | undefined;
@@ -103,34 +102,33 @@ interface RepeatProps {
   a: ArchiveMessages;
 }
 
-function Repeat({ mastery, listed, lessonsOf, locale, m, a }: RepeatProps) {
+/** The words of the last step, and what they lead to. */
+function repeatParts({ mastery, listed, lessonsOf, locale, m, a }: RepeatProps): [ReactNode, ReactNode] {
   const topics = mastery === 'failed' || listed === 'failed' ? 'failed' : mastery && listed && toRepeat(mastery, listed, lessonsOf, locale);
-  if (!topics || (topics !== 'failed' && lessonsOf.loading)) return <p role="status">{a.repeatLoading}</p>;
+  if (!topics || (topics !== 'failed' && lessonsOf.loading)) return [<p role="status">{a.repeatLoading}</p>, null];
   if (topics === 'failed' || topics.length === 0) {
-    return (
-      <>
-        <p role="status">{topics === 'failed' ? a.repeatFailed : Array.isArray(mastery) && mastery.some(isWeak) ? a.repeatUnlisted : a.repeatNone}</p>
-        <p>
-          <a href={coursesHref(locale)}>{a.toCourses}</a>
-        </p>
-      </>
-    );
+    return [
+      <p role="status">{topics === 'failed' ? a.repeatFailed : Array.isArray(mastery) && mastery.some(isWeak) ? a.repeatUnlisted : a.repeatNone}</p>,
+      <p className="qm-actions">
+        <a className="qm-button-quiet" href={coursesHref(locale)}>
+          {a.toCourses}
+        </a>
+      </p>,
+    ];
   }
-  return (
-    <>
-      <p>{a.repeat}</p>
-      <ul className="qm-island-list">
-        {topics.map((t) => (
-          <li key={t.topicId}>
-            <strong>{t.title}</strong>
-            <a href={t.href} aria-label={`${t.lesson ? m.readLesson : m.practise}: ${t.title}`}>
-              {t.lesson ? m.readLesson : m.practise}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
+  return [
+    <p>{a.repeat}</p>,
+    <ul className="qm-island-list">
+      {topics.map((t) => (
+        <li key={t.topicId}>
+          <strong>{t.title}</strong>
+          <a href={t.href} aria-label={`${t.lesson ? m.readLesson : m.practise}: ${t.title}`}>
+            {t.lesson ? m.readLesson : m.practise}
+          </a>
+        </li>
+      ))}
+    </ul>,
+  ];
 }
 
 /** Three short steps about a finished week, from `GET /api/gamification/v1/islands/{weekStart}`. Each one can be opened at once. */
@@ -173,17 +171,15 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
 
   if (review === undefined)
     return (
-      <div className="qm-review">
-        <div className="qm-card">
-          <p role="status" className="qm-island-hold">
-            {a.reviewLoading}
-          </p>
-        </div>
+      <div className="qm-card qm-columns">
+        <p role="status" className="qm-island-hold">
+          {a.reviewLoading}
+        </p>
       </div>
     );
   if (review === 'signedOut') return <SignInPrompt locale={locale} page />;
   const toMap = (
-    <a className={review === 'unknown' ? 'qm-button qm-button-secondary' : step === 2 ? 'qm-button' : undefined} href={mapHref(locale)}>
+    <a className={review === 'unknown' ? 'qm-button qm-button-secondary' : step === 2 ? 'qm-button' : 'qm-button-quiet'} href={mapHref(locale)}>
       {a.toMap}
     </a>
   );
@@ -208,9 +204,15 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
 
   const topics = review.topics.map((t, i) => ({ ...t, title: (listed instanceof Map ? listed.get(t.topicId)?.title : undefined) ?? d.topic(i + 1) }));
   const props = { review, topics, m, a };
+  const [first, second] =
+    step === 0
+      ? [<Picture {...props} />, <Finished {...props} />]
+      : step === 1
+        ? [<Did {...props} />, <Studied {...props} />]
+        : repeatParts({ mastery, listed, lessonsOf, locale, m, a });
   const names = [a.finishedStep, a.didStep, a.repeatStep];
   return (
-    <div className="qm-review">
+    <div className="qm-week">
       <p className="qm-island-week">{weekName(weekStart, locale, m)}</p>
       <nav aria-label={a.steps}>
         <ol>
@@ -223,24 +225,30 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
           ))}
         </ol>
       </nav>
-      <section className="qm-card" aria-labelledby="review-step">
-        <h2 id="review-step" ref={heading} tabIndex={-1}>
-          {names[step]}
-        </h2>
-        {step === 0 ? <Finished {...props} /> : step === 1 ? <Did {...props} /> : <Repeat mastery={mastery} listed={listed} lessonsOf={lessonsOf} locale={locale} m={m} a={a} />}
-        <p className="qm-actions">
-          {step === 0 ? null : (
-            <button type="button" onClick={() => open(step - 1)}>
-              {a.back}
-            </button>
-          )}
-          {step === 2 ? null : (
-            <button type="button" className="qm-button" onClick={() => open(step + 1)}>
-              {a.next}
-            </button>
-          )}
-          {toMap}
-        </p>
+      {/* A week without topics has nothing for the second column. */}
+      <section className={step === 1 && topics.length === 0 ? 'qm-card' : 'qm-card qm-columns'} aria-labelledby="review-step">
+        <div>
+          <h2 id="review-step" ref={heading} tabIndex={-1}>
+            {names[step]}
+          </h2>
+          {first}
+        </div>
+        <div>
+          {second}
+          <p className="qm-actions">
+            {step === 0 ? null : (
+              <button type="button" className="qm-button-quiet" onClick={() => open(step - 1)}>
+                {a.back}
+              </button>
+            )}
+            {step === 2 ? null : (
+              <button type="button" className="qm-button" onClick={() => open(step + 1)}>
+                {a.next}
+              </button>
+            )}
+            {toMap}
+          </p>
+        </div>
       </section>
     </div>
   );

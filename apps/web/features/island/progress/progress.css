@@ -1,24 +1,11 @@
 /* The page, and the cards that the island page can show. */
-.qm-progress {
-  display: grid;
-  gap: var(--qm-space-6);
-  align-items: start;
-}
-
-.qm-progress > * {
-  min-width: 0;
-}
-
-.qm-progress .qm-panel {
-  padding: clamp(1.25rem, 2vw, 1.5rem);
-}
-
-.qm-progress h2 {
-  font-size: 1.25rem;
+.qm-progress > :is(.qm-progress-wide, p[role='status'], .qm-notice:last-child) {
+  grid-column: 1 / -1;
 }
 
 /* A part that still loads has the look of the card it becomes. */
-.qm-progress > [role='status'] {
+.qm-progress > p[role='status'] {
+  max-width: none;
   display: grid;
   place-content: center;
   min-height: 12rem;
@@ -27,14 +14,6 @@
   border-radius: var(--qm-radius-lg);
   background: var(--qm-surface);
   color: var(--qm-muted);
-}
-
-.qm-progress-back a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  color: var(--qm-link);
-  font-weight: 700;
 }
 
 .qm-progress-sr {
@@ -371,17 +350,6 @@
   border-radius: 3px 3px 0 0;
   background: var(--qm-accent);
   forced-color-adjust: none;
-}
-
-@media (min-width: 72rem) {
-  .qm-progress {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .qm-progress-wide {
-    grid-column: 1 / -1;
-  }
-
 }
 
 /* The whole year fits. */
