@@ -58,7 +58,7 @@ export const options = {
     'http_req_duration{name:exercise-attempt}': ['p(95)<1500'],
     'http_req_duration{name:exam-submit}': ['p(95)<2000'],
     ...Object.fromEntries(
-      ['content', 'exams', 'adaptive', 'planner', 'tutor', 'profile', 'notifications', 'static'].map((m) => [`http_req_duration{module:${m}}`, ['p(95)>=0']]),
+      ['content', 'exams', 'adaptive', 'planner', 'gamification', 'tutor', 'profile', 'notifications', 'static'].map((m) => [`http_req_duration{module:${m}}`, ['p(95)>=0']]),
     ),
   },
   summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max', 'count'],
@@ -116,11 +116,29 @@ function exam() {
   call('GET', `/api/exams/v1/exams/${attemptId}/result`, undefined, { module: 'exams', name: 'exam-result' });
 }
 
-function dashboard() {
+/** What the dashboard and the island page both read: the island of the week, and the next lesson of the only course. */
+function islandAndNextLesson() {
   pageViews(1);
-  call('GET', '/api/profile/v1/me', undefined, { module: 'profile', name: 'me' });
-  call('GET', '/api/adaptive/v1/dashboard', undefined, { module: 'adaptive', name: 'dashboard' });
-  call('GET', '/api/adaptive/v1/recommendations', undefined, { module: 'adaptive', name: 'recommendations' });
+  call('GET', '/api/profile/v1/me/consent', undefined, { module: 'profile', name: 'consent' });
+  call('GET', '/api/gamification/v1/island', undefined, { module: 'gamification', name: 'island' });
+  call('GET', '/content/v1/en/catalog.json', undefined, { name: 'catalog' });
+  call('GET', `/content/v1/en/courses/${COURSE}/outline.json`, undefined, { name: 'outline' });
+  call('GET', `/api/content/v1/progress/courses/${COURSE}`, undefined, { module: 'content', name: 'course-progress' });
+}
+
+function dashboard() {
+  islandAndNextLesson();
+  call('GET', '/api/planner/v1/habits', undefined, { module: 'planner', name: 'habits' });
+}
+
+function island() {
+  islandAndNextLesson();
+  call('GET', '/api/adaptive/v1/insights', undefined, { module: 'adaptive', name: 'insights' });
+  const answer = call('GET', '/api/adaptive/v1/dashboard', undefined, { module: 'adaptive', name: 'dashboard' });
+  // The page looks for another recommendation only when there is one.
+  if (answer.status === 200 && answer.json('topRecommendation')) {
+    call('GET', '/api/adaptive/v1/recommendations', undefined, { module: 'adaptive', name: 'recommendations' });
+  }
 }
 
 function planner() {
@@ -141,7 +159,7 @@ function tutorQuota() {
 }
 
 // Session mix for a weekday peak hour.
-const MIX = [[0.35, lesson], [0.25, exercise], [0.15, dashboard], [0.1, planner], [0.1, tutorQuota], [0.05, exam]];
+const MIX = [[0.35, lesson], [0.25, exercise], [0.1, dashboard], [0.05, island], [0.1, planner], [0.1, tutorQuota], [0.05, exam]];
 export function session() {
   if (p.every) return MIX.forEach(([, journey]) => journey());
   let r = Math.random();

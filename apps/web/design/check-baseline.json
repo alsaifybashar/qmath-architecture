@@ -2,10 +2,6 @@
   "features/account/account.css": {
     "hex": 1
   },
-  "features/dashboard/dashboard.css": {
-    "hex": 1,
-    "off-scale": 4
-  },
   "features/formulas/formulas.css": {
     "hex": 6
   },

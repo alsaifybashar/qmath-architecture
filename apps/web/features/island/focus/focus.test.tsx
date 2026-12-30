@@ -142,10 +142,10 @@ describe('the focus timer', () => {
     });
     await press(m.focusStart);
     expect(vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body).toBe('{"minutes":45,"topicId":"T1"}');
-    expect(clocks()).toEqual(['45:00', '45:00']);
+    expect(clocks()).toEqual(['45:00']);
     expect(document.querySelector('.qm-focus-topic')?.textContent).toBe('Derivatives');
     await after(61_000);
-    expect(clocks()).toEqual(['43:59', '43:59']);
+    expect(clocks()).toEqual(['43:59']);
 
     pathname = '/en/dashboard';
     await reload(<Dashboard />);
@@ -153,7 +153,7 @@ describe('the focus timer', () => {
     expect(document.querySelector('.qm-dock a')?.getAttribute('href')).toBe('/en/island');
     pathname = '/en/island';
     await reload(<IslandPage locale="en" />);
-    expect(clocks()).toEqual(['43:59', '43:59']);
+    expect(clocks()).toEqual(['43:59']);
 
     end = { minutes: 1, xp: 0 };
     island = { ...week, xp: 104 };
@@ -165,6 +165,21 @@ describe('the focus timer', () => {
     expect(button(m.focusStart)).toBeDefined();
   });
 
+  it('has its clock in the corner of every page but the island, which keeps no room for it', async () => {
+    island = { ...week, focus: running(25) };
+    pathname = '/en/exams';
+    await show(null);
+    expect(clocks()).toEqual(['25:00']);
+    expect(document.querySelector('.qm-dock-clock')).not.toBeNull();
+    pathname = '/en/island/progress';
+    await reload(null);
+    expect(document.querySelector('.qm-dock-clock')).not.toBeNull();
+    pathname = '/en/island';
+    await reload(null);
+    // focus.css keeps the room for the clock only while the corner is there.
+    expect(document.querySelector('.qm-dock')).toBeNull();
+  });
+
   it('shows the running session when a second one is started', async () => {
     await show(<IslandPage locale="en" />);
     start = () => {
@@ -173,7 +188,7 @@ describe('the focus timer', () => {
     };
     await press(m.focusStart);
     expect(text()).toContain(m.running);
-    expect(clocks()).toEqual(['12:00', '12:00']);
+    expect(clocks()).toEqual(['12:00']);
   });
 
   it('says when it could not start or end, and keeps a session that runs', async () => {
@@ -187,7 +202,7 @@ describe('the focus timer', () => {
     end = 503;
     await press(m.focusEnd);
     expect(text()).toContain(m.endFailed);
-    expect(clocks()).toHaveLength(2);
+    expect(clocks()).toHaveLength(1);
   });
 
   it('waits for the server when the time is up, never ends the session itself, and shows the XP and the daily limit', async () => {
@@ -512,7 +527,7 @@ describe('the focus timer', () => {
     island = { ...week, focus: running(25) };
     await press(m.retry);
     await back();
-    expect(clocks()).toHaveLength(2);
+    expect(clocks()).toHaveLength(1);
     noMe = false;
     island = week;
     await back();
@@ -553,6 +568,7 @@ describe('the focus timer', () => {
     island = { ...week, focus: running(25) };
     date = NOW;
     vi.setSystemTime(NOW + 10 * 60_000);
+    pathname = '/en/planner';
     await show(null);
     expect(clocks()).toEqual(['25:00']);
   });

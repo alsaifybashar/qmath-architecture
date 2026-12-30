@@ -189,6 +189,15 @@
     :root:has(.qm-dock-clock):not(:has(.qm-consent)) {
       scroll-padding-bottom: 9.5rem;
     }
+
+    /* Without the corner, as on the island page, the tab bar still needs its room. */
+    :root:has(.qm-app-nav):not(:has(.qm-dock, .qm-consent)) {
+      scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+    }
+
+    body:has(.qm-app-nav):not(:has(.qm-dock, .qm-consent)) {
+      padding-bottom: 4.5rem;
+    }
   }
 
   :root:has(.qm-dock-result):not(:has(.qm-consent)) {

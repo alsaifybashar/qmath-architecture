@@ -12,7 +12,8 @@ import { closeResult, loadIsland, reopenStudy, resultText, stopXp, useSecondsLef
 
 /**
  * In a corner of every page of the app: the clock of a running focus session, what it gave, and the XP after a right
- * answer. It lies over the page, so nothing moves, and stays empty while gamification is slow, down or off.
+ * answer. It lies over the page, so nothing moves, and stays empty while gamification is slow, down or off. Not on the
+ * island page, which has the clock and the result in its own card.
  */
 export function FocusDock({ locale }: { locale: Locale }) {
   return useShown('gamification') ? (
@@ -28,8 +29,7 @@ function Dock({ locale }: { locale: Locale }) {
   const { session, result, xp } = useStudy();
   const left = useSecondsLeft(session);
   const island = `/${locale}/island`;
-  // The island page says it in its own card.
-  const told = result && pathname !== island ? resultText(m, result) : undefined;
+  const told = result && resultText(m, result);
 
   useEffect(() => {
     const back = () => {
@@ -41,6 +41,7 @@ function Dock({ locale }: { locale: Locale }) {
   }, []);
   useEffect(() => stopXp, [pathname]);
 
+  if (pathname === island) return null;
   return (
     <div className="qm-dock">
       <div role="status">

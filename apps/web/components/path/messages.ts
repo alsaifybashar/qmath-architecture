@@ -1,6 +1,7 @@
 import type { Locale } from '../../i18n/config';
 
 export interface PathMessages {
+  /** The last number never stands alone on a line. */
   chapter: (n: number, total: number) => string;
   allLessons: string;
   start: string;
@@ -21,7 +22,7 @@ export interface PathMessages {
 
 const MESSAGES: Record<Locale, PathMessages> = {
   en: {
-    chapter: (n, total) => `Chapter ${n} of ${total}`,
+    chapter: (n, total) => `Chapter ${n} of\u00a0${total}`,
     allLessons: 'All lessons',
     start: 'Start',
     done: 'done',
@@ -36,7 +37,7 @@ const MESSAGES: Record<Locale, PathMessages> = {
     toCourses: 'All courses',
   },
   sv: {
-    chapter: (n, total) => `Kapitel ${n} av ${total}`,
+    chapter: (n, total) => `Kapitel ${n} av\u00a0${total}`,
     allLessons: 'Alla lektioner',
     start: 'Börja',
     done: 'klar',
