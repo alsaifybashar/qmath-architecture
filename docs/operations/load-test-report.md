@@ -16,12 +16,17 @@ The scenarios are in `tests/load/scenarios.js` (k6). Every request is tagged wit
 |---|---|---|
 | Lesson read | 35 % | Static `catalog.json`, `outline.json` and the lesson bundle (`/content/v1/...`); `GET /api/exams/v1/lessons/{id}/exercise-attempts/latest`; `PUT /api/content/v1/progress/lessons/{id}` |
 | Exercise submit | 25 % | `POST /api/exams/v1/exercises/{id}/attempts`, once with a numeric answer and once with an mc answer (graded in process) |
-| Dashboard | 15 % | `GET /api/profile/v1/me`, `/api/adaptive/v1/dashboard`, `/api/adaptive/v1/recommendations` |
+| Dashboard | 10 % | `GET /api/profile/v1/me/consent`, `/api/gamification/v1/island`; static `catalog.json` and `outline.json`; `GET /api/content/v1/progress/courses/{id}`, `/api/planner/v1/habits` |
+| Island | 5 % | `GET /api/profile/v1/me/consent`, `/api/gamification/v1/island`; static `catalog.json` and `outline.json`; `GET /api/content/v1/progress/courses/{id}`, `/api/adaptive/v1/insights`, `/api/adaptive/v1/dashboard`, and `/api/adaptive/v1/recommendations` when there is a recommendation |
 | Planner | 10 % | `GET /api/planner/v1/items`, `POST /api/planner/v1/items`, `GET /api/planner/v1/habits` |
 | Tutor quota | 10 % | `GET /api/tutor/v1/quota`. No tutor message is sent, so nothing reaches Bedrock |
 | Exam | 5 % | `GET exam-templates`, `POST /api/exams/v1/exams` (Idempotency-Key), `PUT .../answers/{questionId}`, `POST .../submit` (Idempotency-Key), `GET .../result` |
 
 Every signed-in page view also reads `GET /api/notifications/v1/inbox/unread-count`: 3 per lesson read and per exam, 1 per other journey. The run in §3 predates this and read it only on the dashboard.
+
+**The run in §3 used older steps and shares.** Its dashboard journey had 15 % and read `GET /api/profile/v1/me`, `/api/adaptive/v1/dashboard` and `/api/adaptive/v1/recommendations`. It had no island journey, so the insights are not measured yet.
+
+Every page also reads the consent, but only the dashboard and island journeys make that call. Both are modelled for a site with one course. Left out are `client.json`, which every page reads from the CDN, and what the island page reads only for some students or after a click: the exercises that are due for review, the search file, and the numbers under "Show more about my studies".
 
 Every user is synthetic: a random `load-<uuid>@qmath.test` address made through the Auth admin API, then signed in once so the access-token hook assigns a `qm:uid` (`tests/load/users.mjs`). Each k6 VU keeps one student, and there are never more VUs than students, so no student runs two exams at once.
 

@@ -7,9 +7,6 @@ import { useShown } from '../shell/module-status';
 import { pathMessages } from './messages';
 import './path.css';
 
-/** How many lessons of the chapter after the current one are shown. */
-const PREVIEW = 2;
-
 const TICK = 'M5 12.5l4.5 4.5L19 7.5';
 const STAR = 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z';
 
@@ -22,7 +19,7 @@ interface PathProps {
   locale: Locale;
 }
 
-/** The chapter the student is in as a path of lessons, and the start of the next one. The course page has them all. */
+/** The chapter the student is in as a path of lessons, and the name of the next one. The course page has them all. */
 export function LessonPath({ outline, done, current, locale }: PathProps) {
   const m = pathMessages(locale);
   const lm = lessonMessages(locale);
@@ -33,7 +30,6 @@ export function LessonPath({ outline, done, current, locale }: PathProps) {
   const chapter = chapters[at];
   if (!chapter) return null;
   const next = chapters[at + 1];
-  const nodes = { done, current, locale, courseId: outline.courseId };
   return (
     <section className="qm-path" aria-labelledby="qm-path">
       <div className="qm-path-banner">
@@ -62,26 +58,26 @@ export function LessonPath({ outline, done, current, locale }: PathProps) {
           </p>
         </div>
       ) : null}
-      <Nodes lessons={chapter.lessons} label="qm-path" {...nodes} />
+      <Nodes lessons={chapter.lessons} done={done} current={current} locale={locale} courseId={outline.courseId} />
       {next ? (
-        <>
-          <h3 id="qm-path-next" className="qm-path-divider">
-            <span>{m.upNext(next.title)}</span>
-          </h3>
-          <Nodes lessons={next.lessons.slice(0, PREVIEW)} label="qm-path-next" {...nodes} />
-        </>
+        <h3 className="qm-path-divider">
+          <span>{m.upNext(next.title)}</span>
+        </h3>
       ) : null}
     </section>
   );
 }
 
-function Nodes({ lessons, label, done, current, locale, courseId }: Omit<PathProps, 'outline'> & { lessons: readonly OutlineLesson[]; label: string; courseId: string }) {
+function Nodes({ lessons, done, current, locale, courseId }: Omit<PathProps, 'outline'> & { lessons: readonly OutlineLesson[]; courseId: string }) {
   const m = pathMessages(locale);
   const billing = useShown('billing');
+  // The current lesson stands on the first screen: of the done ones before it only the last is shown. The banner has their number.
+  const at = lessons.findIndex((l) => l.lessonId === current);
+  const shown = lessons.filter((l, i) => i >= at - 1 || !done?.has(l.lessonId));
   return (
     // Safari drops the list without its markers, unless the role says it.
-    <ol role="list" className="qm-path-nodes" aria-labelledby={label}>
-      {lessons.map((l) => {
+    <ol role="list" className="qm-path-nodes" aria-labelledby="qm-path">
+      {shown.map((l) => {
         const state = l.lessonId === current ? 'current' : done?.has(l.lessonId) ? 'done' : 'open';
         return (
           <li key={l.lessonId}>
