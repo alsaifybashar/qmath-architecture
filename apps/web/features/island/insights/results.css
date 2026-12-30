@@ -1,0 +1,184 @@
+/* Charts, study habits and exam results: on the island page, and in the fold of the dashboard until LRN-69 removes that. */
+.qm-dash-unit,
+.qm-dash-habits {
+  color: var(--qm-muted);
+}
+
+.qm-dash-chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--qm-space-2) var(--qm-space-3);
+  max-width: 48rem;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-dash-chart svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.qm-dash-scale,
+.qm-dash-dates {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Centres each label on its grid line. */
+.qm-dash-scale {
+  flex-direction: column;
+  /* So that charts below each other have the same width. */
+  min-width: 2.75rem;
+  margin-block: -0.6em;
+  line-height: 1.2;
+}
+
+.qm-dash-grid {
+  stroke: var(--qm-track);
+  vector-effect: non-scaling-stroke;
+}
+
+.qm-dash-area {
+  fill: var(--qm-good);
+  fill-opacity: 0.1;
+}
+
+.qm-dash-line {
+  fill: none;
+  stroke: var(--qm-good);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.qm-dash-end {
+  fill: var(--qm-good);
+}
+
+.qm-dash-habits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--qm-space-6);
+  margin: 0;
+}
+
+.qm-dash-habits div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: var(--qm-space-2);
+}
+
+.qm-dash-habits div:last-child {
+  grid-column: 1 / -1;
+}
+
+.qm-dash-habits dd {
+  margin: 0;
+}
+
+.qm-dash-habits .qm-number {
+  color: var(--qm-text);
+}
+
+/* One segment per day. */
+.qm-dash-habits progress {
+  --qm-meter: var(--qm-good);
+
+  display: block;
+  width: 100%;
+  height: 1.25rem;
+  margin-top: var(--qm-space-3);
+  mask: repeating-linear-gradient(90deg, black 0 calc(100% / 30 - 3px), transparent calc(100% / 30 - 3px) calc(100% / 30));
+}
+
+.qm-dash-topics {
+  display: grid;
+  gap: 1.25rem;
+  margin-bottom: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.qm-dash-topics li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--qm-space-2);
+}
+
+/* A result that was not passed is a ring, filled with the card so the line does not cross it. The text above the chart and its key say it too. */
+.qm-dash-end[data-passed='false'] {
+  fill: var(--qm-bg);
+  stroke: var(--qm-muted);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.qm-dash-topics a {
+  justify-self: start;
+}
+
+.qm-dash-topics a:not(.qm-dash-lesson),
+.qm-exam-mistakes {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.qm-chart-bar {
+  fill: var(--qm-accent);
+}
+
+/* The week that is not over. The table says it too. */
+.qm-chart-bar[data-open='true'] {
+  fill: color-mix(in srgb, var(--qm-accent) 35%, var(--qm-bg));
+  stroke: var(--qm-accent);
+  vector-effect: non-scaling-stroke;
+}
+
+/* The 600-unit chart is drawn at about 300 px on a phone, so the dots are drawn larger there. */
+@media (max-width: 40rem) {
+  .qm-dash-end {
+    r: 11px;
+  }
+}
+
+.qm-ins-fold > summary {
+  display: flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qm-ins-fold > summary::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 var(--qm-space-1);
+  border: solid;
+  border-width: 0 3px 3px 0;
+  transform: rotate(-45deg);
+}
+
+.qm-ins-fold[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.qm-ins-fold :is(.qm-dash-chart, .qm-progress-seven) {
+  margin-block: var(--qm-space-4);
+}
+
+.qm-ins-fold table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.qm-ins-fold :is(th, td) {
+  padding: var(--qm-space-2) var(--qm-space-4) var(--qm-space-2) 0;
+  border-bottom: 1px solid var(--qm-hairline);
+  text-align: left;
+}

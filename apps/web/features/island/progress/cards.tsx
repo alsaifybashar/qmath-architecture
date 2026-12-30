@@ -1,11 +1,5 @@
-'use client';
-
-import { useState } from 'react';
 import type { Locale } from '../../../i18n/config';
-import type { Habits } from '../../planner/api';
-import { plannerMessages } from '../../planner/messages';
-import { addDays, byDate, datesBetween, dayFormat, minutes, monday, weekday, type Metric, type StudyDay } from './days';
-import { MetricSwitch } from './heatmap';
+import { addDays, byDate, datesBetween, dayFormat, monday, weekday, type StudyDay } from './days';
 import { progressMessages } from './messages';
 
 /** `days` of `GET /api/gamification/v1/progress`; `today` is the date of the server, as in `GET /v1/island`. */
@@ -60,65 +54,6 @@ export function MonthCard({ days, today, locale }: CardProps) {
           ))}
         </tbody>
       </table>
-    </section>
-  );
-}
-
-/** The last seven days and the streak, from `GET /api/planner/v1/habits`. */
-export function StreakCard({ habits, today, locale }: { habits: Habits; today: string; locale: Locale }) {
-  const p = plannerMessages(locale);
-  const active = new Set(habits.days.filter((d) => d.active).map((d) => d.date));
-  const [short, long] = [dayFormat(locale, { weekday: 'short' }), dayFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' })];
-  return (
-    <section className="qm-card">
-      <h2>{progressMessages(locale).lastSevenDays}</h2>
-      {habits.currentStreak > 0 ? (
-        <p>
-          <span className="qm-number">{habits.currentStreak}</span> {p.streak(habits.currentStreak)}
-        </p>
-      ) : (
-        <p>{p.noHabits}</p>
-      )}
-      <ol className="qm-progress-seven">
-        {datesBetween(addDays(today, -6), today).map((d) => (
-          <li key={d}>
-            <span className="qm-progress-sr">{active.has(d) ? p.dayActive(long(d)) : p.dayIdle(long(d))}</span>
-            <span aria-hidden="true" className="qm-progress-mark" data-active={active.has(d)}>
-              {active.has(d) ? '✓' : ''}
-            </span>
-            <span aria-hidden="true">{short(d)}</span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-/** XP or focus minutes of this week, Monday to Sunday. */
-export function WeekCard({ days, today, locale }: CardProps) {
-  const m = progressMessages(locale);
-  const [metric, setMetric] = useState<Metric>('xp');
-  const found = byDate(days);
-  const start = monday(today);
-  const [short, long] = [dayFormat(locale, { weekday: 'short' }), dayFormat(locale, { weekday: 'long' })];
-  const week = datesBetween(start, addDays(start, 6)).map((date) => ({ date, value: found.get(date)?.[metric] ?? 0 }));
-  const max = Math.max(1, ...week.map((d) => d.value));
-  return (
-    <section className="qm-card">
-      <h2>{m.thisWeek}</h2>
-      <MetricSwitch metric={metric} onMetric={setMetric} m={m} />
-      <ol className="qm-progress-seven">
-        {week.map(({ date, value }) => (
-          <li key={date}>
-            <span className="qm-progress-sr">{`${long(date)}: ${metric === 'xp' ? `${value} XP` : minutes(value)}`}</span>
-            <span aria-hidden="true" className="qm-progress-bar">
-              {value}
-              <span style={{ height: `${(value / max) * 100}%` }} />
-            </span>
-            <span aria-hidden="true">{short(date)}</span>
-          </li>
-        ))}
-      </ol>
     </section>
   );
 }

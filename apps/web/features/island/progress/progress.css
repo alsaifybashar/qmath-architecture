@@ -1,4 +1,4 @@
-/* The page, and the three cards that the island page can show. */
+/* The page, and the cards that the island page can show. */
 .qm-progress {
   display: grid;
   gap: var(--qm-space-6);
@@ -275,7 +275,7 @@
   width: 100%;
 }
 
-/* The word stands above the end of the bar, so all bars start under their titles. */
+/* All bars start under their titles, and what they say stands at their end. */
 .qm-progress-topics :is(strong, progress) {
   grid-column: 1 / 3;
 }
@@ -355,20 +355,6 @@
   position: relative;
   display: grid;
   gap: var(--qm-space-1);
-}
-
-.qm-progress-mark {
-  display: grid;
-  place-items: center;
-  height: 2rem;
-  border: 2px solid var(--qm-hairline);
-  border-radius: 3px;
-}
-
-.qm-progress-mark[data-active='true'] {
-  border-color: var(--qm-accent);
-  background: var(--qm-accent);
-  color: var(--qm-accent-text);
 }
 
 /* Up to 5rem of bar, under its number. */

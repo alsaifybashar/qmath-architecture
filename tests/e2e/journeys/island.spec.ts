@@ -116,18 +116,21 @@ test.describe('the island of the week (ADR-0059)', () => {
   });
 
   // The rules need more answers than a journey can give, so the browser gets the answer of the route instead (ADR-0063).
-  const levels = ['easy', 'medium', 'hard'].map((difficulty) => ({ difficulty, firstTries: 20, right: 13, groups: [] }));
+  const levels = ['easy', 'medium', 'hard'].map((difficulty) => ({ difficulty, firstTries: 40, right: 26, groups: [{ until: '2026-12-10', right: 11 }, { until: '2026-12-20', right: 15 }] }));
   const insights = {
     answersAvailable: true,
     findings: [
       { code: 'TOO_FAST', kind: 'claim', now: 0.31, other: 0.58, answers: 188, exerciseIds: EXERCISES },
       { code: 'HINTS', kind: 'claim', withHint: 26, right: 50, topicId: LIMITS_TOPIC },
     ],
-    firstTries: 60,
+    firstTries: 120,
     levels,
     mistakes: { open: 4, repaired: 7 },
     reviewToday: [],
-    topics: [],
+    topics: [
+      { topicId: LIMITS_TOPIC, mastery: 0.2, reviewOn: '2026-12-01', lastPractisedOn: '2026-11-20', answers: 14, firstTries: 12, right: 5, rightWithHint: 2, mistakes: { open: 3, repaired: 4 }, lastFive: [true, false, true, false, true] },
+      ...Array.from({ length: 11 }, (_, i) => ({ topicId: `01JDEVE2EEXTRAT0P1C00000${String(i + 10)}`, mastery: 0.9, reviewOn: '2099-01-01', answers: 3, lastFive: [true, true, true] })),
+    ],
   };
   for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     test.describe(`what the answers show at ${width} px`, () => {
@@ -155,11 +158,39 @@ test.describe('the island of the week (ADR-0059)', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
       });
 
+      test('each topic opens its numbers and one action, with the keyboard', async () => {
+        await open({ json: insights });
+        await openMore();
+        const topics = page.getByRole('region', { name: 'Your topics' });
+        const limits = topics.getByRole('button', { name: /^Limits To work on, 20 %/ });
+        await see(limits).toContainText('Last answers, oldest first: right, wrong, right, wrong, right.');
+        await limits.focus();
+        await page.keyboard.press('Enter');
+        await see(limits).toHaveAttribute('aria-expanded', 'true');
+        await see(topics).toContainText('5 of 12');
+        await page.keyboard.press('Tab');
+        await see(topics.getByRole('link')).toBeFocused();
+        // A strong topic has the word, not the number.
+        await see(topics.getByRole('button', { name: /Strong/ }).first()).not.toContainText('%');
+        await topics.getByRole('button', { name: 'Show all 12 topics' }).click();
+        await see(topics.getByRole('button', { name: /Strong/ })).toHaveCount(11);
+        const tries = page.getByRole('region', { name: 'First tries over time' });
+        await tries.getByText('Show as a table').click();
+        await see(tries.getByRole('table')).toContainText('15 of 20 (75 %)');
+        await see(page.locator('main .qm-button:not(.qm-button-secondary):visible')).toHaveCount(1);
+        // The narrowest page with the timer in the third column, and with the topic beside its list.
+        for (const wide of [1024, 1280]) {
+          await page.setViewportSize({ width: wide, height: 800 });
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${wide} px`).toBeLessThanOrEqual(0);
+        }
+      });
+
       test('a new student sees what the answers unlock', async () => {
         await open({ json: { ...insights, findings: [], firstTries: 4 } });
         await see(page.getByRole('region', { name: 'So far' })).toContainText('6 more, and you see your first numbers');
         await openMore();
         await see(page.getByRole('region', { name: 'What you unlock' })).toBeVisible();
+        await see(page.getByRole('region', { name: 'Your topics' })).toHaveCount(0);
       });
 
       test('an outage leaves the island, the goal and the timer working', async () => {

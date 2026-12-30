@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { LOCALES } from '../../i18n/config';
+import { LOCALES } from '../../../i18n/config';
+import { dashboardMessages } from '../../dashboard/messages';
 import { ExamResults } from './exam-results';
-import { dashboardMessages } from './messages';
+import { insightMessages } from './messages';
 
 const topics = new Map([
   ['T1', { title: 'Limits', courseId: 'C' }],
@@ -37,9 +38,9 @@ describe('ExamResults', () => {
     const m = dashboardMessages(locale);
     const doc = new DOMParser().parseFromString(html(locale, results.toReversed(), []), 'text/html');
     expect(doc.querySelector('p')?.textContent).toBe(`40 ${m.examLatest(false)}`);
-    // One line for every result, for a screen reader; the label of the chart stays short.
-    expect([...doc.querySelectorAll('.qm-dash-sr li')].map((li) => li.textContent)).toEqual([expect.stringContaining(`80 %, ${m.passed}`), expect.stringContaining(`40 %, ${m.notPassed}`)]);
-    expect(doc.querySelector('.qm-dash-sr')?.getAttribute('aria-label')).toBe(m.examsList);
+    // Every result in a table; the label of the chart stays short.
+    expect([...doc.querySelectorAll('tbody td')].map((td) => td.textContent)).toEqual([`80 %, ${m.passed}`, `40 %, ${m.notPassed}`]);
+    expect(doc.querySelector('table')?.getAttribute('aria-label')).toBe(m.examsHeading);
     expect(doc.body.textContent).toContain(m.examsKey);
   });
 
@@ -48,6 +49,13 @@ describe('ExamResults', () => {
     expect(doc.querySelector('p')?.textContent).toBe('80 % in your latest exam, passed');
     expect(doc.querySelector('svg')).toBeNull();
     expect(doc.querySelector('h3')).toBeNull();
+  });
+
+  it('keeps only the latest result open when it folds, and folds nothing when there is no more', () => {
+    const folded = (n: number) => new DOMParser().parseFromString(renderToStaticMarkup(<ExamResults fold results={results.slice(n)} lost={[]} topics={topics as never} locale="en" m={dashboardMessages('en')} />), 'text/html');
+    expect(folded(0).querySelector('section > details > summary')?.textContent).toBe(insightMessages('en').details);
+    expect(folded(0).querySelector('section > p')?.textContent).toContain('80 % in your latest exam');
+    expect(folded(1).querySelector('details')).toBeNull();
   });
 
   it('names a topic without exercises without a link, unless a recommendation opens one; with no link at all it points to the mistakes', () => {
