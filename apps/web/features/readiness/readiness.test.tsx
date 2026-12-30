@@ -225,6 +225,12 @@ describe('ReadinessCard', () => {
     }
   });
 
+  it('in the compact card, shows only a link where there is no exam, and nothing while it loads or when it fails', () => {
+    expect(render({ compact: true, exam: 'none' })).toBe(`<p class="qm-dash-wide"><a href="/en/planner">${m.addExam}</a></p>`);
+    for (const exam of [undefined, 'failed' as const]) expect(render({ compact: true, exam })).toBe('');
+    expect(render({ compact: true })).toContain(m.daysLeft(10));
+  });
+
   it('keeps the days left with adaptive or the catalogue down', () => {
     for (const over of [{ learner: 'failed' as const }, { catalog: { state: 'error' as const } }]) {
       const html = render(over);

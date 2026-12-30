@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, postInternal, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, COURSE_TITLE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, see, signUp } from './journey.js';
+import { COURSE, COURSE_TITLE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, openProgress, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -30,6 +30,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
     const answer = page.waitForResponse((res) => res.url().endsWith('/api/adaptive/v1/dashboard'));
     await page.goto('/en/dashboard');
     expect(await (await answer).json()).toMatchObject({ reviewToday: [] });
+    await openProgress(page);
     await see(page.getByRole('heading', { name: 'Study habits' })).toBeVisible();
     await see(card()).toHaveCount(0);
   };

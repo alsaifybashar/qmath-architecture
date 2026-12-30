@@ -32,6 +32,13 @@ export const MIXED_EXAM_TITLE = 'All question types (e2e)';
 /** For UI assertions: generous, because CI runners are slow. */
 export const see = expect.configure({ timeout: 60_000 });
 
+/** The dashboard keeps its insights (progress, habits, strengths, exam results) behind the fold "Your progress"; this opens it. */
+export async function openProgress(page: Page): Promise<void> {
+  const fold = page.locator('details.qm-dash-fold');
+  await see(fold).toBeVisible();
+  if (!(await fold.evaluate((el) => (el as HTMLDetailsElement).open))) await fold.locator('summary').click();
+}
+
 /**
  * Two free exams, "Limits check (e2e)" with the numeric question and "All question types (e2e)" with all four: an
  * examQuestion item on each seeded question, published through the content publisher like a CMS publish, and the

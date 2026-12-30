@@ -328,3 +328,63 @@
     r: 11px;
   }
 }
+
+/* The quiet choice next to the one filled button: a link in the shape of a button. */
+.qm-dash-next .qm-dash-later {
+  min-height: 2.75rem;
+  padding-inline: var(--qm-space-2);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-decoration: underline;
+  text-transform: none;
+}
+
+.qm-dash-next .qm-dash-later:active:where(:not([aria-disabled='true'])) {
+  transform: none;
+}
+
+.qm-dash-fold {
+  margin-top: var(--qm-space-6);
+  padding: var(--qm-space-2) var(--qm-space-6);
+  border: 2px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-bg);
+}
+
+.qm-dash-fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-1) var(--qm-space-4);
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 0;
+  font-size: var(--qm-text-md);
+}
+
+.qm-dash-fold > summary span {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+/* The arrow that says it opens. */
+.qm-dash-fold > summary::after {
+  content: '';
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-left: auto;
+  border-right: 3px solid var(--qm-muted);
+  border-bottom: 3px solid var(--qm-muted);
+  transform: rotate(45deg) translateY(-0.2rem);
+}
+
+.qm-dash-fold[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.qm-dash-fold[open] > summary {
+  margin-bottom: var(--qm-space-4);
+}

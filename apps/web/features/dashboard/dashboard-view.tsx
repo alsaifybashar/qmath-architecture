@@ -323,6 +323,7 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
               {/* aria-disabled, not disabled: the button keeps the keyboard focus. A held Enter and the second click of a double click send nothing. */}
               <button
                 type="button"
+                className="qm-dash-later"
                 aria-disabled={busy}
                 onKeyDown={(event) => {
                   if (event.repeat && event.key === 'Enter') event.preventDefault();
@@ -355,16 +356,17 @@ export function DashboardPage({ locale, owner, dashboard, next, reviews = [], op
     </div>
     <div className="qm-dash">
       <Readiness locale={locale} catalog={catalog} lessonsOf={lessonsOf} onNoExercise={onNoExercise} />
-      {typeof dashboard === 'object' ? <Insights dashboard={dashboard} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} /> : null}
     </div>
-    {/* The page needs no adaptive module, so the link is there without it. */}
-    {dashboard === undefined && !slow ? null : (
+    {/* The page needs no adaptive module, so the link is there without it; with the insights it is inside their fold. */}
+    {typeof dashboard === 'object' || (dashboard === undefined && !slow) ? null : (
       <p>
         <a href={mistakesHref(locale)}>{m.toMistakes}</a>
       </p>
     )}
     {/* Below the rest, which it would move when it comes late. */}
     {wide === false ? <IslandCard locale={locale} owner={owner} /> : null}
+    {/* Last: it is for looking back, not for choosing what to do now. */}
+    {typeof dashboard === 'object' ? <ProgressFold dashboard={dashboard} open={open} lessonsOf={lessonsOf} topics={topics} locale={locale} m={m} /> : null}
     </>
   );
 }
@@ -388,7 +390,57 @@ function Streak({ days, m }: { days: number | undefined; m: DashboardMessages })
   );
 }
 
-function Insights({ dashboard, open, lessonsOf, topics, locale, m }: { dashboard: Dashboard; open: readonly string[] | undefined; lessonsOf: TopicLessons; topics: TopicMap | undefined; locale: Locale; m: DashboardMessages }) {
+const FOLD_KEY = 'qm-dash-fold';
+
+/** The insights, closed on a first visit: they are for looking back, not for choosing what to do now. Whether it was left open stays in this browser. */
+function ProgressFold(props: InsightsProps) {
+  const { dashboard, locale, m } = props;
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(FOLD_KEY) === 'open';
+    } catch {
+      return false;
+    }
+  });
+  const { studyHabits } = dashboard;
+  return (
+    <details
+      className="qm-dash-fold"
+      open={open}
+      onToggle={(event) => {
+        const now = event.currentTarget.open;
+        setOpen(now);
+        try {
+          localStorage.setItem(FOLD_KEY, now ? 'open' : 'closed');
+        } catch {
+          // Private mode: it simply starts closed next time.
+        }
+      }}
+    >
+      <summary>
+        <strong>{m.progressFold}</strong>
+        <span>{m.foldTeaser(studyHabits.activeDaysLast30)}</span>
+      </summary>
+      <div className="qm-dash">
+        <Insights {...props} />
+      </div>
+      <p>
+        <a href={mistakesHref(locale)}>{m.toMistakes}</a>
+      </p>
+    </details>
+  );
+}
+
+interface InsightsProps {
+  dashboard: Dashboard;
+  open: readonly string[] | undefined;
+  lessonsOf: TopicLessons;
+  topics: TopicMap | undefined;
+  locale: Locale;
+  m: DashboardMessages;
+}
+
+function Insights({ dashboard, open, lessonsOf, topics, locale, m }: InsightsProps) {
   const { progress, strengths, weaknesses, studyHabits, streak, examResults, examTopics } = dashboard;
   return (
     <>
