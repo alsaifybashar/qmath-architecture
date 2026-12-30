@@ -235,7 +235,7 @@ function CourseForm({ courses, current, saving, onChoose, m }: { courses: Catalo
             ))}
           </select>
         </label>
-        <button type="submit" disabled={saving === 'busy'}>
+        <button type="submit" className="qm-button qm-button-secondary" disabled={saving === 'busy'}>
           {m.showTopics}
         </button>
       </p>
