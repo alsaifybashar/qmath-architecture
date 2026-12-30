@@ -35,6 +35,14 @@ export const see = expect.configure({ timeout: 60_000 });
 /** The island page keeps the reviews, the exam results and the habits behind one closed line (ADR-0063); this opens it. */
 export const openMore = (page: Page) => page.getByText('Show more about my studies').click();
 
+/** The list of this week's landmarks. Without WebGL the page has opened it already. */
+export const openLandmarks = (page: Page) =>
+  expect(async () => {
+    const list = page.locator('details.qm-ins-marks');
+    if ((await list.getAttribute('open', { timeout: 15_000 })) === null) await list.locator('summary').click();
+    await expect(list).toHaveAttribute('open', { timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+
 /**
  * Two free exams, "Limits check (e2e)" with the numeric question and "All question types (e2e)" with all four: an
  * examQuestion item on each seeded question, published through the content publisher like a CMS publish, and the

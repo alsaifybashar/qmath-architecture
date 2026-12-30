@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useConfigSettled } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import type { ApiResult } from '../exams/api';
+import { useStudy } from '../island/focus/store';
 import { isLesson, isOutline, loadBundle, outlinePath, type Catalog, type Loaded, type Outline, type OutlineLesson } from '../lessons/bundles';
 import { lessonsOf, loadCourseCounts, loadDoneLessons, progressApi, type Counts, type DoneLessons } from '../lessons/progress';
 
@@ -124,7 +125,10 @@ export function useLearning(catalog: Loaded<Catalog>, locale: Locale): Learning 
   }, []);
   const ready = settled || waited;
   const courses = catalog.state === 'ok' ? catalog.data.courses : undefined;
+  const { returns } = useStudy();
   useEffect(() => {
+    // What may be another student does not see the lessons of the one before.
+    setLearning(undefined);
     if (!courses || !ready) return;
     let live = true;
     void watchLearning(locale, courses, (loaded) => {
@@ -133,6 +137,6 @@ export function useLearning(catalog: Loaded<Catalog>, locale: Locale): Learning 
     return () => {
       live = false;
     };
-  }, [courses, locale, ready]);
+  }, [courses, locale, ready, returns]);
   return courses || catalog.state === 'loading' ? learning : FAILED;
 }

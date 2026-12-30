@@ -13,6 +13,7 @@ import { useReloadOnRestore } from '../exams/use-reload-on-restore';
 import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import type { Habits } from '../planner/api';
+import { WorkLinks } from '../practice/work-links';
 import { useTopicLessons } from '../search/topic-lessons';
 import { archiveMessages } from './archive/messages';
 import { mapHref, reviewHref } from './archive/weeks';
@@ -115,7 +116,7 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const planner = isAvailable(statuses, 'planner');
   const { answer: habits, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', island !== undefined && numbers && settled && planner, version);
   const reviews = useReviews(known, owner);
-  const next = useNext(dashboard, settled && !adaptive, catalog, locale);
+  const { next, putOffNext } = useNext(dashboard, settled && !adaptive, catalog, locale);
 
   useEffect(() => void loadIsland(), []);
   // The next step asks for the dashboard before the island is known, so the first version is no reason to read it again.
@@ -155,7 +156,7 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
       live = false;
     };
   }, [unsure, returns]);
-  const lessonFirst = next && next !== 'later' && next.reasonCode === 'LESSON_FIRST' ? next : undefined;
+  const lessonFirst = next && typeof next === 'object' && next.reasonCode === 'LESSON_FIRST' ? next : undefined;
   const forTopics = known !== undefined && ((numbers && known.topics.length > 0) || known.findings.some((f) => f.code === 'HINTS'));
   const lessonsOf = useTopicLessons(locale, forTopics || lessonFirst !== undefined || (island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false));
 
@@ -171,12 +172,15 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
         </div>
       );
     return (
-      <div className="qm-notice">
-        <p role="status">{m.failed}</p>
-        <button ref={keepFocus} type="button" onClick={() => void loadIsland()}>
-          {m.retry}
-        </button>
-      </div>
+      <>
+        <div className="qm-notice">
+          <p role="status">{m.failed}</p>
+          <button ref={keepFocus} type="button" onClick={() => void loadIsland()}>
+            {m.retry}
+          </button>
+        </div>
+        <WorkLinks locale={locale} owner={owner} />
+      </>
     );
   }
 
@@ -201,7 +205,7 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   };
   const landmark = topics.find((t) => t.topicId === chosen);
   const { today, weekStart } = island;
-  const nextTopic = next && next !== 'later' && next.topicId ? listed?.get(next.topicId)?.title : undefined;
+  const nextTopic = next && typeof next === 'object' && next.topicId ? listed?.get(next.topicId)?.title : undefined;
   const dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).formatRange(new Date(weekStart), lastDay(weekStart));
 
   const days = typeof progress === 'object' ? progress.days : undefined;
@@ -247,7 +251,7 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
     </section>
   );
   const nextCard = (
-    <NextCard key="next" next={next} topic={nextTopic} lesson={lessonFirst?.courseId ? lessonsOf(lessonFirst.courseId, nextTopic)[0]?.href : undefined} fresh={island.xp === 0} catalog={catalog} locale={locale} m={m} />
+    <NextCard key="next" next={next} putOffNext={putOffNext} topic={nextTopic} lesson={lessonFirst?.courseId ? lessonsOf(lessonFirst.courseId, nextTopic)[0]?.href : undefined} fresh={island.xp === 0} catalog={catalog} locale={locale} m={m} />
   );
   const goal = <DailyGoal key="goal" island={island} m={m} />;
   const timer = <FocusTimer key="timer" island={island} courses={catalog.state === 'ok' ? catalog.data.courses : []} locale={locale} m={m} />;

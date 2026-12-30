@@ -56,6 +56,40 @@
   }
 }
 
+/* The current lesson stands on the first screen: of the done ones only the last is shown. The banner has their number. */
+.qm-dash-path .qm-path-nodes li:has(> [data-state='done']):has(~ li + li > [data-state='current']) {
+  display: none;
+}
+
+.qm-dash-path .qm-path-banner {
+  padding-inline: var(--qm-space-4);
+}
+
+.qm-dash-path .qm-path-banner > div {
+  hyphens: auto;
+}
+
+/* A little smaller beside very large text, so that a word such as "Gränsvärden" stays on one line. */
+.qm-dash-path .qm-path-banner h2 {
+  font-size: min(1.5rem, 14cqw);
+}
+
+@container (min-width: 18rem) {
+  .qm-dash-path .qm-path-banner {
+    flex-wrap: nowrap;
+  }
+
+  .qm-dash-path .qm-path-banner > a {
+    flex: none;
+  }
+}
+
+.qm-dash-all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
 /* Of the next chapter only the name. */
 .qm-dash-path [aria-labelledby='qm-path-next'] {
   display: none;

@@ -8,9 +8,10 @@
 }
 
 .qm-dash-topics li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--qm-space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-4);
+  justify-content: space-between;
 }
 
 .qm-dash-topics li:has(a:not(.qm-dash-lesson)) {
@@ -46,18 +47,32 @@
 
 /* No wider than a line of text, so that the word stays near its topic. */
 .qm-ready {
+  box-sizing: border-box;
   max-width: 48rem;
+  min-height: 16rem;
   margin-bottom: var(--qm-space-6);
 }
 
-p.qm-ready {
-  min-height: 2.75rem;
+.qm-ready > p {
+  margin-block: var(--qm-space-1);
 }
 
-.qm-ready > a {
+.qm-ready .qm-number {
+  font-size: 2.25rem;
+}
+
+.qm-ready > p > a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+}
+
+.qm-ready > .qm-dash-topics {
+  margin-block: var(--qm-space-1);
+}
+
+.qm-ready-exam {
+  color: var(--qm-muted);
 }
 
 .qm-ready summary {

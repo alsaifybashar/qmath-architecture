@@ -96,6 +96,28 @@
   flex: 1;
 }
 
+.qm-ins-next .qm-actions:has(.qm-ins-later) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--qm-space-1);
+}
+
+.qm-ins-next .qm-ins-later {
+  min-height: 2.75rem;
+  padding-block: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-decoration: underline;
+  text-transform: none;
+}
+
+.qm-ins-next .qm-ins-later:active:where(:not([aria-disabled='true'])) {
+  transform: none;
+}
+
 .qm-ins-page .qm-number {
   font-size: 2.75rem;
 }

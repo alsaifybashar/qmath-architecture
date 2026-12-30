@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, LESSON, LIMITS_TOPIC, disableTutor, examToResult, lessonWithExercise, openMore, publishExam, see, signUp } from './journey.js';
+import { COURSE, LESSON, LIMITS_TOPIC, disableTutor, examToResult, lessonWithExercise, openLandmarks, openMore, publishExam, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -95,7 +95,7 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
       await expect(page.getByText('1 day streak', { exact: true })).toBeVisible();
       await page.getByRole('region', { name: 'Your island' }).getByRole('link', { name: 'Go to the island' }).click();
       await expect(page).toHaveURL(/\/en\/island$/);
-      await page.getByText(/^Landmarks this week/).click({ timeout: 15_000 });
+      await openLandmarks(page);
       await expect(page.getByRole('region', { name: 'The island of this week' }).getByRole('listitem').filter({ hasText: 'Limits' })).toContainText('Strong');
     }).toPass(SETTLE);
     await openMore(page);

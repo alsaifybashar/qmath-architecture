@@ -16,7 +16,7 @@ const withExercises = (...has: (boolean | undefined)[]) => ({ ...course(0), topi
 const catalog = (n = 4) => ({ state: 'ok' as const, data: { locale: 'en' as const, courses: [course(n)] } });
 const learner = (mastery: [string, number][] = [], ...open: string[]): Learner => ({ mastery: new Map(mastery), open });
 const render = (over: Partial<Parameters<typeof ReadinessCard>[0]> = {}) =>
-  renderToStaticMarkup(<ReadinessCard locale="en" catalog={catalog()} exam={exam()} learner={learner()} now={now} onChoose={() => {}} {...over} />);
+  renderToStaticMarkup(<ReadinessCard locale="en" catalog={catalog()} exam={exam()} learner={learner()} now={now} saving={undefined} heading={null} lessonsOf={Object.assign(() => [], { loading: false })} onNoExercise={() => {}} onChoose={() => {}} {...over} />);
 
 describe('loadExam', () => {
   const load = (...items: PlannerItem[]) => loadExam(now, async () => ({ ok: true, body: { items } }));
@@ -162,11 +162,14 @@ describe('ReadinessCard', () => {
     expect(html).toContain(`<span class="qm-number">10</span> ${m.daysLeft(10)}`);
     expect([...html.matchAll(/<a href="([^"]+)">/g)].map((l) => l[1])).toEqual(['T2', 'T1', 'T3', 'T0'].map((t) => `/en/practice/C/${t}`));
     for (const status of Object.values(m.status)) expect(html).toContain(status);
-    expect(html).not.toContain('<details');
+    // The weakest one, and the others folded.
+    const [shown, folded] = html.split('<details>');
+    expect(shown?.match(/<li>/g)).toHaveLength(1);
+    expect(folded).toContain(m.moreTopics(3));
   });
 
   it('links a topic without exercises to its first lesson, and still says that it has none', () => {
-    const lessonsOf = (courseId: string, topic: string | undefined) => (topic === 'Topic 0' ? ['L1', 'L2'].map((id) => ({ title: id, href: `/${courseId}/${id}` })) : []);
+    const lessonsOf = Object.assign((courseId: string, topic: string | undefined) => (topic === 'Topic 0' ? ['L1', 'L2'].map((id) => ({ title: id, href: `/${courseId}/${id}` })) : []), { loading: false });
     const html = render({ lessonsOf, catalog: { state: 'ok', data: { locale: 'en', courses: [withExercises(false, true, false)] } }, learner: learner([['T1', 0.9]]) });
     expect([...html.matchAll(/href="([^"]+)"/g)].map((l) => l[1])).toEqual(['/en/practice/C/T1', '/C/L1']);
     expect(html).toContain(`Topic 0 <small>(lesson)</small></a><span>${m.noExercises}</span>`);
@@ -191,11 +194,6 @@ describe('ReadinessCard', () => {
     expect(html).not.toContain(m.noExercises);
   });
 
-  it('says to start at the top only when that topic has something new to practise', () => {
-    expect(render({ learner: learner([['T2', 0.2]], 'T2') })).toContain(m.startWith);
-    expect(render({ learner: learner([['T2', 0.2]]) })).not.toContain(m.startWith);
-  });
-
   it('offers only courses with topics, also to change from a course without any', () => {
     const courses = [{ ...course(0), courseId: 'EMPTY', title: 'Empty' }, course(1)];
     const html = render({ exam: exam({ courseId: 'EMPTY' }), catalog: { state: 'ok', data: { locale: 'en', courses } } });
@@ -203,13 +201,6 @@ describe('ReadinessCard', () => {
     expect(html).toContain(`<summary>${m.changeCourse}</summary>`);
     expect(html.match(/<option/g)).toHaveLength(1);
     expect(html).toContain('<option value="C" selected="">Calculus</option>');
-  });
-
-  it('folds a long list after 5 topics', () => {
-    const [shown, folded] = render({ catalog: catalog(8) }).split('<details>');
-    expect(shown?.match(/<li>/g)).toHaveLength(5);
-    expect(folded?.match(/<li>/g)).toHaveLength(3);
-    expect(folded).toContain(m.moreTopics(3));
   });
 
   it('says that the exam is today', () => {
@@ -221,15 +212,8 @@ describe('ReadinessCard', () => {
   it('links to the planner without an exam date, in both languages', () => {
     for (const locale of LOCALES) {
       const html = render({ locale, exam: 'none' });
-      expect(html).toContain(`<a class="qm-button qm-button-secondary" href="/${locale}/planner">${readinessMessages(locale).addExam}</a>`);
+      expect(html).toContain(`<a href="/${locale}/planner">${readinessMessages(locale).addExam}</a>`);
     }
-  });
-
-  it('in the compact card, shows only a link where there is no exam, an empty line while it loads and nothing when it fails', () => {
-    expect(render({ compact: true, exam: 'none' })).toBe(`<p class="qm-ready"><a href="/en/planner">${m.addExam}</a></p>`);
-    expect(render({ compact: true, exam: undefined })).toBe('<p class="qm-ready"></p>');
-    expect(render({ compact: true, exam: 'failed' })).toBe('');
-    expect(render({ compact: true })).toContain(m.daysLeft(10));
   });
 
   it('keeps the days left with adaptive or the catalogue down', () => {

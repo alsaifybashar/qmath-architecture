@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, postInternal, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, openMore, see, signUp } from './journey.js';
+import { COURSE, exerciseInSet, lessonWithExercise, LIMITS_TOPIC, openLandmarks, openMore, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -60,7 +60,8 @@ test.describe('the island of the week (ADR-0059)', () => {
     await expect(async () => {
       await pump(stack, ['gamification']);
       await page.goto('/en/island');
-      await page.getByText('Landmarks this week (1)').click({ timeout: 15_000 });
+      await expect(page.getByText('Landmarks this week (1)')).toBeVisible({ timeout: 15_000 });
+      await openLandmarks(page);
       await expect(landmark).toContainText('3 XP', { timeout: 15_000 });
     }).toPass(SETTLE);
     await see(page.getByText('3 / 40 XP to level 2')).toBeVisible();

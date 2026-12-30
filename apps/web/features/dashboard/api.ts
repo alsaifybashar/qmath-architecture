@@ -14,12 +14,13 @@ export type Topics = ReadonlyMap<string, Omit<NonNullable<Catalog['courses'][num
 export type ApiResult<T> = { ok: true; body: T } | { ok: false; status: number };
 
 /** One same-origin call to the adaptive module. Never throws: a network failure is status 0. */
-async function call<T>(path: string): Promise<ApiResult<T>> {
+async function call<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
   try {
     const response = await fetch(`/api/adaptive/v1${path}`, {
+      ...init,
       credentials: 'same-origin',
       signal: AbortSignal.timeout(10_000),
-      headers: { accept: 'application/json' },
+      headers: { accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }) },
     });
     if (!response.ok) return { ok: false, status: response.status };
     return { ok: true, body: (await response.json().catch(() => undefined)) as T };
@@ -32,6 +33,8 @@ export const dashboardApi = {
   dashboard: () => call<Dashboard>('/dashboard'),
   mastery: () => call<Schemas['MasteryList']>('/mastery'),
   recommendations: () => call<{ items: Recommendation[] }>('/recommendations'),
+  /** Until tomorrow. */
+  dismiss: (recommendationId: string) => call<undefined>(`/recommendations/${encodeURIComponent(recommendationId)}/dismiss`, { method: 'POST', body: JSON.stringify({ snoozeDays: 1 }) }),
 };
 
 /** 5 topics of at most 10 exercises: content answers for 50 at a time. */
