@@ -340,6 +340,11 @@ export interface components {
         };
         /** @description A randomised question. Never carries the answer. */
         ExamQuestion: {
+            /** @description Only when the answer is a matrix, a vector (one column) or a basis (a vector per column): its size. The answer is one string, with ; between cells and | between rows: 1;2|3;4 (ADR-0064). */
+            grid?: {
+                cols: number;
+                rows: number;
+            };
             maxScore?: number;
             options?: string[];
             questionId: components["schemas"]["Id"];

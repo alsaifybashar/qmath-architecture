@@ -179,10 +179,10 @@ export function createExamsApi(deps: ExamsApiDeps) {
   /** One synchronous SymPy check; a timeout, a throttle or an open breaker defers it to `exams_symbolic` (ADR-0032). */
   async function checkNow(question: Question, answer: unknown, maxScore: number, correlationId: string): Promise<Checked | 'deferred'> {
     const request = gradeRequestOf(question, answer);
-    if (!request) return settleVerdict(question.type, { verdict: 'UNDETERMINED', reason: 'NOT_COMPARABLE' }, maxScore);
+    if (!request) return settleVerdict(question, { verdict: 'UNDETERMINED', reason: 'NOT_COMPARABLE' }, maxScore);
     if (!deps.grader.available()) return 'deferred';
     try {
-      return settleVerdict(question.type, await deps.grader.grade(request, correlationId), maxScore);
+      return settleVerdict(question, await deps.grader.grade(request, correlationId), maxScore);
     } catch {
       // A rejected request (400, 401) is ours: the queue retries it and dead-letters it, which alarms.
       return 'deferred';

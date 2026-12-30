@@ -144,6 +144,22 @@ describe('checkAnswer', () => {
     expect(code(() => checkAnswer(q({ type: 'aiGraded' }), 42))).toBe('VALIDATION_FAILED');
   });
 
+  it('gives the text of a typical error: the wrong option, or a number within the tolerance (ADR-0064)', () => {
+    const typicalErrors = [{ answer: 'b', feedback: { en: 'B!', sv: 'B!' } }, { answer: 'd', feedback: { en: 'D!', sv: 'D!' } }];
+    const mc = q({ type: 'mc', answerKey: ['a', 'c'], typicalErrors });
+    expect(checkAnswer(mc, ['a', 'd'])).toEqual({ correct: false, score: 0, maxScore: 1, feedback: { en: 'D!', sv: 'D!' } });
+    expect(checkAnswer(mc, ['a'])).toMatchObject({ correct: false, feedback: { en: 'Not correct.' } });
+    expect(checkAnswer(mc, ['a', 'c'])).toMatchObject({ correct: true, feedback: { en: 'Correct.' } });
+
+    const n = q({ type: 'numeric', answerKey: 1, tolerance: 0.5, units: 'm', typicalErrors: [{ answer: 2, feedback: { en: 'Two!', sv: 'Två!' } }] });
+    expect(checkAnswer(n, { value: 2.5, unit: 'm' })).toMatchObject({ correct: false, feedback: { sv: 'Två!' } });
+    expect(checkAnswer(n, { value: 2.6, unit: 'm' })).toMatchObject({ feedback: { en: 'Not correct.' } });
+    expect(checkAnswer(n, { value: 2, unit: 'cm' })).toMatchObject({ feedback: { en: 'Not correct.' } });
+    // Right within the tolerance of both: the key decides.
+    expect(checkAnswer(n, { value: 1.5, unit: 'm' })).toMatchObject({ correct: true });
+    expect(checkAnswer(n, { value: 1.5, unit: 's' })).toMatchObject({ feedback: { en: 'Check the unit.' } });
+  });
+
   it('scores AI questions by their rubric', () => {
     expect(maxScoreOf(q({ type: 'aiGraded', rubric: [{ maxPoints: 2 }, { maxPoints: 3 }] }))).toBe(5);
     expect(maxScoreOf(q({ type: 'numeric' }))).toBe(1);
@@ -155,6 +171,15 @@ describe('gradeRequestOf (ADR-0047: the final answer first)', () => {
     expect(gradeRequestOf(q({ type: 'symbolic', answerKey: 'x^2', symbolicForm: 'x**2' }), 'x*x')).toEqual({ answer: 'x*x', answerKey: 'x**2', tolerance: null, units: null });
     expect(gradeRequestOf(q({ type: 'symbolic', answerKey: 'x^2' }), 'x*x')?.answerKey).toBe('x^2');
     expect(gradeRequestOf(q({ type: 'symbolic', answerKey: ['x'] }), 'x')).toBeUndefined();
+  });
+
+  it('sends the rule and the typical errors only when the question has them (ADR-0064)', () => {
+    const rule = { kind: 'matrix' } as const;
+    const typicalErrors = [{ answer: '2|1', feedback: { en: 'a', sv: 'a' } }];
+    expect(gradeRequestOf(q({ type: 'symbolic', answerKey: '1|2', answerRule: rule, typicalErrors }), '1|3')).toEqual({
+      answer: '1|3', answerKey: '1|2', tolerance: null, units: null, rule, typicalErrors: ['2|1'],
+    });
+    expect(gradeRequestOf(q({ type: 'symbolic', answerKey: 'x', answerRule: null, typicalErrors: null }), 'x')).toEqual({ answer: 'x', answerKey: 'x', tolerance: null, units: null });
   });
 
   it('checks a step-by-step answer by the text after the last = on its last line', () => {
@@ -184,17 +209,31 @@ describe('gradeRequestOf (ADR-0047: the final answer first)', () => {
 
 describe('settleVerdict', () => {
   it('gives a correct final answer full marks with no AI, and sends a wrong or unreadable one to AI', () => {
-    expect(settleVerdict('aiGraded', { verdict: 'CORRECT', reason: null }, 5)).toEqual({
+    expect(settleVerdict({ type: 'aiGraded' }, { verdict: 'CORRECT', reason: null }, 5)).toEqual({
       status: 'GRADED', grade: { correct: true, score: 5, maxScore: 5, feedback: { en: 'Correct.', sv: 'Rätt.' } },
     });
-    expect(settleVerdict('aiGraded', { verdict: 'INCORRECT', reason: null }, 5)).toEqual({ status: 'AI', symbolicFinalCorrect: false });
-    expect(settleVerdict('aiGraded', { verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' }, 5)).toEqual({ status: 'AI' });
+    expect(settleVerdict({ type: 'aiGraded' }, { verdict: 'INCORRECT', reason: null }, 5)).toEqual({ status: 'AI', symbolicFinalCorrect: false });
+    expect(settleVerdict({ type: 'aiGraded' }, { verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' }, 5)).toEqual({ status: 'AI' });
   });
 
   it('grades a symbolic answer, with 0 points when it cannot be read', () => {
-    expect(settleVerdict('symbolic', { verdict: 'CORRECT', reason: null }, 1)).toMatchObject({ status: 'GRADED', grade: { correct: true, score: 1 } });
-    expect(settleVerdict('symbolic', { verdict: 'INCORRECT', reason: 'WRONG_UNIT' }, 1)).toMatchObject({ grade: { correct: false, feedback: { en: 'Check the unit.' } } });
-    expect(settleVerdict('symbolic', { verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' }, 1)).toMatchObject({ status: 'UNDETERMINED', grade: { correct: false, score: 0 } });
+    expect(settleVerdict({ type: 'symbolic' }, { verdict: 'CORRECT', reason: null }, 1)).toMatchObject({ status: 'GRADED', grade: { correct: true, score: 1 } });
+    expect(settleVerdict({ type: 'symbolic' }, { verdict: 'INCORRECT', reason: 'WRONG_UNIT' }, 1)).toMatchObject({ grade: { correct: false, feedback: { en: 'Check the unit.' } } });
+    expect(settleVerdict({ type: 'symbolic' }, { verdict: 'UNDETERMINED', reason: 'PARSE_ERROR' }, 1)).toMatchObject({ status: 'UNDETERMINED', grade: { correct: false, score: 0 } });
+  });
+});
+
+describe('settleVerdict with typical errors (ADR-0064)', () => {
+  const typicalErrors = [{ answer: 'x', feedback: { en: 'One', sv: 'Ett' } }, { answer: 'y', feedback: { en: 'Two', sv: 'Två' } }];
+  const feedback = (v: Parameters<typeof settleVerdict>[1]) => (settleVerdict({ type: 'symbolic', typicalErrors }, v, 1) as { grade: { feedback: { en: string } } }).grade.feedback.en;
+
+  it("gives the author's text, else the reason, else that the answer is wrong", () => {
+    expect(feedback({ verdict: 'INCORRECT', reason: null, matched: 1 })).toBe('Two');
+    expect(feedback({ verdict: 'INCORRECT', reason: 'WRONG_SIZE', matched: 0 })).toBe('One');
+    expect(feedback({ verdict: 'INCORRECT', reason: 'WRONG_SIZE' })).toBe('The number of rows or columns is not right.');
+    expect(feedback({ verdict: 'INCORRECT', reason: 'MISSING_CONSTANT' })).toBe('Almost right: the constant is missing.');
+    expect(feedback({ verdict: 'INCORRECT', reason: 'NEW_REASON', matched: 9 })).toBe('Not correct.');
+    expect(feedback({ verdict: 'CORRECT', reason: null })).toBe('Correct.');
   });
 });
 
