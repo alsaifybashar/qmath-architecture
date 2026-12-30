@@ -56,11 +56,6 @@
   }
 }
 
-/* The current lesson stands on the first screen: of the done ones only the last is shown. The banner has their number. */
-.qm-dash-path .qm-path-nodes li:has(> [data-state='done']):has(~ li + li > [data-state='current']) {
-  display: none;
-}
-
 .qm-dash-path .qm-path-banner {
   padding-inline: var(--qm-space-4);
 }
@@ -78,11 +73,6 @@
   font-size: min(1.25rem, 10cqw);
 }
 
-/* So that the last number of "Chapter 1 of 2" does not stand alone. */
-.qm-dash-path .qm-path-banner p {
-  text-wrap: balance;
-}
-
 @container (min-width: 18rem) {
   .qm-dash-path .qm-path-banner {
     flex-wrap: nowrap;
@@ -97,11 +87,6 @@
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-}
-
-/* Of the next chapter only the name. */
-.qm-dash-path [aria-labelledby='qm-path-next'] {
-  display: none;
 }
 
 @media (min-width: 60rem) {
