@@ -20,10 +20,8 @@ import { MonthCard } from './cards';
 import { dayFormat, firstShown, minutes, total, type MasteryList, type Metric, type Progress } from './days';
 import { Heatmap, MetricSwitch } from './heatmap';
 import { progressMessages, type ProgressMessages } from './messages';
+import { masteryText, STRONG } from './strength';
 import { useAnswer, type Answer } from './use-answer';
-
-/** From this mastery on a topic is strong (ADR-0059 point 3). */
-const STRONG = 0.7;
 
 type Achievement = GamificationComponents['schemas']['Achievement'];
 type NameOf = (topicId: string) => string;
@@ -132,10 +130,8 @@ function Strength({ items, nameOf, locale, m }: { items: MasteryList['items']; n
           .map(({ topicId, mastery }) => (
             <li key={topicId} data-strong={mastery >= STRONG}>
               <strong>{nameOf(topicId)}</strong>
-              <span>{mastery >= STRONG ? islandMessages(locale).strong : null}</span>
               <progress aria-hidden="true" value={mastery} max={1} />
-              {/* Rounded down: 70 % always says "strong". */}
-              <span>{Math.floor(mastery * 100 + 1e-9)} %</span>
+              <span>{masteryText(mastery, locale)}</span>
             </li>
           ))}
       </ul>

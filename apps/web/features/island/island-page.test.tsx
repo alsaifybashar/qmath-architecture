@@ -12,7 +12,6 @@ import { archiveMessages } from './archive/messages';
 import type { Island } from './layout';
 import { insightMessages } from './insights/messages';
 import { islandMessages } from './messages';
-import { progressMessages } from './progress/messages';
 
 const three = vi.hoisted(() => ({
   fails: false,
@@ -60,7 +59,6 @@ describe('the island page', () => {
   const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent === name);
   const press = (name: string) => act(async () => button(name)?.click());
   const hrefs = () => [...document.querySelectorAll('.qm-island-list a')].map((a) => a.getAttribute('href'));
-  const more = () => act(async () => void ((document.querySelector('.qm-ins-more') as HTMLDetailsElement).open = true));
   const show = async (locale: 'en' | 'sv' = 'en', modules: object = {}) => {
     const page = await Page({ params: Promise.resolve({ locale }) });
     await act(async () => root.render(<ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}>{page}</ModuleStatusContext>));
@@ -74,7 +72,6 @@ describe('the island page', () => {
     answer = () => Response.json(week);
     cards = {
       '/api/gamification/v1/progress': () => Response.json({ days: [{ date: '2027-01-06', xp: 22, focusMin: 30 }], topics: [] }),
-      '/api/planner/v1/habits': () => Response.json({ days: [{ date: '2027-01-06', active: true }], currentStreak: 1, longestStreak: 1 }),
     };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/gamification/v1/island') return answer();
@@ -214,56 +211,6 @@ describe('the island page', () => {
     answer = () => Response.json({ ...week, reviewWeek: '2026-12-28' });
     await show(locale);
     expect(linked()).toEqual([[`/${locale}/island/review/2026-12-28`, a.openReview], ...always]);
-  });
-
-  it('shows the cards of the days, and each one only when its numbers can be read', async () => {
-    const m = progressMessages('en');
-    const headings = () => [...document.querySelectorAll('.qm-ins-two h2')].map((h) => h.textContent);
-    const fresh = async (modules?: object) => {
-      await act(async () => root.unmount());
-      root = createRoot(document.body.firstElementChild as Element);
-      await show('en', modules);
-      await more();
-    };
-    await show();
-    // Nothing is read before the student opens the rest.
-    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain('/api/gamification/v1/progress');
-    await more();
-    expect(headings()).toEqual([m.thisWeek, m.lastSevenDays]);
-    const { '/api/planner/v1/habits': habits, '/api/gamification/v1/progress': progress } = cards;
-    cards = { '/api/planner/v1/habits': habits as () => Response };
-    await fresh();
-    expect(headings()).toEqual([m.lastSevenDays]);
-    cards = { '/api/gamification/v1/progress': progress as () => Response };
-    await fresh();
-    expect(headings()).toEqual([m.thisWeek]);
-    expect(text()).toContain(islandMessages('en').landmarks(4));
-    vi.mocked(fetch).mockClear();
-    await fresh({ planner: { maintenance: true } });
-    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain('/api/planner/v1/habits');
-    expect(headings()).toEqual([m.thisWeek]);
-  });
-
-  it('keeps the days when the part is closed and opened again', async () => {
-    const days = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/progress') || String(url).endsWith('/habits')).length;
-    await show();
-    await more();
-    const cards = () => document.querySelectorAll('.qm-ins-two h2').length;
-    expect([cards(), days()]).toEqual([2, 2]);
-    await act(async () => void ((document.querySelector('.qm-ins-more') as HTMLDetailsElement).open = false));
-    expect(cards()).toBe(2);
-    await more();
-    expect([cards(), days()]).toEqual([2, 2]);
-  });
-
-  it('shows no empty chart to a student without study days', async () => {
-    cards = {
-      '/api/gamification/v1/progress': () => Response.json({ days: [], topics: [] }),
-      '/api/planner/v1/habits': () => Response.json({ days: [{ date: '2027-01-06', active: false }], currentStreak: 0, longestStreak: 0 }),
-    };
-    await show();
-    await more();
-    expect(document.querySelector('.qm-ins-two')?.childElementCount).toBe(0);
   });
 
   it.each([[true, ['qm-ins-island', 'qm-ins-next', 'qm-focus-goal', 'qm-focus', 'qm-ins-finding']], [false, ['qm-ins-next', 'qm-focus-goal', 'qm-ins-finding', 'qm-ins-island', 'qm-focus']]])('has one order for the eye and the keyboard (wide: %s)', async (wide, order) => {

@@ -322,6 +322,179 @@
   flex: 1 1 12rem;
 }
 
+.qm-ins-two > :only-child {
+  grid-column: 1 / -1;
+}
+
+.qm-ins-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-3);
+  align-content: start;
+}
+
+/* As the heading that follows a card's own gap. */
+.qm-ins-page .qm-ins-card > h2 {
+  margin: 0;
+}
+
+.qm-ins-card > p {
+  margin: 0;
+}
+
+.qm-ins-page :is(.qm-ins-card, [aria-labelledby='qm-exams']) h3 {
+  margin-top: var(--qm-space-3);
+  font-size: var(--qm-text-md);
+}
+
+.qm-ins-card .qm-progress-switch {
+  flex-wrap: nowrap;
+  margin: 0 0 var(--qm-space-3);
+}
+
+/* So that the three levels share a row on a phone. */
+.qm-ins-card .qm-progress-switch button {
+  padding-inline: var(--qm-space-3);
+  letter-spacing: normal;
+}
+
+.qm-ins-page .qm-dash-topics {
+  gap: 0;
+}
+
+.qm-ins-page .qm-dash-topics a {
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+.qm-ins-topics {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-ins-topics > li {
+  border-top: 2px solid var(--qm-hairline);
+}
+
+/* A row that opens, not a button in shape: the title and the share, the bar, the last answers, then the dates. */
+.qm-ins-topics button {
+  --qm-meter: var(--qm-muted);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--qm-space-1) var(--qm-space-4);
+  align-items: center;
+  width: 100%;
+  padding: var(--qm-space-3) var(--qm-space-2);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--qm-text);
+  font-size: var(--qm-text-md);
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+}
+
+.qm-ins-topics button:active {
+  transform: none;
+}
+
+.qm-ins-topics button[data-status='work'] {
+  --qm-meter: var(--qm-accent);
+}
+
+.qm-ins-topics button[data-status='strong'] {
+  --qm-meter: var(--qm-good);
+}
+
+.qm-ins-topics button[aria-expanded='true'] {
+  background: var(--qm-surface);
+  box-shadow: inset 4px 0 0 var(--qm-primary);
+}
+
+.qm-ins-topics progress {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+  height: 0.75rem;
+}
+
+.qm-ins-topics button > span:not(:first-child) {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  font-weight: 400;
+}
+
+.qm-ins-topics button > :first-child {
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.qm-ins-topics button > :nth-child(odd) {
+  text-align: right;
+}
+
+.qm-ins-topics button > :is(:first-child, :last-child) {
+  text-align: left;
+}
+
+.qm-ins-topics button > :last-child {
+  grid-column: 1 / -1;
+}
+
+.qm-ins-marks-five {
+  display: flex;
+  gap: var(--qm-space-1);
+}
+
+.qm-ins-marks-five svg {
+  box-sizing: border-box;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: var(--qm-space-1);
+  border-radius: 50%;
+  background: var(--qm-good);
+  fill: none;
+  stroke: var(--qm-bg);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 4;
+}
+
+.qm-ins-marks-five svg[data-right='false'] {
+  background: none;
+  stroke: var(--qm-bad);
+}
+
+.qm-ins-topic {
+  display: grid;
+  gap: var(--qm-space-3);
+  align-content: start;
+  padding: var(--qm-space-4);
+  background: var(--qm-surface);
+}
+
+.qm-ins-topic > :is(h3, p) {
+  margin: 0;
+}
+
+/* Right below the row, which says the name. */
+.qm-ins-topic > h3 {
+  display: none;
+}
+
+button.qm-ins-all {
+  padding: 0 var(--qm-space-2);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: var(--qm-text-md);
+  letter-spacing: normal;
+  text-decoration: underline;
+  text-transform: none;
+}
+
 @media (min-width: 40rem) {
   /* On the row of the title of the page, which is outside this part. */
   .qm-ins-page {
@@ -452,5 +625,54 @@
   .qm-ins-finding[data-tone] > .qm-ins-link {
     grid-area: 1 / 3 / span 3;
     align-self: center;
+  }
+
+  /* One line for each topic. */
+  .qm-ins-topics button {
+    grid-template-columns: minmax(9rem, 3fr) minmax(2rem, 2fr) 7.5rem 7.25rem 5.5rem 8.5rem;
+    gap: var(--qm-space-3);
+  }
+
+  .qm-ins-topics button > :nth-child(n) {
+    grid-area: auto;
+    text-align: left;
+  }
+
+  .qm-ins-topics button > :last-child {
+    text-align: right;
+  }
+}
+
+/* The numbers of the chosen topic stand beside the list. In the list they still follow their topic, for the keyboard. */
+@media (min-width: 80rem) {
+  .qm-ins-topics[data-open='true'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 30%;
+    column-gap: var(--qm-space-4);
+  }
+
+  .qm-ins-topics[data-open='true'] > li {
+    display: contents;
+  }
+
+  .qm-ins-topics[data-open='true'] button {
+    grid-column: 1;
+    border-top: 2px solid var(--qm-hairline);
+  }
+
+  /* More rows than there are topics, so that a high part does not stretch those of the list. It stays in view beside a long list. */
+  .qm-ins-topics .qm-ins-topic {
+    position: sticky;
+    top: var(--qm-space-4);
+    grid-row: 1 / span 60;
+    grid-column: 2;
+    align-self: start;
+    border-radius: var(--qm-radius);
+  }
+
+  .qm-ins-topics .qm-ins-topic > h3 {
+    display: block;
+    margin: 0;
+    font-size: var(--qm-text-lg);
   }
 }

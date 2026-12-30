@@ -12,7 +12,7 @@ import { insightMessages, type InsightMessages } from './messages';
 
 export type Insights = AdaptiveComponents['schemas']['Insights'];
 type Finding = Insights['findings'][number];
-interface Action {
+export interface Action {
   href: string;
   label: string;
   onClick?: () => void;
@@ -20,7 +20,9 @@ interface Action {
 /** A topic by its name in the catalogue, and where to work on it. It can be missing there, or not loaded yet. */
 export interface TopicWork {
   title: string;
+  /** Its lesson first, and practice when it has none. */
   work?: Action | undefined;
+  practice?: Action | undefined;
 }
 /** So many are enough to know that there is something to do. The rest is not looked up. */
 const ENOUGH = 5;
@@ -35,7 +37,7 @@ interface Shared {
 
 /** Numbers are shown from this many first tries (ADR-0063 point 4). */
 export const FIRST_NUMBERS = 10;
-const percent = (share: number) => Math.round(share * 100);
+export const percent = (share: number) => Math.round(share * 100);
 
 /** As on the dashboard: without the topics reviewed today on this device, and without those that have no exercise the student can open. */
 export function useReviews(insights: Insights | undefined, owner: string | undefined): Reviews {
@@ -176,7 +178,7 @@ function Body({ view }: { view: View }) {
   );
 }
 
-const isNew = (insights: Insights) => insights.answersAvailable && (insights.firstTries ?? 0) < FIRST_NUMBERS;
+export const isNew = (insights: Insights) => insights.answersAvailable && (insights.firstTries ?? 0) < FIRST_NUMBERS;
 
 /** The one finding of the first screen. It is always there, so that nothing moves when the answer comes, and says so when there is none. */
 export function FirstFinding({ answer, off, busy, again, ...shared }: Shared & { answer: Answer<Insights>; off: boolean; busy: boolean; again: () => void }) {

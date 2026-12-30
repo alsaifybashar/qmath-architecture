@@ -81,113 +81,7 @@
   text-wrap: balance;
 }
 
-.qm-dash-unit,
-.qm-dash-habits {
-  color: var(--qm-muted);
-}
-
-.qm-dash-chart {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--qm-space-2) var(--qm-space-3);
-  color: var(--qm-muted);
-  font-size: var(--qm-text-sm);
-}
-
-.qm-dash-chart svg {
-  display: block;
-  width: 100%;
-  overflow: visible;
-}
-
-.qm-dash-scale,
-.qm-dash-dates {
-  display: flex;
-  justify-content: space-between;
-}
-
-/* Centres each label on its grid line. */
-.qm-dash-scale {
-  flex-direction: column;
-  margin-block: -0.6em;
-  line-height: 1.2;
-}
-
-.qm-dash-grid {
-  stroke: var(--qm-track);
-  vector-effect: non-scaling-stroke;
-}
-
-.qm-dash-area {
-  fill: var(--qm-accent);
-  fill-opacity: 0.1;
-}
-
-.qm-dash-line {
-  fill: none;
-  stroke: var(--qm-accent);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.qm-dash-end {
-  fill: var(--qm-accent);
-}
-
-.qm-dash-habits {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--qm-space-6);
-  margin: 0;
-}
-
-.qm-dash-habits div {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: var(--qm-space-2);
-}
-
-.qm-dash-habits div:last-child {
-  grid-column: 1 / -1;
-}
-
-.qm-dash-habits dd {
-  margin: 0;
-}
-
-.qm-dash-habits .qm-number {
-  color: var(--qm-text);
-}
-
-/* One segment per day. */
-.qm-dash-habits progress {
-  --qm-meter: var(--qm-good);
-
-  display: block;
-  width: 100%;
-  height: 1.25rem;
-  margin-top: var(--qm-space-3);
-  mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 30 - 3px), transparent calc(100% / 30 - 3px) calc(100% / 30));
-}
-
-.qm-dash-topics {
-  display: grid;
-  gap: 1.25rem;
-  margin-bottom: 0;
-  padding-left: 0;
-  list-style: none;
-}
-
-.qm-dash-topics li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--qm-space-2);
-}
-
-.qm-dash-topics a {
-  justify-self: start;
+.qm-dash-topics .qm-dash-lesson {
   padding-block: 0.625rem;
 }
 
@@ -246,15 +140,6 @@
   .qm-dash-wide + .qm-dash-half:last-child {
     grid-column: 1 / -1;
   }
-
-  .qm-dash-habits {
-    grid-template-columns: auto auto minmax(0, 1fr);
-    gap: 3.5rem;
-  }
-
-  .qm-dash-habits div:last-child {
-    grid-column: auto;
-  }
 }
 
 @media (min-width: 72rem) {
@@ -286,15 +171,6 @@
   .qm-dash-habit-card {
     grid-column: span 5;
   }
-
-  .qm-dash-habits {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--qm-space-6);
-  }
-
-  .qm-dash-habits div:last-child {
-    grid-column: 1 / -1;
-  }
 }
 
 .qm-dash-sr {
@@ -303,30 +179,6 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-
-.qm-dash-mistakes {
-  display: inline-block;
-  padding-block: 0.625rem;
-}
-
-[aria-labelledby='qm-exams'] .qm-dash-chart {
-  max-width: 40rem;
-}
-
-/* A result that was not passed is a ring, filled with the card so the line does not cross it. The text above the chart and its key say it too. */
-.qm-dash-end[data-passed='false'] {
-  fill: var(--qm-surface);
-  stroke: var(--qm-accent);
-  stroke-width: 3;
-  vector-effect: non-scaling-stroke;
-}
-
-/* The 600-unit chart is drawn at about 340 px on a phone, so the dots are drawn larger there. */
-@media (max-width: 40rem) {
-  [aria-labelledby='qm-exams'] .qm-dash-end {
-    r: 11px;
-  }
 }
 
 /* The quiet choice next to the one filled button: a link in the shape of a button. */

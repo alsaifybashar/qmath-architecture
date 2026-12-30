@@ -27,7 +27,6 @@ export interface DashboardMessages {
   examLatest: (passed: boolean) => string;
   examsLabel: (count: number, first: string, last: string) => string;
   examsKey: string;
-  examsList: string;
   noExercisesYet: string;
   passed: string;
   notPassed: string;
@@ -75,7 +74,6 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     examsHeading: 'Exam results',
     examLatest: (ok) => `% in your latest exam, ${ok ? 'passed' : 'not passed'}`,
     examsLabel: (n, a, b) => `${n} exam results from ${a} to ${b}, listed below`,
-    examsList: 'All exam results',
     noExercisesYet: 'no exercises yet',
     examsKey: 'Filled dot: passed. Hollow ring: not passed.',
     passed: 'passed',
@@ -121,7 +119,6 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     examsHeading: 'Provresultat',
     examLatest: (ok) => `% på ditt senaste prov, ${ok ? 'godkänt' : 'ej godkänt'}`,
     examsLabel: (n, a, b) => `${n} provresultat från ${a} till ${b}, listade nedan`,
-    examsList: 'Alla provresultat',
     noExercisesYet: 'inga uppgifter än',
     examsKey: 'Fylld prick: godkänt. Ihålig ring: ej godkänt.',
     passed: 'godkänt',

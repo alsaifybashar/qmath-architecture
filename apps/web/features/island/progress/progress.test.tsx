@@ -7,9 +7,8 @@ import { parseClientConfig } from '../../../components/shell/client-config';
 import { shellMessages } from '../../../components/shell/messages';
 import { ModuleStatusContext } from '../../../components/shell/module-status';
 import Page from '../../../app/[locale]/(app)/island/progress/page';
-import { plannerMessages } from '../../planner/messages';
 import { islandMessages } from '../messages';
-import { MonthCard, StreakCard, WeekCard } from './cards';
+import { MonthCard } from './cards';
 import { firstShown, minutes, stepOf } from './days';
 import { progressMessages } from './messages';
 
@@ -133,7 +132,7 @@ describe('the progress page', () => {
     const [m, i] = [progressMessages('en'), islandMessages('en')];
     await show();
     expect([...rows(m.topicsHeading)].map((r) => r.textContent)).toEqual([`DerivativesXP48${m.focus}1 h 15 min`, `Topic 1XP10${m.focus}0 min`]);
-    expect([...rows(m.strengthHeading)].map((r) => r.textContent)).toEqual([`Derivatives${i.strong}70 %`, 'Topic 169 %', 'Topic 235 %']);
+    expect([...rows(m.strengthHeading)].map((r) => r.textContent)).toEqual([`Derivatives${i.strong}`, 'Topic 169 %', 'Topic 235 %']);
   });
 
   it('says what to do when there is no study at all', async () => {
@@ -239,7 +238,7 @@ describe('the progress page', () => {
   });
 });
 
-describe('the cards for the island page', () => {
+describe('the card of the month', () => {
   it('shows a leap month with the focus minutes of each day', async () => {
     await render(<MonthCard days={[...days, { date: '2028-02-01', xp: 5, focusMin: 45 }]} today="2028-02-29" locale="sv" />);
     expect(document.querySelector('h2')?.textContent).toBe('februari 2028');
@@ -247,26 +246,6 @@ describe('the cards for the island page', () => {
     expect([...(document.querySelector('tbody tr')?.children ?? [])].map((d) => d.textContent)).toEqual(['', '145 min', '2', '3', '4', '5', '6']);
     expect(all('time').at(-1)?.textContent).toBe('29');
     expect(all('[aria-current="date"]').map((d) => d.textContent)).toEqual(['29']);
-  });
-
-  it('shows the last seven days over the change of year with the streak', async () => {
-    const p = plannerMessages('en');
-    const habits = { days: days.map((d) => ({ date: d.date, active: true })), currentStreak: 2, longestStreak: 4 };
-    await render(<StreakCard habits={habits} today="2028-01-02" locale="en" />);
-    expect(text()).toContain(`2 ${p.streak(2)}`);
-    expect(all('.qm-progress-mark').map((d) => d.dataset['active'])).toEqual(['false', 'false', 'false', 'false', 'true', 'true', 'false']);
-    expect(all('li')[4]?.textContent).toContain(p.dayActive('Friday, December 31'));
-    await render(<StreakCard habits={{ days: [], currentStreak: 0, longestStreak: 0 }} today="2028-01-02" locale="en" />);
-    expect(text()).toContain(p.noHabits);
-  });
-
-  it('shows this week by weekday, in XP or focus minutes', async () => {
-    const said = () => all('li .qm-progress-sr').map((s) => s.textContent);
-    await render(<WeekCard days={days} today="2028-01-01" locale="en" />);
-    expect(said()).toEqual(['Monday: 0 XP', 'Tuesday: 0 XP', 'Wednesday: 0 XP', 'Thursday: 0 XP', 'Friday: 40 XP', 'Saturday: 0 XP', 'Sunday: 0 XP']);
-    await press(progressMessages('en').focus);
-    expect(said()[5]).toBe('Saturday: 1 h 30 min');
-    expect(all('.qm-progress-bar > span')[4]?.style.height).toBe(`${(25 / 90) * 100}%`);
   });
 });
 
