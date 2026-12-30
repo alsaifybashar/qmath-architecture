@@ -1934,3 +1934,147 @@ tasks:
       - pnpm turbo run lint typecheck --filter=@qmath/e2e
     done_when: "A spec checks the pages above with axe on both widths, serious violations fail it, each known one is named in the spec, and the faults found are in the pull request description."
     deploys_dev: false
+
+  - id: LRN-64
+    title: "Exams exports a reader of a student's exercise answers"
+    wave: 13
+    role: ts-backend
+    depends_on: [LRN-62]
+    owns_paths:
+      - packages/modules/src/exams/answer-history/**
+      - packages/modules/test/integration/exams/answer-history.test.ts
+      - docs/architecture/README.md
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/architecture/README.md#5.3, packages/modules/src/adaptive/weak-topics/index.ts, packages/modules/src/exams/repo/exams-repo.ts]
+    srs: [FR-ADP-01, FR-ADP-03]
+    adrs: [ADR-0063]
+    description: >
+      Export `createAnswerHistory(db)` from `packages/modules/src/exams/answer-history/index.ts`, on the pattern of adaptive's `createWeakTopics`: it runs on exams' own role as the system actor, so the user is a filter in the query and a test proves it. `answers(userId)` returns the newest 1,000
+      exercise answers with a verdict (`GRADED` or `UNDETERMINED`): exerciseId, topicIds (from the question bank), answeredAt, status, correct, durationSec, hintsUsed and attemptNo. attemptNo is counted over the whole history before the cut at 1,000, so a repeat never looks like a first try.
+      The answer text, the score and the feedback stay out. A database failure throws. No new table, migration or event. Name the interface in README 5.3.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules
+    done_when: "Adaptive can read a student's own answers without touching the exams schema, and integration tests prove that another student's answers never come back, that attemptNo is right after the cut, and that ungraded answers are left out."
+    deploys_dev: true
+
+  - id: LRN-65
+    title: "Adaptive computes insights from the student's answers"
+    wave: 13
+    role: ts-backend
+    depends_on: [LRN-64]
+    owns_paths:
+      - packages/modules/src/adaptive/engine/insights.ts
+      - packages/modules/src/adaptive/engine/insights.test.ts
+      - packages/modules/src/adaptive/api/**
+      - packages/modules/src/adaptive/repo/**
+      - packages/modules/src/adaptive/index.ts
+      - packages/modules/test/integration/adaptive/**
+      - packages/contracts/openapi/adaptive.yaml
+      - packages/contracts/src/api/generated/**
+      - apps/web/app/api/adaptive/**
+      - docs/architecture/contracts/api.md
+      - docs/architecture/README.md
+      - docs/architecture/security/dpia.md
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/plans/insights/report.md, docs/plans/insights/engine/insights.ts, docs/architecture/README.md#5.6, docs/architecture/contracts/api.md#4.6]
+    srs: [FR-ADP-01, FR-ADP-03]
+    adrs: [ADR-0063]
+    description: >
+      Move the prototype engine into `engine/insights.ts` as pure functions with its constants, using the repository's own types. Add `GET /api/adaptive/v1/insights` (contract first): `findings` (at most 3, codes and numbers, no text), `firstTries`, right on the first try per level, open and repaired mistakes,
+      topics due for review, per topic the mastery, number of answers, first tries right, right answers with a hint, last five results and next review date, and per level the series of right first tries in groups of 20. Difficulty comes from `adaptive.topic_items`, null counts as medium. Unreadable answers are not wrong answers.
+      Read the answers through exams' `createAnswerHistory` with a timeout of 1.5 s; when it fails or is slow, answer 200 with `answersAvailable: false` and what adaptive holds. Share one date formatter: `stockholmDate` per answer takes about 1 s for 1,000 answers. Nothing is stored or logged per student. Add the insights to P3 of the DPIA draft.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/contracts --filter=@qmath/web
+    done_when: "The route returns the findings of ADR-0063 for the caller only. Tests with synthetic students show each pattern, none for a steady one, no claim below 10 answers per side, a partial answer when exams is down, and 1,000 answers well inside the route budget."
+    deploys_dev: true
+
+  - id: LRN-66
+    title: "The menu stands at the left edge and all pages share one width"
+    wave: 13
+    role: frontend
+    depends_on: [LRN-62]
+    owns_paths:
+      - apps/web/components/shell/**
+      - apps/web/design/**
+      - tests/e2e/journeys/shell.spec.ts
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/plans/insights/prototype.html, apps/web/components/shell/shell.css, apps/web/design/tokens.css]
+    srs: [FR-LRN-01]
+    adrs: [ADR-0063, ADR-0060]
+    description: >
+      From 72rem the menu rail stands at the very left of the screen on every signed-in page, with the logo above it, and still opens over the page on hover and keyboard focus. The content is centred in the room beside it, up to 112rem in total; header and content edges are the same on every page.
+      Public pages keep their width. Below 72rem nothing changes. Text lines stay at 70 characters. The consent banner and the footer must not hide behind the rail. Correct the font named in `design/README.md` (it says Nunito, the files are Overlock).
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "At 1440 and 1920 px the rail touches the left edge on every signed-in page, content is centred beside it without sideways scroll, phones look as before, and the shell journey checks it."
+    deploys_dev: true
+
+  - id: LRN-67
+    title: "The island page shows one finding at first, the rest on request"
+    wave: 13
+    role: frontend
+    depends_on: [LRN-65, LRN-66]
+    owns_paths:
+      - apps/web/features/island/**
+      - tests/e2e/journeys/island.spec.ts
+      - docs/architecture/README.md
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/plans/insights/prototype.html, apps/web/features/island/island-page.tsx, docs/architecture/contracts/api.md#4.6]
+    srs: [FR-ADP-03, FR-GAM-01]
+    adrs: [ADR-0063, ADR-0059]
+    description: >
+      Rebuild the first screen of `/island` as in the mockup: a smaller 3D island beside the next step (the only filled button), today's goal and the focus timer, then one finding, then a closed native `<details>` "Show more about my studies". Inside it, in this task: the other findings, the numbers (reviews due, mistakes, right on the first try per level),
+      the week in review, the map and the detailed history. The cards that stand on the page today go there or to `/island/progress` ("How you earn XP", the month). The topics and charts come with LRN-68. A student with fewer than 10 first tries sees what unlocks and no empty chart.
+      Texts in English and Swedish as in the mockup: "goes together with", never a cause, no blame. The island, goal and timer never wait for the insights, and the page is complete when adaptive or exams is down.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "A student sees the island, one next step and one finding without scrolling far, opens the rest with mouse or keyboard, a new student sees what unlocks, an outage leaves the island working, and unit and browser tests cover each at 390 and 1440 px."
+    deploys_dev: true
+
+  - id: LRN-68
+    title: "The island page shows topics, results over time, exams and habits"
+    wave: 13
+    role: frontend
+    depends_on: [LRN-67]
+    owns_paths:
+      - apps/web/features/island/**
+      - apps/web/features/dashboard/**
+      - tests/e2e/journeys/island.spec.ts
+      - tests/e2e/journeys/accessibility.spec.ts
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/plans/insights/prototype.html, apps/web/features/dashboard/exam-results.tsx, apps/web/features/dashboard/dashboard-view.tsx, apps/web/features/island/progress/progress-page.tsx]
+    srs: [FR-ADP-03, FR-EXM-05]
+    adrs: [ADR-0063]
+    description: >
+      Inside "Show more" add the topic list (weakest first, five on a phone, "show all"): status word, mastery without a number for a strong topic, last five results as marks with a text, number of answers, next review, and the student's own numbers with one action for the chosen topic. Then right on the first try per level, without a verdict and with the note that later topics are often harder;
+      focus time and mastery as two charts on one time axis; exam results and study habits. Reuse `Progress` and `ExamResults` of the dashboard and move what both need instead of copying it. SVG by hand, colours from tokens, a table or text for each chart, nothing by colour alone. Load nothing of this before the student opens it, except what the first screen already has.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "A student opens the rest of the page and sees each topic with a next action, results over time, exams and habits, every chart has a text form, each part hides alone when its data fails, and axe finds no serious fault with the part open."
+    deploys_dev: true
+
+  - id: LRN-69
+    title: "The dashboard shows the path, the streak and the island only"
+    wave: 13
+    role: frontend
+    depends_on: [LRN-68]
+    owns_paths:
+      - apps/web/features/dashboard/**
+      - apps/web/features/readiness/**
+      - apps/web/features/exams/**
+      - apps/web/features/island/**
+      - apps/web/features/practice/**
+      - "apps/web/app/[locale]/(app)/dashboard/**"
+      - "apps/web/app/[locale]/(app)/exams/page.tsx"
+      - tests/e2e/**
+      - docs/architecture/README.md
+      - docs/architecture/traceability.md
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/plans/insights/prototype.html, apps/web/features/dashboard/dashboard-view.tsx, apps/web/features/readiness/readiness.tsx, docs/architecture/README.md#5.6]
+    srs: [FR-ADP-03]
+    adrs: [ADR-0063]
+    description: >
+      The dashboard keeps the lesson path (the current chapter and the name of the next one), the streak as one line and a small island card (picture, level, link). Remove the "Study next" card, "Review today", exam readiness and the "Your progress" fold, with the code, styles, texts and stored fold state nothing uses any more.
+      Exam readiness moves to the top of `/exams`, unchanged in content. Reviews, the next step and the mistakes are on `/island` since LRN-67; check that each still has a link a student finds. The page still renders with every backend down. Correct README 5.6 and FR-ADP-03 in the traceability matrix.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "The dashboard shows three things at every width, exam readiness works on /exams, no student task lost its way in, and the unit tests and journeys of the dashboard, exams and practice pass with the new places."
+    deploys_dev: true
