@@ -54,6 +54,7 @@ describe('answerRuleErrors', () => {
     ['a basis with more vectors than rows', { answer_rule: BASIS, answer_key: '1;2' }, 'answerKey'],
     ['a basis with an undefined number', { answer_rule: BASIS, answer_key: '1/0|1' }, 'answerKey'],
     ['a typical error of a matrix with uneven rows', { answer_rule: MATRIX, answer_key: '1|2', typical_errors: [error('1;2|3')] }, 'typicalErrors.0.answer'],
+    ['the zero vector as a typical error of a basis, which never matches', { answer_rule: BASIS, answer_key: '1|2', typical_errors: [error('0|0')] }, 'typicalErrors.0.answer'],
     ['no typical error', { typical_errors: [] }, 'typicalErrors'],
     ['six typical errors', { typical_errors: Array(6).fill(error('x')) }, 'typicalErrors'],
     ['a text in one language', { typical_errors: [error('x', { en: 'a' })] }, 'typicalErrors'],

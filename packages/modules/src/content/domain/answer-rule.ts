@@ -17,7 +17,6 @@ export interface TypicalError {
 const MAX_CELLS = 5;
 /** As long as a symbolic form: five of them and the key stay far below the 16 KB the grader reads. */
 const MAX_FORMULA = 500;
-const NO_MATRIX = `Must be a matrix of at most ${MAX_CELLS} rows and ${MAX_CELLS} columns, such as 1;2|3;4`;
 
 // e is the number, for the grader too.
 const ruleSchema = z.union([
@@ -45,7 +44,7 @@ function matrixOf(text: unknown): string[][] | undefined {
   return fits ? cells : undefined;
 }
 
-/** What makes a basis key useless: the grader could not compare any answer with it (basis_verdict in services/grader). */
+/** What makes a basis key or typical error useless: the grader could not compare any answer with it (basis_verdict in services/grader). */
 function basisProblem(cells: string[][]): string | undefined {
   let rows: number[][];
   try {
@@ -74,6 +73,12 @@ function basisProblem(cells: string[][]): string | undefined {
   return undefined;
 }
 
+function matrixProblem(text: unknown, kind: 'matrix' | 'basis'): string | undefined {
+  const cells = matrixOf(text);
+  if (!cells) return `Must be a matrix of at most ${MAX_CELLS} rows and ${MAX_CELLS} columns, such as 1;2|3;4`;
+  return kind === 'basis' ? basisProblem(cells) : undefined;
+}
+
 type RuleQuestion = Pick<QuestionPackRow, 'type' | 'answer_key' | 'symbolic_form' | 'tolerance' | 'units' | 'options' | 'variables' | 'answer_rule' | 'typical_errors'>;
 
 /** Everything wrong with a question's rule and typical errors; nothing for a question without them. */
@@ -93,14 +98,13 @@ export function answerRuleErrors(q: RuleQuestion): { path: string; message: stri
         if (!String(q.answer_key).match(/[A-Za-z]+/g)?.includes(rule.variable)) refuse('answerRule', `The answer key has no ${rule.variable}`);
       } else {
         if (q.variables) refuse('answerRule', 'A question with random numbers can only have the rule antiderivative');
-        const cells = matrixOf(q.answer_key);
-        const problem = !cells ? NO_MATRIX : rule.kind === 'basis' && !q.variables ? basisProblem(cells) : undefined;
+        const problem = q.variables ? undefined : matrixProblem(q.answer_key, rule.kind);
         if (problem) refuse('answerKey', problem);
       }
     }
   }
 
-  const isMatrix = ['matrix', 'basis'].includes((q.answer_rule as AnswerRule | null | undefined)?.kind ?? '');
+  const kind = (q.answer_rule as AnswerRule | null | undefined)?.kind;
   if (q.typical_errors) {
     const { data: typical } = errorsSchema.safeParse(q.typical_errors);
     if (!typical) refuse('typicalErrors', 'Must be a list of 1 to 5 answers, each with a text in both languages');
@@ -115,8 +119,9 @@ export function answerRuleErrors(q: RuleQuestion): { path: string; message: stri
           refuse(path, `Must be a text of at most ${MAX_FORMULA} characters`);
         } else if (q.type === 'mc' && !((q.options as string[] | null)?.includes(answer) && !(q.answer_key as string[] | null)?.includes(answer))) {
           refuse(path, 'Must be one of the wrong options');
-        } else if (isMatrix && !matrixOf(answer)) {
-          refuse(path, NO_MATRIX);
+        } else if (kind === 'matrix' || kind === 'basis') {
+          const problem = matrixProblem(answer, kind);
+          if (problem) refuse(path, problem);
         }
       });
     }
