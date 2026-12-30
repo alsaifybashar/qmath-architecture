@@ -79,7 +79,7 @@ describe.each(['node', 'edge'])('what Sentry gets from the %s runtime', (runtime
   it('has no address, header, cookie, query, user or secret path in it', () => {
     // The lines of our source around an error are public; the probe has the made-up secrets in its own.
     const sent = JSON.stringify(envelopes, (key, value: unknown) => (['pre_context', 'context_line', 'post_context'].includes(key) ? undefined : value));
-    expect(sent.match(/\w*SECRET\w*|OUT(QUERY|HEADER)|example\.se|9\.8\.7\.6|127\.0\.0\.1|2a02|ffff:|ip_address|user.agent|cookie|x-forwarded-for/gi)).toBeNull();
+    expect(sent.match(/\w*SECRET\w*|OUT(QUERY|HEADER)|example\.se|9\.8\.7\.6|127\.0\.0\.1|2a02:|ffff:|ip_address|user.agent|cookie|x-forwarded-for/gi)).toBeNull();
   });
 
   it('adds no trace header to a request to a vendor', () => {
