@@ -1,3 +1,4 @@
+import { ScrollTable } from '../../components/ui/ui';
 import type { AdminComponents } from '@qmath/contracts/api';
 import { LessonBody, splitBody } from '@qmath/render';
 import Link from 'next/link';
@@ -258,6 +259,7 @@ export function EditCourseForm({ course, m }: { course: S['CmsCourse']; m: CmsMe
  */
 export function VersionHistory({ itemId, versions, editor, reviewer, m }: { itemId: string; versions: S['CmsVersion'][]; editor: boolean; reviewer: boolean; m: CmsMessages }) {
   return (
+    <ScrollTable label={m.history}>
     <table className="qo-table">
       <caption>{m.history}</caption>
       <thead>
@@ -306,6 +308,7 @@ export function VersionHistory({ itemId, versions, editor, reviewer, m }: { item
         ))}
       </tbody>
     </table>
+    </ScrollTable>
   );
 }
 

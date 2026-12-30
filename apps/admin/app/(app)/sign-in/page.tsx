@@ -4,7 +4,7 @@ import { requestMessages } from '../../../components/console/messages';
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ sent?: string }> }) {
   const [{ sent }, { m }] = await Promise.all([searchParams, requestMessages()]);
   return (
-    <main>
+    <main className="qa-page">
       <h1>{m.signInHeading}</h1>
       <p>{m.signInLead}</p>
       {sent === '1' ? <p role="status">{m.linkSent}</p> : null}

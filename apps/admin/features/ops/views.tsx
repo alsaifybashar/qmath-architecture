@@ -1,21 +1,13 @@
 import type { ReactNode } from 'react';
-import { barRows, formatUsd, type Level } from './format';
+import { ScrollTable, StatusBadge, type BadgeTone } from '../../components/ui/ui';
+import { alarmLevel, barRows, breakerLevel, formatUsd, type Level } from './format';
 import type { OpsMessages } from './messages';
 
-const ICON: Record<Level, string> = {
-  good: '✓',
-  warning: '!',
-  critical: '✕',
-  unknown: '?',
-};
+const TONE: Record<Level, BadgeTone> = { good: 'good', warning: 'warn', critical: 'bad', unknown: 'neutral' };
 
-/** A status is never colour alone: icon, label and colour together (WCAG 1.4.1). */
+/** A status is never colour alone: the badge carries icon, label and colour together (WCAG 1.4.1). */
 export function Status({ level, m, label }: { level: Level; m: OpsMessages; label?: string }) {
-  return (
-    <span className={`qo-status qo-${level}`}>
-      <span aria-hidden="true">{ICON[level]}</span> {label ?? m.levels[level]}
-    </span>
-  );
+  return <StatusBadge tone={TONE[level]}>{label ?? m.levels[level]}</StatusBadge>;
 }
 
 export function Notice({ notice }: { notice: { text: string; error: boolean } | undefined }) {
@@ -72,5 +64,48 @@ export function Meter({ label, ratio, children }: { label: string; ratio: number
       </div>
       {children}
     </div>
+  );
+}
+
+interface ModuleRow {
+  module: string;
+  alarmState: string;
+  p95Ms?: number;
+  errors5xx?: number;
+  dlqDepth?: number;
+  breakerState?: string;
+}
+
+/** One row per module from the health snapshot; a figure the route does not report says so. */
+export function ModuleTable({ rows, m, caption, notReported }: { rows: readonly ModuleRow[]; m: OpsMessages; caption: ReactNode; notReported: string }) {
+  const num = (v: number | undefined, unit = '') => (v === undefined ? <span className="qa-muted">{notReported}</span> : `${v}${unit}`);
+  return (
+    <ScrollTable label={m.module}>
+      <table className="qo-table">
+        <caption>{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{m.module}</th>
+            <th scope="col">{m.alarm}</th>
+            <th scope="col">{m.p95}</th>
+            <th scope="col">{m.errors5xx}</th>
+            <th scope="col">{m.dlq}</th>
+            <th scope="col">{m.breaker}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((h) => (
+            <tr key={h.module}>
+              <th scope="row">{h.module}</th>
+              <td><Status level={alarmLevel(h.alarmState)} m={m} {...(h.alarmState === 'OK' || h.alarmState === 'ALARM' ? { label: h.alarmState } : {})} /></td>
+              <td className="qo-num">{num(h.p95Ms === undefined ? undefined : Math.round(h.p95Ms), ' ms')}</td>
+              <td className="qo-num">{num(h.errors5xx)}</td>
+              <td className="qo-num">{num(h.dlqDepth)}</td>
+              <td>{h.breakerState === undefined ? <span className="qa-muted">{notReported}</span> : <Status level={breakerLevel(h.breakerState)} m={m} label={h.breakerState} />}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollTable>
   );
 }

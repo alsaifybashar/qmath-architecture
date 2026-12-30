@@ -10,8 +10,8 @@ const LIMITS = topic(L1, 'Limits', 'Gränsvärden');
 let topics = [LIMITS];
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'accept-language': 'en' }) }));
-vi.mock('next/navigation', () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock('./actions', () => ({ cmsAction: vi.fn() }));
+vi.mock('next/navigation', () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
+vi.mock('./actions', () => ({ cmsAction: vi.fn(), runBatch: vi.fn() }));
 vi.mock('../ops/admin-call', () => ({
   requireSection: async () => ({ admin: { adminId: 'A', groups: ['cms-editor'] }, title: 'Content' }),
   callAdmin: async (_: unknown, path: string) => {
@@ -20,11 +20,13 @@ vi.mock('../ops/admin-call', () => ({
       topics,
       lessons: [lesson(L1, 'Limits', 'Gränsvärden'), lesson(L2, 'Series', 'Serier'), lesson(L3, '', '')],
     };
+    if (path.includes('/review')) return { ok: true, body: { items: [], nextCursor: null } };
     return { ok: true, body: path.endsWith(COURSE) ? course : { items: [course], nextCursor: null } };
   },
 }));
 vi.mock('../../app/api/admin/v1/cms/courses/route', () => ({ GET: vi.fn() }));
 vi.mock('../../app/api/admin/v1/cms/courses/[courseId]/route', () => ({ GET: vi.fn() }));
+vi.mock('../../app/api/admin/v1/cms/courses/[courseId]/review/route', () => ({ GET: vi.fn() }));
 vi.mock('../ops/ops.css', () => ({}));
 vi.mock('./cms.css', () => ({}));
 const imported = vi.hoisted(() => vi.fn((_: { course: unknown }) => null));
@@ -44,7 +46,7 @@ describe('content page', () => {
   it('lists the topics by name, with a form for the chosen one and for a new one', async () => {
     chapters = [];
     const closed = await render({ cursor: 'c' });
-    expect(closed).toContain(`href="/content?cursor=c&amp;topic=${L1}#topic-${L1}">Edit topic`);
+    expect(closed).toContain(`href="/content?cursor=c&amp;course=${COURSE}&amp;topic=${L1}#topic-${L1}">Edit topic`);
     expect(closed).toContain('<details><summary>Topics (1)</summary>');
     expect(closed).not.toContain('aria-label="Edit topic');
     expect(closed).toContain('name="cursor" value="c"');

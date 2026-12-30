@@ -1,0 +1,79 @@
+/* Design tokens for the admin console: light by default, dark when the device asks for it (ADR-0062). The why is in README.md; contrast.test.ts checks the colours of every theme block. */
+:root {
+  --qa-font: var(--qa-font-nunito), ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --qa-font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --qa-text-sm: 0.8125rem;
+  --qa-text-md: 0.9375rem;
+  --qa-space-1: 0.25rem;
+  --qa-space-2: 0.5rem;
+  --qa-space-3: 0.75rem;
+  --qa-space-4: 1rem;
+  --qa-space-6: 1.5rem;
+  --qa-radius: 0.75rem;
+  --qa-radius-sm: 0.5rem;
+  --qa-error: var(--qa-bad);
+}
+
+/* theme: light */
+:root {
+  color-scheme: light;
+  --qa-bg: #f3f5fa;
+  --qa-surface: #ffffff;
+  --qa-sunken: #e9edf6;
+  --qa-text: #1e2335;
+  --qa-muted: #586079;
+  /* Edge of a control: 3:1 against the surface. */
+  --qa-border: #7a84a0;
+  --qa-hairline: #dde2ee;
+  --qa-primary: #5546e0;
+  --qa-primary-text: #ffffff;
+  --qa-link: #4636cc;
+  --qa-good: #0b7f55;
+  --qa-good-bg: #e8f7ef;
+  --qa-bad: #c62b3b;
+  --qa-bad-bg: #fbe4e7;
+  --qa-warn: #7a5200;
+  --qa-warn-bg: #fff1cc;
+  --qa-info: #4636cc;
+  --qa-info-bg: #e8e5ff;
+  --qa-focus: #4636cc;
+  /* Bar segments: 3:1 against the surface; the counts beside a bar are text too. */
+  --qa-bar-live: #0b7f55;
+  --qa-bar-active: #5546e0;
+  --qa-bar-failed: #c62b3b;
+  --qa-bar-approved: #8076e8;
+  --qa-bar-review: #b45309;
+  --qa-bar-draft: #8b94ae;
+}
+
+@media (prefers-color-scheme: dark) {
+  /* theme: dark */
+  :root {
+    color-scheme: dark;
+    --qa-bg: #0e1322;
+    --qa-surface: #171e33;
+    --qa-sunken: #202945;
+    --qa-text: #edf0fa;
+    --qa-muted: #a5aecb;
+    --qa-border: #6c779a;
+    --qa-hairline: #2b3556;
+    --qa-primary: #7b6cff;
+    --qa-primary-text: #0b0a24;
+    --qa-link: #b5acff;
+    --qa-good: #3dd598;
+    --qa-good-bg: #10342f;
+    --qa-bad: #ff7a88;
+    --qa-bad-bg: #3b1a28;
+    --qa-warn: #ffd166;
+    --qa-warn-bg: #3a2f12;
+    --qa-info: #b5acff;
+    --qa-info-bg: #25274f;
+    --qa-focus: #b5acff;
+    --qa-bar-live: #3dd598;
+    --qa-bar-active: #7b6cff;
+    --qa-bar-failed: #ff7a88;
+    --qa-bar-approved: #a49fe6;
+    --qa-bar-review: #ffc53d;
+    --qa-bar-draft: #6c779a;
+  }
+}

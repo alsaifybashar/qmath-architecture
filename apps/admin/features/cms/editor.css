@@ -1,0 +1,62 @@
+/* Editor with student preview. Admin chrome uses the --qa tokens; the preview uses the same ones, which are the student app's colours (ADR-0062), light or dark as the device. */
+.qe-head h1 { margin-block: 0.125rem; overflow-wrap: anywhere; }
+.qe-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0; font-size: var(--qa-text-sm); color: var(--qa-muted); }
+
+.qe-card { padding: 1rem; border: 1px solid var(--qa-hairline); border-radius: var(--qa-radius); background: var(--qa-surface); }
+.qe-card h2 { margin: 0 0 0.75rem; font-size: 0.9375rem; }
+
+/* Editor and preview side by side from 64rem; stacked below. */
+.qe-grid, .qe-split { display: grid; gap: 1rem; align-items: start; margin-block: 1rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 64rem) {
+  .qe-grid, .qe-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.qe-aside { display: grid; gap: 1rem; }
+.qe-side { display: grid; gap: 1rem; margin-block: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); align-items: start; }
+
+/* Two real buttons with one pressed; the pressed one is filled and also bold. */
+.qe-seg { display: inline-flex; border: 1px solid var(--qa-border); border-radius: var(--qa-radius-sm); overflow: hidden; background: var(--qa-surface); }
+.qe-seg button { min-block-size: 2.5rem; border: 0; border-radius: 0; background: transparent; }
+.qe-seg button[aria-pressed='true'] { background: var(--qa-primary); color: var(--qa-primary-text); font-weight: 700; }
+.qe-seg button[aria-pressed='true']::before { content: '✓ '; }
+
+/* The one main action of the page. */
+.qe-primary form { display: block; margin: 0; padding: 0; border: 0; }
+.qe-primary button { border-color: transparent; background: var(--qa-primary); color: var(--qa-primary-text); }
+
+.qe-preview-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-block-end: 0.5rem; }
+.qe-preview-bar h2 { margin: 0; font-size: 0.9375rem; }
+
+/* What a student sees. */
+.qe-student {
+  box-sizing: border-box; padding: 1.25rem; border: 1px solid var(--qa-border); border-radius: var(--qa-radius);
+  background: var(--qa-surface); color: var(--qa-text); overflow-wrap: anywhere;
+}
+.qe-student[data-width='phone'] { max-inline-size: 390px; margin-inline: auto; }
+.qe-student a { color: var(--qa-link); }
+.qe-student h3 { margin: 1rem 0 0.25rem; font-size: 0.8125rem; letter-spacing: 0.02em; text-transform: uppercase; color: var(--qa-link); }
+.qe-student .qm-question { border-color: var(--qa-border); }
+.qe-student summary { color: var(--qa-link); }
+.qe-lang { margin: 0; font-size: 0.75rem; font-weight: 700; color: var(--qa-muted); }
+.qe-options { margin: 0.5rem 0; padding-inline-start: 1.25rem; }
+.qe-missing { margin: 0; color: var(--qa-bad); font-weight: 600; }
+.qe-missing::before { content: '! '; }
+
+.qe-qpreview { display: grid; gap: 1rem; }
+.qe-qpreview h2 { margin: 0; font-size: 0.9375rem; }
+.qe-admin { padding: 0.75rem 1rem; border: 2px dashed var(--qa-warn); border-radius: var(--qa-radius-sm); background: var(--qa-surface); }
+.qe-admin p { margin: 0 0 0.5rem; }
+.qe-admin dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0; }
+.qe-admin dt { color: var(--qa-muted); }
+.qe-admin dd { margin: 0; }
+
+.qe-checks, .qe-versions, .qe-path { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.qe-checks li { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem; align-items: start; }
+.qe-versions li { display: grid; gap: 0.125rem; padding-block-end: 0.5rem; border-bottom: 1px solid var(--qa-hairline); }
+.qe-path li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.qe-path li[data-step='here'] { font-weight: 700; color: var(--qa-link); }
+.qe-path li[data-step='done'] > span:first-child { color: var(--qa-good); }
+
+/* The editor form is one column: its fields are wide, the preview is beside it. */
+.qo-form.qe-card { grid-template-columns: minmax(0, 1fr); }
+.qe-split > .qo-form { grid-template-columns: minmax(0, 1fr); }
+.qe-split .qc-editor { grid-template-columns: minmax(0, 1fr); }

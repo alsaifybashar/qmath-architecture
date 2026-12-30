@@ -234,17 +234,21 @@ test.describe('admin console: sign-in and the CMS', () => {
     // Chosen before hydration, the files would never reach the page's code.
     await expect(async () => {
       await files.setInputFiles([...names.map(sample), { name: 'x-broken.txt', mimeType: 'text/plain', buffer: Buffer.from('=== Exam ===\nTitle (sv): Prov\n') }]);
-      await expect(page.getByRole('button', { name: 'Import files (4)' })).toBeVisible({ timeout: 2_000 });
+      await expect(page.getByRole('button', { name: 'Import 4 files' })).toBeVisible({ timeout: 2_000 });
     }).toPass(SETTLE);
     await expect(page.getByRole('region', { name: 'x-broken.txt' })).toContainText('Line 1: Add "Title (en):" with a value.');
-    await expect(page.getByRole('region', { name: 'lesson-1.txt' })).toContainText('Chapter: Derivata / Derivatives (new, will be created)');
-    await expect(page.getByRole('table', { name: 'Exercises: 4' }).first().getByRole('row').nth(3)).toContainText('0.236');
+    const lesson = page.getByRole('region', { name: 'lesson-1.txt' });
+    await expect(lesson).toContainText('Chapter: Derivata / Derivatives');
+    await expect(lesson).toContainText('New chapter');
+    await lesson.locator('summary').first().click();
+    await lesson.locator('summary', { hasText: 'Exercises: 4' }).click();
+    await expect(lesson.getByRole('table', { name: 'Exercises: 4' }).getByRole('row').nth(3)).toContainText('0.236');
     await expect(page.getByText(/the import stops before the first file with errors.*x-broken\.txt/)).toBeVisible();
-    await page.getByRole('button', { name: 'Import files (4)' }).click();
+    await page.getByRole('button', { name: 'Import 4 files' }).click();
     await see(page.getByRole('status')).toHaveText('Imported: 4. Not imported: x-broken.txt.');
 
     await files.setInputFiles(names.slice(0, 2).map(sample));
-    await page.getByRole('button', { name: 'Import files (2)' }).click();
+    await page.getByRole('button', { name: 'Import 2 files' }).click();
     await see(page.getByRole('status')).toHaveText('Imported: 4. Stopped at exam-questions.txt. Not imported: exam-questions.txt, exam.txt.');
     await see(page.getByRole('region', { name: 'exam-questions.txt' })).toContainText('Line 4, Exam question 1, Question: Already in the course: Vilken linje');
 
@@ -292,6 +296,7 @@ test.describe('admin console: sign-in and the CMS', () => {
     await see(page.getByLabel('Random numbers')).toHaveValue('a = 2 to 9\nb = -5 to 5 step 0.5 not 0, 1');
     await see(page.getByRole('region', { name: 'Examples of version 1' })).toBeVisible();
     await page.getByRole('link', { name: /\(examQuestion\)/ }).first().click();
+    await see(page).toHaveURL(/\/content\/items\/[0-9A-Z]{26}/);
     await see(page.getByRole('heading', { name: 'Examples of version 1' })).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 720 });
   });
@@ -302,7 +307,7 @@ test.describe('admin console: sign-in and the CMS', () => {
       const tab = await browser.newPage({ baseURL: ADMIN_URL, locale, storageState: state });
       for (const path of [
         '/', '/sign-in', '/no-access', '/overview', '/users', `/users/${admin.userId}`, `/users/${admin.userId}/billing`, '/gdpr', '/billing', '/maintenance', '/health', '/flags', '/costs', '/audit',
-        '/content', `/content/items/${LESSON}`, '/content/questions', `/content/questions?edit=${QUESTION}`, `/content/questions?course=${COURSE}&lesson=${LESSON}`, `/content/exam-templates?course=${COURSE}`, `/content/review?course=${COURSE}&step=approve`, `/content/import?course=${COURSE}`,
+        '/content', `/content/items/${LESSON}`, `/content/items/${QUESTION}`, '/content/questions', `/content/questions?edit=${QUESTION}`, `/content/questions?course=${COURSE}&lesson=${LESSON}`, `/content/exam-templates?course=${COURSE}`, `/content/review?course=${COURSE}&step=approve`, `/content/import?course=${COURSE}`,
       ]) {
         await tab.goto(path, { waitUntil: 'networkidle' });
         expect(new URL(tab.url()).pathname, 'not sent elsewhere').toBe(path.split('?')[0]);

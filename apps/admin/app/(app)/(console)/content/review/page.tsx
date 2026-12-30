@@ -8,8 +8,11 @@ import { ReviewTable, type ReviewStep } from '../../../../../features/cms/batch'
 import { BATCH_MAX } from '../../../../../features/cms/batch-limits';
 import { entryTitle, publishText } from '../../../../../features/cms/error-text';
 import { cmsMessages } from '../../../../../features/cms/messages';
+import { pipelineText } from '../../../../../features/cms/pipeline-messages';
+import { PageHeader } from '../../../../../components/ui/ui';
 import { FollowPublish } from '../../../../../features/cms/views';
 import { callAdmin, requireSection } from '../../../../../features/ops/admin-call';
+import '../../../../../features/cms/pipeline.css';
 import '../../../../../features/ops/ops.css';
 
 /** The batch action runs in this page's function, so it gets the admin routes' `maxDuration` (api.md §2.8). */
@@ -45,6 +48,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     review(`${step === undefined ? '' : `&step=${step}`}${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
     watched.length === 0 ? undefined : review(`&versions=${watched.join(',')}`),
   ]);
+  const p = pipelineText(m.imports.lang);
   const roles = { adminId: admin.adminId, groups: [...admin.groups] };
   const allowed = step !== undefined && hasAdminGroup(roles, [step === 'submit' ? 'cms-editor' : 'cms-reviewer']);
   const rows = list.ok ? list.body.items : [];
@@ -54,20 +58,13 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <p>
-        <Link href="/content">{title}</Link>
-      </p>
-      <h1>
-        {m.batch.title}
-        {info.ok ? (
-          <>
-            {': '}
-            <span lang="en">{info.body.title.en}</span> / <span lang="sv">{info.body.title.sv}</span>
-          </>
-        ) : null}
-      </h1>
-      <nav aria-label={m.batch.steps}>
-        {m.batch.steps}:{' '}
+      <PageHeader
+        title={m.batch.title}
+        crumb={`${title} / ${p.title}`}
+        {...(info.ok ? { meta: `${info.body.title.en} / ${info.body.title.sv}` } : {})}
+        actions={<Link href={`/content?course=${course}`}>{p.title}</Link>}
+      />
+      <nav aria-label={m.batch.steps} className="qp-switch">
         {[undefined, ...STEPS].map((s) => (
           <span key={s ?? 'all'}>
             <Link href={`/content/review?course=${course}${s === undefined ? '' : `&step=${s}`}`} aria-current={s === step ? 'page' : undefined}>

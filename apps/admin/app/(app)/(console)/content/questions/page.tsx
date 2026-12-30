@@ -1,3 +1,4 @@
+import { ScrollTable } from '../../../../../components/ui/ui';
 import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
 import { GET as getCourse } from '../../../../api/admin/v1/cms/courses/[courseId]/route';
@@ -5,6 +6,8 @@ import { GET as listQuestions } from '../../../../api/admin/v1/cms/question-bank
 import { GET as getQuestion } from '../../../../api/admin/v1/cms/question-bank/[questionId]/route';
 import { attachItem } from '../../../../../features/cms/actions';
 import { QuestionEditor, type QuestionDraft } from '../../../../../features/cms/editor';
+import { editorMessages } from '../../../../../features/cms/editor-messages';
+import '../../../../../features/cms/editor.css';
 import { HINT_FIELDS, type HintField } from '../../../../../features/cms/error-text';
 import { cmsMessages, errorText, outcome, type CmsMessages } from '../../../../../features/cms/messages';
 import { savedExamples } from '../../../../../features/cms/saved-examples';
@@ -93,8 +96,9 @@ export default async function QuestionsPage({
   const lesson = typeof q.lesson === 'string' && ULID.test(q.lesson) ? q.lesson : undefined;
   const query = cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`;
   const edit = typeof q.edit === 'string' && ULID.test(q.edit) ? q.edit : undefined;
-  const [m, list, found] = await Promise.all([
+  const [m, em, list, found] = await Promise.all([
     cmsMessages(),
+    editorMessages(),
     callAdmin<AdminComponents['schemas']['QuestionPage'], []>(listQuestions, `/cms/question-bank${query}`),
     edit === undefined ? undefined : callAdmin<Question, Args>(getQuestion as Get, `/cms/question-bank/${edit}`, {}, { params: Promise.resolve({ questionId: edit }) }),
   ]);
@@ -128,7 +132,7 @@ export default async function QuestionsPage({
       {course === undefined ? null : (
         <section aria-labelledby="qc-question">
           <h2 id="qc-question">{lesson === undefined ? m.newExamQuestion : m.newExercise}</h2>
-          <QuestionEditor courseId={course} {...(lesson === undefined ? {} : { lessonId: lesson })} topics={topicsOf(course)} initial={BLANK} m={m} />
+          <QuestionEditor courseId={course} {...(lesson === undefined ? {} : { lessonId: lesson })} topics={topicsOf(course)} initial={BLANK} m={m} em={em} />
         </section>
       )}
       {found === undefined || found.ok ? null : (
@@ -155,6 +159,7 @@ export default async function QuestionsPage({
             initial={draftOf(editing)}
             saved={savedExamples(editing)}
             m={m}
+            em={em}
           />
         </section>
       )}
@@ -166,6 +171,7 @@ export default async function QuestionsPage({
         <p>{m.noQuestions}</p>
       ) : (
         <div className="qc-scroll" role="region" aria-label={m.questionBank} tabIndex={0}>
+          <ScrollTable label={m.questionBank}>
           <table className="qo-table">
             <thead>
               <tr>
@@ -201,6 +207,7 @@ export default async function QuestionsPage({
               })}
             </tbody>
           </table>
+          </ScrollTable>
         </div>
       )}
       <p>

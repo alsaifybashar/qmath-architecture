@@ -1,6 +1,6 @@
 import { resolveLocale } from '@qmath/server';
 import { headers } from 'next/headers';
-import type { SectionKey } from './sections';
+import type { NavGroupKey, SectionKey } from './sections';
 
 type Locale = 'en' | 'sv';
 
@@ -8,6 +8,7 @@ export interface ConsoleMessages {
   consoleName: string;
   mainNav: string;
   sections: Record<SectionKey, string>;
+  navGroups: Record<NavGroupKey, string>;
   signOut: string;
   comingSoon: string;
   signInHeading: string;
@@ -44,6 +45,7 @@ const MESSAGES: Record<Locale, ConsoleMessages> = {
       costs: 'Costs',
       audit: 'Audit log',
     },
+    navGroups: { overview: '', content: 'Content', people: 'People', money: 'Money', operations: 'Operations' },
     signOut: 'Sign out',
     comingSoon: 'This view is on its way.',
     signInHeading: 'Sign in',
@@ -78,6 +80,7 @@ const MESSAGES: Record<Locale, ConsoleMessages> = {
       costs: 'Kostnader',
       audit: 'Granskningslogg',
     },
+    navGroups: { overview: '', content: 'Innehåll', people: 'Personer', money: 'Ekonomi', operations: 'Drift' },
     signOut: 'Logga ut',
     comingSoon: 'Den här vyn kommer snart.',
     signInHeading: 'Logga in',

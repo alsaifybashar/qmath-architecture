@@ -1,7 +1,7 @@
 import { ADMIN_GROUPS } from '@qmath/authz';
 import { describe, expect, it } from 'vitest';
 import { gateFromMe } from './gate';
-import { SECTIONS, isSectionKey, visibleSections } from './sections';
+import { NAV_GROUPS, SECTIONS, groupSections, isSectionKey, visibleSections } from './sections';
 
 describe('gateFromMe', () => {
   it('lets in an admin with the roles from /me, dropping unknown names', () => {
@@ -48,5 +48,23 @@ describe('visibleSections', () => {
     expect(isSectionKey('flags')).toBe(true);
     expect(isSectionKey('api')).toBe(false);
     expect(isSectionKey('grading')).toBe(false);
+  });
+});
+
+describe('groupSections', () => {
+  it('puts every section in exactly one group', () => {
+    expect(NAV_GROUPS.flatMap((g) => g.sections).sort()).toEqual(SECTIONS.map((s) => s.key).sort());
+  });
+
+  it('keeps nav order and drops sections the admin may not open, and groups left empty', () => {
+    expect(groupSections(visibleSections(['admin-finance']))).toEqual([
+      { key: 'overview', sections: ['overview'] },
+      { key: 'money', sections: ['billing'] },
+    ]);
+    expect(groupSections(visibleSections(['admin-support'])).map((g) => g.key)).toEqual(['overview', 'people', 'operations']);
+  });
+
+  it('shows nothing to an admin without a role', () => {
+    expect(groupSections([])).toEqual([]);
   });
 });

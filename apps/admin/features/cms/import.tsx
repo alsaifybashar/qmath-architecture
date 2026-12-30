@@ -3,10 +3,13 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
+import { StatusBadge, type BadgeTone } from '../../components/ui/ui';
 import { importFile, type ImportState } from './actions';
-import { fieldName } from './error-text';
 import type { ImportQuestion } from './import-file';
-import { bothNames, planImport, refusalProblems, type ChosenFile, type CourseNames, type Problem } from './import-plan';
+import { importText, type ImportText } from './import-messages';
+import { bothNames, planImport, refusalProblems, type ChosenFile, type CourseNames, type PlannedFile, type Problem } from './import-plan';
+import { currentStep, formatSize, totals, typeCounts, verdicts, type Verdict } from './import-view';
+import './import.css';
 import type { CmsMessages } from './messages';
 import { writeVariables } from './variables-text';
 
@@ -16,16 +19,32 @@ const MAX_BYTES = 500_000;
 type Outcome = ChosenFile & { state: ImportState };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'sv', { numeric: true });
+const TONE: Record<Verdict, BadgeTone> = { ready: 'good', errors: 'bad', refused: 'bad', imported: 'good', waiting: 'neutral' };
+const sizeOf = ({ text, tooBig }: ChosenFile, t: ImportText) => (tooBig ? t.tooBigSize : formatSize(new TextEncoder().encode(text).length));
 
-function Problems({ problems, m }: { problems: Problem[]; m: CmsMessages }) {
+function Verdicted({ verdict, t }: { verdict: Verdict; t: ImportText }) {
+  return <StatusBadge tone={TONE[verdict]}>{t.verdict[verdict]}</StatusBadge>;
+}
+
+function Steps({ step, t }: { step: number; t: ImportText }) {
   return (
-    <ul className="qo-error">
-      {problems.map((p, i) => (
-        <li key={i}>
-          {[p.line === undefined ? undefined : `${m.imports.line} ${p.line}`, p.where].filter(Boolean).join(', ')}
-          {p.line === undefined && p.where === undefined ? null : ': '}
-          {p.text}
-          {p.reason === undefined ? null : <span lang="en"> {p.reason}</span>}
+    <ol className="qi-steps">
+      {t.steps.map((label, i) => (
+        <li key={label} {...(i + 1 === step ? { 'aria-current': 'step' as const } : {})} data-state={i + 1 < step ? 'done' : undefined}>
+          {label}
+          {i + 1 === step ? <span className="qi-step-state">{t.stepNow}</span> : i + 1 < step ? <span className="qi-step-state">{t.stepDone}</span> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function TypeChips({ questions, t }: { questions: ImportQuestion[]; t: ImportText }) {
+  return (
+    <ul className="qi-chips" aria-label={t.perType}>
+      {typeCounts(questions).map(({ type, count }) => (
+        <li key={type} className="qi-chip">
+          {t.typeNames[type] ?? type} {count}
         </li>
       ))}
     </ul>
@@ -33,39 +52,144 @@ function Problems({ problems, m }: { problems: Problem[]; m: CmsMessages }) {
 }
 
 /** What the author wrote, uninterpreted, so that a line that landed in the wrong field shows before anything is created. */
-function Questions({ title, questions, m }: { title: string; questions: ImportQuestion[] | undefined; m: CmsMessages }) {
-  if (questions === undefined) return null;
+function Questions({ title, questions, t }: { title: string; questions: ImportQuestion[] | undefined; t: ImportText }) {
+  if (questions === undefined || questions.length === 0) return null;
   return (
-    <table className="qo-table">
-      <caption>
-        {title}: {questions.length}
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">{m.imports.number}</th>
-          {['stem.sv', 'stem.en', 'type', 'variables', 'options', 'answerKey', 'tolerance', 'units'].map((f) => (
-            <th key={f} scope="col">
-              {fieldName(m, f)}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {questions.map((q, i) => (
-          <tr key={i}>
-            <th scope="row">{i + 1}</th>
-            <td lang="sv" className="qc-source">{q.stem.sv}</td>
-            <td lang="en" className="qc-source">{q.stem.en}</td>
-            <td>{m.typeNames[q.type] ?? q.type}</td>
-            <td className="qc-source">{q.variables === undefined ? '–' : writeVariables(q.variables)}</td>
-            <td className="qc-source">{q.options?.join('\n') ?? '–'}</td>
-            <td className="qc-source">{String(q.answerKey)}</td>
-            <td>{q.tolerance ?? '–'}</td>
-            <td>{q.units ?? '–'}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <details className="qi-inner">
+      <summary>
+        {title}: {questions.length} <TypeChips questions={questions} t={t} />
+      </summary>
+      <div className="qi-scroll">
+        <table className="qi-table" aria-label={`${title}: ${questions.length}`}>
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">{t.stem}</th>
+              <th scope="col">{t.typeCol}</th>
+              <th scope="col">{t.options}</th>
+              <th scope="col">{t.answerKey}</th>
+              <th scope="col">{t.tolerance}</th>
+              <th scope="col">{t.unit}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {questions.map((q, i) => (
+              <tr key={i}>
+                <th scope="row">{i + 1}</th>
+                <td className="qi-stem">
+                  <span lang="sv">{q.stem.sv}</span>
+                  <span lang="en">{q.stem.en}</span>
+                  {q.variables === undefined ? null : (
+                    <span className="qi-src">
+                      {t.random}: {writeVariables(q.variables)}
+                    </span>
+                  )}
+                </td>
+                <td>{t.typeNames[q.type] ?? q.type}</td>
+                <td className="qi-src qi-options">{q.options?.join('\n') ?? '–'}</td>
+                <td className="qi-src">{String(q.answerKey)}</td>
+                <td>{q.tolerance ?? '–'}</td>
+                <td>{q.units ?? '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+/** One line each, as the author reads it: `Line 4, Exam question 1, Question: Already in the course: …`. */
+function ProblemList({ problems, m, t }: { problems: Problem[]; m: CmsMessages; t: ImportText }) {
+  return (
+    <ul className="qi-problems">
+      {problems.map((p, i) => (
+        <li key={i}>
+          <strong>{[p.line === undefined ? undefined : `${m.imports.line} ${p.line}`, p.where].filter(Boolean).join(', ') || t.noLine}:</strong> {p.text}
+          {p.reason === undefined ? null : <span lang="en"> {p.reason}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FilePlan({ planned, refusal, verdict, m, t }: { planned: PlannedFile; refusal: Problem[]; verdict: Verdict; m: CmsMessages; t: ImportText }) {
+  const { name, file, newChapter, newTopics } = planned;
+  const problems = [...refusal, ...planned.problems];
+  const questions = (file?.exercises?.length ?? 0) + (file?.examQuestions?.length ?? 0);
+  const fresh = (n: { sv: string; en: string }) => newTopics.some((x) => x.sv === n.sv && x.en === n.en);
+  return (
+    <details open={problems.length > 0} role="region" aria-label={name}>
+      <summary>
+        <span>{name}</span>
+        <Verdicted verdict={verdict} t={t} />
+        {file === undefined || problems.length > 0 ? null : (
+          <span className="qi-muted">
+            {[
+              file.lesson === undefined ? undefined : bothNames(file.lesson.title),
+              file.examTemplate === undefined ? undefined : `${t.exam}: ${bothNames(file.examTemplate.title)}`,
+              questions === 0 ? undefined : t.questionsOf(questions),
+              newTopics.length === 0 ? undefined : `${t.tiles.topics} ${newTopics.length}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        )}
+      </summary>
+      <div className="qi-body">
+        {file === undefined || problems.length > 0 ? (
+          <ProblemList problems={problems} m={m} t={t} />
+        ) : (
+          <>
+            <ul className="qi-facts">
+              {file.lesson === undefined ? null : (
+                <li>
+                  <strong>{m.imports.lesson}:</strong> {bothNames(file.lesson.title)}
+                </li>
+              )}
+              {file.lesson?.chapter === undefined ? null : (
+                <li>
+                  <strong>{m.imports.chapter}:</strong> {bothNames(file.lesson.chapter)}
+                  {newChapter === undefined ? null : <span className="qi-new"><StatusBadge tone="warn">{t.newChapter}</StatusBadge></span>}
+                </li>
+              )}
+              {file.examTemplate === undefined ? null : (
+                <li>
+                  <strong>{t.exam}:</strong> {bothNames(file.examTemplate.title)}. {t.examFacts(file.examTemplate.durationSec / 60, file.examTemplate.questionCount, Number((file.examTemplate.passRatio * 100).toFixed(2)))}
+                </li>
+              )}
+            </ul>
+            {newTopics.length === 0 ? null : (
+              <div className="qi-callout">
+                <p><strong>{t.newTopicsTitle}</strong></p>
+                <ul>
+                  {newTopics.map((n) => (
+                    <li key={bothNames(n)}>{bothNames(n)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <Questions title={m.imports.exercises} questions={file.exercises} t={t} />
+            <Questions title={m.imports.examQuestions} questions={file.examQuestions} t={t} />
+            {file.topics === undefined || file.topics.length === 0 ? null : (
+              <details className="qi-inner">
+                <summary>{t.buildsOnTitle}: {file.topics.length}</summary>
+                <ul className="qi-links">
+                  {file.topics.map(({ title, buildsOn }) => (
+                    <li key={bothNames(title)}>
+                      {bothNames(title)}
+                      {fresh(title) ? <span className="qi-new"><StatusBadge tone="warn">{m.imports.isNew}</StatusBadge></span> : null}
+                      {' – '}
+                      {t.buildsOn}: {buildsOn === undefined ? m.imports.sameLinks : buildsOn.map(bothNames).join('; ') || m.imports.noLinks}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -74,6 +198,7 @@ function Questions({ title, questions, m }: { title: string; questions: ImportQu
  * first file with errors and at the first refused one, so that lessons keep the order of their names.
  */
 export function ImportFiles({ courseId, course, m }: { courseId: string; course: CourseNames; m: CmsMessages }) {
+  const t = importText(m.imports.lang);
   const router = useRouter();
   const [chosen, setChosen] = useState<ChosenFile[]>([]);
   const [done, setDone] = useState<Outcome[]>([]);
@@ -84,6 +209,16 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
   const plan = useMemo(() => planImport(chosen, course, m), [chosen, course, m]);
   const blocked = plan.find((p) => p.problems.length > 0);
   const ready = blocked === undefined ? plan : plan.slice(0, plan.indexOf(blocked));
+  const states = verdicts(plan, refused?.name);
+  const sum = totals(plan, states);
+  const refusal = refused === undefined ? [] : refusalProblems(refused.text, refused.state, m);
+  const errorCount = refusal.length + sum.errors;
+  const errorFiles = sum.errorFiles + (refused === undefined ? 0 : 1);
+  const step = currentStep(chosen.length, errorCount, ran && done.length > 0 && chosen.length === 0);
+  const off = running !== undefined || ready.length === 0;
+  const why = running !== undefined ? t.whyDisabled.running : blocked !== undefined && ready.length === 0 ? t.whyDisabled.errors : ready.length === 0 ? t.whyDisabled.none : blocked === undefined ? undefined : t.stopsBefore(blocked.name);
+  const readyPlan = plan.filter((_, i) => states[i] === 'ready');
+  const newTopics = readyPlan.flatMap((p) => p.newTopics);
 
   async function choose(input: HTMLInputElement) {
     const files = [...(input.files ?? [])].sort(byName);
@@ -97,7 +232,7 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
   }
 
   async function run() {
-    if (running !== undefined || ready.length === 0) return;
+    if (off) return;
     setRefused(undefined);
     for (const { name, file } of ready) {
       const text = chosen.find((c) => c.name === name)?.text ?? '';
@@ -117,119 +252,180 @@ export function ImportFiles({ courseId, course, m }: { courseId: string; course:
   }
 
   return (
-    <>
-      <p>
-        <label>
-          {m.imports.choose} <input type="file" accept=".txt,text/plain" multiple disabled={running !== undefined} onChange={(e) => void choose(e.currentTarget)} />
-        </label>
-      </p>
-      <div role="status">
+    <div className="qi">
+      <section className="qi-card" aria-labelledby="qi-how">
+        <h2 id="qi-how">{t.how}</h2>
+        <Steps step={step} t={t} />
+        <p>{t.order}</p>
+        <p className="qi-muted">{m.imports.intro}</p>
+      </section>
+
+      <section className="qi-card" aria-labelledby="qi-files">
+        <h2 id="qi-files">{t.filesChosen}</h2>
+        <div className="qi-choose">
+          <label>
+            {m.imports.choose} <input type="file" accept=".txt,text/plain" multiple disabled={running !== undefined} onChange={(e) => void choose(e.currentTarget)} />
+          </label>
+          <span className="qi-muted">{t.chooseHelp}</span>
+        </div>
+        {plan.length === 0 ? (
+          <p className="qi-muted">{t.noFiles}</p>
+        ) : (
+          <ul className="qi-files">
+            {plan.map((p, i) => {
+              const v = states[i] as Verdict;
+              const file = chosen.find((c) => c.name === p.name);
+              return (
+                <li key={p.name} data-verdict={v}>
+                  <span className="qi-name">
+                    {p.name}
+                    {file === undefined ? null : <span className="qi-size">{sizeOf(file, t)}</span>}
+                  </span>
+                  <Verdicted verdict={v} t={t} />
+                  <p className="qi-note">{t.verdictNote[v]}</p>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {errorCount === 0 ? null : (
+        <section className="qi-card qi-alert" role="alert" aria-labelledby="qi-errors">
+          <h2 id="qi-errors">
+            {t.errorsCount(errorCount, errorFiles)}
+          </h2>
+          <p>{t.errorsLead}</p>
+        </section>
+      )}
+
+      {readyPlan.length === 0 ? null : (
+        <section className="qi-card" aria-labelledby="qi-overview">
+          <h2 id="qi-overview">{t.overview}</h2>
+          <dl className="qi-tiles">
+            <div>
+              <dt>{t.tiles.files}</dt>
+              <dd>{t.ofFiles(sum.ready, sum.files)}</dd>
+            </div>
+            <div>
+              <dt>{t.tiles.exercises}</dt>
+              <dd>{sum.exercises}</dd>
+            </div>
+            <div>
+              <dt>{t.tiles.examQuestions}</dt>
+              <dd>{sum.examQuestions}</dd>
+            </div>
+            <div>
+              <dt>{t.tiles.chapters}</dt>
+              <dd>{sum.newChapters}</dd>
+            </div>
+            <div>
+              <dt>{t.tiles.topics}</dt>
+              <dd>{sum.newTopics}</dd>
+            </div>
+          </dl>
+          {newTopics.length === 0 ? (
+            <div className="qi-callout" data-quiet>
+              <p>{t.noNewTopics}</p>
+            </div>
+          ) : (
+            <div className="qi-callout">
+              <p>
+                <StatusBadge tone="warn">{t.newTopicsTitle}</StatusBadge> {t.newTopicsWarn}
+              </p>
+              <ul>
+                {newTopics.map((n) => (
+                  <li key={bothNames(n)}>{bothNames(n)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+
+      {plan.length === 0 ? null : (
+        <section aria-labelledby="qi-plan">
+          <h2 id="qi-plan">{t.planTitle}</h2>
+          <div className="qi-plan">
+            {plan.map((p, i) => (
+              <FilePlan key={p.name} planned={p} refusal={p.name === refused?.name ? refusal : []} verdict={states[i] as Verdict} m={m} t={t} />
+            ))}
+          </div>
+          <p className="qi-muted">{m.imports.hint}</p>
+        </section>
+      )}
+
+      {plan.length === 0 ? null : (
+        <section className="qi-card qi-action" aria-labelledby="qi-run">
+          <h2 id="qi-run">{t.actionTitle}</h2>
+          <p>{t.willImport(ready.length, plan.length)}</p>
+          <button type="button" className="qa-primary" aria-disabled={off} aria-describedby="qi-why qi-rule" onClick={() => void run()}>
+            {running === undefined ? t.runN(ready.length) : t.running}
+          </button>
+          <p id="qi-why" className={why === undefined ? undefined : 'qi-why'}>
+            {why}
+          </p>
+          <p id="qi-rule" className="qi-muted">
+            {t.stopRule}
+          </p>
+        </section>
+      )}
+
+      <div role="status" className="qi-status">
         {running === undefined ? null : (
           <p>
             {m.imports.running} {running}
           </p>
         )}
         {running !== undefined || !ran ? null : (
-          <p>
-            {m.imports.imported}: {done.length}. {refused === undefined ? null : `${m.imports.stopped} ${refused.name}. `}
-            {chosen.length === 0 ? null : `${m.imports.remaining}: ${chosen.map((c) => c.name).join(', ')}.`}
+          <p className={refused === undefined ? undefined : 'qi-why'}>
+            {[`${m.imports.imported}: ${done.length}.`, refused === undefined ? undefined : `${m.imports.stopped} ${refused.name}.`, chosen.length === 0 ? undefined : `${m.imports.remaining}: ${chosen.map((c) => c.name).join(', ')}.`].filter(Boolean).join(' ')}
           </p>
         )}
       </div>
 
-      {done.length === 0 ? null : (
-        <section aria-labelledby="imported">
-          <h2 id="imported">{m.imports.imported}</h2>
-          <ul>
-            {done.map(({ name, state: { created, ref } }, i) => (
-              <li key={i}>
-                <strong>{name}</strong>:{' '}
-                {created?.lessonId === undefined ? null : (
-                  <>
-                    <Link href={`/content/items/${created.lessonId}?preview=1`}>{m.imports.previewSv}</Link>,{' '}
-                    <Link href={`/content/items/${created.lessonId}?preview=2`}>{m.imports.previewEn}</Link>.{' '}
-                  </>
-                )}
-                {created === undefined || created.exercises === 0 ? null : `${m.imports.exercises}: ${created.exercises}. `}
-                {created === undefined || created.examQuestions === 0 ? null : `${m.imports.examQuestions}: ${created.examQuestions}. `}
-                {created?.examTemplateId === undefined ? null : `${m.imports.exam}. `}
-                {ref === undefined ? null : (
-                  <span className="qa-muted">
-                    {m.auditRef} <code>{ref}</code>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-          <p>{m.imports.checkPreview}</p>
-          <p>
-            <Link href={`/content/review?course=${courseId}`}>{m.batch.link}</Link>
-          </p>
-        </section>
-      )}
-
-      {plan.length === 0 ? null : (
-        <section aria-labelledby="chosen">
-          <h2 id="chosen">{m.imports.chosen}</h2>
-          {plan.map(({ name, file, problems, newChapter, newTopics }) => (
-            <section key={name} aria-label={name}>
-              <h3>{name}</h3>
-              {refused?.name === name ? <Problems problems={refusalProblems(refused.text, refused.state, m)} m={m} /> : null}
-              {problems.length === 0 ? null : (
-                <>
-                  <p className="qo-error">{m.imports.cannot}</p>
-                  <Problems problems={problems} m={m} />
-                </>
-              )}
-              {file === undefined || problems.length > 0 ? null : (
+      {running !== undefined || !ran ? null : (
+        <section className={`qi-card qi-result${refused === undefined ? '' : ' qi-result-bad'}`} aria-labelledby="qi-result">
+          <h2 id="qi-result">{t.resultTitle}</h2>
+            {done.length === 0 ? null : (
+              <>
+                <h3>{t.resultCreated}</h3>
                 <ul>
-                  {file.lesson === undefined ? null : (
-                    <li>
-                      {m.imports.lesson}: {bothNames(file.lesson.title)}
-                    </li>
-                  )}
-                  {file.lesson?.chapter === undefined ? null : (
-                    <li>
-                      {m.imports.chapter}: {bothNames(file.lesson.chapter)} {newChapter === undefined ? null : <strong>({m.imports.isNew})</strong>}
-                    </li>
-                  )}
-                  {file.examTemplate === undefined ? null : (
-                    <li>
-                      {m.imports.exam}: {bothNames(file.examTemplate.title)}. {m.minutes}: {file.examTemplate.durationSec / 60}. {fieldName(m, 'questionCount')}: {file.examTemplate.questionCount}. {fieldName(m, 'passRatio')}:{' '}
-                      {Number((file.examTemplate.passRatio * 100).toFixed(2))} %.
-                    </li>
-                  )}
-                  {newTopics.map((t) => (
-                    <li key={bothNames(t)}>
-                      {m.imports.topic}: {bothNames(t)} <strong>({m.imports.isNew})</strong>
-                    </li>
-                  ))}
-                  {file.topics?.map(({ title, buildsOn }) => (
-                    <li key={`links ${bothNames(title)}`}>
-                      {bothNames(title)}. {m.buildsOn}: {buildsOn === undefined ? m.imports.sameLinks : buildsOn.map(bothNames).join('; ') || m.imports.noLinks}.
+                  {done.map(({ name, state: { created, ref } }, i) => (
+                    <li key={i}>
+                      <strong>{name}</strong>:{' '}
+                      {created?.lessonId === undefined ? null : (
+                        <>
+                          <Link href={`/content/items/${created.lessonId}?preview=1`}>{m.imports.previewSv}</Link>,{' '}
+                          <Link href={`/content/items/${created.lessonId}?preview=2`}>{m.imports.previewEn}</Link>.{' '}
+                        </>
+                      )}
+                      {created === undefined || created.exercises === 0 ? null : `${m.imports.exercises}: ${created.exercises}. `}
+                      {created === undefined || created.examQuestions === 0 ? null : `${m.imports.examQuestions}: ${created.examQuestions}. `}
+                      {created?.examTemplateId === undefined ? null : `${m.imports.exam}. `}
+                      {ref === undefined ? null : (
+                        <span className="qa-muted">
+                          {m.auditRef} <code>{ref}</code>
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
-              )}
-              {file === undefined || problems.length > 0 ? null : (
-                <>
-                  <Questions title={m.imports.exercises} questions={file.exercises} m={m} />
-                  <Questions title={m.imports.examQuestions} questions={file.examQuestions} m={m} />
-                </>
-              )}
-            </section>
-          ))}
-          <p>{m.imports.hint}</p>
-          {blocked === undefined ? null : (
-            <p className="qo-error">
-              {m.imports.blocked} {blocked.name}.
-            </p>
-          )}
-          <button type="button" aria-disabled={running !== undefined || ready.length === 0} onClick={() => void run()}>
-            {m.imports.run} ({ready.length})
-          </button>
-        </section>
-      )}
-    </>
+              </>
+            )}
+            {done.length === 0 ? null : (
+              <>
+                <h3>{t.resultNext}</h3>
+                <p>{m.imports.checkPreview}</p>
+                <p>
+                  <Link className="qa-primary qi-cta" href={`/content/review?course=${courseId}`}>
+                    {t.review}
+                  </Link>
+                </p>
+              </>
+            )}
+          </section>
+        )}
+    </div>
   );
 }

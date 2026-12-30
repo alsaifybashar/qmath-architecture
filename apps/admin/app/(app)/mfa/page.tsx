@@ -14,7 +14,7 @@ export default async function MfaPage() {
   const { data: factors, error } = await auth.mfa.listFactors();
   if (error !== null) throw error;
   return (
-    <main>
+    <main className="qa-page">
       <h1>{m.mfaHeading}</h1>
       <TotpForm factorId={factors.totp[0]?.id} m={m} />
     </main>

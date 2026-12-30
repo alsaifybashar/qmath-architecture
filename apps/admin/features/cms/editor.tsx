@@ -4,9 +4,13 @@ import type { AdminComponents } from '@qmath/contracts/api';
 import { LessonBody } from '@qmath/render';
 import type { QuestionExample } from '@qmath/modules/content/admin';
 import Link from 'next/link';
-import { startTransition, useActionState, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { startTransition, useActionState, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { saveDraft, saveQuestion, saveTemplate, type QuestionState, type SaveState } from './actions';
 import { errorText, fieldName, formField, HINT_FIELDS, placeholderText, type HintField } from './error-text';
+import { lessonChecks, questionChecks, templateChecks } from './editor-checks';
+import type { EditorMessages } from './editor-messages';
+import { ChecksPanel, ItemHead } from './editor-panels';
+import { QuestionPreview, StudentFrame, type PreviewQuestion } from './editor-preview';
 import { Examples, StudentText } from './examples';
 import type { CmsMessages } from './messages';
 import { QUESTION_TYPES as TEMPLATE_TYPES, TEMPLATE_MAX_MINUTES, type TemplateDraft } from './template';
@@ -62,72 +66,111 @@ export function SaveError({ state, m, id }: { state: SaveState; m: CmsMessages; 
   );
 }
 
+/** What the item page hands the editor: the header pieces that need the editor's state, and the panels beside it. */
+export interface ItemChrome {
+  crumb: ReactNode;
+  title: ReactNode;
+  badge: ReactNode;
+  savedNote: ReactNode;
+  /** The Submit for review form, a server-rendered workflow form. */
+  submit: ReactNode;
+  /** Path and versions, server-rendered. */
+  aside: ReactNode;
+  /** Under the header: results, alerts, a saved version's preview. */
+  notices: ReactNode;
+  /** Languages that already have a version. */
+  saved: readonly ('en' | 'sv')[];
+}
+
 /**
  * The bilingual editor: one locale per version, Markdown with LaTeX and widgets, rendered live by `@qmath/render` exactly
- * as students see it. Every field is controlled, so a refused save keeps the text.
+ * as students see it. Every field is controlled, so a refused save keeps the text. Its header holds the language switch,
+ * Save draft and, as the one main action, Submit for review.
  */
-export function Editor({ itemId, initial, m }: { itemId: string; initial: Draft; m: CmsMessages }) {
+export function Editor({ itemId, initial, m, em, chrome }: { itemId: string; initial: Draft; m: CmsMessages; em: EditorMessages; chrome: ItemChrome }) {
   const [draft, setDraft] = useState(initial);
   const [state, save, saving] = useActionState<SaveState, FormData>(saveDraft, {});
   const body = useDeferredValue(draft.body);
   const widgetsText = useDeferredValue(draft.widgets);
   const widgets = useMemo(() => parseWidgets(widgetsText), [widgetsText]);
   const set = (key: keyof Draft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
+  const dirty = draft.body !== initial.body || draft.widgets !== initial.widgets || draft.tutorMode !== initial.tutorMode || draft.locale !== initial.locale;
+  const checks = useMemo(() => lessonChecks({ body: draft.body, widgets: draft.widgets, changeNote: draft.changeNote, saved: chrome.saved, locale: draft.locale }), [draft, chrome.saved]);
 
   return (
-    <div className="qc-editor">
-      <form action={save} onSubmit={keepFields(save)} className="qo-form qc-fields">
-        <input type="hidden" name="itemId" value={itemId} />
-        <label>
-          {m.locale}
-          <select name="locale" value={draft.locale} onChange={set('locale')}>
-            <option value="en">{m.locales['en']}</option>
-            <option value="sv">{m.locales['sv']}</option>
-          </select>
-        </label>
-        <label>
-          {m.body}
-          <textarea name="body" value={draft.body} onChange={set('body')} rows={18} maxLength={200_000} spellCheck />
-        </label>
-        <label>
-          {m.widgets}
-          <textarea
-            name="widgets"
-            value={draft.widgets}
-            onChange={set('widgets')}
-            rows={6}
-            spellCheck={false}
-            aria-invalid={widgets === undefined}
-            aria-describedby="qc-widgets-error"
-          />
-        </label>
-        <p id="qc-widgets-error" className="qo-error" role="status">
-          {widgets === undefined ? m.widgetsInvalid : ''}
-        </p>
-        <label>
-          {m.tutorMode}
-          <select name="tutorMode" value={draft.tutorMode} onChange={set('tutorMode')}>
-            {Object.entries(m.tutorModes).map(([value, text]) => (
-              <option key={value} value={value}>
-                {text}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {m.changeNote}
-          <input name="changeNote" value={draft.changeNote} onChange={set('changeNote')} required maxLength={500} />
-        </label>
-        <SaveError state={state} m={m} />
-        <button type="submit" disabled={saving}>
-          {saving ? m.saving : m.save}
-        </button>
-      </form>
-      <section aria-labelledby="qc-live" className="qc-preview" lang={draft.locale}>
-        <h3 id="qc-live">{m.livePreview}</h3>
-        <LessonBody markdown={body} widgets={widgets ?? []} locale={draft.locale} preview />
-      </section>
-    </div>
+    <>
+      <ItemHead
+        crumb={chrome.crumb}
+        title={chrome.title}
+        badge={chrome.badge}
+        note={dirty ? <><span aria-hidden="true">! </span>{em.unsavedChanges}</> : chrome.savedNote}
+        actions={
+          <>
+            <div role="group" aria-label={em.language} className="qe-seg">
+              {(['en', 'sv'] as const).map((l) => (
+                <button key={l} type="button" aria-pressed={draft.locale === l} onClick={() => setDraft((d) => ({ ...d, locale: l }))}>
+                  {m.locales[l]}
+                </button>
+              ))}
+            </div>
+            <button type="submit" form="qe-draft" disabled={saving}>
+              {saving ? em.savingDraft : em.saveDraft}
+            </button>
+            <div className="qe-primary" title={em.submitHint}>
+              {chrome.submit}
+            </div>
+          </>
+        }
+      />
+      {chrome.notices}
+      <div className="qe-grid">
+        <form id="qe-draft" action={save} onSubmit={keepFields(save)} className="qo-form qc-fields qe-card" aria-label={em.editorPane}>
+          <input type="hidden" name="itemId" value={itemId} />
+          <input type="hidden" name="locale" value={draft.locale} />
+          <label>
+            {m.body}
+            <textarea name="body" value={draft.body} onChange={set('body')} rows={18} maxLength={200_000} spellCheck lang={draft.locale} />
+          </label>
+          <label>
+            {m.widgets}
+            <textarea
+              name="widgets"
+              value={draft.widgets}
+              onChange={set('widgets')}
+              rows={6}
+              spellCheck={false}
+              aria-invalid={widgets === undefined}
+              aria-describedby="qc-widgets-error"
+            />
+          </label>
+          <p id="qc-widgets-error" className="qo-error" role="status">
+            {widgets === undefined ? m.widgetsInvalid : ''}
+          </p>
+          <label>
+            {m.tutorMode}
+            <select name="tutorMode" value={draft.tutorMode} onChange={set('tutorMode')}>
+              {Object.entries(m.tutorModes).map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {m.changeNote}
+            <input name="changeNote" value={draft.changeNote} onChange={set('changeNote')} required maxLength={500} />
+          </label>
+          <SaveError state={state} m={m} />
+        </form>
+        <StudentFrame label={em.studentPreview} lang={draft.locale} em={em}>
+          <LessonBody markdown={body} widgets={widgets ?? []} locale={draft.locale} preview />
+        </StudentFrame>
+      </div>
+      <div className="qe-side">
+        <ChecksPanel checks={checks} em={em} names={m.locales} />
+        {chrome.aside}
+      </div>
+    </>
   );
 }
 
@@ -202,6 +245,7 @@ export function QuestionEditor({
   initial,
   saved,
   m,
+  em,
 }: {
   courseId?: string;
   questionId?: string;
@@ -212,6 +256,7 @@ export function QuestionEditor({
   initial: QuestionDraft;
   saved?: { version: number; examples: QuestionExample[] } | undefined;
   m: CmsMessages;
+  em: EditorMessages;
 }) {
   const [draft, setDraft] = useState(initial);
   const [first] = useState<QuestionState>(saved === undefined ? {} : { examples: saved.examples });
@@ -249,7 +294,22 @@ export function QuestionEditor({
     </div>
   );
 
+  const view: PreviewQuestion = {
+    type: draft.type,
+    stemEn: shown.stemEn,
+    stemSv: shown.stemSv,
+    answerKey: draft.answerKey,
+    options: shown.options,
+    tolerance: draft.tolerance,
+    units: draft.units,
+    hints: HINT_FIELDS.map((h) => ({ en: shown[h.en], sv: shown[h.sv] })),
+    solutionEn: shown.solutionEn,
+    solutionSv: shown.solutionSv,
+  };
+  const checks = questionChecks(draft);
+
   return (
+    <div className="qe-split">
     <form action={save} onSubmit={keepFields(save)} className="qo-form">
       {courseId === undefined ? null : <input type="hidden" name="courseId" value={courseId} />}
       {questionId === undefined ? null : <input type="hidden" name="questionId" value={questionId} />}
@@ -359,19 +419,25 @@ export function QuestionEditor({
         <Examples ref={examples} examples={state.examples} {...(state === first && saved !== undefined ? { version: saved.version } : {})} m={m} />
       )}
     </form>
+    <div className="qe-aside">
+      <ChecksPanel checks={checks} em={em} names={m.locales} />
+      <QuestionPreview q={view} em={em} title={em.previewQuestion} />
+    </div>
+    </div>
   );
 }
 
 /**
  * An exam template of `courseId`: created, or with `templateId` saved as its next version (ADR-0045).
  */
-export function TemplateEditor({ courseId, templateId, topics, initial, m }: { courseId: string; templateId?: string; topics: Topic[]; initial: TemplateDraft; m: CmsMessages }) {
+export function TemplateEditor({ courseId, templateId, topics, initial, m, em }: { courseId: string; templateId?: string; topics: Topic[]; initial: TemplateDraft; m: CmsMessages; em: EditorMessages }) {
   const [draft, setDraft] = useState(initial);
   const [state, save, saving] = useActionState<SaveState, FormData>(saveTemplate, {});
   const set = (key: keyof TemplateDraft) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [key]: e.target.value }));
   const toggle = (t: string) => setDraft((d) => ({ ...d, types: d.types.includes(t) ? d.types.filter((x) => x !== t) : [...d.types, t] }));
 
   return (
+    <div className="qe-split">
     <form action={save} onSubmit={keepFields(save)} className="qo-form">
       <input type="hidden" name="courseId" value={courseId} />
       {templateId === undefined ? null : <input type="hidden" name="templateId" value={templateId} />}
@@ -419,5 +485,9 @@ export function TemplateEditor({ courseId, templateId, topics, initial, m }: { c
         {saving ? m.saving : templateId === undefined ? m.saveTemplate : m.saveTemplateVersion}
       </button>
     </form>
+    <div className="qe-aside">
+      <ChecksPanel checks={templateChecks(draft)} em={em} names={m.locales} />
+    </div>
+    </div>
   );
 }

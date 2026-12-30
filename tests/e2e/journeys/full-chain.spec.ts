@@ -134,7 +134,7 @@ test.describe('full chain: import → review → publish → lesson → exam →
   });
 
   test('author: the four sample files are imported', async () => {
-    const run = author.getByRole('button', { name: `Import files (${FILES.length})` });
+    const run = author.getByRole('button', { name: `Import ${FILES.length} files` });
     // Chosen before hydration, the files would never reach the page's code.
     await expect(async () => {
       await author.getByLabel('Course files (.txt)').setInputFiles(FILES.map((name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(sample(name)) })));
@@ -143,8 +143,15 @@ test.describe('full chain: import → review → publish → lesson → exam →
     for (const name of FILES) await expect(author.getByRole('region', { name, exact: true })).toBeVisible();
     const random = EXAM_QUESTIONS.filter((q) => q.random);
     expect(random).toHaveLength(1);
-    await expect(author.getByRole('region', { name: 'exam-questions.txt', exact: true }).getByRole('row').filter({ hasText: random[0]?.stem ?? '' })).toContainText(random[0]?.random.split('\n')[0] ?? '');
-    await expect(author.getByRole('region', { name: 'lesson-2.txt', exact: true })).toContainText(`${field(LINK, 'Topic')}. Builds on: ${field(LINK, 'Builds on')}.`);
+    const questions = author.getByRole('region', { name: 'exam-questions.txt', exact: true });
+    await questions.locator('summary').first().click();
+    await questions.locator('summary', { hasText: 'Exam questions: ' }).click();
+    await expect(questions.getByRole('row').filter({ hasText: random[0]?.stem ?? '' })).toContainText(random[0]?.random.split('\n')[0] ?? '');
+    const link = author.getByRole('region', { name: 'lesson-2.txt', exact: true }).getByRole('listitem').filter({ hasText: 'builds on: ' });
+    await author.getByRole('region', { name: 'lesson-2.txt', exact: true }).locator('summary').first().click();
+    await author.getByRole('region', { name: 'lesson-2.txt', exact: true }).locator('summary', { hasText: 'builds on' }).click();
+    await expect(link).toContainText(field(LINK, 'Topic'));
+    await expect(link).toContainText(`builds on: ${field(LINK, 'Builds on')}`);
     await run.click();
     await see(author.getByRole('status')).toHaveText(`Imported: ${FILES.length}.`);
   });
