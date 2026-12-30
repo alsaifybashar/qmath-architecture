@@ -29,7 +29,8 @@ type ReadingMessages = Pick<ExamMessages, 'readFormula' | 'cannotRead'>;
 // Drawn again only for another text: an exam renders at every key and every second.
 const Reading = memo(function Reading({ text, readFormula, cannotRead }: { text: string } & ReadingMessages) {
   // An answer that is not sent has its own note.
-  const reading = toAnswer('symbolic', { text }) === undefined ? undefined : readTyped(text);
+  const answer = toAnswer('symbolic', { text });
+  const reading = typeof answer === 'string' ? readTyped(answer) : undefined;
   if (reading === undefined) return null;
   return 'latex' in reading ? <Markdown text={readFormula(reading.latex)} inline /> : cannotRead(reading.unreadable);
 });

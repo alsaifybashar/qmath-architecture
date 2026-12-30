@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderInline } from '@qmath/render';
 import { describe, expect, it } from 'vitest';
 import { examMessages } from './messages';
-import { readTyped, UNITS } from './typed-maths';
+import { readTyped, toGraderText, UNITS } from './typed-maths';
 
 // The second column is what `parse` in services/grader/api/grade.py returned for the text (SymPy 1.14.0, 2026-12-26). When
 // the grader changes, run it again: `parse(text, FUNCTIONS, True)`. The "guide" rows are the table of what works and what does
@@ -87,6 +87,9 @@ describe('readTyped', () => {
     ['lg(2,5)', '0.39794...', '\\lg\\left(2.5\\right)'],
   ])('%s is read as %s', (typed, _grader, latex) => {
     expect(readTyped(typed)).toEqual({ latex });
+    // It is sent letter by letter, and what is drawn can be pasted back, except a base.
+    expect(toGraderText(typed)).toBe(typed);
+    if (!latex.includes('_')) expect(readTyped(toGraderText(latex))).toEqual({ latex: expect.any(String) });
   });
 
   // The grader raises PARSE_ERROR for each of these.
@@ -199,5 +202,110 @@ describe('readTyped', () => {
     }
     expect(draw('en', '2,5x')).toContain('<mn>2.5</mn>');
     expect(draw('sv', '2.5x')).toContain('<mn>2,5</mn>');
+  });
+});
+
+// The third column is what `parse` of the grader returned for the second (SymPy 1.14.0, 2026-12-31), as in the table of readTyped.
+describe('toGraderText', () => {
+  it.each([
+    // LaTeX
+    ['\\frac{x^{2}}{2}+C', 'x^2/2+C', 'C + x**2/2'],
+    ['\\frac{1}{2x}', '1/(2*x)', '1/(2*x)'],
+    ['\\dfrac{x+1}{x-1}', '(x+1)/(x-1)', '(x + 1)/(x - 1)'],
+    ['\\frac{\\frac{1}{2}}{\\frac{x}{3}}', '1/2/(x/3)', '3/(2*x)'],
+    ['\\frac{1}{1+\\frac{1}{x}}', '1/(1+1/x)', '1/(1 + 1/x)'],
+    ['\\frac{-x}{2}', '(-x)/2', '-x/2'],
+    ['\\frac{a}{b}\\frac{c}{d}', 'a/b*c/d', 'a*c/(b*d)'],
+    ['1/\\frac{1}{2}', '1/(1/2)', '2'],
+    ['\\frac12', '1/2', '1/2'],
+    ['2\\frac{x}{3}', '2*x/3', '2*x/3'],
+    ['\\sqrt{2}x', 'sqrt(2)*x', 'sqrt(2)*x'],
+    ['\\sqrt2', 'sqrt(2)', 'sqrt(2)'],
+    ['\\sqrt[3]{x}', 'x^(1/3)', 'x**(1/3)'],
+    ['\\sqrt[4]{x+1}', '(x+1)^(1/4)', '(x + 1)**(1/4)'],
+    ['\\sqrt{x}^{2}', 'sqrt(x)^2', 'x'],
+    ['e^{-x}', 'e^(-x)', 'exp(-x)'],
+    ['{e}^{x}', 'e^x', 'exp(x)'],
+    ['2^{x^{2}}', '2^(x^2)', '2**(x**2)'],
+    ['xe^{2x}', 'x*e^(2*x)', 'x*exp(2*x)'],
+    ['\\left(x+1\\right)^{2}', '(x+1)^2', '(x + 1)**2'],
+    ['2\\cdot x\\times y', '2*x*y', '2*x*y'],
+    ['\\frac{xy}{2\\pi r}', 'x*y/(2*pi*r)', 'x*y/(2*pi*r)'],
+    ['\\left|x\\right|+|y|\\cdot\\pi', 'abs(x)+abs(y)*pi', 'Abs(x) + pi*Abs(y)'],
+    ['\\ln\\left|x\\right|+C', 'ln(abs(x))+C', 'C + log(Abs(x))'],
+    ['\\sin^2 x+\\cos^{2}(x)', 'sin(x)^2+cos(x)^2', 'sin(x)**2 + cos(x)**2'],
+    ['\\sin\\left(x\\right)^{2}', 'sin(x)^2', 'sin(x)**2'],
+    ['\\sin^{2}{\\left(2 x \\right)}', 'sin(2*x)^2', 'sin(2*x)**2'],
+    ['\\sin x\\cos x', 'sin(x)*cos(x)', 'sin(x)*cos(x)'],
+    ['\\sin 2\\pi x', 'sin(2*pi*x)', 'sin(2*pi*x)'],
+    ['\\sin\\frac{x}{2}', 'sin(x/2)', 'sin(x/2)'],
+    ['\\ln\\sin x', 'ln(sin(x))', 'log(sin(x))'],
+    ['x\\,\\arctan x', 'x*arctan(x)', 'x*atan(x)'],
+    ['\\frac{sin(x)}{pi}', 'sin(x)/pi', 'sin(x)/pi'],
+    ['2{,}5x', '2.5*x', '2.5*x'],
+    ['\\frac{2,5}{3}', '2,5/3', '0.83333...'],
+    ['$x^2$', 'x^2', 'x**2'],
+    ['$$ \\frac{1}{2} $$', '1/2', '1/2'],
+    ['$xy$', 'x*y', 'x*y'],
+    // plain text
+    ['√2', 'sqrt(2)', 'sqrt(2)'],
+    ['√(x+1)', 'sqrt(x+1)', 'sqrt(x + 1)'],
+    ['√(√2+x⁴)', 'sqrt(sqrt(2)+x^4)', 'sqrt(x**4 + sqrt(2))'],
+    ['√2,5', 'sqrt(2,5)', '1.5811...'],
+    ['2√3/2', '2sqrt(3)/2', 'sqrt(3)'],
+    ['1/√π', '1/sqrt(π)', '1/sqrt(pi)'],
+    ['x√2', 'x sqrt(2)', 'sqrt(2)*x'],
+    ['x^2 √3', 'x^2 sqrt(3)', 'sqrt(3)*x**2'],
+    ['√(2)x', 'sqrt(2)x', 'sqrt(2)*x'],
+    ['sin^2(x)', 'sin(x)^2', 'sin(x)**2'],
+    ['sin²(x)', 'sin(x)^2', 'sin(x)**2'],
+    ['1-2sin^2(x)cos⁴(2x)', '1-2sin(x)^2 cos(2x)^4', '-2*sin(x)**2*cos(2*x)**4 + 1'],
+    ['x^2 ln^2(x)', 'x^2 ln(x)^2', 'x**2*log(x)**2'],
+    ['x⁴', 'x^4', 'x**4'],
+    ['x¹²', 'x^12', 'x**12'],
+    ['2x⁴y+x²', '2x^4 y+x²', '2*x**4*y + x**2'],
+    ['x⁴e^x', 'x^4 e^x', 'x**4*exp(x)'],
+    ['x⁴ ln x', 'x^4 ln x', 'x**4*log(x)'],
+  ])('%s becomes %s', (typed, sent) => {
+    expect(toGraderText(typed)).toBe(sent);
+    expect(readTyped(sent)).toEqual({ latex: expect.any(String) });
+    expect(toGraderText(sent)).toBe(sent);
+  });
+
+  it.each([' x ', '1;2|3;4', '1;2,5|-3;x^2(x+1)', '1|2|3', 'x^2(x+1)', '|x|', 'xy', 'sqrt', 'x+', ''])('leaves %j as it is, letter by letter', (typed) => {
+    expect(toGraderText(typed)).toBe(typed);
+  });
+
+  // Two readings, or none.
+  it.each([
+    ['\\sin^{-1} x', '\\sin'], ['\\sin^{-1}(x)', '\\sin'], ['\\sin^{n} x', '\\sin'],
+    ['\\frac{1}{2', '\\frac'], ['\\frac{1}', '\\frac'], ['\\frac{1}{2}}', '\\frac'], ['\\frac{}{2}', '\\frac'], ['{}', '{'],
+    ['2\\frac{1}{2}', '\\frac'], ['\\frac12x', '\\frac12'], ['\\sqrt2x', '\\sqrt2'], ['1/2\\pi', '\\pi'],
+    ['\\frac{1 000}{3}', '\\frac'], ['\\frac{10{,}000}{3}', '\\frac'], ['\\frac{x 2}{3}', '\\frac'], ['x^23+\\pi', '\\pi'], ['x^{2}^{3}', '{'], ['{x+1}y', '{'],
+    ['\\sin x/2', '\\sin'], ['\\sin x^2', '\\sin'], ['\\sin x e^{x}', '\\sin'], ['\\sin x(x+1)', '\\sin'], ['\\sin 2\\cos x', '\\sin'], ['\\ln 2\\sqrt{x}', '\\ln'], ['\\ln\\sin x\\cos x', '\\ln'],
+    ['\\sqrt[3]{-8}', '\\sqrt'], ['|x|y|z|\\pi', '|'],
+    // Rows and cells of a matrix.
+    ['\\frac{1}{2};3', '\\frac'], ['\\frac{1}{2}|3', '\\frac'], ['\\frac{1}{2}|3|4', '\\frac'],
+    ['√', '√'], ['√2x', '√'], ['√2 x', '√'], ['√x^2', '√'], ['√(x+1)²', '√'], ['√-1', '√'], ['³√8', '√'], ['x³√2', '√'], ['1/2√3', '√'], ['e^2√x', '√'], ['sin x√2', '√'], ['√2+√2x', '√'],
+    ['sin^2 x', 'sin^2'], ['sin^2(x)^2', 'sin^2'], ['exp^2(x)', 'exp^2'], ['1/2 sin^2(x)', 'sin^2'], ['sin x cos^2(x)', 'cos^2'], ['sin⁻¹(x)', '⁻'],
+    ['x⁴5', '⁴'], ['x⁴^2', '⁴'], ['x⁻¹', '⁻'], ['⁴', '⁴'], ['1/x⁴y', '⁴'], ['1/2x⁴', '⁴'], ['x⁴ sin x cos x', '⁴'], ['x⁴ ln x/4', '⁴'],
+  ])('leaves %s as it is, because of %s', (typed, unreadable) => {
+    expect(toGraderText(typed)).toBe(typed);
+    expect(readTyped(typed)).toEqual({ unreadable });
+  });
+
+  it.each([
+    ['\\frac{1}{2}+\\foo', '\\foo'], ['\\frac{\\alpha}{2}', '\\alpha'], ['\\frac{sinx}{2}', 'sinx'], ['\\frac{x2}{3}', 'x2'], ['\\frac{dy}{dx}', 'dy'],
+    ['\\frac{1}{2}sec(x)', 'sec'], ['\\frac{1}{2} or \\frac{1}{3}', 'or'], ['y=\\frac{1}{2}', '='], ['x_{1}', '_'], ['\\{1\\}', '\\'],
+  ])('keeps the unknown part of %s, so that %s is named', (typed, unreadable) => {
+    expect(readTyped(toGraderText(typed))).toEqual({ unreadable });
+  });
+
+  it('is silent while something is still to come', () => {
+    for (const typed of ['\\frac{1}{2}+', '√(x+1', 'sin^2(x']) expect(readTyped(toGraderText(typed))).toBeUndefined();
+  });
+
+  it('leaves a very deep text as it is', () => {
+    for (const typed of [`${'{'.repeat(2000)}x`, `${'√('.repeat(600)}x${')'.repeat(600)}`, `${'('.repeat(2000)}√2`]) expect(toGraderText(typed)).toBe(typed);
   });
 });

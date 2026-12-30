@@ -1,4 +1,5 @@
 import type { ApiResult, Problem } from './api';
+import { toGraderText } from './typed-maths';
 
 /** What an input holds while the student types; `unit` only for numeric questions. */
 export interface Draft {
@@ -35,7 +36,7 @@ function hasUnclearComma(text: string): boolean {
 
 /**
  * The `Answer` the exams module accepts for a question type (packages/modules/src/exams/domain/grading.ts): an option
- * ID for `mc`, a boolean for `tf`, a number or `{value, unit}` for `numeric`, and text otherwise. Undefined while the
+ * ID for `mc`, a boolean for `tf`, a number or `{value, unit}` for `numeric`, what the grader reads for `symbolic`, and text otherwise. Undefined while the
  * draft is not yet an answer, so nothing invalid is saved.
  */
 export function toAnswer(type: string, draft: Draft | undefined): unknown {
@@ -52,8 +53,10 @@ export function toAnswer(type: string, draft: Draft | undefined): unknown {
     }
     case 'mc':
       return text;
-    case 'symbolic':
-      return hasUnclearComma(text) ? undefined : draft?.text;
+    case 'symbolic': {
+      const converted = toGraderText(draft?.text ?? '');
+      return hasUnclearComma(converted) ? undefined : converted;
+    }
     default:
       return draft?.text;
   }

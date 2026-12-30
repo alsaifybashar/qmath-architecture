@@ -54,6 +54,12 @@ describe('the reading of a formula', () => {
     expect(below).toContain('<mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo><mi>x</mi>');
   });
 
+  it.each([['\\frac{x^{2}}{2}+C', '<mfrac>'], ['√2', '<msqrt>'], ['sin^2(x)', '<mi>sin</mi>'], ['x⁴', '<msup>']])('draws %s as the text that is sent, and keeps it in the field', (text, drawn) => {
+    const [, below = ''] = render('symbolic', text).split('<input');
+    expect(below).toContain(drawn);
+    expect(below).toContain(`value="${text}"`);
+  });
+
   it('names the box that a long formula makes a Tab stop, and does not hide it', () => {
     expect(render('symbolic', 'x')).toContain('class="qm-exam-read" role="group" aria-label="How the formula is read"');
     expect(render('symbolic', 'x')).not.toMatch(/qm-exam-read"[^>]*aria-hidden/);
