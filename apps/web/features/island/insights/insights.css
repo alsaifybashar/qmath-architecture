@@ -72,12 +72,17 @@
   grid-column: 2;
 }
 
+.qm-ins-next > h2 {
+  align-self: end;
+}
+
 .qm-ins-next > p {
+  align-self: start;
   margin: var(--qm-space-1) 0 0;
 }
 
 .qm-ins-next > .qm-pip {
-  grid-area: 1 / 1 / span 3;
+  grid-area: 1 / 1 / span 2;
 }
 
 .qm-main .qm-ins-next > .qm-actions {
@@ -151,6 +156,12 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-2);
   align-content: start;
+}
+
+/* About as high as what comes, so that a late answer hardly moves the page. */
+.qm-ins-finding {
+  box-sizing: border-box;
+  min-height: 12rem;
 }
 
 .qm-ins-finding [role='status'] {
@@ -317,7 +328,8 @@
   }
 
   .qm-main .qm-ins-next > .qm-actions {
-    grid-area: 1 / 3 / span 3;
+    grid-area: 1 / 3 / span 2;
+    align-self: center;
     margin: 0;
   }
 
@@ -361,6 +373,7 @@
 
   .qm-ins-finding {
     grid-column: 1 / -1;
+    min-height: 9rem;
   }
 
   /* One line: what it is, the number, and what to do. */

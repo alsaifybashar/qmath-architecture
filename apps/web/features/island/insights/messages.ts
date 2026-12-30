@@ -73,7 +73,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
   en: {
     heading: 'What your answers show',
     loading: 'Looking at your answers…',
-    failed: 'What your answers show cannot be loaded right now. Nothing is lost, and your island works as usual.',
+    failed: 'This cannot be loaded right now. Nothing is lost, and your island works as usual.',
     unavailable: 'Your answers cannot be read right now, so there are no numbers from them. Nothing is lost.',
     retry: 'Try again',
     goingWell: 'Going well',
@@ -139,7 +139,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
   sv: {
     heading: 'Vad dina svar visar',
     loading: 'Tittar på dina svar…',
-    failed: 'Vad dina svar visar kan inte hämtas just nu. Inget har gått förlorat, och din ö fungerar som vanligt.',
+    failed: 'Det här kan inte hämtas just nu. Inget har gått förlorat, och din ö fungerar som vanligt.',
     unavailable: 'Dina svar kan inte läsas just nu, så det finns inga siffror från dem. Inget har gått förlorat.',
     retry: 'Försök igen',
     goingWell: 'Går bra',
