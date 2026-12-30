@@ -252,11 +252,14 @@ describe('GET /v1/insights', () => {
     if (text.includes('adaptive.practice_days')) return ['2026-12-08', '2026-12-05'].map((day) => ({ topic_id: TOPIC, day, failed: true }));
     if (text.includes('adaptive.mastery')) return [{ topic_id: TOPIC, mastery: '0.2000' }, { topic_id: READ_ABOUT, mastery: '0.3000' }];
     if (text.includes('unnest')) return [{ topic_id: TOPIC, course_id: COURSE, exercise_ids: [ITEM] }];
-    if (text.includes('difficulty is not null')) return [{ item_id: exercise(0), difficulty: 'hard' }];
+    if (text.includes('difficulty')) {
+      const known = [{ item_id: exercise(0), difficulty: 'hard', published: true }, { item_id: exercise(1), difficulty: 'easy', published: false }];
+      return /where.*unpublished_at/s.test(text) ? known.filter((k) => k.published) : known;
+    }
     return undefined;
   };
   const exercise = (i: number) => `01JF9A00000000000000001${String(i).padStart(3, '0')}`;
-  /** Newest first, as exams gives them; the first of all, an answer to a hard exercise, was wrong. */
+  /** Newest first, as exams gives them; the first of all, an answer to a hard exercise, was wrong. The second exercise is easy and unpublished. */
   const history = (n: number): AnswerRecord[] =>
     Array.from({ length: n }, (_, i) => ({
       exerciseId: exercise(i % 1000), topicIds: [TOPIC], answeredAt: new Date(Date.UTC(2024, 0, 1 + i, 8)).toISOString(), status: 'GRADED' as const,
@@ -276,8 +279,8 @@ describe('GET /v1/insights', () => {
       firstTries: 12,
       findings: [{ code: 'REVIEW_DUE', kind: 'fact', topicId: TOPIC, count: 1 }, { code: 'OPEN_MISTAKES', kind: 'fact', open: 1, wrong: 1 }],
       levels: [
-        { difficulty: 'easy', firstTries: 0, right: 0, groups: [] },
-        { difficulty: 'medium', firstTries: 11, right: 11, groups: [] },
+        { difficulty: 'easy', firstTries: 1, right: 1, groups: [] },
+        { difficulty: 'medium', firstTries: 10, right: 10, groups: [] },
         { difficulty: 'hard', firstTries: 1, right: 0, groups: [] },
       ],
       mistakes: { open: 1, repaired: 0 },
@@ -293,6 +296,18 @@ describe('GET /v1/insights', () => {
     expect(own.length).toBeGreaterThan(0);
     expect(own.every((q) => q.actor.kind === 'student' && q.values[0] === USER)).toBe(true);
     expect(calls.filter((q) => !own.includes(q)).every((q) => q.actor.kind === 'system' && !JSON.stringify(q.values).includes(USER))).toBe(true);
+  });
+
+  it('leaves the mistakes in an unpublished exercise out, but still counts its answers', async () => {
+    const answers = history(12).map((a) => ({ ...a, correct: a.exerciseId !== exercise(1) }));
+    const { result } = await call(setup(state, { answers: async () => answers }).api.getInsights, undefined);
+    expect(result?.body).toMatchObject({
+      firstTries: 12,
+      findings: [{ code: 'REVIEW_DUE' }],
+      levels: [{ difficulty: 'easy', firstTries: 1, right: 0 }, {}, {}],
+      mistakes: { open: 0, repaired: 0 },
+      topics: [{ answers: 12, right: 11, mistakes: { open: 0, repaired: 0 } }, {}],
+    });
   });
 
   it('keeps to the contract with patterns', async () => {

@@ -12,6 +12,8 @@ const DATE = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' });
 export interface Answer extends AnswerRecord {
   /** null counts as medium, as in domain/level.ts. */
   difficulty: Difficulty | null;
+  /** False once the exercise is unpublished: its answers still count, but the student can no longer repair a mistake in it. */
+  published: boolean;
 }
 
 const LIMITS = {
@@ -76,7 +78,11 @@ function compare(rows: readonly Observation[]): Gap {
 
 interface Row extends Answer { first: boolean; day: string; level: Difficulty; topic: string; daysSince: number | undefined }
 
-/** Readable answers, oldest first. `daysSince` is the days since the student last practised one of its topics on an earlier date. */
+/**
+ * Readable answers, oldest first. `daysSince` is the days since the student last practised one of its topics on an earlier date.
+ * shortcut: only exercise answers are practice here, so a topic met in an exam meanwhile still counts as a break; add the exam
+ * dates together with a new run of the simulation.
+ */
 export function toRows(answers: readonly Answer[]): Row[] {
   const practised = new Map<string, { last: string; before: string | undefined }>();
   const rows: Row[] = [];
@@ -112,12 +118,12 @@ interface Measures {
   mistakes: Mistakes;
 }
 
-/** `wrong` counts the exercises answered wrong at least once, `repaired` those of them that are right now. */
+/** `wrong` counts the published exercises answered wrong at least once, `repaired` those of them that are right now. */
 interface Mistakes { wrong: number; repaired: number }
 
-/** The latest answer decides, as on /mistakes. */
+/** The latest readable answer decides. /mistakes also leaves out premium exercises without access, which adaptive cannot see. */
 function countMistakes(rows: readonly Row[]): Mistakes {
-  const wrong = [...groupBy(rows, (r) => r.exerciseId).values()].filter((own) => own.some((r) => !r.correct));
+  const wrong = [...groupBy(rows.filter((r) => r.published), (r) => r.exerciseId).values()].filter((own) => own.some((r) => !r.correct));
   return { wrong: wrong.length, repaired: wrong.filter((own) => own.at(-1)?.correct).length };
 }
 
