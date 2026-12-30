@@ -1,13 +1,20 @@
+import type { AnswerRule } from '../../content/exam-source/index.js';
+
 export interface GradeRequest {
   answer: string;
   answerKey: string | number;
   tolerance: number | null;
   units: string | null;
+  /** Both only when the question has them: a grader from before LRN-70 refuses unknown fields. */
+  rule?: AnswerRule;
+  typicalErrors?: string[];
 }
 
 export interface GradeVerdict {
   verdict: 'CORRECT' | 'INCORRECT' | 'UNDETERMINED';
   reason: string | null;
+  /** The index of the typical error that a wrong answer equals. */
+  matched?: number;
 }
 
 export interface SymbolicGrader {
@@ -81,7 +88,7 @@ export function httpSymbolicGrader(options: GraderOptions): SymbolicGrader {
       const body = (await response.json()) as Partial<GradeVerdict>;
       if (typeof body.verdict !== 'string' || !VERDICTS.has(body.verdict)) throw new Error('symbolic grader returned no verdict');
       failures = 0;
-      return { verdict: body.verdict, reason: typeof body.reason === 'string' ? body.reason : null };
+      return { verdict: body.verdict, reason: typeof body.reason === 'string' ? body.reason : null, ...(typeof body.matched === 'number' ? { matched: body.matched } : {}) };
     },
   };
 }

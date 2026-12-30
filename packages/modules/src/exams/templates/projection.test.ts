@@ -96,6 +96,16 @@ describe('projectPublished', () => {
     expect(calls[0]?.values).toEqual([TID, 2, CID, '{"en":"T","sv":"T"}', 600, 5, '{"topicIds":["algebra"]}', true, 0.6]);
   });
 
+  it('copies the answer rule and the typical errors of a question that has them (ADR-0064)', async () => {
+    const { tx, calls } = recorder();
+    const answerRule = { kind: 'matrix' } as const;
+    const typicalErrors = [{ answer: '2|1', feedback: { en: 'a', sv: 'a' } }];
+    await projectPublished(tx, published('examQuestion', QID, 3), source({ question: async () => ({ ...question, answerRule, typicalErrors }) }));
+    await projectPublished(tx, published('examQuestion', QID, 3), source());
+    expect(calls[0]?.text).toContain('answer_rule = excluded.answer_rule, typical_errors = excluded.typical_errors');
+    expect(calls.map((c) => c.values.slice(18))).toEqual([[JSON.stringify(answerRule), JSON.stringify(typicalErrors)], [null, null]]);
+  });
+
   it('ignores item types exams does not project', async () => {
     const { tx, calls } = recorder();
     await projectPublished(tx, published('lesson', QID, 1), source());

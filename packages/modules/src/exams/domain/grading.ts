@@ -1,5 +1,6 @@
 import type { ExamsComponents } from '@qmath/contracts/api';
 import { problems } from '@qmath/server';
+import type { AnswerRule, TypicalError } from '../../content/exam-source/index.js';
 import type { GradeRequest, GradeVerdict } from '../symbolic/grader.js';
 
 type Schemas = ExamsComponents['schemas'];
@@ -14,6 +15,9 @@ export interface Question {
   units: string | null;
   symbolicForm: string | null;
   rubric: { maxPoints: number }[] | null;
+  /** ADR-0064. As secret as the key. */
+  answerRule?: AnswerRule | null;
+  typicalErrors?: TypicalError[] | null;
 }
 
 export interface Grade {
@@ -30,6 +34,10 @@ const MAX_FREE_TEXT_CHARS = 8000;
 const CORRECT: Bilingual = { en: 'Correct.', sv: 'Rätt.' };
 const INCORRECT: Bilingual = { en: 'Not correct.', sv: 'Inte rätt.' };
 const WRONG_UNIT: Bilingual = { en: 'Check the unit.', sv: 'Kontrollera enheten.' };
+const MISSING_CONSTANT: Bilingual = { en: 'Almost right: the constant is missing.', sv: 'Nästan rätt: konstanten saknas.' };
+const WRONG_SIZE: Bilingual = { en: 'The number of rows or columns is not right.', sv: 'Antalet rader eller kolumner stämmer inte.' };
+/** What the grader can say about a wrong answer. */
+const REASONS: Record<string, Bilingual> = { WRONG_UNIT, MISSING_CONSTANT, WRONG_SIZE };
 const UNREADABLE: Bilingual = { en: 'The answer could not be read.', sv: 'Svaret gick inte att läsa.' };
 
 const invalid = (message: string) => problems.validationFailed([{ path: 'answer', message }]);
@@ -93,7 +101,8 @@ export function checkAnswer(question: Question, answer: unknown): Grade | 'symbo
       }
       const key = new Set(question.answerKey as string[]);
       const chosen = new Set(picked as string[]);
-      return grade(chosen.size === key.size && [...chosen].every((id) => key.has(id)));
+      if (chosen.size === key.size && [...chosen].every((id) => key.has(id))) return grade(true);
+      return wrong(question.typicalErrors?.find((e) => chosen.has(String(e.answer))));
     }
     case 'tf':
       if (typeof answer !== 'boolean') throw invalid('Must be true or false');
@@ -103,9 +112,10 @@ export function checkAnswer(question: Question, answer: unknown): Grade | 'symbo
       if (typeof value !== 'number' || !Number.isFinite(value) || (unit !== undefined && typeof unit !== 'string')) {
         throw invalid('Must be a number or {value, unit}');
       }
-      const close = isWithinTolerance(value, Number(question.answerKey), question.tolerance ?? 0);
+      const equals = (key: unknown) => isWithinTolerance(value, Number(key), question.tolerance ?? 0);
+      const close = equals(question.answerKey);
       if (close && question.units && unit?.trim() !== question.units) return { ...grade(false), feedback: WRONG_UNIT };
-      return grade(close);
+      return close ? grade(true) : wrong(question.typicalErrors?.find((e) => equals(e.answer)));
     }
     case 'symbolic':
       if (typeof answer !== 'string' || answer.trim() === '' || Buffer.byteLength(answer, 'utf8') > MAX_EXPRESSION_BYTES) {
@@ -131,10 +141,15 @@ const NOT_ONE_VALUE = /[<>≤≥≠≈±∓]|!=|\\(?:le|ge|leq|geq|ne|neq|lt|gt|
  */
 export function gradeRequestOf(question: Question, answer: unknown): GradeRequest | undefined {
   if (typeof answer !== 'string') return undefined;
-  const { tolerance, units } = question;
+  const { tolerance, units, answerRule, typicalErrors } = question;
   if (question.type === 'symbolic') {
     const key = question.symbolicForm ?? question.answerKey;
-    return typeof key === 'string' || typeof key === 'number' ? { answer, answerKey: key, tolerance, units } : undefined;
+    if (typeof key !== 'string' && typeof key !== 'number') return undefined;
+    return {
+      answer, answerKey: key, tolerance, units,
+      ...(answerRule ? { rule: answerRule } : {}),
+      ...(typicalErrors ? { typicalErrors: typicalErrors.map((e) => String(e.answer)) } : {}),
+    };
   }
   if (question.type !== 'aiGraded') return undefined;
   const key = question.symbolicForm ?? (typeof question.answerKey === 'number' ? question.answerKey : undefined);
@@ -152,22 +167,24 @@ export type Checked =
   | { status: 'AI'; symbolicFinalCorrect?: false };
 
 /** ADR-0047: a correct final answer gets full marks with no AI; a wrong or unreadable one is AI-graded. */
-export function settleVerdict(type: QuestionType, v: GradeVerdict, maxScore: number): Checked {
-  if (type === 'aiGraded') {
+export function settleVerdict(question: Pick<Question, 'type' | 'typicalErrors'>, v: GradeVerdict, maxScore: number): Checked {
+  if (question.type === 'aiGraded') {
     if (v.verdict === 'CORRECT') return { status: 'GRADED', grade: { correct: true, score: maxScore, maxScore, feedback: CORRECT } };
     return v.verdict === 'INCORRECT' ? { status: 'AI', symbolicFinalCorrect: false } : { status: 'AI' };
   }
   if (v.verdict === 'UNDETERMINED') return { status: 'UNDETERMINED', grade: { correct: false, score: 0, maxScore, feedback: UNREADABLE } };
-  return { status: 'GRADED', grade: verdictGrade(v.verdict === 'CORRECT', v.reason) };
+  return { status: 'GRADED', grade: v.verdict === 'CORRECT' ? grade(true) : wrong(question.typicalErrors?.[v.matched ?? -1], v.reason) };
 }
 
 function grade(correct: boolean): Grade {
   return { correct, score: correct ? 1 : 0, maxScore: 1, feedback: correct ? CORRECT : INCORRECT };
 }
 
-/** A SymPy grader verdict as a grade, with the unit hint the in-process numeric check gives. */
-export const verdictGrade = (correct: boolean, reason: string | null): Grade =>
-  reason === 'WRONG_UNIT' ? { ...grade(false), feedback: WRONG_UNIT } : grade(correct);
+/** A wrong answer, with the author's text when it is a typical error, else what the check found. Nothing says which error it was (ADR-0064). */
+const wrong = (error: TypicalError | undefined, reason: string | null = null): Grade => ({
+  ...grade(false),
+  feedback: error?.feedback ?? REASONS[reason ?? ''] ?? INCORRECT,
+});
 
 /** The AI's feedback for one item, copied from the grader's feedback file (ADR-0047). Never exported. */
 export interface AiFeedback {
