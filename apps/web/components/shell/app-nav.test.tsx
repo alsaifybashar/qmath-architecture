@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ModuleStatuses } from './client-config';
+import { parseClientConfig, type ModuleStatuses } from './client-config';
 import { shellMessages } from './messages';
 import { ModuleStatusContext } from './module-status';
 
@@ -45,6 +45,12 @@ describe('AppNav', () => {
     render({ exams: { available: false, off: true }, gamification: { available: false, off: true } });
     expect(hrefs('.qm-nav-tabs')).toEqual(['dashboard', 'courses', 'planner', 'tutor']);
     expect(hrefs('#qm-nav-rest')).toEqual(['inbox', 'account']);
+  });
+
+  it.each([{ enabled: false }, { maintenance: true }])('keeps a plain dashboard entry when adaptive is %o', (adaptive) => {
+    render(parseClientConfig({ modules: { adaptive } }));
+    expect(hrefs('.qm-nav-tabs')).toEqual(['dashboard', 'courses', 'exams', 'island']);
+    expect(host.querySelector('.qm-badge')).toBeNull();
   });
 
   it('shows the unread count on More only while the notifications are behind it', () => {
