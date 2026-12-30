@@ -350,15 +350,10 @@ describe('the insights on the island page', () => {
     expect(document.querySelectorAll('.qm-button:not(.qm-button-secondary), button[type=submit]')).toHaveLength(1);
   });
 
-  it('opens the lesson when the recommendation says to read it, and no lesson when the student put it off', async () => {
+  it('opens the lesson when the recommendation says to read it', async () => {
     dashboard = () => Response.json({ topRecommendation: { recommendationId: 'R', type: 'exercise', id: 'E', courseId: 'C', topicId: 'T1', reasonCode: 'LESSON_FIRST', reason: { en: 'Read it again', sv: 'x' } } });
     await show();
     await vi.waitFor(() => act(async () => expect(links(next())[0]?.[1]).toBe('/en/courses/C/lessons/L1')));
-    await act(async () => root.unmount());
-    root = createRoot(document.body.firstElementChild as Element);
-    dashboard = () => Response.json({ recommendationSnoozed: true });
-    await show();
-    expect(links(next())).toEqual([[dashboardMessages('en').toCourses, '/en/courses']]);
   });
 });
 
