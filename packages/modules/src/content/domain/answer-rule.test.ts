@@ -65,10 +65,21 @@ describe('answerRuleErrors', () => {
     ['a blank formula', { typical_errors: [error(' ')] }, 'typicalErrors.0.answer'],
     ['a formula that is too long', { typical_errors: [error('x'.repeat(501))] }, 'typicalErrors.0.answer'],
     ['a text as a number', { type: 'numeric', answer_key: 4, typical_errors: [error('4')] }, 'typicalErrors.0.answer'],
+    ['a formula written as the key is', { typical_errors: [error('x^2/2+C')] }, 'typicalErrors.0.answer'],
+    ['the right number', { type: 'numeric', answer_key: 4, typical_errors: [error(5), error(4.0)] }, 'typicalErrors.1.answer'],
+    ['a matrix written as the key is', { answer_rule: MATRIX, answer_key: '1|2', typical_errors: [error('1 | 2')] }, 'typicalErrors.0.answer'],
+    ['an option when the key is no list', { type: 'mc', answer_key: 3, options: ['A', 'B'], typical_errors: [error('C')] }, 'typicalErrors.0.answer'],
     ['the right option', { type: 'mc', answer_key: ['A'], options: ['A', 'B'], typical_errors: [error('A')] }, 'typicalErrors.0.answer'],
     ['no option at all', { type: 'mc', answer_key: ['A'], options: ['A', 'B'], typical_errors: [error('C')] }, 'typicalErrors.0.answer'],
   ])('refuses %s', (_name, over, path) => {
     expect(paths(over)).toEqual([path]);
+  });
+
+  it('names the problem and the part that is wrong, for the console', () => {
+    expect(answerRuleErrors(question({ answer_rule: BASIS, answer_key: '1;0| 2sqrt(3);1', typical_errors: [error('6;1|a;2')] }))).toMatchObject([
+      { path: 'answerKey', problem: 'basisNumber', value: '2sqrt(3)' },
+      { path: 'typicalErrors.0.answer', problem: 'basisNumber', value: 'a' },
+    ]);
   });
 
   it('keeps a faulty rule or typical error from being published, each named once', () => {

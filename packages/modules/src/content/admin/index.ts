@@ -6,6 +6,7 @@ import { renderMarkdown } from '@qmath/render';
 import { buildPage, ProblemError, problems, ulid } from '@qmath/server';
 import type { Page, ValidationIssue } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
+import { answerRuleErrors, gridOf, type AnswerRule } from '../domain/answer-rule.js';
 import { missingTemplateForPublish } from '../domain/exam-template.js';
 import { GRADED_ITEM_TYPES, missingForPublish, QUESTION_PACK_COLUMNS, type QuestionPackRow } from '../domain/question.js';
 import { REVIEW_STEPS, type ReviewStep } from '../domain/review.js';
@@ -459,6 +460,8 @@ interface QuestionRow {
   options: string[] | null;
   variables: NonNullable<Question['variables']> | null;
   hints: NonNullable<Question['hints']> | null;
+  answer_rule: NonNullable<Question['answerRule']> | null;
+  typical_errors: NonNullable<Question['typicalErrors']> | null;
   difficulty: NonNullable<Question['difficulty']> | null;
   created_at: Date;
   items?: Question['items'];
@@ -466,7 +469,7 @@ interface QuestionRow {
   topic_ids?: string[] | null;
 }
 
-const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, solution, tolerance, units, symbolic_form, rubric, options, variables, hints, difficulty, created_at';
+const QUESTION_COLUMNS = 'question_id, version, type, stem, answer_key, solution, tolerance, units, symbolic_form, rubric, options, variables, hints, answer_rule, typical_errors, difficulty, created_at';
 
 const toQuestion = (r: QuestionRow): Question => ({
   questionId: r.question_id,
@@ -482,6 +485,8 @@ const toQuestion = (r: QuestionRow): Question => ({
   ...(r.options !== null ? { options: r.options } : {}),
   ...(r.variables !== null ? { variables: r.variables } : {}),
   ...(r.hints !== null ? { hints: r.hints } : {}),
+  ...(r.answer_rule !== null ? { answerRule: r.answer_rule } : {}),
+  ...(r.typical_errors !== null ? { typicalErrors: r.typical_errors } : {}),
   ...(r.difficulty !== null ? { difficulty: r.difficulty } : {}),
   updatedAt: iso(r.created_at),
   ...(r.items !== undefined ? { items: r.items } : {}),
@@ -521,7 +526,9 @@ function assertQuestion(input: QuestionContent): void {
   // Before the search for unsafe markup, which has no limit on the length of a text.
   const broken = input.variables === undefined ? [] : variableErrors(input.variables, toVariableQuestion(input));
   if (broken.length > 0) throw problems.validationFailed(broken);
-  assertSafeContent({ stem: input.stem, solution: input.solution, rubric: input.rubric, options: input.options, hints: input.hints });
+  const faulty = answerRuleErrors({ ...toVariableQuestion(input), options: input.options, variables: input.variables, answer_rule: input.answerRule, typical_errors: input.typicalErrors });
+  if (faulty.length > 0) throw problems.validationFailed(faulty.map(({ path, message }) => ({ path, message })));
+  assertSafeContent({ stem: input.stem, solution: input.solution, rubric: input.rubric, options: input.options, hints: input.hints, typicalErrors: input.typicalErrors });
 }
 
 /**
@@ -540,7 +547,7 @@ export function unfilledPlaceholders(q: Pick<QuestionContent, 'type' | 'stem' | 
 }
 
 /** What a student sees and is graded on; the item fields and the version are left out. */
-type QuestionContent = Pick<QuestionInput, 'type' | 'stem' | 'answerKey' | 'solution' | 'variables' | 'tolerance' | 'units' | 'symbolicForm' | 'options' | 'hints'> & { rubric?: readonly object[] };
+type QuestionContent = Pick<QuestionInput, 'type' | 'stem' | 'answerKey' | 'solution' | 'variables' | 'tolerance' | 'units' | 'symbolicForm' | 'options' | 'hints' | 'answerRule' | 'typicalErrors'> & { rubric?: readonly object[] };
 
 const toVariableQuestion = (q: QuestionContent): VariableQuestion => ({
   type: q.type,
@@ -613,7 +620,7 @@ async function insertItemVersions(
   version: number,
   stem: QuestionInput['stem'],
   authorId: string,
-  question?: { topicIds: readonly string[] } & ({ lessonId?: never } | { type: Question['type']; lessonId: string; position?: number; options?: string[]; randomNumbers?: true; hints?: Bilingual[] }),
+  question?: { topicIds: readonly string[] } & ({ lessonId?: never } | { type: Question['type']; lessonId: string; position?: number; options?: string[]; randomNumbers?: true; hints?: Bilingual[]; grid?: { rows: number; cols: number } }),
 ): Promise<void> {
   await tx.query(
     `insert into content.item_versions (item_id, version, locale, status, body, author_id)
@@ -641,6 +648,11 @@ interface NewItem {
 const mcOptions = (options: string[] | undefined) => (options ? { options } : {});
 const randomMark = (variables: unknown) => (variables ? { randomNumbers: true as const } : {});
 const withHints = (hints: Bilingual[] | null | undefined) => (hints ? { hints } : {});
+/** All that a student may know of the rule: an item version is public. */
+const withGrid = (rule: Question['answerRule'] | null, key: unknown) => {
+  const grid = gridOf(rule as AnswerRule | null | undefined, key);
+  return grid ? { grid } : {};
+};
 
 /** An exercise without a position goes after the last exercise of its lesson (ADR-0049). */
 async function insertItem(tx: Sql, i: NewItem, createdBy: string): Promise<void> {
@@ -666,8 +678,8 @@ async function lessonTopics(tx: Sql, courseId: string, lessonId: string): Promis
 /** The latest version, under a per-question lock so two saves cannot both write the same next version. */
 async function lockQuestion(tx: Sql, questionId: string) {
   await tx.query(`select pg_advisory_xact_lock(hashtextextended('content-question:' || $1, 0))`, [questionId]);
-  const { rows } = await tx.query<Pick<QuestionRow, 'version' | 'type' | 'stem' | 'options' | 'variables' | 'hints' | 'difficulty'>>(
-    'select version, type, stem, options, variables, hints, difficulty from content.questions where question_id = $1 order by version desc limit 1',
+  const { rows } = await tx.query<Pick<QuestionRow, 'version' | 'type' | 'stem' | 'answer_key' | 'options' | 'variables' | 'hints' | 'answer_rule' | 'difficulty'>>(
+    'select version, type, stem, answer_key, options, variables, hints, answer_rule, difficulty from content.questions where question_id = $1 order by version desc limit 1',
     [questionId],
   );
   if (!rows[0]) throw problems.notFound();
@@ -698,8 +710,8 @@ async function questionItems(tx: Sql, questionId: string): Promise<QuestionItemR
 
 async function insertQuestion(tx: Sql, questionId: string, version: number, input: QuestionInput, authorId: string): Promise<Question> {
   const { rows } = await tx.query<QuestionRow>(
-    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id, solution, options, variables, hints, difficulty)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning ${QUESTION_COLUMNS}`,
+    `insert into content.questions (question_id, version, type, stem, answer_key, tolerance, units, symbolic_form, rubric, author_id, solution, options, variables, hints, difficulty, answer_rule, typical_errors)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) returning ${QUESTION_COLUMNS}`,
     [
       questionId,
       version,
@@ -716,6 +728,8 @@ async function insertQuestion(tx: Sql, questionId: string, version: number, inpu
       input.variables ? JSON.stringify(input.variables) : null,
       input.hints ? JSON.stringify(input.hints) : null,
       input.difficulty ?? null,
+      input.answerRule ? JSON.stringify(input.answerRule) : null,
+      input.typicalErrors ? JSON.stringify(input.typicalErrors) : null,
     ],
   );
   return toQuestion(rows[0] as QuestionRow);
@@ -889,7 +903,7 @@ async function addExercise(tx: Sql, admin: AdminIdentity, courseId: string, inpu
     { id: questionId, courseId, itemType: 'exercise', questionId, premium: input.premium ?? false, topicIds, lessonId, ...(position === undefined ? {} : { position }) },
     admin.adminId,
   );
-  await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { topicIds, type: input.type, lessonId, ...mcOptions(input.options), ...randomMark(input.variables), ...withHints(input.hints) });
+  await insertItemVersions(tx, questionId, 1, input.stem, admin.adminId, { topicIds, type: input.type, lessonId, ...mcOptions(input.options), ...randomMark(input.variables), ...withHints(input.hints), ...withGrid(input.answerRule, input.answerKey) });
   return insertQuestion(tx, questionId, 1, input, admin.adminId);
 }
 
@@ -1446,7 +1460,7 @@ export function createContentAdmin(
           const lessonId = input.lessonId ?? item.lesson_id;
           const topicIds = input.topicIds ?? item.topic_ids;
           const body = item.item_type === 'exercise' && lessonId !== null
-            ? { topicIds, type: input.type, lessonId, ...mcOptions(input.options), ...randomMark(input.variables), ...withHints(input.hints), ...(moving && input.position !== undefined ? { position: input.position } : {}) }
+            ? { topicIds, type: input.type, lessonId, ...mcOptions(input.options), ...randomMark(input.variables), ...withHints(input.hints), ...withGrid(input.answerRule, input.answerKey), ...(moving && input.position !== undefined ? { position: input.position } : {}) }
             : { topicIds };
           await insertItemVersions(tx, item.id, version, input.stem, admin.adminId, body);
         }
@@ -1482,7 +1496,7 @@ export function createContentAdmin(
         const id = ulid();
         const topicIds = source.topic_ids;
         await insertItem(tx, { ...target, id, courseId: source.course_id, questionId, premium: source.premium, topicIds }, admin.adminId);
-        const body = target.itemType === 'exercise' ? { topicIds, type: latest.type, lessonId: target.lessonId, ...mcOptions(latest.options ?? undefined), ...randomMark(latest.variables), ...withHints(latest.hints) } : { topicIds };
+        const body = target.itemType === 'exercise' ? { topicIds, type: latest.type, lessonId: target.lessonId, ...mcOptions(latest.options ?? undefined), ...randomMark(latest.variables), ...withHints(latest.hints), ...withGrid(latest.answer_rule, latest.answer_key) } : { topicIds };
         await insertItemVersions(tx, id, latest.version, latest.stem, admin.adminId, body);
         return toItem(await findItem(tx, id));
       });

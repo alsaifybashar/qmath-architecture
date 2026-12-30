@@ -1384,6 +1384,8 @@ components:
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        answerRule: { $ref: '#/components/schemas/QuestionAnswerRule' }
+        typicalErrors: { $ref: '#/components/schemas/QuestionTypicalErrors' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 } }
@@ -1400,6 +1402,8 @@ components:
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        answerRule: { $ref: '#/components/schemas/QuestionAnswerRule' }
+        typicalErrors: { $ref: '#/components/schemas/QuestionTypicalErrors' }
         difficulty: { $ref: '#/components/schemas/ExerciseDifficulty' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
@@ -1547,6 +1551,39 @@ components:
         properties:
           en: { type: string, maxLength: 2000 }
           sv: { type: string, maxLength: 2000 }
+    QuestionAnswerRule:
+      type: object
+      description: >-
+        When an answer to a symbolic question equals the key (ADR-0064); without one, when it has the same value. As secret as the key.
+        `antiderivative`: the same slope in `variable`, and a free constant. `matrix`: the same size, and equal cells. `basis`: as many
+        columns, and the same span. A matrix or basis key is one string, `1;2|3;4`, of at most 5 rows and 5 columns. 400 for any other
+        type, with a tolerance, units or a symbolic form, for a key that does not fit, and for matrix or basis with `variables`.
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [antiderivative, matrix, basis] }
+        variable: { type: string, pattern: '^[A-Za-df-z]$', description: 'Required for antiderivative, 400 for the others.' }
+    QuestionTypicalErrors:
+      type: array
+      description: >-
+        Wrong answers that the author expects, each with the feedback a student gets for it (ADR-0064). The first one that the answer
+        equals counts. As secret as the key. For mc, numeric and symbolic; 400 with `variables`.
+      minItems: 1
+      maxItems: 5
+      items:
+        type: object
+        required: [answer, feedback]
+        additionalProperties: false
+        properties:
+          answer: { description: 'mc: a wrong option. numeric: a number in the unit of the question. symbolic: a formula of at most 500 characters, for a matrix or basis in the form of the key.' }
+          feedback:
+            type: object
+            description: Markdown with LaTeX, never blank.
+            required: [en, sv]
+            additionalProperties: false
+            properties:
+              en: { type: string, maxLength: 500 }
+              sv: { type: string, maxLength: 500 }
     QuestionVariables:
       type: array
       description: >-
@@ -1575,6 +1612,8 @@ components:
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        answerRule: { $ref: '#/components/schemas/QuestionAnswerRule' }
+        typicalErrors: { $ref: '#/components/schemas/QuestionTypicalErrors' }
         difficulty: { $ref: '#/components/schemas/ExerciseDifficulty' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
@@ -1606,6 +1645,8 @@ components:
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        answerRule: { $ref: '#/components/schemas/QuestionAnswerRule' }
+        typicalErrors: { $ref: '#/components/schemas/QuestionTypicalErrors' }
         difficulty: { $ref: '#/components/schemas/ExerciseDifficulty' }
         tolerance: { type: number }
         units: { type: string }
@@ -1642,6 +1683,8 @@ components:
         solution: { $ref: '#/components/schemas/QuestionSolution' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        answerRule: { $ref: '#/components/schemas/QuestionAnswerRule' }
+        typicalErrors: { $ref: '#/components/schemas/QuestionTypicalErrors' }
         tolerance: { type: number, minimum: 0 }
         units: { type: string, maxLength: 32 }
         symbolicForm: { type: string, maxLength: 500 }
@@ -1674,6 +1717,8 @@ components:
         options: { type: array, minItems: 2, maxItems: 10, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 64 }, description: 'Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type.' }
         variables: { $ref: '#/components/schemas/QuestionVariables' }
         hints: { $ref: '#/components/schemas/QuestionHints' }
+        answerRule: { $ref: '#/components/schemas/QuestionAnswerRule' }
+        typicalErrors: { $ref: '#/components/schemas/QuestionTypicalErrors' }
         difficulty: { $ref: '#/components/schemas/ExerciseDifficulty' }
         rubric:
           type: array
