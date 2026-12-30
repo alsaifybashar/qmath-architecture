@@ -28,9 +28,9 @@ function bilingual(v: unknown): Record<Locale, string> | undefined {
 export function parseClientConfig(body: unknown): ModuleStatuses {
   const statuses: ModuleStatuses = {};
   const modules = isRecord(body) && isRecord(body['modules']) ? body['modules'] : {};
-  // Only the modules the shell gates (sections, and billing for the pricing and upgrade links); a type-only import keeps
-  // @qmath/modules (and pg) out of the client bundle.
-  for (const module of [...SECTIONS.map((s) => s.module), 'billing'] as const) {
+  // Only the modules the shell gates (sections, adaptive for practice and mastery, and billing for the pricing and
+  // upgrade links); a type-only import keeps @qmath/modules (and pg) out of the client bundle.
+  for (const module of [...SECTIONS.flatMap((s) => s.module ?? []), 'adaptive', 'billing'] as const) {
     const entry = modules[module];
     if (!isRecord(entry)) continue;
     const off = entry['enabled'] === false;

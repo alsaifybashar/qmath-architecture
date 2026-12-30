@@ -75,12 +75,12 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
 
   const count = inbox && unread > 0 ? <UnreadBadge count={unread} label={messages.unread} /> : null;
   const items = [
-    ...SECTIONS.filter(({ module }) => listed(module)).map(({ key, module }) => ({
+    ...SECTIONS.filter(({ module }) => !module || listed(module)).map(({ key, module }) => ({
       key,
       href: sectionHref(locale, key),
       label: messages.sections[key],
       current: isCurrentSection(pathname, locale, key),
-      available: isAvailable(statuses, module),
+      available: !module || isAvailable(statuses, module),
     })),
     // Not gated by the profile module: signing out and the privacy rights must stay reachable.
     { key: 'account' as const, href: account, label: messages.account, current: pathname === account, available: true },
