@@ -2039,7 +2039,7 @@ tasks:
       - apps/web/features/dashboard/**
       - tests/e2e/journeys/island.spec.ts
       - tests/e2e/journeys/accessibility.spec.ts
-    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/plans/insights/prototype.html, apps/web/features/dashboard/exam-results.tsx, apps/web/features/dashboard/dashboard-view.tsx, apps/web/features/island/progress/progress-page.tsx]
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/plans/insights/prototype.html, apps/web/features/island/insights/exam-results.tsx, apps/web/features/dashboard/dashboard-view.tsx, apps/web/features/island/progress/progress-page.tsx]
     srs: [FR-ADP-03, FR-EXM-05]
     adrs: [ADR-0063]
     description: >
@@ -2077,4 +2077,173 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
       - pnpm turbo run lint typecheck --filter=@qmath/e2e
     done_when: "The dashboard shows three things at every width, exam readiness works on /exams, no student task lost its way in, and the unit tests and journeys of the dashboard, exams and practice pass with the new places."
+    deploys_dev: true
+
+  - id: LRN-70
+    title: "The grader knows antiderivatives, matrices, bases and typical errors"
+    wave: 14
+    role: python-backend
+    owns_paths:
+      - services/grader/**
+      - scripts/dev/grader.py
+    inputs: [docs/architecture/adr/ADR-0064-answer-rules-and-typical-errors.md, docs/architecture/README.md#5.3, services/grader/README.md]
+    srs: [FR-EXM-03]
+    adrs: [ADR-0064, ADR-0047, ADR-0032]
+    description: >
+      The request gets two optional fields. Without them every answer gets the verdict it gets today.
+      (1) `rule`: `{kind: "antiderivative", variable}`, `{kind: "matrix"}` or `{kind: "basis"}`. A rule together with `tolerance` or `units` is a 400.
+      `antiderivative`: the derivatives in the variable are equal, and the answer has a letter that is neither the variable nor a parameter of the key (in the key `a*x + C`, `a` is a parameter and `C` the constant, because the derivative in `C` does not depend on `x`).
+      Equal derivatives without such a letter are INCORRECT with the reason `MISSING_CONSTANT`. Compare at real points with real symbols, so that `ln(x)`, `ln(abs(x))` and `ln(3x)` each with a constant are equal, and `arcsin(x)+C` equals `-arccos(x)+C`.
+      `matrix`: `;` separates cells and `|` rows, so `1;2,5|3;4` has a decimal comma. Split first, then read each cell with `parse`, so the whitelist stays the only way in. At most 5 rows and 5 columns, all rows equally long. Another size than the key is INCORRECT with `WRONG_SIZE`. Cells compare as formulas do today.
+      `basis`: the same format, numbers only. Right when the columns are linearly independent, as many as those of the key, and span the same space. A different number of rows is `WRONG_SIZE`.
+      (2) `typicalErrors`: at most 5 strings. After INCORRECT the answer is compared with each by the same rule, or by tolerance and units, and the response has `matched`: the index of the first equal one, else null. A missing constant is told before a typical error. For `antiderivative` only the derivatives are compared here, so an error is found with and without a constant. One that cannot be read is skipped.
+      Send the verdict before this search: when the time or memory limit ends the search, the verdict stands with `matched: null`, and it is no 503. The 2 s for the whole request stay.
+      Document both in the README of the grader, with the new reasons and limits.
+    acceptance:
+      - cd services/grader && uv run --with-requirements requirements-dev.txt python -m pytest -q
+    done_when: "Tests prove for x: x^2/2+K and x^2/2-3k right, x^2/2 MISSING_CONSTANT, x^2/2+C*x wrong; for the basis (1,1): (2,2) and (-1/2,-1/2) right, (0,0) and (1,2) wrong, and two vectors of the same plane right; a matrix with fractions, roots and decimal commas, one of the wrong size, one with uneven rows, an empty cell and a hostile cell; a typical error that matches, one that cannot be read, one that never ends while the verdict stands; and all earlier tests pass unchanged."
+    deploys_dev: true
+
+  - id: LRN-71
+    title: "Answer rules and typical errors travel from content to the grade"
+    wave: 14
+    role: ts-backend
+    depends_on: [LRN-70]
+    owns_paths:
+      - supabase/migrations/*_content_question_answer_rule.sql
+      - supabase/migrations/*_exams_question_answer_rule.sql
+      - supabase/tests/content/question_answer_rule.test.sql
+      - supabase/tests/exams/question_answer_rule.test.sql
+      - packages/modules/src/content/domain/**
+      - packages/modules/src/content/exam-source/**
+      - packages/modules/src/exams/**
+      - packages/modules/test/integration/content/exam-source.test.ts
+      - packages/modules/test/integration/exams/**
+      - packages/contracts/openapi/exams.yaml
+      - packages/contracts/src/api/generated/exams.ts
+      - docs/architecture/README.md
+      - docs/architecture/contracts/api.md
+    inputs: [docs/architecture/adr/ADR-0064-answer-rules-and-typical-errors.md, docs/architecture/README.md#5.3, docs/architecture/contracts/api.md#4.3, docs/architecture/adr/ADR-0058-solution-on-request-after-a-wrong-answer.md]
+    srs: [FR-EXM-03]
+    adrs: [ADR-0064, ADR-0047, ADR-0049]
+    description: >
+      Expand migrations: `content.questions` and `exams.question_bank` each get nullable `answer_rule` jsonb and `typical_errors` jsonb. Check in SQL that the rule is one of the three kinds and that the errors are a list of 1 to 5. Define and validate both formats once, in content/domain:
+      `answerRule` only for `symbolic` and never with tolerance, units or a symbolic form; `typicalErrors` (`{answer, feedback: {en, sv}}`) for `mc`, `numeric` and `symbolic`. With random numbers only `antiderivative` is allowed; the other rules and typical errors are refused.
+      Carry them through exam-source, `projectPublished`, `KEPT_COLUMNS` and every place that reads the key of a question (exams-repo.ts, symbolic/drain.ts), so that exercises, exams, deferred grading and kept versions of random questions agree. Miss one, and the same answer gets two grades.
+      `gradeRequestOf` sends `rule` and `typicalErrors` only when the question has them. `settleVerdict` turns `matched` into the author's text and `MISSING_CONSTANT` and `WRONG_SIZE` into texts of our own in both languages ("Almost right: the constant is missing."). `mc` and `numeric` are compared in process, `numeric` with the tolerance.
+      The text is the existing `feedback`; nothing says or stores which error it was. `ExamQuestion` gets an optional `grid: {rows, cols}`, taken from the key of `matrix` and `basis`; nothing else about the rule leaves the server. Exercises get `grid` in LRN-72.
+      Update README 5.3 and api.md 4.3. Until LRN-72 no question has a rule, so nothing changes for students.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "A published question with each rule and with typical errors is graded by it as an exercise at once, as an exercise after the queue and in an exam; the author's text comes back as feedback; a running exam and the draws hold neither rule, errors nor key; questions without them get the same request and grade as before; and unit, integration and pgTAP tests prove each."
+    deploys_dev: true
+
+  - id: LRN-72
+    title: "Authors write an answer rule and typical errors, in the CMS and in a course file"
+    wave: 14
+    role: ts-backend
+    depends_on: [LRN-71]
+    owns_paths:
+      - packages/modules/src/content/**
+      - packages/modules/test/integration/content/**
+      - packages/contracts/openapi/content.yaml
+      - packages/contracts/openapi/admin.yaml
+      - packages/contracts/src/api/generated/**
+      - apps/admin/features/cms/**
+      - "apps/admin/app/(app)/(console)/content/**"
+      - docs/architecture/README.md
+      - docs/architecture/contracts/api.md
+      - docs/operations/authoring-guide.md
+      - docs/operations/authoring-random-numbers.md
+      - docs/operations/sample-course/**
+    inputs: [docs/architecture/adr/ADR-0064-answer-rules-and-typical-errors.md, docs/architecture/README.md#5.2, docs/architecture/contracts/api.md#4.2, docs/architecture/contracts/api.md#4.11, docs/operations/authoring-guide.md]
+    srs: [FR-EXM-03, FR-ADM-07]
+    adrs: [ADR-0064, ADR-0049]
+    description: >
+      Follow the way of `hints` (LRN-05) through the admin routes, the form, the course file, the previews, the review and the question history, with the validation of LRN-71.
+      Course file: `Answer rule: antiderivative x`, `Answer rule: matrix` or `Answer rule: basis`; the key of the last two is `1;2|3;4`. `Typical error 1:` with the wrong answer and `Typical error 1 (sv):` and `(en):` with the text, up to 5, before the solutions as hints are.
+      Refuse, with the line and in plain words: a rule on another type or with tolerance, units or a symbolic form; a matrix with uneven rows, an empty cell or more than 5 rows or columns; a basis key with letters; a typical error that is written as the key is; one for `mc` that is no option; and what random numbers do not allow yet. Warn, but accept, a key with `+ C` and no rule.
+      A published exercise carries `grid: {rows, cols}` to the student (`Exercise` in content.yaml, additive). Rule and errors are as secret as the key: they are not in the item version, the lesson bundle, the search file or any student route.
+      The previews show a matrix key as maths and each typical error with its text, marked as admin-only. Texts of typical errors are Markdown with maths, at most 500 characters, under the same check for unsafe markup as hints.
+      The guide says when to use each rule, that a basis shows the student how many vectors it has, and how to write a good error text: say what went wrong, not the answer. Correct its rows that say a constant or a vector cannot be asked for. Give the sample course one exercise with a rule and one with typical errors.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/admin --filter=@qmath/modules --filter=@qmath/web --filter=@qmath/contracts
+    done_when: "An author writes each rule and typical errors in the form and in a file, sees them in both previews and in the review, and is told what is wrong with a faulty one; a republished old question is unchanged; the exercise list has the grid and no student route or bundle holds a rule, an error or its text; and tests prove each."
+    deploys_dev: true
+
+  - id: LRN-73
+    title: "Students fill in vectors and matrices box by box"
+    wave: 14
+    role: frontend
+    depends_on: [LRN-72, LRN-74, XCT-01]
+    owns_paths:
+      - apps/web/features/exams/**
+      - apps/web/features/exercises/**
+      - apps/web/features/practice/**
+      - apps/web/features/mistakes/**
+      - tests/e2e/journeys/question-types.spec.ts
+      - tests/e2e/support/**
+    inputs: [docs/architecture/adr/ADR-0064-answer-rules-and-typical-errors.md, docs/architecture/README.md#9, docs/architecture/contracts/api.md#4.2, docs/architecture/contracts/api.md#4.3]
+    srs: [FR-EXM-03, FR-LRN-01]
+    adrs: [ADR-0064, ADR-0060]
+    description: >
+      A question with `grid` shows boxes between brackets in place of the one field, in `AnswerInput`, so that lessons, practice, the review, my mistakes and exams all get them. The draft stays one string, `1;2|3;4`, so storing, sending and restoring do not change. A box takes what the text field takes (LRN-74).
+      Below the boxes the whole matrix is drawn as the grader reads it, and a box that cannot be read is named by row and column. While a box is empty there is no answer yet: "Check answer" says which one is missing, and an exam says that the answer is not saved, as for text that cannot be read today.
+      Each box has a name for screen readers ("Row 2, column 1"). Tab goes through the boxes row by row, and the arrow keys move between boxes only from the edge of the text. The buttons for powers and roots write into the box used last. At 320 px a 5 by 5 grid scrolls in its own box, never the page.
+      The exam review draws the student's matrix as maths. A string that does not fit the grid, from an older version of the question, is shown as text.
+      Feedback of a typical error stands with the result, before "Show the solution", and is read out once.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "A student answers a 3 by 1 vector and a 2 by 2 matrix in a lesson and in an exam by keyboard only and by touch at 390 px, in Swedish and English, reloads without loss, reads the text of a typical error, and sees the matrix in the review; unit and browser tests cover each, and axe finds no serious fault."
+    deploys_dev: true
+
+  - id: LRN-74
+    title: "The answer field reads pasted LaTeX, √2, sin^2(x) and x⁴"
+    wave: 14
+    role: frontend
+    depends_on: [LRN-69]
+    owns_paths:
+      - apps/web/features/exams/**
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/adr/ADR-0064-answer-rules-and-typical-errors.md, docs/architecture/README.md#5.3, docs/operations/authoring-guide.md, services/grader/README.md]
+    srs: [FR-EXM-03, FR-LRN-01]
+    adrs: [ADR-0064]
+    description: >
+      The grader reads a small language of its own, and a student who knows the maths can lose the point on how it is typed. Add one pure function beside `readTyped` in typed-maths.ts that turns what a student may write into that language, and use it in `toAnswer` and in the preview, so that both always agree. The grader does not change.
+      It reads (1) LaTeX, when the text has a backslash or a brace: `\frac`, `\dfrac`, `\sqrt` with and without a root index, `^{...}`, `\cdot`, `\times`, `\left` and `\right`, `\pi`, `|x|`, the functions the grader has, `\sin^2 x`, `{,}` as a decimal comma, and `$` around it. In LaTeX `xy` is x times y;
+      (2) in plain text `√2`, `√(x+1)`, `sin^2(x)`, `sin²(x)` and superscript digits such as `x⁴` and `x¹²`. Plain `xy` stays refused, because it can be a misspelt function.
+      Text that the grader reads today comes out unchanged, letter by letter. What the function does not know, or can read in two ways, it leaves as it is, so the preview names the part as today: a wrong reading is worse than none. `\sin^{-1}` is refused, not read as arcsin or 1/sin.
+      Brackets go around every converted part that needs them: `\frac{1}{2x}` is `1/(2*x)`, and `\sqrt{2}x` is `sqrt(2)*x`. The field keeps what the student typed. After a reload of an exam it may show the converted text. The limit of 2 KB counts the converted text.
+      Compare every row of the test table with the real grader, as the head of typed-maths.test.ts says. Correct the table of what works in the authoring guide. No eval and no new dependency.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "A student pastes \\frac{x^{2}}{2}+C or types √2 or sin^2(x), sees it drawn as meant and gets it marked right in an exercise and an exam; every text of today's test table is sent unchanged; and tests cover nested fractions, a root index, a missing brace, an unknown command and \\sin^{-1}."
+    deploys_dev: true
+
+  - id: LRN-75
+    title: "A visual formula editor as a choice beside the answer field"
+    wave: 14
+    role: frontend
+    depends_on: [LRN-73, XCT-01]
+    owns_paths:
+      - apps/web/features/exams/**
+      - apps/web/features/exercises/**
+      - apps/web/package.json
+      - pnpm-lock.yaml
+      - tests/e2e/journeys/question-types.spec.ts
+      - tests/e2e/journeys/accessibility.spec.ts
+    inputs: [docs/architecture/adr/ADR-0064-answer-rules-and-typical-errors.md, docs/architecture/README.md#9, docs/architecture/README.md#10]
+    srs: [FR-EXM-03, FR-LRN-01]
+    adrs: [ADR-0064]
+    description: >
+      Test first, build after: with the CSP of production, open MathLive in Chromium and WebKit at 390 px, type a fraction, a power and a root with its own keyboard, by touch and by a real keyboard, and read the field with the accessibility tree. When it breaks the CSP, traps the keyboard focus or has no usable name for a screen reader, stop and report it: ADR-0064 point 4 then lapses.
+      Else a button beside the field switches between "Type" and "Visual editor", for symbolic questions and for each box of a grid. The choice is kept on the device, and "Type" is the default. The library is a chunk of its own that loads only after the choice, with fonts from our own site, no sounds, no speech service and no request to another host.
+      The editor gives LaTeX, and the function of LRN-74 turns it into the draft, so the draft stays the one string that is stored and sent. Switching back shows that string. Opening the editor on a draft it cannot show keeps the text field and says so. When the library does not load, the text field stays, with a short message.
+      The preview stays below both. In an exam, autosave, the clock and leaving the page work as with text. MathLive's keyboard must not cover "Check answer" or the exam's bar on a phone.
+      Pin the version. Say in the PR how many KB the chunk has and that no other page grew. The owner tries it on a real phone before the merge: open a loop question with the steps and do not merge before the answer.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "A student who chooses the visual editor builds a fraction with a root on a phone and by keyboard, gets it marked right in an exercise and an exam, finds the choice kept after a reload, and still has the text field when the library is blocked; no page loads the library before the choice; browser tests cover each, and the owner has tried it on a phone."
     deploys_dev: true

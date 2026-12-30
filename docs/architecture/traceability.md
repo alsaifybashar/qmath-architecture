@@ -108,6 +108,7 @@ Status: **✔** met, **◐** met with a documented compromise.
 | ADR-0014, ADR-0015, ADR-0035 | Model portfolio, quotas, spend cap, AI accounting | FR-AI-01..04, C-06, PRV-07 |
 | ADR-0016, ADR-0036 | Tutor context packs, guardrails, evaluation | FR-AI-01, FR-AI-05, FR-EXM-04 |
 | ADR-0047 | Final answer checked first, AI grades final, no human review, step-by-step solutions required | FR-EXM-03, FR-EXM-04, FR-EXM-05, FR-ADM-07 |
+| ADR-0064 | Answer rules, feedback on typical errors, visual formula editor | FR-EXM-03, FR-LRN-01, FR-LRN-02, FR-ADM-07 |
 | ADR-0028 | `qm:uid` from the profile identity map only, fail-closed | FR-AUTH-01/02, PRV-03, PRV-05, NFR-06 |
 | ADR-0010, ADR-0012, ADR-0017–ADR-0019, ADR-0029, ADR-0032, ADR-0037, ADR-0040 (intent kept) | Outbox, static lessons, timed exams, audit, GDPR flows, erasure ledger, timeout budgets, incident response, readiness | FR-EXM-01..05, FR-ADM-02, FR-ADM-04, PRV-04, PRV-05, NFR-02, NFR-07, NFR-09, NFR-10, NFR-12 |
 | hosting-alternatives.md §7 | Verified prices, 1k/10k/idle totals | C-06, C-05 |
