@@ -11,6 +11,8 @@
   --qm-space-4: 1rem;
   --qm-space-6: 1.5rem;
   --qm-gutter: clamp(1rem, 3.4vw, 3rem);
+  /* All signed-in pages, menu included (shell.css). Public pages are 90rem. */
+  --qm-page: 112rem;
   --qm-radius: 0.75rem;
   --qm-radius-lg: 1rem;
   /* Old glass tokens stay as aliases, so feature styles written for them keep working until they are moved to the plain ones. */
@@ -22,7 +24,7 @@
   --qm-dim: var(--qm-muted);
 }
 
-/* The default theme. Dark stays the default until every page is on the new tokens; then it becomes light (see DEFAULT_THEME). */
+/* Without a data-theme attribute. The app always sets one, light by default (see DEFAULT_THEME). */
 /* theme: dark */
 :root {
   color-scheme: dark;

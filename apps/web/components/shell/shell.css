@@ -1,4 +1,4 @@
-/* Phone: tabs along the bottom, with the rest behind "More". Wide screens: one flat sidebar on the left. The same links in both. */
+/* Phone: tabs along the bottom, with the rest behind "More". Wide screens: one flat rail at the left edge of the screen, under the logo. The same links in both. */
 .qm-app-nav {
   position: fixed;
   inset: auto 0 0;
@@ -202,19 +202,33 @@
 }
 
 @media (min-width: 72rem) {
-  /* The left edge of the centred 90rem page column. */
-  .qm-app-nav,
-  body:has(.qm-app-nav) .qm-consent {
-    --qm-column: max(var(--qm-gutter), 50% - 45rem + var(--qm-gutter));
+  /* The rail and #qm-content's margin are equally wide, so the content is centred in the room beside the rail. */
+  body:has(.qm-app-nav) {
+    --qm-rail: 4.75rem;
+    --qm-rail-open: 14rem;
+  }
+
+  body:has(.qm-app-nav) .qm-main,
+  body:has(.qm-app-nav) .qm-site-footer {
+    max-width: var(--qm-page);
+  }
+
+  /* The logo stands over the icons of the rail; the other end lines up with the content. */
+  body:has(.qm-app-nav) .qm-site-header {
+    max-width: none;
+    padding-right: calc(var(--qm-gutter) + max(0px, 50% - var(--qm-page) / 2));
+    padding-left: var(--qm-space-6);
   }
 
   .qm-app-nav {
-    inset: 6rem auto 0 var(--qm-column);
+    inset: 4.75rem auto 0 0;
     flex-direction: column;
     gap: var(--qm-space-1);
-    width: 3.75rem;
-    padding: 0 0 var(--qm-space-4);
+    box-sizing: border-box;
+    width: var(--qm-rail);
+    padding: var(--qm-space-2);
     border: 0;
+    border-right: 2px solid var(--qm-hairline);
     overflow: hidden auto;
   }
 
@@ -247,8 +261,7 @@
 
   .qm-app-nav:hover,
   .qm-app-nav:has(:focus-visible) {
-    width: 14rem;
-    border-right: 2px solid var(--qm-hairline);
+    width: var(--qm-rail-open);
     box-shadow: 0 12px 40px color-mix(in srgb, var(--qm-text) 12%, transparent);
   }
 
@@ -276,16 +289,17 @@
   }
 
   #qm-content {
-    margin-left: 4.75rem;
+    margin-left: var(--qm-rail);
   }
 
   body:has(.qm-app-nav) .qm-site-footer {
     box-sizing: border-box;
-    padding-left: 4.75rem;
+    padding-left: var(--qm-rail);
   }
 
+  /* Beside the rail when it is open too, so neither covers the other. */
   body:has(.qm-app-nav) .qm-consent {
-    left: calc(var(--qm-column) + 4.75rem);
+    left: calc(var(--qm-rail-open) + var(--qm-space-4));
   }
 }
 
