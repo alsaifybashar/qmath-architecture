@@ -30,10 +30,15 @@ describe('parseClientConfig', () => {
     'treats a malformed config (%o) as all available',
     (body) => {
       const statuses = parseClientConfig(body);
-      expect([...SECTIONS.map((s) => s.module), 'billing' as const].every((module) => isAvailable(statuses, module) && !isOff(statuses, module))).toBe(true);
+      expect([...SECTIONS.flatMap((s) => s.module ?? []), 'adaptive' as const, 'billing' as const].every((module) => isAvailable(statuses, module) && !isOff(statuses, module))).toBe(true);
       expect(statuses.exams?.message).toBeUndefined();
     },
   );
+
+  it('reads adaptive, which gates practice and mastery but no section', () => {
+    expect(parseClientConfig({ modules: { adaptive: { enabled: false } } })).toEqual({ adaptive: { available: false, off: true } });
+    expect(parseClientConfig({ modules: { adaptive: { maintenance: true } } })).toEqual({ adaptive: { available: false } });
+  });
 
   it('reads billing, which gates the pricing page and upgrade links, and ignores modules the shell does not gate', () => {
     expect(parseClientConfig({ modules: { billing: { enabled: false }, profile: { maintenance: true } } })).toEqual({ billing: { available: false, off: true } });
