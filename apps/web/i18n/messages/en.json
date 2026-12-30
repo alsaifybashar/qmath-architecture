@@ -13,7 +13,7 @@
   },
   "home": {
     "heading": "Maths that finally makes sense",
-    "lead": "Lessons, exercises and exams for university maths, in English and Swedish. Free to use.",
+    "lead": "Lessons, practice and exams for university maths. See the idea, try it yourself, and walk into your exam prepared.",
     "createAccount": "Create account",
     "signIn": "Sign in",
     "dashboard": "Go to your dashboard",
@@ -45,7 +45,43 @@
         "text": "Practise against the clock and get feedback on your answers."
       }
     ],
-    "trust": "No card needed · English and Swedish"
+    "trust": "No card needed · English and Swedish",
+    "slope": {
+      "heading": "How steep is the curve?",
+      "slider": "Move the point along the curve",
+      "sentence": "At x = {x} the slope is {slope}.",
+      "prompt": "Drag the point and watch the line.",
+      "pattern": "Notice the pattern? The slope is always 2x. You just found a derivative."
+    },
+    "stepsHeading": "How it works",
+    "turn": {
+      "heading": "Your turn",
+      "text": "Answer one question right here. You need no account, and nothing you answer is sent or saved."
+    },
+    "factsHeading": "Good to know",
+    "facts": [
+      {
+        "title": "Free to use",
+        "text": "Create an account with your email. No card needed."
+      },
+      {
+        "title": "Open lessons",
+        "text": "Read the lessons first and create an account when you want to practise."
+      },
+      {
+        "title": "Swedish and English",
+        "text": "Switch language whenever you like."
+      },
+      {
+        "title": "Practice at your level",
+        "text": "Exercises get easier when you get stuck and harder as you improve."
+      }
+    ],
+    "closing": {
+      "heading": "Ready for your next exam?",
+      "text": "Start with one lesson today.",
+      "button": "Start for free"
+    }
   },
   "legal": {
     "nav": "Legal",

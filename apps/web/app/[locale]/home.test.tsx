@@ -23,11 +23,13 @@ describe('home page', () => {
     for (const html of [await render(), await render()]) {
       for (const path of ['sign-up', 'sign-in', 'courses']) expect(html).toContain(`href="/sv/${path}"`);
       expect(html).not.toContain('href="/sv/dashboard"');
+      // The launch e2e finds this link by its name, so the closing button is called something else.
+      expect(html.match(/>Skapa konto</g)).toHaveLength(1);
     }
   });
 
   it('leads a signed-in student to the dashboard only', async () => {
     token.mockResolvedValueOnce('access-token');
-    expect((await render()).match(/href="[^"]*"/g)).toEqual(['href="/sv/dashboard"']);
+    expect(new Set((await render()).match(/href="[^"]*"/g))).toEqual(new Set(['href="/sv/dashboard"']));
   });
 });

@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import '../../features/home/home.css';
 import { Pip } from '../../components/mascot/pip';
 import { SampleExercise } from '../../features/home/sample';
+import { SlopeExplorer } from '../../features/home/slope-explorer';
+import { ClosingShapes, StepArt } from '../../features/home/step-art';
 import { homePath, sessionClient } from '../../features/account/session';
 import { isLocale } from '../../i18n/config';
 import { getMessages } from '../../i18n/messages';
@@ -25,7 +27,6 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     <div className="qm-home">
       <div className="qm-home-hero">
         <div className="qm-home-intro">
-          <Pip pose="wave" size={160} />
           <h1>{home.heading}</h1>
           <p>{home.lead}</p>
           {signedIn ? (
@@ -53,16 +54,52 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             </>
           )}
         </div>
+        <div className="qm-home-play">
+          <Pip pose="wave" size={88} />
+          <SlopeExplorer m={home.slope} locale={locale} />
+        </div>
       </div>
-      <SampleExercise m={home.sample} signUpHref={signedIn ? undefined : `/${locale}/sign-up`} />
-      <div className="qm-card-grid">
-        {home.points.map(({ title, text }) => (
-          <section key={title} className="qm-card">
-            <h2>{title}</h2>
-            <p>{text}</p>
-          </section>
-        ))}
+      <section className="qm-home-section" aria-labelledby="steps-heading">
+        <h2 id="steps-heading">{home.stepsHeading}</h2>
+        <ol className="qm-card-grid qm-home-steps">
+          {home.points.map(({ title, text }, i) => (
+            <li key={title} className="qm-card">
+              <StepArt step={i} />
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <div className="qm-home-band qm-home-turn">
+        <div>
+          <h2>{home.turn.heading}</h2>
+          <p>{home.turn.text}</p>
+        </div>
+        <SampleExercise m={home.sample} signUpHref={signedIn ? undefined : `/${locale}/sign-up`} />
       </div>
+      <section className="qm-home-section" aria-labelledby="facts-heading">
+        <h2 id="facts-heading">{home.factsHeading}</h2>
+        <ul className="qm-home-facts">
+          {home.facts.map(({ title, text }) => (
+            <li key={title}>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="qm-home-band qm-home-closing" aria-labelledby="closing-heading">
+        <ClosingShapes />
+        <span className="qm-home-pip">
+          <Pip pose="cheer" size={88} />
+        </span>
+        <h2 id="closing-heading">{home.closing.heading}</h2>
+        <p>{home.closing.text}</p>
+        <a className="qm-button qm-button-secondary" href={signedIn ? homePath(locale) : `/${locale}/sign-up`}>
+          {signedIn ? home.dashboard : home.closing.button}
+        </a>
+      </section>
     </div>
   );
 }

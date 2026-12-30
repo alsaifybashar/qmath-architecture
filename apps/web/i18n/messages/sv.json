@@ -13,7 +13,7 @@
   },
   "home": {
     "heading": "Matematik som äntligen går ihop",
-    "lead": "Lektioner, övningar och prov i högskolematematik, på svenska och engelska. Gratis att använda.",
+    "lead": "Lektioner, övningar och prov i högskolematematik. Se idén, prova själv och gå väl förberedd till tentan.",
     "createAccount": "Skapa konto",
     "signIn": "Logga in",
     "dashboard": "Till din översikt",
@@ -45,7 +45,43 @@
         "text": "Öva på tid och få återkoppling på dina svar."
       }
     ],
-    "trust": "Inget kort behövs · Svenska och engelska"
+    "trust": "Inget kort behövs · Svenska och engelska",
+    "slope": {
+      "heading": "Hur brant är kurvan?",
+      "slider": "Flytta punkten längs kurvan",
+      "sentence": "I x = {x} är lutningen {slope}.",
+      "prompt": "Dra i punkten och följ linjen.",
+      "pattern": "Ser du mönstret? Lutningen är alltid 2x. Du har precis hittat en derivata."
+    },
+    "stepsHeading": "Så fungerar det",
+    "turn": {
+      "heading": "Din tur",
+      "text": "Svara på en fråga direkt här. Du behöver inget konto, och inget du svarar skickas eller sparas."
+    },
+    "factsHeading": "Bra att veta",
+    "facts": [
+      {
+        "title": "Gratis att använda",
+        "text": "Skapa ett konto med din e-post. Inget kort behövs."
+      },
+      {
+        "title": "Öppna lektioner",
+        "text": "Läs lektionerna först och skapa ett konto när du vill öva."
+      },
+      {
+        "title": "Svenska och engelska",
+        "text": "Byt språk när du vill."
+      },
+      {
+        "title": "Övning på din nivå",
+        "text": "Övningarna blir lättare när du kör fast och svårare när du blir bättre."
+      }
+    ],
+    "closing": {
+      "heading": "Redo för nästa tenta?",
+      "text": "Börja med en lektion i dag.",
+      "button": "Börja gratis"
+    }
   },
   "legal": {
     "nav": "Juridik",
