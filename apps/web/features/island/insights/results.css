@@ -1,4 +1,4 @@
-/* Charts, study habits and exam results: on the island page, and in the fold of the dashboard until LRN-69 removes that. */
+/* Charts, study habits and exam results: on the island page. */
 .qm-dash-unit,
 .qm-dash-habits {
   color: var(--qm-muted);
@@ -93,20 +93,6 @@
   mask: repeating-linear-gradient(90deg, black 0 calc(100% / 30 - 3px), transparent calc(100% / 30 - 3px) calc(100% / 30));
 }
 
-.qm-dash-topics {
-  display: grid;
-  gap: 1.25rem;
-  margin-bottom: 0;
-  padding-left: 0;
-  list-style: none;
-}
-
-.qm-dash-topics li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--qm-space-2);
-}
-
 /* A result that was not passed is a ring, filled with the card so the line does not cross it. The text above the chart and its key say it too. */
 .qm-dash-end[data-passed='false'] {
   fill: var(--qm-bg);
@@ -115,11 +101,6 @@
   vector-effect: non-scaling-stroke;
 }
 
-.qm-dash-topics a {
-  justify-self: start;
-}
-
-.qm-dash-topics a:not(.qm-dash-lesson),
 .qm-exam-mistakes {
   display: inline-flex;
   align-items: center;

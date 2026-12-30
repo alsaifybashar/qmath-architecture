@@ -1,175 +1,123 @@
-/* Phone: streak, path, then the cards. Wide screens: the path, with the streak and the cards beside it. */
-.qm-dash-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--qm-space-6);
-  margin-bottom: var(--qm-space-6);
-}
-
-/* Below the notice of ModuleGate. */
-:is(.qm-notice, .qm-pip-card) + .qm-dash-top {
-  margin-top: var(--qm-space-6);
-}
-
-.qm-dash-path {
-  min-width: 0;
-}
-
-.qm-dash-rail {
-  display: grid;
-  gap: var(--qm-space-6);
-  align-content: start;
-  min-width: 0;
-}
-
-.qm-dash-rail > p {
-  margin: 0;
-}
-
-.qm-dash-streak {
-  display: flex;
-  gap: var(--qm-space-2);
-  align-items: center;
-  min-height: 2rem;
-  margin: 0;
-  font-weight: 800;
-}
-
-.qm-dash-streak svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  fill: var(--qm-accent);
-}
-
-.qm-island-card {
-  --qm-meter: var(--qm-accent);
-}
-
-.qm-dash-rail .qm-island-card {
-  margin-top: 0;
-}
-
+/* Phone: streak, path, island. Wide screens: the path, with the other two beside it. */
 .qm-dash {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-6);
+  max-width: 34rem;
+  margin-inline: auto;
 }
 
-.qm-dash h2 {
-  margin-top: 0;
-  font-size: 1.125rem;
-}
-
-/* For screen readers: the button shows the same text. */
-.qm-dash-next .qm-actions > [role='status']:not([data-failed]) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-/* On a line of its own, below the button. */
-.qm-dash-next .qm-actions > [data-failed] {
-  flex-basis: 100%;
-}
-
-.qm-dash-next p:not(.qm-actions) {
-  font-size: var(--qm-text-lg);
+.qm-main .qm-dash-streak {
+  display: flex;
+  gap: var(--qm-space-3);
+  align-items: center;
+  margin: 0;
+  padding-block: var(--qm-space-3);
   font-weight: 700;
-  line-height: 1.3;
+}
+
+.qm-dash-streak svg {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  fill: var(--qm-accent);
+}
+
+.qm-dash-streak[data-none='true'] svg {
+  fill: var(--qm-muted);
+}
+
+.qm-dash-streak strong {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.qm-dash-path {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-6);
+  align-content: start;
+}
+
+/* With large text on a phone the wave gets lower and Pip leaves, so that nothing stands outside the page. */
+.qm-dash-path .qm-path {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.qm-dash-path .qm-path-nodes li {
+  max-width: 100%;
+  transform: translateX(clamp(min(0px, 5rem - 50cqw), var(--qm-shift), max(0px, 50cqw - 5rem)));
+}
+
+@container (max-width: 16rem) {
+  .qm-dash-path .qm-path-pip {
+    display: none;
+  }
+}
+
+/* The current lesson stands on the first screen: of the done ones only the last is shown. The banner has their number. */
+.qm-dash-path .qm-path-nodes li:has(> [data-state='done']):has(~ li + li > [data-state='current']) {
+  display: none;
+}
+
+.qm-dash-path .qm-path-banner {
+  padding-inline: var(--qm-space-4);
+}
+
+.qm-dash-path .qm-path-banner > div {
+  hyphens: auto;
+}
+
+/* A little smaller beside very large text, so that a word such as "Gränsvärden" stays on one line. */
+.qm-dash-path .qm-path-banner h2 {
+  font-size: min(1.5rem, 14cqw);
+}
+
+.qm-dash-path > .qm-card h2 {
+  font-size: min(1.25rem, 10cqw);
+}
+
+/* So that the last number of "Chapter 1 of 2" does not stand alone. */
+.qm-dash-path .qm-path-banner p {
   text-wrap: balance;
 }
 
-.qm-dash-topics .qm-dash-lesson {
-  padding-block: 0.625rem;
+@container (min-width: 18rem) {
+  .qm-dash-path .qm-path-banner {
+    flex-wrap: nowrap;
+  }
+
+  .qm-dash-path .qm-path-banner > a {
+    flex: none;
+  }
 }
 
-.qm-dash-topics li:has(a:not(.qm-dash-lesson)) {
+.qm-dash-all {
+  display: inline-flex;
   align-items: center;
+  min-height: 2.75rem;
 }
 
-/* Large enough to press, but no higher than the text, because the link can come after the rows below it. */
-.qm-dash-topics a.qm-dash-lesson {
-  margin-block: -0.625rem;
+/* Of the next chapter only the name. */
+.qm-dash-path [aria-labelledby='qm-path-next'] {
+  display: none;
 }
 
-.qm-dash-topics span.qm-dash-lesson small {
-  visibility: hidden;
-}
-
-.qm-dash-topics span:last-child {
-  color: var(--qm-muted);
-}
-
-.qm-dash-topics progress {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  width: 100%;
-}
-
-.qm-dash summary {
-  padding-block: 0.625rem;
-  margin-top: var(--qm-space-3);
-  cursor: pointer;
-}
-
-.qm-dash select {
-  max-width: 100%;
-}
-
-.qm-dash-half[data-strong='true'] {
-  --qm-meter: var(--qm-good);
-}
-
-@media (min-width: 48rem) {
+@media (min-width: 60rem) {
   .qm-dash {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-  }
-
-  .qm-dash-progress,
-  .qm-dash-habit-card,
-  .qm-dash-wide {
-    grid-column: 1 / -1;
-  }
-
-  .qm-dash-half {
-    grid-column: span 6;
-  }
-
-  .qm-dash-wide + .qm-dash-half:last-child {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (min-width: 72rem) {
-  .qm-dash-top {
-    grid-template: 'path streak' auto 'path rail' 1fr / minmax(0, 1fr) 20rem;
-    gap: var(--qm-space-6) 2rem;
-  }
-
-  .qm-dash-streak {
-    grid-area: streak;
+    grid-template: auto 1fr / minmax(0, 34rem) 18rem;
+    column-gap: 4rem;
+    max-width: 56rem;
   }
 
   .qm-dash-path {
-    grid-area: path;
+    grid-row: 1 / span 2;
   }
 
-  .qm-dash-rail {
-    grid-area: rail;
-  }
-
-  .qm-dash-rail .qm-island-card {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .qm-dash-progress {
-    grid-column: span 7;
-  }
-
-  .qm-dash-habit-card {
-    grid-column: span 5;
+  .qm-dash > :not(.qm-dash-path) {
+    grid-column: 2;
+    align-self: start;
   }
 }
 
@@ -179,64 +127,4 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-
-/* The quiet choice next to the one filled button: a link in the shape of a button. */
-.qm-dash-next .qm-dash-later {
-  min-height: 2.75rem;
-  padding-inline: var(--qm-space-2);
-  border: 0;
-  background: none;
-  box-shadow: none;
-  font-weight: 700;
-  letter-spacing: normal;
-  text-decoration: underline;
-  text-transform: none;
-}
-
-.qm-dash-next .qm-dash-later:active:where(:not([aria-disabled='true'])) {
-  transform: none;
-}
-
-.qm-dash-fold {
-  margin-top: var(--qm-space-6);
-  padding: var(--qm-space-2) var(--qm-space-6);
-  border: 2px solid var(--qm-hairline);
-  border-radius: var(--qm-radius-lg);
-  background: var(--qm-bg);
-}
-
-.qm-dash-fold > summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qm-space-1) var(--qm-space-4);
-  align-items: baseline;
-  justify-content: space-between;
-  margin-top: 0;
-  font-size: var(--qm-text-md);
-}
-
-.qm-dash-fold > summary span {
-  color: var(--qm-muted);
-  font-size: var(--qm-text-sm);
-}
-
-/* The arrow that says it opens. */
-.qm-dash-fold > summary::after {
-  content: '';
-  flex: none;
-  width: 0.6rem;
-  height: 0.6rem;
-  margin-left: auto;
-  border-right: 3px solid var(--qm-muted);
-  border-bottom: 3px solid var(--qm-muted);
-  transform: rotate(45deg) translateY(-0.2rem);
-}
-
-.qm-dash-fold[open] > summary::after {
-  transform: rotate(-135deg);
-}
-
-.qm-dash-fold[open] > summary {
-  margin-bottom: var(--qm-space-4);
 }

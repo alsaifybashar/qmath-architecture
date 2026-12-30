@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, pump, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, LESSON, LIMITS_TOPIC, disableTutor, examToResult, lessonWithExercise, openProgress, publishExam, see, signUp } from './journey.js';
+import { COURSE, LESSON, LIMITS_TOPIC, disableTutor, examToResult, lessonWithExercise, openLandmarks, openMore, publishExam, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -82,17 +82,24 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
 
   test('exam: the student takes an exam and sees the graded result', takeExam);
 
-  test('dashboard: the exercise and the exam make the lesson topic a strength', async () => {
+  test('dashboard and island: the study day, and the exercise and the exam make the lesson topic a strength', async () => {
     // Mastery of 0.7 or more makes a strength; one correct exercise alone stays below it.
     await expect(async () => {
       await pump(stack);
       const dashboard = (await (await page.request.get('/api/adaptive/v1/dashboard')).json()) as { strengths: { topicId: string }[] };
       expect(dashboard.strengths.map((t) => t.topicId)).toEqual([LIMITS_TOPIC]);
     }).toPass(SETTLE);
-    await page.goto('/en/dashboard');
-    await openProgress(page);
-    const strengths = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Strengths' }) });
-    await see(strengths.getByRole('progressbar', { name: 'Limits' })).toBeVisible();
+    await expect(async () => {
+      await pump(stack);
+      await page.goto('/en/dashboard');
+      await expect(page.getByText('1 day streak', { exact: true })).toBeVisible();
+      await page.getByRole('region', { name: 'Your island' }).getByRole('link', { name: 'Go to the island' }).click();
+      await expect(page).toHaveURL(/\/en\/island$/);
+      await openLandmarks(page);
+      await expect(page.getByRole('region', { name: 'The island of this week' }).getByRole('listitem').filter({ hasText: 'Limits' })).toContainText('Strong');
+    }).toPass(SETTLE);
+    await openMore(page);
+    await see(page.getByRole('region', { name: 'Exam results' })).toContainText('% in your latest exam, passed');
   });
 });
 

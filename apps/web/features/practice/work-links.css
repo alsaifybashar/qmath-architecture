@@ -1,0 +1,12 @@
+.qm-work-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-6);
+  margin: var(--qm-space-6) 0 0;
+}
+
+.qm-work-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}

@@ -208,42 +208,28 @@
 
 .qm-island-card {
   display: grid;
-  gap: var(--qm-space-4) var(--qm-space-6);
-  align-items: center;
-  margin-top: 1.25rem;
+  gap: var(--qm-space-2);
+  justify-items: center;
+  text-align: center;
 }
 
 .qm-island-card canvas {
   width: 100%;
   /* Twice its pixels. */
   max-width: 21rem;
-  margin: 0 auto;
+  /* The picture has sky above the island. */
+  margin-top: calc(-1 * var(--qm-space-6));
   image-rendering: pixelated;
 }
 
-.qm-island-card h2 {
-  margin-top: 0;
-}
-
-.qm-island-card-level {
-  display: block;
-  color: var(--qm-text);
-  font-size: clamp(1.5rem, 2.6vw, 2.125rem);
-  font-weight: 700;
-  line-height: 1.25;
+.qm-island-card :is(h2, p) {
+  margin: 0;
 }
 
 .qm-island-card p {
   color: var(--qm-muted);
 }
 
-.qm-island-card progress {
-  --qm-meter: var(--qm-accent);
-  width: 100%;
-}
-
-@media (min-width: 48rem) {
-  .qm-island-card {
-    grid-template-columns: 21rem minmax(0, 1fr);
-  }
+.qm-island-card .qm-actions {
+  margin-top: var(--qm-space-3);
 }

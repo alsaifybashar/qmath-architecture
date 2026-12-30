@@ -94,9 +94,4 @@ describe('StepView', () => {
     expect(html({ kind: 'allDone' })).toContain('href="/sv/exams"');
     expect(html({ kind: 'noCourses' })).not.toContain('<a');
   });
-
-  it('is the secondary button when the path has the main action', () => {
-    expect(html(lessonStep('A', '1'))).not.toContain('qm-button-secondary');
-    expect(renderToStaticMarkup(<StepView step={lessonStep('A', '1')} locale="en" m={dashboardMessages('en')} quiet />)).toContain('qm-button-secondary');
-  });
 });

@@ -117,6 +117,7 @@
   position: absolute;
   top: var(--qm-space-4);
   right: var(--qm-space-4);
+  max-width: calc(100% - 2 * var(--qm-space-4));
 }
 
 /* Below the scene, where they cover nothing. */
@@ -124,15 +125,17 @@
   justify-content: center;
 }
 
+/* With large text on a phone they get narrower, never below the size of a finger. */
 .qm-island-tools button,
 .qm-island-steps button {
+  min-width: 44px;
   width: 2.875rem;
   padding: 0;
   font-size: var(--qm-text-lg);
 }
 
 .qm-island-steps > span {
-  min-width: 8rem;
+  flex: 0 1 8rem;
   font-size: var(--qm-text-sm);
   font-weight: 700;
   text-align: center;

@@ -5,7 +5,7 @@ import { freshTotp, signInAdmin, takeOffline } from '../support/admin.js';
 import { ADMIN_URL, SETTLE, WEB_URL, adminIsUp, hasLocalStack, localStack, postInternal, pump, webIsUp, type Stack } from '../support/stack.js';
 import { createStudent, type Student } from '../support/student.js';
 import { test } from '../support/test.js';
-import { openProgress, see, signUp } from './journey.js';
+import { openLandmarks, openMore, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
@@ -193,8 +193,7 @@ test.describe('full chain: import → review → publish → lesson → exam →
   test('student: a new student signs up and the dashboard leads to lesson 1.1, in English and in Swedish', async () => {
     await signUp(student, stack);
     // Two courses are live and none is started, so the next step is to choose one.
-    await student.getByRole('region', { name: 'Study next' }).getByRole('link', { name: 'See the courses' }).click();
-    await student.getByRole('link', { name: COURSE.en, exact: true }).click();
+    await student.getByRole('region', { name: 'Choose a course' }).getByRole('link', { name: COURSE.en, exact: true }).click();
     const [en, sv] = [lesson('lesson-1.txt', 'en'), lesson('lesson-1.txt', 'sv')];
     await student.getByRole('link', { name: en.title }).click();
     await see(student.getByRole('heading', { level: 1, name: en.title })).toBeVisible();
@@ -235,17 +234,20 @@ test.describe('full chain: import → review → publish → lesson → exam →
     }
   });
 
-  test('student: with lesson 1.1 done, the dashboard gives lesson 1.2 as the next step', async () => {
+  test('student: with lesson 1.1 done, the island page and the dashboard give lesson 1.2 as the next step', async () => {
     await student.getByRole('button', { name: 'Mark as done' }).click();
     await see(student.getByText('Saved. 1 of 2 lessons done.')).toBeVisible();
     const { title } = lesson('lesson-2.txt', 'en');
     const next = student.getByRole('region', { name: 'Study next' });
     await expect(async () => {
       await pump(stack);
-      await student.goto('/en/dashboard');
+      await student.goto('/en/island');
       await expect(next).toContainText(`Next lesson: ${title}`);
     }).toPass(SETTLE);
-    await next.getByRole('link').click();
+    await student.goto('/en/dashboard');
+    const current = student.locator('[aria-current=step]');
+    await see(current).toContainText(title);
+    await current.click();
     await see(student.getByRole('heading', { level: 1, name: title })).toBeVisible();
   });
 
@@ -283,27 +285,46 @@ test.describe('full chain: import → review → publish → lesson → exam →
     await see(student).toHaveURL(resultUrl);
   });
 
-  test('student: the dashboard shows the strengths and study day at once, and the progress page the XP', async () => {
+  test('student: the dashboard shows the study day, the island page the strengths and the exam, and the progress page the XP', async () => {
     await expect(async () => {
       await pump(stack);
       await student.goto('/en/dashboard');
-      await openProgress(student);
-      await expect(student.getByRole('progressbar', { name: EXERCISES[0]?.topic ?? '', exact: true })).toBeVisible();
-      await expect(student.getByRole('region', { name: 'Study habits' })).toContainText('1 day');
-      await student.goto('/en/island/progress');
+      await expect(student.getByText('1 day streak', { exact: true })).toBeVisible();
       // gamification/engine/rules.ts: a lesson 10, an exercise 3, a passed exam 30, 20 for each of two first-time achievements, a strong topic 15.
       const { items } = (await (await student.request.get('/api/adaptive/v1/mastery')).json()) as { items: { mastery: number }[] };
       const strong = items.filter((t) => t.mastery >= 0.7).length;
+      await student.goto('/en/island');
+      await openLandmarks(student);
+      const landmarks = student.getByRole('region', { name: 'The island of this week' }).getByRole('listitem');
+      await expect(landmarks.filter({ hasText: EXERCISES[0]?.topic ?? '' }).first()).toBeVisible();
+      await expect(landmarks.filter({ hasText: 'Strong' })).toHaveCount(strong);
+      await openMore(student);
+      await expect(student.getByRole('region', { name: 'Exam results' })).toContainText('% in your latest exam, passed');
+      await student.goto('/en/island/progress');
       await expect(student.getByRole('region', { name: 'The last year' })).toContainText(`XP${10 + 3 * EXERCISES.length + 30 + 2 * 20 + 15 * strong}Focus time`);
     }).toPass(SETTLE);
   });
 
-  test('student: after the nightly job, the dashboard shows progress over time', async () => {
-    // Only this job writes the series (README §5.6): on the first day the section still says it is empty.
+  test('student: after the nightly job, the island page shows the study habits and mastery over time', async () => {
+    // Only this job writes the series (README §5.6).
     expect((await postInternal(stack, 'jobs', 'adaptive-reconcile')).status).toBe(200);
-    await student.goto('/en/dashboard');
-    await openProgress(student);
-    await see(student.getByRole('region', { name: 'Progress over time' })).toContainText('% mastery');
+    await student.goto('/en/island');
+    await openMore(student);
+    await see(student.getByRole('region', { name: 'What you unlock' })).toBeVisible();
+    await see(student.getByRole('region', { name: 'Exam results' })).toBeVisible();
+    await expect(student.getByRole('region', { name: 'Study habits' })).toHaveCount(0);
+    // The page shows them from 10 first tries, or when the insights cannot be read, and this student has answered fewer.
+    await student.route('**/api/adaptive/v1/insights', (route) => route.fulfill({ status: 503, json: { status: 503, code: 'MAINTENANCE' } }));
+    try {
+      await student.goto('/en/island');
+      await openMore(student);
+      await see(student.getByRole('region', { name: 'Study habits' })).toContainText('Streak, longest 1');
+      const weeks = student.getByRole('region', { name: 'Focus time and mastery' });
+      await weeks.getByText('Show as a table').click();
+      await see(weeks.getByRole('table')).toContainText(/\d %/);
+    } finally {
+      await student.unroute('**/api/adaptive/v1/insights');
+    }
   });
 
   // The steps below come last, so that nothing they do can change the points, streak and next lesson checked above.
@@ -341,16 +362,16 @@ test.describe('full chain: import → review → publish → lesson → exam →
     }
   });
 
-  test('student: the course chosen for an exam date reaches the dashboard, and stays when the title changes', async () => {
+  test('student: the course chosen for an exam date reaches the exam page, and stays when the title changes', async () => {
     const due = new Date();
     due.setDate(due.getDate() + 9);
     due.setHours(12, 0, 0, 0);
-    /** Counted again for each look at the dashboard, so a run over midnight passes. Rounded for a change to summer or winter time. */
+    /** Counted again for each look at the page, so a run over midnight passes. Rounded for a change to summer or winter time. */
     const daysLeft = () => Math.round((due.getTime() - new Date().setHours(12, 0, 0, 0)) / 86_400_000);
     const seeReadiness = async (title: string) => {
       const card = student.getByRole('region', { name: 'Exam readiness' });
       await expect(async () => {
-        await student.goto('/en/dashboard');
+        await student.goto('/en/exams');
         await expect(card.getByText(`${daysLeft()} days left`, { exact: true })).toBeVisible({ timeout: 15_000 });
       }).toPass(SETTLE);
       await expect(card).toContainText(title);

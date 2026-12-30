@@ -6,8 +6,8 @@ import { addDays, byDate, datesBetween, dayFormat, minutes, type StudyDay } from
 import { Fold } from './chart';
 import { insightMessages } from './messages';
 
-/** Also in the fold of the dashboard. Each figure is left out when it is not known. */
-export function HabitFigures({ habits, streak, m }: { habits: Dashboard['studyHabits'] | undefined; streak: Dashboard['streak'] | undefined; m: DashboardMessages }) {
+/** Each figure is left out when it is not known. */
+function HabitFigures({ habits, streak, m }: { habits: Dashboard['studyHabits'] | undefined; streak: Dashboard['streak'] | undefined; m: DashboardMessages }) {
   return (
     <dl className="qm-dash-habits">
       {streak ? (

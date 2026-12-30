@@ -13,7 +13,6 @@ export interface IslandMessages {
   daysLeft: (n: number) => string;
   levelProgress: string;
   today: string;
-  todayXp: (xp: number, goal: number) => string;
   /** After the XP of today. */
   ofGoal: (goal: number) => string;
   howHeading: string;
@@ -66,7 +65,6 @@ export interface IslandMessages {
   goalSaved: string;
   goalFailed: string;
   picture: (level: number) => string;
-  weekXp: (xp: number) => string;
   toIsland: string;
   xpComing: string;
   xpGained: (xp: number) => string;
@@ -86,7 +84,6 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     daysLeft: (n) => (n <= 0 ? 'Last day' : n === 1 ? '1 day left' : `${n} days left`),
     levelProgress: 'Progress to the next level',
     today: 'Today',
-    todayXp: (xp, goal) => `${xp} of ${goal} XP`,
     ofGoal: (goal) => `of ${goal} XP`,
     howHeading: 'How you earn XP',
     how: (max) => [
@@ -141,7 +138,6 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     goalSaved: 'Your goal is saved.',
     goalFailed: 'Your goal could not be saved. Try again.',
     picture: (level) => `Picture of your island at level ${level}`,
-    weekXp: (xp) => `${xp} XP this week`,
     toIsland: 'Go to the island',
     xpComing: 'XP is on its way…',
     xpGained: (xp) => `+${xp} XP on your island`,
@@ -159,7 +155,6 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     daysLeft: (n) => (n <= 0 ? 'Sista dagen' : n === 1 ? '1 dag kvar' : `${n} dagar kvar`),
     levelProgress: 'Framsteg till nästa nivå',
     today: 'I dag',
-    todayXp: (xp, goal) => `${xp} av ${goal} XP`,
     ofGoal: (goal) => `av ${goal} XP`,
     howHeading: 'Så får du XP',
     how: (max) => [
@@ -214,7 +209,6 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     goalSaved: 'Ditt mål är sparat.',
     goalFailed: 'Ditt mål kunde inte sparas. Försök igen.',
     picture: (level) => `Bild av din ö på nivå ${level}`,
-    weekXp: (xp) => `${xp} XP den här veckan`,
     toIsland: 'Till ön',
     xpComing: 'XP är på väg…',
     xpGained: (xp) => `+${xp} XP på din ö`,

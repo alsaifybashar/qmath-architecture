@@ -9,8 +9,9 @@ import { pathMessages } from '../../components/path/messages';
 import { parseClientConfig } from '../../components/shell/client-config';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import { LOCALES } from '../../i18n/config';
+import { reopenStudy } from '../island/focus/store';
 import type { Counts } from '../lessons/progress';
-import { DashboardView, MaintenanceNextStep } from './dashboard-view';
+import { DashboardView } from './dashboard-view';
 import { loadLearning } from './learning';
 import { dashboardMessages } from './messages';
 
@@ -125,16 +126,16 @@ describe('LessonPath', () => {
   });
 });
 
-describe('the path and the cards beside it on the dashboard', () => {
+describe('the dashboard', () => {
   let root: Root;
   let answers: Record<string, () => Response>;
   let calls: string[];
   const text = () => document.body.textContent ?? '';
-  const show = async (modules: object = {}) => {
+  const show = async (modules: object = {}, locale: (typeof LOCALES)[number] = 'en') => {
     await act(async () =>
       root.render(
         <ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}>
-          <DashboardView locale="en" owner="U" />
+          <DashboardView locale={locale} owner="U" />
         </ModuleStatusContext>,
       ),
     );
@@ -145,7 +146,7 @@ describe('the path and the cards beside it on the dashboard', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     calls = [];
     answers = {
-      '/adaptive/v1/dashboard': () => Response.json({ progress: [], strengths: [], weaknesses: [], studyHabits: { avgSessionMin: 0, activeDaysLast30: 0 }, streak: { current: 3, longest: 5 } }),
+      '/planner/v1/habits': () => Response.json({ days: [], currentStreak: 3, longestStreak: 5 }),
       '/gamification/v1/island': () => Response.json({ weekStart: '2026-12-28', biome: 'tropical', xp: 45, xpPerLevel: 40, level: 2, topics: [], today: { xp: 12, focusMin: 0 }, dailyGoal: 40 }),
       'catalog.json': () => Response.json({ courses: [{ courseId: 'A', title: 'Course A' }] }),
       'outline.json': () => Response.json(outline('A', ...three)),
@@ -160,76 +161,82 @@ describe('the path and the cards beside it on the dashboard', () => {
     vi.unstubAllGlobals();
   });
 
-  const buttons = () => [...document.querySelectorAll('.qm-dash-rail a.qm-button')];
+  const habits = (currentStreak: number, longestStreak: number) => () => Response.json({ days: [], currentStreak, longestStreak });
+  const streak = () => document.querySelector('.qm-dash-streak');
+  const all = ['1', '2', '3', '4', '5', '6'].map((lessonId) => ({ lessonId, status: 'completed' }));
+  const filled = () => [...document.querySelectorAll('a.qm-button:not(.qm-button-secondary), button')].map((b) => b.getAttribute('href'));
 
-  it('shows the path, the streak and the XP of today once, and asks for the progress once', async () => {
+  it('shows the streak, the path and the island, in this order, and nothing else', async () => {
     await show();
+    expect([...(document.querySelector('.qm-dash')?.children ?? [])].map((part) => part.className)).toEqual(['qm-card qm-dash-streak', 'qm-dash-path', 'qm-card qm-island-card']);
     expect(document.querySelector('[aria-current=step]')?.getAttribute('href')).toBe('/en/courses/A/lessons/2');
-    expect(text()).toContain(dashboardMessages('en').streakNow(3));
-    expect(text().split('12 of 40 XP')).toHaveLength(2);
+    expect(streak()?.textContent).toBe('3 day streak');
+    expect(filled()).toEqual([]);
     expect(calls.filter((url) => url.includes('/content/v1/progress'))).toHaveLength(1);
+    expect(calls.filter((url) => url.includes('/adaptive/'))).toEqual([]);
   });
 
-  it('has the current lesson as its only filled button', async () => {
+  it.each([
+    ['one day', 'sv', habits(1, 4), '1 dag i svit', false],
+    ['an ended streak', 'en', habits(0, 5), 'Start a streak today', true],
+    ['a student who never studied', 'sv', habits(0, 0), 'Börja en svit i dag', true],
+    ['a failing planner', 'en', () => new Response(null, { status: 503 }), 'Your streak can’t be shown right now.', true],
+  ] as const)('has one line for %s', async (_, locale, answer, words, grey) => {
+    answers['/planner/v1/habits'] = answer;
+    await show({}, locale);
+    expect(streak()?.textContent).toBe(words);
+    expect(streak()?.getAttribute('data-none')).toBe(String(grey));
+  });
+
+  it('asks nothing of a planner that is down, says so, and has no line when it is switched off', async () => {
+    await show({ planner: { maintenance: true } });
+    expect(streak()?.textContent).toBe(dashboardMessages('en').streakFailed);
+    await show({ planner: { enabled: false } });
+    expect(streak()).toBeNull();
+    expect(calls.filter((url) => url.includes('/planner/'))).toEqual([]);
+  });
+
+  it('leads to the exams when every lesson is done, and to the courses when others are left', async () => {
+    answers['/progress/courses/A'] = () => Response.json({ lessons: all });
     await show();
-    expect(buttons()).not.toHaveLength(0);
-    expect(buttons().every((b) => b.classList.contains('qm-button-secondary'))).toBe(true);
-    answers['/progress/courses/A'] = () => Response.json({ lessons: ['1', '2', '3', '4', '5', '6'].map((lessonId) => ({ lessonId, status: 'completed' })) });
+    expect(filled()).toEqual(['/en/exams']);
+    expect([...document.querySelectorAll('.qm-dash-path a')].map((a) => a.getAttribute('href'))).toEqual(['/en/exams', '/en/courses/A']);
+    answers['catalog.json'] = () => Response.json({ courses: ['A', 'B'].map((courseId) => ({ courseId, title: courseId })) });
+    // After the more exact path of the lessons.
+    answers['/content/v1/progress'] = () => Response.json({ items: [{ courseId: 'A', lessonsCompleted: 6, lessonsTotal: 6 }] });
     await act(async () => root.unmount());
     root = createRoot(document.body.appendChild(document.createElement('div')));
     await show();
-    expect(document.querySelector('.qm-dash-next a')?.className).toBe('qm-button');
+    expect(filled()).toEqual(['/en/courses']);
   });
 
-  it('keeps the button of a recommendation quiet beside a current lesson', async () => {
-    const topRecommendation = { recommendationId: 'R', type: 'exam', id: 'E', reasonCode: 'X', reason: { en: 'Because', sv: 'x' } };
-    answers['/adaptive/v1/dashboard'] = () => Response.json({ progress: [], strengths: [], weaknesses: [], studyHabits: { avgSessionMin: 0, activeDaysLast30: 0 }, streak: { current: 3, longest: 5 }, topRecommendation });
+  it('keeps the path with every module down', async () => {
+    const down = () => new Response(null, { status: 503 });
+    answers = { 'catalog.json': answers['catalog.json'] ?? down, 'outline.json': answers['outline.json'] ?? down, '/api/': down };
     await show();
-    expect(document.querySelector('.qm-dash-next')?.textContent).toContain('Because');
-    expect(document.querySelector('.qm-dash-next a')?.className).toBe('qm-button qm-button-secondary');
-  });
+    // After the retries of the progress.
+    for (let i = 0; i < 40 && !document.querySelector('.qm-path ol a'); i++) await act(async () => void (await new Promise((r) => setTimeout(r, 100))));
+    expect(document.querySelectorAll('.qm-path ol a')).not.toHaveLength(0);
+    expect(text()).toContain(pathMessages('en').progressDown);
+    expect(text()).not.toContain('Choose a course');
+    expect(document.querySelector('.qm-island-card')).toBeNull();
+  }, 10_000);
 
-  it.each([[true, '.qm-dash-rail .qm-island-card'], [false, '.qm-dash-rail ~ .qm-island-card, .qm-dash ~ .qm-island-card']])('puts the island beside the path only on a wide screen (%s)', async (matches, place) => {
-    vi.stubGlobal('matchMedia', () => ({ matches, addEventListener: () => {}, removeEventListener: () => {} }));
+  it.each(['/progress/courses/A', '/planner/v1/habits'])('asks a signed-out visitor to sign in (%s)', async (path) => {
+    answers[path] = () => new Response(null, { status: 401 });
     await show();
-    expect(document.querySelectorAll('.qm-island-card')).toHaveLength(1);
-    expect(document.querySelector(place)).not.toBeNull();
-  });
-
-  it('keeps the path with adaptive and gamification down, without their numbers', async () => {
-    answers['/adaptive/v1/dashboard'] = answers['/gamification/v1/island'] = () => new Response(null, { status: 503 });
-    await show();
-    expect(document.querySelector('[aria-current=step]')).not.toBeNull();
-    expect(document.querySelector('.qm-dash-streak')).toBeNull();
-    expect(text()).not.toContain('XP');
-  });
-
-  it('asks a signed-out visitor to sign in with adaptive in maintenance', async () => {
-    answers['/progress/courses/A'] = () => new Response(null, { status: 401 });
-    await act(async () => root.render(<ModuleStatusContext value={{ statuses: parseClientConfig({ modules: { adaptive: { maintenance: true } } }), settled: true }}><MaintenanceNextStep locale="en" /></ModuleStatusContext>));
-    for (let i = 0; i < 8; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
     expect(document.querySelector('a')?.getAttribute('href')).toContain('/en/sign-in');
-    expect(text()).not.toContain(pathMessages('en').progressDown);
+    expect(document.querySelector('.qm-dash')).toBeNull();
   });
 
   it('reads the loading and the failed text out in one element that stays', async () => {
     answers['catalog.json'] = () => new Response(null, { status: 500 });
-    answers['/adaptive/v1/dashboard'] = () => new Response(null, { status: 503 });
     flushSync(() => root.render(<ModuleStatusContext value={{ statuses: {}, settled: true }}><DashboardView locale="en" owner="U" /></ModuleStatusContext>));
-    const status = document.querySelector('.qm-dash-rail > [role=status]');
-    expect(status?.textContent).toContain(pathMessages('en').loading);
+    const status = document.querySelector('.qm-dash-path > [role=status]');
+    expect(status?.textContent).toBe(pathMessages('en').loading);
     await show();
-    expect(document.querySelector('.qm-dash-rail > [role=status]')).toBe(status);
-    expect(status?.textContent).toContain(pathMessages('en').failed);
-    expect(status?.textContent).toContain(dashboardMessages('en').hidden);
-  });
-
-  it('does not ask the student to choose a course beside a path without progress', async () => {
-    answers['/progress/courses/A'] = () => new Response(null, { status: 403 });
-    await show();
-    expect(text()).toContain(pathMessages('en').progressDown);
-    expect(document.querySelector('.qm-dash-next')?.textContent).toContain('Pick any lesson');
-    expect(text()).not.toContain('Choose a course');
+    expect(document.querySelector('.qm-dash-path > [role=status]')).toBe(status);
+    expect(status?.textContent).toBe(pathMessages('en').failed);
   });
 
   it('lets a new student choose between courses', async () => {
@@ -238,6 +245,25 @@ describe('the path and the cards beside it on the dashboard', () => {
     const choose = document.querySelector('.qm-path-choose');
     expect(choose?.querySelector('h2')?.textContent).toBe(pathMessages('en').choose);
     expect([...(choose?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'))).toEqual(['/en/courses/A', '/en/courses/B']);
+  });
+
+  it('has no list to choose from and no streak without courses', async () => {
+    answers['catalog.json'] = () => Response.json({ courses: [] });
+    await show();
+    expect(text()).toContain(pathMessages('en').noCourses);
+    expect(document.querySelector('.qm-dash-path ul')).toBeNull();
+    expect(streak()).toBeNull();
+  });
+
+  it('shows another student in the same tab their own lesson, also under the focus', async () => {
+    answers['/profile/v1/me'] = () => Response.json({ userId: 'U' });
+    await show();
+    document.querySelector<HTMLElement>('[aria-current=step]')?.focus();
+    answers['/profile/v1/me'] = () => Response.json({ userId: 'OTHER' });
+    answers['/progress/courses/A'] = () => Response.json({ lessons: all.slice(0, 3) });
+    await act(async () => void (await reopenStudy()));
+    await show();
+    expect(document.querySelector('[aria-current=step]')?.getAttribute('href')).toBe('/en/courses/A/lessons/4');
   });
 
   it('links to the courses when the catalogue fails', async () => {

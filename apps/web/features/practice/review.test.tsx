@@ -9,7 +9,6 @@ import { parseClientConfig } from '../../components/shell/client-config';
 import { shellMessages } from '../../components/shell/messages';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import { LOCALES, type Locale } from '../../i18n/config';
-import { DashboardView } from '../dashboard/dashboard-view';
 import { clearAllLocal } from '../exams/answers';
 import { exerciseMessages } from '../exercises/messages';
 import { practiceMessages } from './messages';
@@ -583,7 +582,6 @@ describe('after a review', () => {
     await open();
     const maintenance = { statuses: parseClientConfig({ modules: { adaptive: { maintenance: true } } }), settled: true };
     await open(<ModuleStatusContext value={maintenance}>{await Dashboard({ params: Promise.resolve({ locale: 'en' }) })}</ModuleStatusContext>);
-    expect(text()).toContain(shellMessages('en').maintenanceHeading);
     expect(localStorage).toHaveLength(0);
   });
 
@@ -619,22 +617,16 @@ describe('after a review', () => {
     expect(text()).not.toContain('Name 1');
   });
 
-  it('leaves the done topics off the dashboard, until sign-out', async () => {
+  it('knows the done topics until sign-out, for the island page', async () => {
     api.due = [topic(1, 'A'), topic(2, 'B')];
     api.answers = { B: { status: 500, body: {} } };
     // The page hands over the ID, as it does for the review.
     api.down = { '/profile/v1/me': 503 };
     await open();
     await answer('A');
-    const links = async () => {
-      await act(async () => root.unmount());
-      root = createRoot(document.body.appendChild(document.createElement('div')));
-      await open(<ModuleStatusContext value={{ statuses: parseClientConfig({}), settled: true }}><DashboardView locale="en" owner="U" /></ModuleStatusContext>);
-      return [...document.querySelectorAll('[aria-labelledby=qm-review] a')].map((a) => a.getAttribute('href'));
-    };
-    expect(await links()).toEqual(['/en/practice/review', '/en/practice/C/T2']);
+    expect(reviewedToday('U')).toEqual(['T1']);
     clearAllLocal();
-    expect(await links()).toEqual(['/en/practice/review', '/en/practice/C/T1', '/en/practice/C/T2']);
+    expect(reviewedToday('U')).toEqual([]);
   });
 });
 
