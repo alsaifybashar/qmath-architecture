@@ -2039,7 +2039,7 @@ tasks:
       - apps/web/features/dashboard/**
       - tests/e2e/journeys/island.spec.ts
       - tests/e2e/journeys/accessibility.spec.ts
-    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/plans/insights/prototype.html, apps/web/features/dashboard/exam-results.tsx, apps/web/features/dashboard/dashboard-view.tsx, apps/web/features/island/progress/progress-page.tsx]
+    inputs: [docs/architecture/adr/ADR-0063-insights-on-the-island.md, docs/plans/insights/prototype.html, apps/web/features/island/insights/exam-results.tsx, apps/web/features/dashboard/dashboard-view.tsx, apps/web/features/island/progress/progress-page.tsx]
     srs: [FR-ADP-03, FR-EXM-05]
     adrs: [ADR-0063]
     description: >
