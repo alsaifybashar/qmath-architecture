@@ -81,6 +81,27 @@
       "heading": "Ready for your next exam?",
       "text": "Start with one lesson today.",
       "button": "Start for free"
+    },
+    "island": {
+      "heading": "Watch your maths grow",
+      "text": "Every lesson, exercise and exam builds your island of the week. Each topic becomes a landmark, and next week you start a new island.",
+      "xp": [
+        {
+          "what": "Finish a lesson",
+          "points": "+10 XP"
+        },
+        {
+          "what": "Solve an exercise",
+          "points": "+3 XP"
+        },
+        {
+          "what": "Pass an exam",
+          "points": "+30 XP"
+        }
+      ],
+      "level": "Level {level} of {max}",
+      "progress": "Level of the island",
+      "picture": "A small island with a house, trees, mountains and golden landmarks shaped like graphs."
     }
   },
   "legal": {
