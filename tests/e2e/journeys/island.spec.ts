@@ -12,6 +12,7 @@ test.describe('the island of the week (ADR-0059)', () => {
   let stack: Stack;
   let page: Page;
   let userId = '';
+  const openMore = () => page.getByText('Show more about my studies').click();
   const timer = () => page.getByRole('region', { name: 'Focus timer' });
 
   /** In the module's own copy, which its routes read for up to 30 s (README §4.5). They check it before the session: 503 or 401. */
@@ -56,17 +57,18 @@ test.describe('the island of the week (ADR-0059)', () => {
   test('a correct answer makes the island grow', async () => {
     await page.goto('/en/courses');
     await lessonWithExercise(page);
-    const landmark = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Landmarks' }) }).getByRole('listitem').filter({ hasText: 'Limits' });
+    const landmark = page.getByRole('region', { name: 'The island of this week' }).getByRole('listitem').filter({ hasText: 'Limits' });
     await expect(async () => {
       await pump(stack, ['gamification']);
       await page.goto('/en/island');
+      await page.getByText('Landmarks this week (1)').click({ timeout: 15_000 });
       await expect(landmark).toContainText('3 XP', { timeout: 15_000 });
     }).toPass(SETTLE);
     await see(page.getByText('3 / 40 XP to level 2')).toBeVisible();
     await see(landmark.getByRole('link', { name: 'Practise: Limits' })).toHaveAttribute('href', `/en/practice/${COURSE}/${LIMITS_TOPIC}`);
     // Choosing it moves nothing, so a second click hits the same name.
     const name = landmark.getByRole('button', { name: 'Limits' });
-    await see(page.getByRole('main').getByText(/^Next lesson: /)).toBeVisible();
+    await see(page.getByRole('region', { name: 'Study next' }).getByRole('link')).toBeVisible();
     const before = await landmark.evaluate((row) => row.getBoundingClientRect().top + window.scrollY);
     await name.click();
     await see(name).toHaveAttribute('aria-pressed', 'true');
@@ -95,6 +97,7 @@ test.describe('the island of the week (ADR-0059)', () => {
       [userId, LIMITS_TOPIC],
     );
     await page.goto('/en/island');
+    await openMore();
     await page.getByRole('link', { name: 'Open the week in review' }).click();
     await see(page).toHaveURL(`/en/island/review/${last?.week}`);
     await page.getByRole('button', { name: 'Next' }).click();
@@ -107,9 +110,68 @@ test.describe('the island of the week (ADR-0059)', () => {
     await see(page.locator(`main a[href="/en/island/review/${last?.week}"]`)).toBeVisible();
 
     await page.goto('/en/island');
+    await openMore();
     await see(page.getByRole('link', { name: 'Your islands' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open the week in review' })).toHaveCount(0);
   });
+
+  // The rules need more answers than a journey can give, so the browser gets the answer of the route instead (ADR-0063).
+  const levels = ['easy', 'medium', 'hard'].map((difficulty) => ({ difficulty, firstTries: 20, right: 13, groups: [] }));
+  const insights = {
+    answersAvailable: true,
+    findings: [
+      { code: 'TOO_FAST', kind: 'claim', now: 0.31, other: 0.58, answers: 188, exerciseIds: EXERCISES },
+      { code: 'HINTS', kind: 'claim', withHint: 26, right: 50, topicId: LIMITS_TOPIC },
+    ],
+    firstTries: 60,
+    levels,
+    mistakes: { open: 4, repaired: 7 },
+    reviewToday: [],
+    topics: [],
+  };
+  for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+    test.describe(`what the answers show at ${width} px`, () => {
+      const INSIGHTS = '**/api/adaptive/v1/insights';
+      const finding = () => page.getByRole('region', { name: 'Quick answers go together with fewer right answers' });
+      const open = async (answer: { status?: number; json: unknown }) => {
+        await page.route(INSIGHTS, (route) => route.fulfill(answer));
+        await page.setViewportSize({ width, height });
+        await page.goto('/en/island');
+      };
+      test.afterEach(() => page.unroute(INSIGHTS));
+      test.afterAll(() => page.setViewportSize({ width: 1280, height: 720 }));
+
+      test('one finding at first, and the rest with the keyboard', async () => {
+        await open({ json: insights });
+        await see(finding()).toContainText('From 188 answers');
+        await see(finding().getByRole('link', { name: 'Go through my mistakes' })).toHaveAttribute('href', '/en/mistakes');
+        await see(page.locator('main .qm-button:not(.qm-button-secondary):visible')).toHaveCount(1);
+        const numbers = page.getByRole('region', { name: 'Your numbers right now' });
+        await see(numbers).toBeHidden();
+        await page.getByText('Show more about my studies').focus();
+        await page.keyboard.press('Enter');
+        await see(numbers).toContainText('7 of 11');
+        await see(page.getByRole('heading', { name: 'Many of your right answers used a hint' })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      });
+
+      test('a new student sees what the answers unlock', async () => {
+        await open({ json: { ...insights, findings: [], firstTries: 4 } });
+        await see(page.getByRole('region', { name: 'So far' })).toContainText('6 more, and you see your first numbers');
+        await openMore();
+        await see(page.getByRole('region', { name: 'What you unlock' })).toBeVisible();
+      });
+
+      test('an outage leaves the island, the goal and the timer working', async () => {
+        await open({ status: 503, json: { status: 503, code: 'MAINTENANCE' } });
+        await see(page.getByRole('region', { name: 'What your answers show' }).getByRole('button', { name: 'Try again' })).toBeVisible();
+        await see(page.getByRole('region', { name: 'The island of this week' })).toBeVisible();
+        await see(page.getByRole('region', { name: 'Today' })).toBeVisible();
+        await see(timer().getByRole('button', { name: 'Start focus' })).toBeVisible();
+        await see(page.locator('main .qm-button:not(.qm-button-secondary):visible')).toHaveCount(1);
+      });
+    });
+  }
 
   test('practice works while the island is in maintenance', async () => {
     await setMaintenance(true);

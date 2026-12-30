@@ -284,6 +284,15 @@
   --qm-meter: var(--qm-good);
 }
 
+.qm-progress-how {
+  display: grid;
+  gap: var(--qm-space-2);
+  margin: 0;
+  padding: 0;
+  color: var(--qm-muted);
+  list-style: none;
+}
+
 .qm-progress-month::first-letter {
   text-transform: uppercase;
 }

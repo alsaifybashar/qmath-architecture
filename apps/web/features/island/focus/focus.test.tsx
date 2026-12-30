@@ -115,7 +115,7 @@ beforeEach(() => {
     if (url.endsWith('/attempts')) return Response.json({ correct: !String(init.body).includes('9'), score: 1, maxScore: 1, solution: 'S' });
     if (slowCards && /progress$|habits$/.test(url)) return new Promise<Response>(() => undefined);
     if (url.endsWith('/gamification/v1/progress')) return days ? Response.json({ days, topics: [] }) : new Response(null, { status: 500 });
-    if (url.endsWith('/habits')) return streak ? Response.json({ days: [], currentStreak: streak, longestStreak: streak }) : new Response(null, { status: 500 });
+    if (url.endsWith('/habits')) return streak ? Response.json({ days: [{ date: '2027-01-05', active: true }], currentStreak: streak, longestStreak: streak }) : new Response(null, { status: 500 });
     return new Response(null, { status: 404 });
   }));
 });
@@ -320,11 +320,16 @@ describe('the focus timer', () => {
     expect(document.querySelector('.qm-island-card')).not.toBeNull();
   });
 
-  const cards = () => document.querySelector('.qm-island-days')?.textContent ?? '';
+  const cards = () => document.querySelector('.qm-ins-two')?.textContent ?? '';
+  const openMore = async () => {
+    await act(async () => void ((document.querySelector('.qm-ins-more') as HTMLDetailsElement).open = true));
+    await after(0);
+  };
   const SHOWN = /61 XP.*9 study days/;
   const showCards = async () => {
     [days, streak] = [[{ date: '2027-01-05', xp: 61, focusMin: 17 }], 9];
     await show(<IslandPage locale="en" />);
+    await openMore();
     expect(cards()).toMatch(SHOWN);
   };
 
@@ -403,13 +408,14 @@ describe('the focus timer', () => {
   });
 
   it.each([
-    ['the cards', () => <IslandPage locale="en" />, '.qm-island-days'],
+    ['the cards', () => <IslandPage locale="en" />, '.qm-ins-two'],
     ['the progress page', () => <ProgressPage locale="en" />, '.qm-progress'],
   ])('reads %s again for a student who comes back after another one whom nobody could name', async (_, page, part) => {
     const shown = () => document.querySelector(part)?.textContent ?? '';
     const study = (xp: number) => [{ date: '2027-01-05', xp, focusMin: 0 }];
     days = study(61);
     await show(page());
+    if (part === '.qm-ins-two') await openMore();
     await back();
     expect(shown()).toContain('61');
     user = 'U2';

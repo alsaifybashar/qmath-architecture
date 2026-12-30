@@ -1,32 +1,32 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import './progress/progress.css';
-import { Pip } from '../../components/mascot/pip';
+import './insights/insights.css';
 import { isAvailable } from '../../components/shell/client-config';
 import { useConfigSettled, useModuleStatuses } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { topicsById } from '../dashboard/api';
 import { dashboardMessages } from '../dashboard/messages';
-import { NextStep } from '../dashboard/next-step';
 import { useReloadOnRestore } from '../exams/use-reload-on-restore';
 import { catalogPath, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import type { Habits } from '../planner/api';
 import { useTopicLessons } from '../search/topic-lessons';
 import { archiveMessages } from './archive/messages';
-import { ReviewLink } from './archive/review-link';
-import { mapHref } from './archive/weeks';
+import { mapHref, reviewHref } from './archive/weeks';
 import { DailyGoal } from './focus/goal';
 import { loadIsland, useStudy } from './focus/store';
 import { FocusTimer } from './focus/timer';
+import { FirstFinding, MoreInsights, type Insights, type TopicWork } from './insights/insights';
+import { insightMessages } from './insights/messages';
 import { useKeepFocus } from './keep-focus';
 import { MAX_LEVEL, daysLeft, lastDay, layoutOf, weekNumber, type Island } from './layout';
 import { islandMessages, type IslandMessages } from './messages';
-import { MonthCard, StreakCard, WeekCard } from './progress/cards';
+import { NextCard, useNext } from './next';
+import { StreakCard, WeekCard } from './progress/cards';
 import type { Progress } from './progress/days';
-import { progressMessages } from './progress/messages';
 import { useAnswer } from './progress/use-answer';
 import { Stage } from './stage';
 
@@ -36,9 +36,9 @@ interface Work {
   label: string;
 }
 
-function WorkLink({ work, title, className }: { work: Work | undefined; title: string; className?: string }) {
+function WorkLink({ work, title }: { work: Work | undefined; title: string }) {
   return work ? (
-    <a href={work.href} className={className} aria-label={`${work.label}: ${title}`}>
+    <a href={work.href} aria-label={`${work.label}: ${title}`}>
       {work.label}
     </a>
   ) : null;
@@ -63,24 +63,47 @@ function WeekProgress({ island, m }: { island: Island; m: IslandMessages }) {
   );
 }
 
-/** The island of this week, from `GET /api/gamification/v1/island` (ADR-0059). The list has everything the 3D scene has, for when that is missing. */
+/** As in insights.css: from here on the island stands beside the cards. */
+const WIDE = '(min-width: 60rem)';
+const watchWide = (tell: () => void) => {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener('change', tell);
+  return () => query.removeEventListener('change', tell);
+};
+
+/** The island of this week, from `GET /api/gamification/v1/island` (ADR-0059), and what the student's answers show (ADR-0063). The list has everything the 3D scene has, for when that is missing. */
 export function IslandPage({ locale }: { locale: Locale }) {
   const m = islandMessages(locale);
   const d = dashboardMessages(locale);
+  const a = archiveMessages(locale);
+  const i = insightMessages(locale);
   const { island, failure } = useStudy();
   const { biome, weekStart: week, topics: studied } = island ?? {};
   const [shownLevel, setShownLevel] = useState<number>();
   const [chosen, setChosen] = useState<string>();
+  const [listOpen, setListOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [broken, setBroken] = useState(false);
-  const onBroken = useCallback(() => setBroken(true), []);
+  const onBroken = useCallback(() => {
+    setBroken(true);
+    setListOpen(true);
+  }, []);
+  const onPick = useCallback((topicId: string | undefined) => {
+    setChosen(topicId);
+    if (topicId !== undefined) setListOpen(true);
+  }, []);
   const catalog = useBundle(catalogPath(locale), isCatalog);
+  const wide = useSyncExternalStore(watchWide, () => window.matchMedia(WIDE).matches, () => false);
 
   const statuses = useModuleStatuses();
   const settled = useConfigSettled();
   // New XP or focus time changes the numbers of the cards too.
   const version = island && `${island.today.date} ${island.today.xp} ${island.today.focusMin}`;
-  const { answer: progress, again: progressAgain } = useAnswer<Progress>('/gamification/v1/progress', island !== undefined, version);
-  const { answer: habits, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', island !== undefined && settled && isAvailable(statuses, 'planner'), version);
+  const adaptive = isAvailable(statuses, 'adaptive');
+  const { answer: insights, ...asked } = useAnswer<Insights>('/adaptive/v1/insights', island !== undefined && settled && adaptive, version);
+  const { answer: progress, again: progressAgain } = useAnswer<Progress>('/gamification/v1/progress', island !== undefined && moreOpen, version);
+  const { answer: habits, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', island !== undefined && moreOpen && settled && isAvailable(statuses, 'planner'), version);
+  const next = useNext(catalog, locale);
 
   useEffect(() => void loadIsland(), []);
   // A card that could not be read has no button: it is tried again with each new report of the island.
@@ -95,19 +118,19 @@ export function IslandPage({ locale }: { locale: Locale }) {
   const layout = useMemo(() => (biome && week && studied && level !== undefined ? layoutOf({ biome, weekStart: week, topics: studied }, level) : undefined), [biome, week, studied, level]);
   const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : undefined), [catalog]);
   const keepFocus = useKeepFocus('qm-content');
-  const lessonsOf = useTopicLessons(locale, island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false);
+  const lessonFirst = next && next !== 'later' && next.reasonCode === 'LESSON_FIRST' ? next : undefined;
+  const manyHints = typeof insights === 'object' && insights.findings.some((f) => f.code === 'HINTS');
+  const lessonsOf = useTopicLessons(locale, manyHints || lessonFirst !== undefined || (island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false));
 
   if (failure === 'signedOut') return <SignInPrompt locale={locale} page />;
   if (!island || !layout) {
     if (!failure)
       return (
-        <div className="qm-island">
-          <div className="qm-island-main">
-            <p className="qm-island-week">&nbsp;</p>
-            <p role="status" className="qm-island-hold">
-              {m.loading}
-            </p>
-          </div>
+        <div className="qm-ins-page">
+          <p className="qm-island-week">&nbsp;</p>
+          <p role="status" className="qm-island-hold">
+            {m.loading}
+          </p>
         </div>
       );
     return (
@@ -120,7 +143,7 @@ export function IslandPage({ locale }: { locale: Locale }) {
     );
   }
 
-  const topics = island.topics.map((t, i) => {
+  const topics = island.topics.map((t, n) => {
     const topic = listed?.get(t.topicId);
     const lesson = topic?.hasExercises === false ? lessonsOf(topic.courseId, topic.title)[0] : undefined;
     const work: Work | undefined = !topic
@@ -128,107 +151,95 @@ export function IslandPage({ locale }: { locale: Locale }) {
       : topic.hasExercises !== false
         ? { href: practiceHref(locale, topic.courseId, t.topicId), label: m.practise }
         : lesson && { href: lesson.href, label: m.readLesson };
-    return { ...t, title: topic?.title ?? d.topic(i + 1), work };
+    return { ...t, title: topic?.title ?? d.topic(n + 1), work };
   });
+  /** For a finding: the lesson of the topic comes first, and practice when there is none. */
+  const topicOf = (topicId: string | undefined): TopicWork | undefined => {
+    const topic = topicId === undefined ? undefined : listed?.get(topicId);
+    if (!topicId || !topic) return undefined;
+    const lesson = lessonsOf(topic.courseId, topic.title)[0];
+    const work = lesson
+      ? { href: lesson.href, label: i.readLesson(topic.title) }
+      : lessonsOf.loading || topic.hasExercises === false
+        ? undefined
+        : { href: practiceHref(locale, topic.courseId, topicId), label: i.practise(topic.title) };
+    return { title: topic.title, work };
+  };
   const landmark = topics.find((t) => t.topicId === chosen);
-  const about = (t: (typeof topics)[number]) => (
-    <>
-      <strong>{t.title}</strong> {m.xpThisWeek(t.xp)} {t.strong ? m.strongMeans : null}
-    </>
-  );
-  const { today, weekStart, xpPerLevel } = island;
+  const { today, weekStart } = island;
+  const nextTopic = next && next !== 'later' && next.topicId ? listed?.get(next.topicId)?.title : undefined;
   const dates = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).formatRange(new Date(weekStart), lastDay(weekStart));
-  return (
-    <div className="qm-island">
-      <div className="qm-island-main">
-        <p className="qm-island-week">{m.week(weekNumber(weekStart), dates)}</p>
-        {broken ? (
-          <p role="status" className="qm-notice">
-            {m.noScene}
-          </p>
-        ) : (
-          <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShownLevel} onBroken={onBroken} m={m} />
-        )}
-        <WeekProgress island={island} m={m} />
-        {/* One next action: the work on the chosen landmark, or else the next lesson. All lie in one place, as high as the highest, so choosing moves nothing. */}
-        <div className="qm-island-action">
-          <section className="qm-card qm-island-next" inert={landmark?.work !== undefined}>
-            {island.xp === 0 ? <Pip pose="wave" size={72} /> : null}
-            <div>
-              <h2>{island.xp === 0 ? m.emptyHeading : m.growHeading}</h2>
-              {island.xp === 0 ? <p>{m.empty}</p> : null}
-              <NextStep catalog={catalog} locale={locale} m={d} />
-            </div>
-          </section>
-          {topics.map((t) =>
-            t.work ? (
-              <section key={t.topicId} className="qm-card qm-island-chosen" inert={t !== landmark}>
-                <p>{about(t)}</p>
-                <WorkLink work={t.work} title={t.title} className="qm-button" />
-              </section>
-            ) : null,
-          )}
-        </div>
-        <p role="status" className="qm-progress-sr">
-          {landmark ? about(landmark) : null}
+
+  const scene = (
+    <section key="island" className="qm-ins-island" aria-label={m.weekIsland}>
+      {broken ? (
+        <p role="status" className="qm-notice">
+          {m.noScene}
         </p>
-        {broken || topics.length === 0 ? null : <p className="qm-island-hint">{m.choose}</p>}
-      </div>
-      {/* On a wide screen this and the days stand below the island, and the cards of today beside it. */}
-      <div className="qm-island-side qm-island-right">
-        {topics.length === 0 ? null : (
-          <section className="qm-card">
-            <h2>{m.landmarks}</h2>
-            <p>{m.landmarksHint}</p>
-            <ul className="qm-island-list">
-              {topics.map((t) => (
-                <li key={t.topicId}>
-                  <button type="button" aria-pressed={t.topicId === chosen} onClick={() => setChosen(t.topicId === chosen ? undefined : t.topicId)}>
-                    {t.title}
-                  </button>
-                  <span>
-                    {t.xp} XP
-                    {t.strong ? <span className="qm-island-strong"> · {m.strong}</span> : null}
-                  </span>
-                  <WorkLink work={t.work} title={t.title} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <ReviewLink week={island.reviewWeek} locale={locale} />
-        <p className="qm-actions qm-island-links">
-          <a className="qm-button qm-button-secondary" href={mapHref(locale)}>
-            {archiveMessages(locale).mapHeading}
-          </a>
-          <a className="qm-button qm-button-secondary" href={`/${locale}/island/progress`}>
-            {progressMessages(locale).heading}
-          </a>
-        </p>
-      </div>
-      <div className="qm-island-side qm-island-today">
-        <section className="qm-card">
-          <h2>{m.today}</h2>
-          <p>{m.todayXp(today.xp, xpPerLevel)}</p>
-          <progress value={Math.min(today.xp, xpPerLevel)} max={xpPerLevel} aria-label={m.today} />
-        </section>
-        <FocusTimer island={island} courses={catalog.state === 'ok' ? catalog.data.courses : []} locale={locale} m={m} />
-        <DailyGoal island={island} m={m} />
-        <section className="qm-card">
-          <h2>{m.howHeading}</h2>
-          <ul className="qm-island-how">
-            {m.how(today.selfReportedMax).map((line) => (
-              <li key={line}>{line}</li>
+      ) : (
+        <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={onPick} onLevel={setShownLevel} onBroken={onBroken} m={m} />
+      )}
+      <WeekProgress island={island} m={m} />
+      {topics.length === 0 ? null : (
+        <details className="qm-ins-marks" open={listOpen} onToggle={(event) => setListOpen(event.currentTarget.open)}>
+          <summary>{m.landmarks(topics.length)}</summary>
+          <p className="qm-ins-hint">{m.landmarksHint}</p>
+          <ul className="qm-island-list">
+            {topics.map((t) => (
+              <li key={t.topicId}>
+                <button type="button" aria-pressed={t.topicId === chosen} onClick={() => setChosen(t.topicId === chosen ? undefined : t.topicId)}>
+                  {t.title}
+                </button>
+                <span>
+                  {t.xp} XP
+                  {t.strong ? <span className="qm-island-strong"> · {m.strong}</span> : null}
+                </span>
+                <WorkLink work={t.work} title={t.title} />
+              </li>
             ))}
           </ul>
-        </section>
-      </div>
-      {/* Each card is left out when its numbers cannot be read; the page is complete without them. */}
-      <div className="qm-island-side qm-island-right qm-island-days">
-        {typeof progress === 'object' ? <WeekCard days={progress.days} today={today.date} locale={locale} /> : null}
-        {typeof habits === 'object' ? <StreakCard habits={habits} today={today.date} locale={locale} /> : null}
-        {typeof progress === 'object' ? <MonthCard days={progress.days} today={today.date} locale={locale} /> : null}
-      </div>
+        </details>
+      )}
+      <p role="status" className="qm-progress-sr">
+        {landmark ? `${landmark.title} ${m.xpThisWeek(landmark.xp)} ${landmark.strong ? m.strongMeans : ''}` : null}
+      </p>
+    </section>
+  );
+  const nextCard = (
+    <NextCard key="next" next={next} topic={nextTopic} lesson={lessonFirst?.courseId ? lessonsOf(lessonFirst.courseId, nextTopic)[0]?.href : undefined} fresh={island.xp === 0} catalog={catalog} locale={locale} m={m} />
+  );
+  const goal = <DailyGoal key="goal" island={island} m={m} />;
+  const timer = <FocusTimer key="timer" island={island} courses={catalog.state === 'ok' ? catalog.data.courses : []} locale={locale} m={m} />;
+  const finding = <FirstFinding key="finding" answer={insights} off={settled && !adaptive} {...asked} locale={locale} topicOf={topicOf} />;
+  return (
+    <div className="qm-ins-page">
+      <p className="qm-island-week">{m.week(weekNumber(weekStart), dates)}</p>
+      {/* In the order in which they are seen, also for the keyboard: on a phone the finding stands before the island. */}
+      <div className="qm-ins-hero">{wide ? [scene, nextCard, goal, timer, finding] : [nextCard, goal, finding, scene, timer]}</div>
+      <details className="qm-ins-more" open={moreOpen} onToggle={(event) => setMoreOpen(event.currentTarget.open)}>
+        <summary>{i.more}</summary>
+        <div className="qm-ins-page">
+          {typeof insights === 'object' ? <MoreInsights insights={insights} locale={locale} topicOf={topicOf} /> : null}
+          {/* Each card is left out when its numbers cannot be read or are all zero; the page is complete without them. */}
+          <div className="qm-ins-two">
+            {typeof progress === 'object' && progress.days.length > 0 ? <WeekCard days={progress.days} today={today.date} locale={locale} /> : null}
+            {typeof habits === 'object' && habits.days.some((day) => day.active) ? <StreakCard habits={habits} today={today.date} locale={locale} /> : null}
+          </div>
+          <p className="qm-actions qm-ins-links">
+            {island.reviewWeek === undefined ? null : (
+              <a className="qm-button qm-button-secondary" href={reviewHref(locale, island.reviewWeek)}>
+                {a.openReview}
+              </a>
+            )}
+            <a className="qm-button qm-button-secondary" href={mapHref(locale)}>
+              {a.mapHeading}
+            </a>
+            <a className="qm-button qm-button-secondary" href={`/${locale}/island/progress`}>
+              {i.history}
+            </a>
+          </p>
+        </div>
+      </details>
     </div>
   );
 }

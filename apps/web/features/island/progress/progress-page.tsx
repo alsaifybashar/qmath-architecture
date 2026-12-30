@@ -1,7 +1,7 @@
 'use client';
 
 import type { GamificationComponents } from '@qmath/contracts/api';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { isAvailable } from '../../../components/shell/client-config';
 import { ModuleGate } from '../../../components/shell/module-gate';
 import { shellMessages } from '../../../components/shell/messages';
@@ -13,8 +13,10 @@ import { dashboardMessages } from '../../dashboard/messages';
 import { catalogPath, isCatalog } from '../../lessons/bundles';
 import { useBundle } from '../../lessons/use-bundle';
 import { stockholmDate } from '../../practice/review-set';
+import { loadIsland, useStudy } from '../focus/store';
 import { useKeepFocus } from '../keep-focus';
 import { islandMessages } from '../messages';
+import { MonthCard } from './cards';
 import { dayFormat, firstShown, minutes, total, type MasteryList, type Metric, type Progress } from './days';
 import { Heatmap, MetricSwitch } from './heatmap';
 import { progressMessages, type ProgressMessages } from './messages';
@@ -160,6 +162,26 @@ function Achievements({ items, locale, m }: { items: readonly Achievement[]; loc
   );
 }
 
+/** This month and the rules for XP. Both need the island: its date is the day of the server, and it knows the daily limit. */
+function ThisMonth({ progress, locale }: { progress: Progress; locale: Locale }) {
+  const { island } = useStudy();
+  useEffect(() => void loadIsland(), []);
+  const m = islandMessages(locale);
+  return island ? (
+    <>
+      <MonthCard days={progress.days} today={island.today.date} locale={locale} />
+      <section className="qm-card" aria-labelledby="qm-progress-how">
+        <h2 id="qm-progress-how">{m.howHeading}</h2>
+        <ul className="qm-progress-how">
+          {m.how(island.today.selfReportedMax).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </section>
+    </>
+  ) : null;
+}
+
 /** A year of study days and topics from gamification, the strength of each topic from adaptive, and the achievements. Each shows without the others. */
 export function ProgressPage({ locale }: { locale: Locale }) {
   const m = progressMessages(locale);
@@ -187,6 +209,7 @@ export function ProgressPage({ locale }: { locale: Locale }) {
           {(body) => (
             <>
               <StudyDays progress={body} metric={metric} onMetric={setMetric} locale={locale} m={m} />
+              <ThisMonth progress={body} locale={locale} />
               <Topics topics={body.topics} nameOf={nameOf} m={m} />
             </>
           )}

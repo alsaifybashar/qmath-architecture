@@ -1,0 +1,385 @@
+/* The island page (ADR-0063): one screen with the island, the next step, today, the timer and one finding, and the rest on request. */
+.qm-ins-page,
+.qm-ins-hero,
+.qm-ins-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-6);
+}
+
+.qm-ins-two:empty {
+  display: none;
+}
+
+.qm-ins-page :is(h2, h3) {
+  margin: 0;
+}
+
+.qm-ins-page .qm-ins-two h2 {
+  margin-bottom: var(--qm-space-3);
+}
+
+/* Close to the title of the page, which it belongs to. */
+.qm-ins-page > .qm-island-week {
+  margin-top: calc(-1 * var(--qm-space-4));
+}
+
+.qm-ins-page h2:focus {
+  outline: none;
+}
+
+.qm-ins-island {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-3);
+  align-content: start;
+}
+
+/* It never takes the whole screen, however wide the page is. */
+.qm-ins-page :is(.qm-island-stage, .qm-island-hold) {
+  max-height: 23rem;
+}
+
+.qm-ins-hint,
+.qm-ins-from {
+  margin: 0;
+  color: var(--qm-muted);
+}
+
+.qm-ins-from,
+.qm-ins-marks .qm-ins-hint {
+  font-size: var(--qm-text-sm);
+}
+
+.qm-ins-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+.qm-ins-next {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--qm-space-4);
+  align-content: center;
+  align-items: center;
+}
+
+.qm-ins-next > * {
+  grid-column: 2;
+}
+
+.qm-ins-next > p {
+  margin: var(--qm-space-1) 0 0;
+}
+
+.qm-ins-next > .qm-pip {
+  grid-area: 1 / 1 / span 3;
+}
+
+.qm-main .qm-ins-next > .qm-actions {
+  grid-column: 1 / -1;
+  max-width: none;
+  margin-top: var(--qm-space-3);
+}
+
+.qm-ins-next .qm-button {
+  flex: 1;
+}
+
+.qm-ins-page .qm-number {
+  font-size: 2.75rem;
+}
+
+.qm-focus-goal {
+  --qm-meter: var(--qm-accent);
+  align-content: start;
+}
+
+.qm-focus-goal progress {
+  width: 100%;
+}
+
+.qm-focus-goal h3 {
+  font-size: var(--qm-text-md);
+}
+
+.qm-main .qm-ins-figure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-1) var(--qm-space-3);
+  align-items: baseline;
+  max-width: none;
+  margin: 0;
+}
+
+.qm-ins-figure > :last-child {
+  color: var(--qm-muted);
+}
+
+.qm-ins-tag {
+  display: flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--qm-accent);
+  font-size: var(--qm-text-sm);
+  font-weight: 700;
+}
+
+.qm-ins-tag[data-tone='good'] {
+  color: var(--qm-good);
+}
+
+.qm-ins-tag svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.qm-ins-finding,
+.qm-ins-others > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-2);
+  align-content: start;
+}
+
+.qm-ins-finding [role='status'] {
+  margin: 0;
+}
+
+.qm-ins-finding [role='status']:empty {
+  /* Takes no gap of the grid, and is still there for screen readers. */
+  position: absolute;
+}
+
+/* Answers are neither done nor something to do. */
+.qm-ins-finding progress {
+  --qm-meter: var(--qm-muted);
+  width: 100%;
+}
+
+.qm-ins-finding .qm-actions {
+  margin: 0;
+}
+
+.qm-ins-marks > summary,
+.qm-ins-more > summary {
+  display: flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qm-ins-marks > summary {
+  justify-self: start;
+}
+
+:is(.qm-ins-marks, .qm-ins-more) > summary::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 var(--qm-space-1);
+  border: solid;
+  border-width: 0 3px 3px 0;
+  transform: rotate(-45deg);
+}
+
+:is(.qm-ins-marks, .qm-ins-more)[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+/* Looks like a quiet button, because it is the way to the rest of the page. */
+.qm-ins-more > summary {
+  justify-content: center;
+  min-height: 3rem;
+  border: 2px solid var(--qm-hairline);
+  border-radius: var(--qm-radius);
+  box-shadow: 0 4px 0 var(--qm-hairline);
+}
+
+.qm-ins-more > summary:hover {
+  background: var(--qm-surface);
+}
+
+.qm-ins-more[open] > summary {
+  margin-bottom: calc(var(--qm-space-6) + var(--qm-space-2));
+}
+
+.qm-ins-others {
+  display: grid;
+  gap: var(--qm-space-6);
+  margin: var(--qm-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-ins-numbers {
+  display: grid;
+  gap: var(--qm-space-6);
+  margin-top: var(--qm-space-4);
+}
+
+.qm-ins-numbers > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-2);
+  align-content: start;
+}
+
+.qm-ins-numbers > div + div {
+  padding-top: var(--qm-space-6);
+  border-top: 2px solid var(--qm-hairline);
+}
+
+.qm-ins-numbers :is(h3, p) {
+  margin: 0;
+}
+
+.qm-ins-numbers h3 {
+  font-size: var(--qm-text-md);
+}
+
+.qm-ins-levels {
+  margin: 0;
+}
+
+.qm-ins-levels > div {
+  display: flex;
+  gap: var(--qm-space-4);
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  border-top: 2px solid var(--qm-hairline);
+}
+
+.qm-ins-levels > div:first-child {
+  border-top: 0;
+}
+
+.qm-ins-levels dt {
+  color: var(--qm-muted);
+}
+
+.qm-ins-levels dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.qm-ins-unlock {
+  display: grid;
+  gap: var(--qm-space-4);
+  margin: var(--qm-space-4) 0 0;
+}
+
+.qm-ins-unlock dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-3);
+  font-weight: 700;
+}
+
+.qm-ins-unlock dt span {
+  color: var(--qm-muted);
+  font-weight: 400;
+}
+
+.qm-ins-unlock dd {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--qm-muted);
+}
+
+.qm-main .qm-ins-links {
+  max-width: none;
+  margin: 0;
+}
+
+.qm-ins-links a {
+  flex: 1 1 12rem;
+}
+
+@media (min-width: 40rem) {
+  .qm-ins-next {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .qm-main .qm-ins-next > .qm-actions {
+    grid-area: 1 / 3 / span 3;
+    margin: 0;
+  }
+
+  .qm-ins-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qm-ins-others {
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  }
+
+  .qm-ins-numbers {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .qm-ins-numbers > div + div {
+    padding: 0 0 0 var(--qm-space-6);
+    border: 0;
+    border-left: 2px solid var(--qm-hairline);
+  }
+}
+
+@media (min-width: 60rem) {
+  .qm-ins-hero {
+    grid-template: auto 1fr / min(40%, 33rem) minmax(0, 5fr) minmax(0, 6fr);
+  }
+
+  .qm-ins-island {
+    grid-row: 1 / span 2;
+  }
+
+  .qm-ins-page .qm-island-stage {
+    aspect-ratio: auto;
+    height: 23rem;
+  }
+
+  .qm-ins-next {
+    grid-column: 2 / -1;
+  }
+
+  .qm-ins-finding {
+    grid-column: 1 / -1;
+  }
+
+  /* One line: what it is, the number, and what to do. */
+  .qm-ins-finding[data-tone] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    column-gap: var(--qm-space-6);
+  }
+
+  .qm-ins-finding[data-tone] > * {
+    grid-column: 1;
+  }
+
+  .qm-ins-finding[data-tone] > .qm-ins-figure {
+    grid-area: 1 / 2 / span 3;
+    align-self: center;
+  }
+
+  .qm-ins-finding[data-tone] > .qm-ins-link {
+    grid-area: 1 / 3 / span 3;
+    align-self: center;
+  }
+}

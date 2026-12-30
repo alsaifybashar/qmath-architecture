@@ -14,9 +14,12 @@ export interface IslandMessages {
   levelProgress: string;
   today: string;
   todayXp: (xp: number, goal: number) => string;
+  /** After the XP of today. */
+  ofGoal: (goal: number) => string;
   howHeading: string;
   /** `selfReportedMax` is the most XP a day for what students report themselves. */
   how: (selfReportedMax: number) => string[];
+  weekIsland: string;
   sceneLoading: string;
   noScene: string;
   scene: string;
@@ -28,16 +31,13 @@ export interface IslandMessages {
   laterLevel: string;
   levelNow: (n: number) => string;
   levelEarlier: (n: number) => string;
-  landmarks: string;
+  landmarks: (n: number) => string;
   landmarksHint: string;
-  choose: string;
   xpThisWeek: (xp: number) => string;
   strong: string;
   strongMeans: string;
   practise: string;
   readLesson: string;
-  /** Over the next step, in a week with XP. */
-  growHeading: string;
   emptyHeading: string;
   empty: string;
   focusHeading: string;
@@ -87,6 +87,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     levelProgress: 'Progress to the next level',
     today: 'Today',
     todayXp: (xp, goal) => `${xp} of ${goal} XP`,
+    ofGoal: (goal) => `of ${goal} XP`,
     howHeading: 'How you earn XP',
     how: (max) => [
       'Finish a lesson: 10 XP',
@@ -96,6 +97,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
       'Unlock an achievement: 20 XP',
       `Focus time gives 1 XP for every 3 minutes, and a finished planner item 2 XP. Together they give at most ${max} XP a day.`,
     ],
+    weekIsland: 'The island of this week',
     sceneLoading: 'Loading the 3D view…',
     noScene: 'The 3D island cannot be shown in this browser. The list has the same landmarks and links.',
     scene: 'The island in 3D. Arrow keys turn it, plus and minus zoom. The list of landmarks has the same content.',
@@ -107,15 +109,13 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     laterLevel: 'Later level',
     levelNow: (n) => `Level ${n}, now`,
     levelEarlier: (n) => `Level ${n}, earlier`,
-    landmarks: 'Landmarks',
-    landmarksHint: 'Each topic you study this week is a landmark. It grows with your XP and turns gold when you are strong in the topic.',
-    choose: 'Choose a landmark on the island or in the list.',
+    landmarks: (n) => `Landmarks this week (${n})`,
+    landmarksHint: 'Choose a landmark on the island or in this list. It grows with your XP and turns gold when you are strong in the topic.',
     xpThisWeek: (xp) => `${xp} XP this week.`,
     strong: 'Strong',
     strongMeans: 'You are strong in this topic, so the landmark is gold.',
     practise: 'Practise',
     readLesson: 'Read the lesson',
-    growHeading: 'Grow your island',
     emptyHeading: 'A new week, a new island',
     empty: 'You have no XP this week yet. Your first lesson or solved exercise puts a landmark on the island.',
     focusHeading: 'Focus timer',
@@ -160,6 +160,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     levelProgress: 'Framsteg till nästa nivå',
     today: 'I dag',
     todayXp: (xp, goal) => `${xp} av ${goal} XP`,
+    ofGoal: (goal) => `av ${goal} XP`,
     howHeading: 'Så får du XP',
     how: (max) => [
       'Gör klart en lektion: 10 XP',
@@ -169,6 +170,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
       'Lås upp en utmärkelse: 20 XP',
       `Fokustid ger 1 XP för var tredje minut och en avklarad punkt i planeringen 2 XP. Tillsammans ger de högst ${max} XP per dag.`,
     ],
+    weekIsland: 'Veckans ö',
     sceneLoading: 'Laddar 3D-vyn…',
     noScene: '3D-ön kan inte visas i den här webbläsaren. Listan har samma landmärken och länkar.',
     scene: 'Ön i 3D. Piltangenterna vrider den, plus och minus zoomar. Listan med landmärken har samma innehåll.',
@@ -180,15 +182,13 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     laterLevel: 'Senare nivå',
     levelNow: (n) => `Nivå ${n}, nu`,
     levelEarlier: (n) => `Nivå ${n}, tidigare`,
-    landmarks: 'Landmärken',
-    landmarksHint: 'Varje ämne du pluggar den här veckan är ett landmärke. Det växer med dina XP och blir guld när du är stark i ämnet.',
-    choose: 'Välj ett landmärke på ön eller i listan.',
+    landmarks: (n) => `Veckans landmärken (${n})`,
+    landmarksHint: 'Välj ett landmärke på ön eller i listan. Det växer med dina XP och blir guld när du är stark i ämnet.',
     xpThisWeek: (xp) => `${xp} XP den här veckan.`,
     strong: 'Stark',
     strongMeans: 'Du är stark i ämnet, så landmärket är av guld.',
     practise: 'Öva',
     readLesson: 'Läs lektionen',
-    growHeading: 'Få din ö att växa',
     emptyHeading: 'En ny vecka, en ny ö',
     empty: 'Du har inga XP den här veckan än. Din första lektion eller lösta övning ger ön ett landmärke.',
     focusHeading: 'Fokustimer',

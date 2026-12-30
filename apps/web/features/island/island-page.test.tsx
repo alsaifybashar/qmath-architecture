@@ -10,6 +10,7 @@ import Page from '../../app/[locale]/(app)/island/page';
 import { dashboardMessages } from '../dashboard/messages';
 import { archiveMessages } from './archive/messages';
 import type { Island } from './layout';
+import { insightMessages } from './insights/messages';
 import { islandMessages } from './messages';
 import { progressMessages } from './progress/messages';
 
@@ -57,6 +58,7 @@ describe('the island page', () => {
   const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent === name);
   const press = (name: string) => act(async () => button(name)?.click());
   const hrefs = () => [...document.querySelectorAll('.qm-island-list a')].map((a) => a.getAttribute('href'));
+  const more = () => act(async () => void ((document.querySelector('.qm-ins-more') as HTMLDetailsElement).open = true));
   const show = async (locale: 'en' | 'sv' = 'en', modules: object = {}) => {
     const page = await Page({ params: Promise.resolve({ locale }) });
     await act(async () => root.render(<ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}>{page}</ModuleStatusContext>));
@@ -86,13 +88,13 @@ describe('the island page', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(['en', 'sv'] as const)('shows the week, level, XP and how XP is earned (%s)', async (locale) => {
+  it.each(['en', 'sv'] as const)('shows the week, level and XP (%s)', async (locale) => {
     const m = islandMessages(locale);
     await show(locale);
     expect(document.querySelector(`[aria-label="${m.level(4)}"]`)?.textContent).toBe('4');
-    for (const part of [m.toNextLevel(13, 40, 5), m.daysLeft(4), m.todayXp(22, 40), ...m.how(20)]) expect(text()).toContain(part);
+    for (const part of [m.toNextLevel(13, 40, 5), m.daysLeft(4), m.todayXp(22, 40)]) expect(text()).toContain(part);
     expect(text()).toMatch(locale === 'en' ? /Week 1, Jan 4\s–\s10/ : /Vecka 1, 4–10 jan/);
-    expect(document.querySelector('progress')?.value).toBe(13);
+    expect(document.querySelector<HTMLProgressElement>('.qm-island-progress progress')?.value).toBe(13);
   });
 
   it('links each landmark to practice, or to a lesson when it has no exercises', async () => {
@@ -102,45 +104,31 @@ describe('the island page', () => {
     expect(text()).toContain('Topic 4');
   });
 
-  /** The one action that can be used; the others keep their place in the same cell. */
-  const action = () => document.querySelectorAll('.qm-island-action > :not([inert])');
+  const landmarks = () => document.querySelector<HTMLDetailsElement>('.qm-ins-marks');
 
-  it('chooses a landmark in the list or in the scene, and offers its work in the place of the next lesson', async () => {
+  it('chooses a landmark in the list or in the scene, which opens the list, and says so', async () => {
     const m = islandMessages('en');
     await show();
-    const parts = [...document.querySelectorAll('.qm-island-action > *')];
-    expect(parts).toHaveLength(4);
-    expect(action()).toHaveLength(1);
-    expect(action()[0]?.textContent).toContain(m.growHeading);
+    expect(landmarks()?.open).toBe(false);
     await press('Derivatives');
     expect(three.scene.choose).toHaveBeenLastCalledWith('T1');
-    expect(action()).toHaveLength(1);
-    expect(action()[0]?.querySelector('a')?.getAttribute('href')).toBe('/en/practice/C/T1');
     await act(async () => three.options?.onPick('T2'));
-    expect(action()[0]?.textContent).toContain(`Limits ${m.xpThisWeek(34)} ${m.strongMeans}`);
-    expect(document.querySelector('.qm-island-main > [role=status]')?.textContent).toContain(`Limits ${m.xpThisWeek(34)}`);
-    // Nothing comes or goes, or the list below would move under the pointer.
-    expect([...document.querySelectorAll('.qm-island-action > *')]).toEqual(parts);
+    expect(landmarks()?.open).toBe(true);
+    expect(button('Limits')?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('.qm-ins-island > [role=status]')?.textContent).toBe(`Limits ${m.xpThisWeek(34)} ${m.strongMeans}`);
     await act(async () => three.options?.onPick(undefined));
-    expect(action()[0]?.textContent).toContain(m.growHeading);
+    expect(document.querySelectorAll('.qm-island-list [aria-pressed=true]')).toHaveLength(0);
   });
 
-  it('always has a next action: also for a landmark without work, and when the scene is lost', async () => {
-    const m = islandMessages('en');
+  it('opens the list of landmarks when the scene is lost, and keeps the focus in it', async () => {
     await show();
-    await press('Topic 4');
-    expect(action()).toHaveLength(1);
-    expect(action()[0]?.textContent).toContain(m.growHeading);
-    await vi.waitFor(() => act(async () => expect(action()[0]?.querySelector('a.qm-button')).not.toBeNull()), 5_000);
     const chosen = button('Derivatives');
     chosen?.focus();
-    await press('Derivatives');
     await act(async () => three.options?.onLost());
-    expect(text()).toContain(m.noScene);
+    expect(text()).toContain(islandMessages('en').noScene);
+    expect(landmarks()?.open).toBe(true);
     expect(document.activeElement).toBe(chosen);
-    expect(action()).toHaveLength(1);
-    expect(action()[0]?.querySelector('a')?.getAttribute('href')).toBe('/en/practice/C/T1');
-  }, 10_000);
+  });
 
   it('does not lose the keyboard focus with the scene or with the button that tried again', async () => {
     const m = islandMessages('en');
@@ -152,7 +140,7 @@ describe('the island page', () => {
     answer = () => Response.json(week);
     button(m.retry)?.focus();
     await press(m.retry);
-    expect(text()).toContain(m.landmarks);
+    expect(text()).toContain(m.landmarks(4));
     expect(document.activeElement).toBe(page);
     button(m.zoomIn)?.focus();
     await act(async () => three.options?.onLost());
@@ -190,7 +178,6 @@ describe('the island page', () => {
     await show();
     expect(text()).toContain(m.noScene);
     expect(button(m.zoomIn)).toBeUndefined();
-    expect(text()).not.toContain(m.choose);
     expect(hrefs()).toHaveLength(3);
     await act(async () => root.unmount());
 
@@ -209,15 +196,15 @@ describe('the island page', () => {
     answer = () => Response.json({ ...week, xp: 0, level: 1, topics: [], today: { ...week.today, xp: 0 } });
     await show();
     expect(text()).toContain(m.empty);
-    expect(text()).not.toContain(m.landmarks);
+    expect(text()).not.toContain(m.landmarks(4));
     expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 1 }));
-    await vi.waitFor(() => act(async () => expect(document.querySelectorAll('.qm-island-next a.qm-button')).toHaveLength(1)), 5_000);
+    await vi.waitFor(() => act(async () => expect(document.querySelectorAll('.qm-ins-next a.qm-button')).toHaveLength(1)), 5_000);
   }, 10_000);
 
   it.each(['en', 'sv'] as const)('links to the map and to progress, and to the review only when one waits (%s)', async (locale) => {
     const a = archiveMessages(locale);
-    const linked = () => [...document.querySelectorAll('.qm-island-right .qm-actions a')].map((l) => [l.getAttribute('href'), l.textContent]);
-    const always = [[`/${locale}/island/map`, a.mapHeading], [`/${locale}/island/progress`, progressMessages(locale).heading]];
+    const linked = () => [...document.querySelectorAll('.qm-ins-more .qm-ins-links a')].map((l) => [l.getAttribute('href'), l.textContent]);
+    const always = [[`/${locale}/island/map`, a.mapHeading], [`/${locale}/island/progress`, insightMessages(locale).history]];
     await show(locale);
     expect(linked()).toEqual(always);
     await act(async () => root.unmount());
@@ -229,33 +216,54 @@ describe('the island page', () => {
 
   it('shows the cards of the days, and each one only when its numbers can be read', async () => {
     const m = progressMessages('en');
-    const headings = () => [...document.querySelectorAll('.qm-island-days h2')].map((h) => h.textContent);
+    const headings = () => [...document.querySelectorAll('.qm-ins-two h2')].map((h) => h.textContent);
     const fresh = async (modules?: object) => {
       await act(async () => root.unmount());
       root = createRoot(document.body.firstElementChild as Element);
       await show('en', modules);
+      await more();
     };
     await show();
-    expect(headings()).toEqual([m.thisWeek, m.lastSevenDays, 'January 2027']);
+    // Nothing is read before the student opens the rest.
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain('/api/gamification/v1/progress');
+    await more();
+    expect(headings()).toEqual([m.thisWeek, m.lastSevenDays]);
     const { '/api/planner/v1/habits': habits, '/api/gamification/v1/progress': progress } = cards;
     cards = { '/api/planner/v1/habits': habits as () => Response };
     await fresh();
     expect(headings()).toEqual([m.lastSevenDays]);
     cards = { '/api/gamification/v1/progress': progress as () => Response };
     await fresh();
-    expect(headings()).toEqual([m.thisWeek, 'January 2027']);
-    expect(text()).toContain(islandMessages('en').landmarks);
+    expect(headings()).toEqual([m.thisWeek]);
+    expect(text()).toContain(islandMessages('en').landmarks(4));
     vi.mocked(fetch).mockClear();
     await fresh({ planner: { maintenance: true } });
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain('/api/planner/v1/habits');
-    expect(headings()).toEqual([m.thisWeek, 'January 2027']);
+    expect(headings()).toEqual([m.thisWeek]);
+  });
+
+  it('shows no empty chart to a student without study days', async () => {
+    cards = {
+      '/api/gamification/v1/progress': () => Response.json({ days: [], topics: [] }),
+      '/api/planner/v1/habits': () => Response.json({ days: [{ date: '2027-01-06', active: false }], currentStreak: 0, longestStreak: 0 }),
+    };
+    await show();
+    await more();
+    expect(document.querySelector('.qm-ins-two')?.childElementCount).toBe(0);
+  });
+
+  it.each([[true, ['qm-ins-island', 'qm-ins-next', 'qm-focus-goal', 'qm-focus', 'qm-ins-finding']], [false, ['qm-ins-next', 'qm-focus-goal', 'qm-ins-finding', 'qm-ins-island', 'qm-focus']]])('has one order for the eye and the keyboard (wide: %s)', async (wide, order) => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: wide, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as MediaQueryList);
+    await show();
+    expect([...document.querySelectorAll('.qm-ins-hero > *')].map((part) => part.className.split(' ').at(-1))).toEqual(order);
+    vi.restoreAllMocks();
   });
 
   it('says that the highest level is reached', async () => {
     answer = () => Response.json({ ...week, xp: 400, level: 7 });
     await show();
     expect(text()).toContain(islandMessages('en').highestLevel(400));
-    expect(document.querySelector('progress')?.value).toBe(40);
+    expect(document.querySelector<HTMLProgressElement>('.qm-island-progress progress')?.value).toBe(40);
   });
 
   it('says so when gamification is down, and tries again', async () => {
@@ -281,7 +289,7 @@ describe('the island page', () => {
   it('holds the place of the scene while it loads', async () => {
     answer = () => new Promise(() => undefined) as unknown as Response;
     await show();
-    expect(document.querySelector('.qm-island-main > .qm-island-week + .qm-island-hold')?.textContent).toBe(islandMessages('en').loading);
+    expect(document.querySelector('.qm-island-week + .qm-island-hold')?.textContent).toBe(islandMessages('en').loading);
     // `.qm-main p` limits text to 70ch, which is narrower than the scene.
     expect(styles('island')).toMatch(/\.qm-main \.qm-island-hold \{\s*max-width: none;/);
   });

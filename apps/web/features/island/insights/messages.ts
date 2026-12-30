@@ -1,0 +1,207 @@
+import type { Locale } from '../../../i18n/config';
+
+type Count = (n: number) => string;
+/** A finding in words. It says what goes together, never why (ADR-0063 point 4). Shares are whole percents. */
+interface Claim {
+  title: string;
+  /** After the share in the situation of the claim. */
+  versus: (other: number) => string;
+  from: Count;
+}
+
+export interface InsightMessages {
+  /** Over the finding, while there is none. */
+  heading: string;
+  loading: string;
+  failed: string;
+  unavailable: string;
+  retry: string;
+  goingWell: string;
+  worthTrying: string;
+  /** A due review or an open mistake: a count, not a pattern. */
+  toDo: string;
+  IMPROVING: Claim;
+  FORGETTING: Claim;
+  TOO_FAST: Claim;
+  hintsTitle: string;
+  /** After "26 of 50". */
+  hintsVersus: (topic: string | undefined) => string;
+  hintsFrom: Count;
+  readLesson: (topic: string) => string;
+  practise: (topic: string) => string;
+  reviewTitle: (topic: string | undefined) => string;
+  reviewsReady: Count;
+  startReview: string;
+  mistakesTitle: string;
+  mistakesLeft: Count;
+  mistakesFrom: Count;
+  toMistakes: string;
+  clearTitle: string;
+  clearFrom: string;
+  fromExercises: Count;
+  of: Count;
+  /** After a count. */
+  rightFirst: string;
+  rightFirstHeading: string;
+  /** Fewer than 10 first tries. */
+  soFar: string;
+  unlockAfter: Count;
+  answers: string;
+  more: string;
+  patterns: string;
+  patternsHint: string;
+  numbers: string;
+  numbersHint: string;
+  reviews: string;
+  mistakes: string;
+  noMistakes: string;
+  mistakesNow: Count;
+  easy: string;
+  medium: string;
+  hard: string;
+  noneYet: string;
+  unlock: string;
+  unlockNumbersAt: string;
+  unlockNumbers: string;
+  unlockNumbersHint: string;
+  unlockPatternsAt: string;
+  unlockPatternsHint: string;
+  history: string;
+}
+
+const MESSAGES: Record<Locale, InsightMessages> = {
+  en: {
+    heading: 'What your answers show',
+    loading: 'Looking at your answers…',
+    failed: 'What your answers show cannot be loaded right now. Nothing is lost, and your island works as usual.',
+    unavailable: 'Your answers cannot be read right now, so there are no numbers from them. Nothing is lost.',
+    retry: 'Try again',
+    goingWell: 'Going well',
+    worthTrying: 'Worth trying',
+    toDo: 'To work on',
+    IMPROVING: {
+      title: 'You are right on the first try more often than before, in the same topics',
+      versus: (other) => `right in your later answers, ${other} % in the earlier ones`,
+      from: (n) => `From ${n} answers, compared inside the same topic and level`,
+    },
+    FORGETTING: {
+      title: 'A break of two weeks or more goes together with fewer right answers',
+      versus: (other) => `right after a break, ${other} % when you had practised within a week`,
+      from: (n) => `From ${n} answers, compared inside the same topic and level`,
+    },
+    TOO_FAST: {
+      title: 'Quick answers go together with fewer right answers',
+      versus: (other) => `right when you took less than half your usual time, ${other} % otherwise`,
+      from: (n) => `From ${n} answers, compared inside the same level`,
+    },
+    hintsTitle: 'Many of your right answers used a hint',
+    hintsVersus: (topic) => `right answers with a hint${topic ? `, most often in ${topic}` : ''}`,
+    hintsFrom: (n) => `From your ${n} latest right answers on the first try`,
+    readLesson: (topic) => `Read the lesson: ${topic}`,
+    practise: (topic) => `Practise: ${topic}`,
+    reviewTitle: (topic) => (topic ? `A good time to review: ${topic}` : 'A good time for a review'),
+    reviewsReady: (n) => (n === 1 ? 'topic is ready for review' : 'topics are ready for review'),
+    startReview: 'Start the review',
+    mistakesTitle: 'Your mistakes are good practice',
+    mistakesLeft: (n) => (n === 1 ? 'mistake left to go through' : 'mistakes left to go through'),
+    mistakesFrom: (n) => (n === 1 ? 'From 1 exercise that went wrong' : `From ${n} exercises that went wrong`),
+    toMistakes: 'Go through my mistakes',
+    clearTitle: 'No topic to review and no mistakes left',
+    clearFrom: 'When there is something to work on, it stands here.',
+    fromExercises: (n) => `From the ${n} exercises you have answered`,
+    of: (n) => `of ${n}`,
+    rightFirst: 'right on the first try',
+    rightFirstHeading: 'Right on the first try',
+    soFar: 'So far',
+    unlockAfter: (n) => (n === 1 ? 'exercises answered. 1 more, and you see your first numbers.' : `exercises answered. ${n} more, and you see your first numbers.`),
+    answers: 'Exercises answered',
+    more: 'Show more about my studies',
+    patterns: 'Patterns in your answers',
+    patternsHint: 'Only your own answers. Things that go together, not the reason why.',
+    numbers: 'Your numbers right now',
+    numbersHint: 'Plain counts from your answers.',
+    reviews: 'Reviews',
+    mistakes: 'Mistakes',
+    noMistakes: 'No mistakes in your answers.',
+    mistakesNow: (left) => `are now right, ${left} ${left === 1 ? 'is' : 'are'} left`,
+    easy: 'Easy',
+    medium: 'Medium',
+    hard: 'Hard',
+    noneYet: 'None yet',
+    unlock: 'What you unlock',
+    unlockNumbersAt: 'After 10 exercises',
+    unlockNumbers: 'Your numbers',
+    unlockNumbersHint: 'Topics to review, mistakes that are now right, and right on the first try at each level.',
+    unlockPatternsAt: 'Later',
+    unlockPatternsHint: 'What goes together with right answers for you. They appear when you have enough answers to be sure, and that takes time.',
+    history: 'Detailed history',
+  },
+  sv: {
+    heading: 'Vad dina svar visar',
+    loading: 'Tittar på dina svar…',
+    failed: 'Vad dina svar visar kan inte hämtas just nu. Inget har gått förlorat, och din ö fungerar som vanligt.',
+    unavailable: 'Dina svar kan inte läsas just nu, så det finns inga siffror från dem. Inget har gått förlorat.',
+    retry: 'Försök igen',
+    goingWell: 'Går bra',
+    worthTrying: 'Värt att pröva',
+    toDo: 'Att öva på',
+    IMPROVING: {
+      title: 'Du har rätt på första försöket oftare än förut, i samma ämnen',
+      versus: (other) => `rätt i dina senare svar, ${other} % i de tidigare`,
+      from: (n) => `Från ${n} svar, jämförda inom samma ämne och nivå`,
+    },
+    FORGETTING: {
+      title: 'Ett uppehåll på två veckor eller mer hänger ihop med färre rätta svar',
+      versus: (other) => `rätt efter ett uppehåll, ${other} % när du hade övat inom en vecka`,
+      from: (n) => `Från ${n} svar, jämförda inom samma ämne och nivå`,
+    },
+    TOO_FAST: {
+      title: 'Snabba svar hänger ihop med färre rätta svar',
+      versus: (other) => `rätt när du tog mindre än halva din vanliga tid, ${other} % annars`,
+      from: (n) => `Från ${n} svar, jämförda inom samma nivå`,
+    },
+    hintsTitle: 'I många av dina rätta svar använde du en ledtråd',
+    hintsVersus: (topic) => `rätta svar med ledtråd${topic ? `, oftast i ${topic}` : ''}`,
+    hintsFrom: (n) => `Från dina ${n} senaste rätta svar på första försöket`,
+    readLesson: (topic) => `Läs lektionen: ${topic}`,
+    practise: (topic) => `Öva: ${topic}`,
+    reviewTitle: (topic) => (topic ? `Dags att repetera: ${topic}` : 'Dags att repetera'),
+    reviewsReady: (n) => (n === 1 ? 'ämne att repetera' : 'ämnen att repetera'),
+    startReview: 'Starta repetitionen',
+    mistakesTitle: 'Dina misstag är bra övning',
+    mistakesLeft: () => 'misstag kvar att gå igenom',
+    mistakesFrom: (n) => (n === 1 ? 'Från 1 övning som blev fel' : `Från ${n} övningar som blev fel`),
+    toMistakes: 'Gå igenom mina misstag',
+    clearTitle: 'Inget ämne att repetera och inga misstag kvar',
+    clearFrom: 'När det finns något att öva på står det här.',
+    fromExercises: (n) => `Från de ${n} övningar du har svarat på`,
+    of: (n) => `av ${n}`,
+    rightFirst: 'rätt på första försöket',
+    rightFirstHeading: 'Rätt på första försöket',
+    soFar: 'Hittills',
+    unlockAfter: (n) => `övningar besvarade. ${n} till, så ser du dina första siffror.`,
+    answers: 'Besvarade övningar',
+    more: 'Visa mer om mina studier',
+    patterns: 'Mönster i dina svar',
+    patternsHint: 'Bara dina egna svar. Sådant som hänger ihop, inte varför.',
+    numbers: 'Dina siffror just nu',
+    numbersHint: 'Enkla antal från dina svar.',
+    reviews: 'Repetition',
+    mistakes: 'Misstag',
+    noMistakes: 'Inga misstag i dina svar.',
+    mistakesNow: (left) => `är nu rätt, ${left} är kvar`,
+    easy: 'Lätta',
+    medium: 'Medelsvåra',
+    hard: 'Svåra',
+    noneYet: 'Inga än',
+    unlock: 'Det här låser du upp',
+    unlockNumbersAt: 'Efter 10 övningar',
+    unlockNumbers: 'Dina siffror',
+    unlockNumbersHint: 'Ämnen att repetera, misstag som nu är rätt och rätt på första försöket på varje nivå.',
+    unlockPatternsAt: 'Senare',
+    unlockPatternsHint: 'Vad som hänger ihop med rätta svar för dig. De visas när du har tillräckligt många svar för att det ska vara säkert, och det tar tid.',
+    history: 'Detaljerad historik',
+  },
+};
+
+export const insightMessages = (locale: Locale): InsightMessages => MESSAGES[locale];
