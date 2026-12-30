@@ -81,6 +81,27 @@
       "heading": "Redo för nästa tenta?",
       "text": "Börja med en lektion i dag.",
       "button": "Börja gratis"
+    },
+    "island": {
+      "heading": "Se din matte växa",
+      "text": "Varje lektion, övning och prov bygger veckans ö. Varje ämne blir ett landmärke, och nästa vecka börjar du på en ny ö.",
+      "xp": [
+        {
+          "what": "Gör klart en lektion",
+          "points": "+10 XP"
+        },
+        {
+          "what": "Lös en övning",
+          "points": "+3 XP"
+        },
+        {
+          "what": "Klara ett prov",
+          "points": "+30 XP"
+        }
+      ],
+      "level": "Nivå {level} av {max}",
+      "progress": "Öns nivå",
+      "picture": "En liten ö med ett hus, träd, berg och gyllene landmärken formade som grafer."
     }
   },
   "legal": {
