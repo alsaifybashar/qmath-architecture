@@ -1,8 +1,11 @@
 import { notFound } from 'next/navigation';
 import 'katex/dist/katex.min.css';
 import '../../../../features/tutor/tutor.css';
+import { Pip } from '../../../../components/mascot/pip';
+import '../../../../components/shell/pip-card.css';
 import { ModuleGate } from '../../../../components/shell/module-gate';
 import { pageMetadata } from '../../../../components/shell/page-metadata';
+import { PageTop } from '../../../../components/shell/page-top';
 import { shellMessages } from '../../../../components/shell/messages';
 import { contextFrom } from '../../../../features/tutor/api';
 import { tutorMessages } from '../../../../features/tutor/messages';
@@ -18,13 +21,23 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const context = contextFrom(await searchParams);
-  const { maintenanceHeading, maintenanceBody } = shellMessages(locale);
+  const { maintenanceHeading, maintenanceBody, toCourses } = shellMessages(locale);
   const m = tutorMessages(locale);
   return (
     <>
-      <h1>{m.heading}</h1>
+      <PageTop heading={m.heading} />
       <ModuleGate module="tutor" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
-        {context ? <TutorPanel locale={locale} context={context} /> : <p>{m.noContext}</p>}
+        {context ? (
+          <TutorPanel locale={locale} context={context} />
+        ) : (
+          <div className="qm-card qm-pip-card">
+            <Pip pose="sleeping" size={96} />
+            <p>{m.noContext}</p>
+            <a className="qm-button" href={`/${locale}/courses`}>
+              {toCourses}
+            </a>
+          </div>
+        )}
       </ModuleGate>
     </>
   );

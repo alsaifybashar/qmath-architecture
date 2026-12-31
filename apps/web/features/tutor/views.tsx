@@ -3,6 +3,8 @@
 import { renderMarkdown } from '@qmath/render';
 import { QUESTION_MAX_CHARS } from '@qmath/contracts/tutor-stream';
 import { memo, useDeferredValue, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Pip } from '../../components/mascot/pip';
+import '../../components/shell/pip-card.css';
 import { useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { ask, exhausted, tutorApi, type MessageContext, type Problem } from './api';
@@ -129,53 +131,69 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
   }
 
   return (
-    <section className="qm-tutor" aria-labelledby="qm-tutor-heading">
-      <h2 id="qm-tutor-heading">{m.heading}</h2>
-      <ol className="qm-tutor-log" role="log" aria-live="polite" aria-busy={streaming} aria-relevant="additions">
-        {deferredTurns.map((turn) => (
-          <li key={turn.id}>
-            <p className="qm-tutor-question">
-              <strong>{m.you}:</strong> {turn.question}
-            </p>
-            <strong>{m.tutor}:</strong>
-            <Answer text={turn.answer} />
-          </li>
-        ))}
-      </ol>
-      <p role="status" className="qm-tutor-status">
-        {streaming ? m.answering : turns.length > 0 ? m.answered : ''}
-      </p>
-      {degraded ? <p className="qm-notice">{m.degraded}</p> : null}
-      {notice ? (
-        <p role="status" className="qm-notice">
-          {notice.text}
-          {notice.problem?.code === 'TIER_REQUIRED' && billing ? (
-            <>
-              {' '}
-              <a href={`/${locale}/pricing`}>{m.seePlans}</a>
-            </>
-          ) : null}
+    <section className="qm-columns qm-tutor" aria-labelledby="qm-tutor-heading">
+      <div className="qm-card qm-tutor-talk">
+        <h2 id="qm-tutor-heading">{m.heading}</h2>
+        {deferredTurns.length === 0 ? (
+          <div className="qm-pip-card">
+            <Pip pose="wave" size={96} />
+            <p>{m.empty}</p>
+          </div>
+        ) : null}
+        <div className="qm-tutor-log" role="log" aria-live="polite" aria-busy={streaming} aria-relevant="additions">
+          {deferredTurns.map((turn) => (
+            <div key={turn.id}>
+              <p className="qm-tutor-question">
+                <strong>{m.you}:</strong> {turn.question}
+              </p>
+              <strong>{m.tutor}:</strong>
+              <Answer text={turn.answer} />
+            </div>
+          ))}
+        </div>
+        <p role="status" className="qm-tutor-status">
+          {streaming ? m.answering : turns.length > 0 ? m.answered : ''}
         </p>
-      ) : null}
-      <form className="qm-tutor-form" onSubmit={(e) => void submit(e)}>
-        <label htmlFor="qm-tutor-question">{m.questionLabel}</label>
-        <textarea
-          id="qm-tutor-question"
-          rows={3}
-          maxLength={QUESTION_MAX_CHARS}
-          aria-describedby="qm-tutor-hint"
-          value={draft}
-          disabled={locked}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        <span id="qm-tutor-hint" className="qm-tutor-hint">
-          {m.questionHint} {remaining === undefined ? '' : m.remaining(remaining)}
-        </span>
-        <button type="submit" disabled={streaming || locked || draft.trim() === ''}>
-          {m.ask}
-        </button>
-      </form>
+      </div>
+      <div className="qm-card qm-tutor-ask">
+        {degraded ? (
+          <div className="qm-notice">
+            <p>{m.degraded}</p>
+          </div>
+        ) : null}
+        {notice ? (
+          <div role="status" className="qm-notice">
+            <p>
+              {notice.text}
+              {notice.problem?.code === 'TIER_REQUIRED' && billing ? (
+                <>
+                  {' '}
+                  <a href={`/${locale}/pricing`}>{m.seePlans}</a>
+                </>
+              ) : null}
+            </p>
+          </div>
+        ) : null}
+        <form className="qm-tutor-form" onSubmit={(e) => void submit(e)}>
+          <label htmlFor="qm-tutor-question">{m.questionLabel}</label>
+          <textarea
+            id="qm-tutor-question"
+            rows={3}
+            maxLength={QUESTION_MAX_CHARS}
+            aria-describedby="qm-tutor-hint"
+            value={draft}
+            disabled={locked}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          <span id="qm-tutor-hint" className="qm-tutor-hint">
+            {m.questionHint} {remaining === undefined ? '' : m.remaining(remaining)}
+          </span>
+          <button type="submit" disabled={streaming || locked || draft.trim() === ''}>
+            {m.ask}
+          </button>
+        </form>
+      </div>
     </section>
   );
 }

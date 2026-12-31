@@ -39,6 +39,7 @@
 
 .qm-bookmark {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: var(--qm-space-2);
   align-items: center;
 }
@@ -59,26 +60,46 @@
   fill: currentcolor;
 }
 
+/* An open editor does not stretch the card beside it. */
 .qm-note-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
+  align-items: start;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Without a neighbour: the whole row, with the note on the left and what to do with it on the right. */
+@media (min-width: 60rem) {
+  .qm-note-list > :last-child:nth-child(odd) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--qm-space-6);
+  }
 }
 
 .qm-note-list h2 {
   overflow-wrap: anywhere;
 }
 
-.qm-note-list h2 + p {
+.qm-note-list h2 a {
+  padding-block: var(--qm-space-3);
+}
+
+.qm-note-list h2 + p:not(.qm-note-text) {
   color: var(--qm-muted);
+}
+
+/* Room for the longest word at 200% text on a phone. */
+.qm-note-list button {
+  padding-inline: min(var(--qm-space-6), 4.5vw);
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .qm-note-list summary {
   width: fit-content;
-  padding-block: 0.625rem;
+  padding-block: var(--qm-space-3);
   cursor: pointer;
 }
 
@@ -94,10 +115,7 @@
   background: var(--qm-hairline);
 }
 
-/* No glass in glass. */
+/* No card in a card. */
 .qm-note-list .qm-card .qm-card {
   border: 0;
-  background: none;
-  box-shadow: none;
-  backdrop-filter: none;
 }

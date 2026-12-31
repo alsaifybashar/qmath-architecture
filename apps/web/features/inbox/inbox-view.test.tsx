@@ -53,6 +53,13 @@ describe('the inbox', () => {
     vi.unstubAllGlobals();
   });
 
+  it('reads a row from left to right: the text, the date, "Open", "Mark as read"', async () => {
+    pages = { '': { items: [{ ...row(1), link: '/planner' }, row(2, true)] } };
+    await show();
+    const parts = rows().map((r) => [...r.querySelectorAll('h2, h2 + p, time, a, button')].map((e) => (e.localName === 'time' ? 'time' : e.textContent?.trim())));
+    expect(parts).toEqual([[`${m.unread} Title 1`, 'Text', 'time', m.open, m.markRead], ['Title 2', 'Text', 'time']]);
+  });
+
   it('marks one as read, says so, and keeps the focus in its row', async () => {
     await show();
     await click(m.markRead);
