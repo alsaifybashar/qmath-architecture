@@ -52,7 +52,10 @@ describe('a comma', () => {
     ['\\log\\left(\\left(1{,}5\\right)\\right)', 'log((1.5))'],
   ])('in %s is a decimal comma', (latex, text) => expect(toAnswer({ type: 'symbolic' }, { text: textOf(latex) })).toBe(toAnswer({ type: 'symbolic' }, { text })));
 
-  it('at the end waits for its digits', () => expect(textOf('2{,}')).toContain('□'));
+  it.each(['2{,}', '2.', '\\frac{2.}{x}', '2.+x'])('or a point in %s waits for its digits', (latex) => {
+    expect(notSavedReason({ type: 'symbolic' }, { text: textOf(latex) }, false, false)).toBe('halfTyped');
+  });
+  it('or a point before its digits does not', () => expect([textOf('.5'), textOf('\\ln\\left(2.5\\right)')]).toEqual(['.5', 'ln(2.5)']));
 });
 
 describe('a draft in the visual editor', () => {

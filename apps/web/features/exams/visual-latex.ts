@@ -7,8 +7,9 @@ import { toGraderText } from './typed-maths';
  */
 function commas(latex: string): string {
   const inLog = [false];
-  return latex.replace(/(?:\\(?:log|ln)(?:\^(?:\d|\{\d+\}))?\s*)?(?:\\left\s*)?\(|(?:\\right\s*)?\)|\{,\}|[{}]/g, (token, at: number) => {
-    // "2," waits for its digits.
+  return latex.replace(/(?:\\(?:log|ln)(?:\^(?:\d|\{\d+\}))?\s*)?(?:\\left\s*)?\(|(?:\\right\s*)?\)|\{,\}|\.(?!\d)|[{}]/g, (token, at: number) => {
+    // "2," and "2." wait for their digits.
+    if (token === '.') return `.${EMPTY_PLACE}`;
     if (token === '{,}') return inLog.at(-1) ? ',' : /^\d/.test(latex.slice(at + 3)) ? '.' : `.${EMPTY_PLACE}`;
     if (/[({]$/.test(token)) inLog.push(/^\\l[on]/.test(token));
     else inLog.pop();

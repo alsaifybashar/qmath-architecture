@@ -455,6 +455,23 @@ test.describe('the visual editor, as a choice beside the text field', () => {
     await expect.poll(shown).toBe('x^2+1');
   });
 
+  test('has a point for a decimal in ln, on the Swedish keys', async () => {
+    const on = await phone.newPage();
+    await on.goto(`/sv/courses/${COURSE}/lessons/${NEXT_LESSON}`);
+    const question = symbolic(on, TEXT.sv);
+    await see(question.getByRole('button', { name: /Öppna den visuella|Skriv som text/ })).toBeVisible();
+    await on.evaluate(() => localStorage.removeItem('qm:visual-editor'));
+    await on.reload();
+    await question.getByRole('button', { name: TEXT.sv.open }).tap();
+    await expect(editor(question)).toBeFocused();
+    await on.keyboard.press('ControlOrMeta+A');
+    await on.keyboard.press('Backspace');
+    const tap = (name: string) => keyboard(on).locator('.MLK__layer.is-visible').getByText(name, { exact: true }).first().tap();
+    for (const name of ['sin', 'ln', '123', '2', 'sin', '.', '123', '5']) await tap(name);
+    await see.poll(() => on.evaluate(() => JSON.stringify(localStorage))).toContain('ln(2.5)');
+    await on.close();
+  });
+
   test('is locked when it finishes loading after the time is up', async () => {
     const w = TEXT.en;
     await page.goto(`/en/courses/${COURSE}/lessons/${NEXT_LESSON}`);

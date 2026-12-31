@@ -27,7 +27,7 @@ const WORDS = {
   sv: { comma: ',', toggle: 'Visa eller dölj tangentbordet', fraction: 'Bråk', power: 'Upphöjt till', root: 'Kvadratroten ur', size: 'Absolutbelopp |x|', left: 'Vänster', right: 'Höger', back: 'Radera' },
 };
 
-/** Only what the grader reads. The arrows are on each page: they lead out of a fraction or a power. A tooltip is only the name for a screen reader. */
+/** Only what the grader reads. The point is beside ln, where a decimal comma is unclear. The arrows are on each page: they lead out of a fraction or a power. A tooltip is only the name for a screen reader. */
 function layouts(w: (typeof WORDS)['en']): VirtualKeyboardLayout[] {
   const [left, right, back] = [{ label: '[left]', tooltip: w.left }, { label: '[right]', tooltip: w.right }, { label: '[backspace]', tooltip: w.back }];
   const page = (label: string, rows: (string | Partial<VirtualKeyboardKeycap>)[][]) => ({ label, displayEditToolbar: false, rows });
@@ -38,7 +38,7 @@ function layouts(w: (typeof WORDS)['en']): VirtualKeyboardLayout[] {
       [press('('), press(')'), key('1'), key('2'), key('3'), key('-', '−'), { ...key('\\sqrt{#0}', '√'), tooltip: w.root }],
       [left, right, key('0'), press(w.comma), key('C'), key('+'), { ...key('\\left|#0\\right|', '|x|'), tooltip: w.size }],
     ]),
-    page('sin', [['sin', 'cos', 'tan', 'cot'].map(call), ['arcsin', 'arccos', 'arctan', 'ln'].map(call), ['sinh', 'cosh', 'tanh', 'lg'].map(call), [left, right, key('x'), back]]),
+    page('sin', [['sin', 'cos', 'tan', 'cot'].map(call), ['arcsin', 'arccos', 'arctan', 'ln'].map(call), ['sinh', 'cosh', 'tanh', 'lg'].map(call), [left, right, key('x'), press('.'), back]]),
     page('abc', [...['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((row) => [...row].map((letter) => key(letter))), [left, right, ...[...'ABCDK'].map((letter) => key(letter)), back]]),
   ];
 }
@@ -207,7 +207,11 @@ export function VisualField({ id, label, text, onText, invalid, description, onR
     if (own.current !== undefined) field.resetUndo();
     if (latex !== undefined) field.setValue(latex, { silenceNotifications: true });
     drawn.current = field.value;
-    if (latex === undefined || !shows(field.value, text)) return onRefuse();
+    if (latex === undefined || !shows(field.value, text)) {
+      // What the field shows now is not the draft before.
+      own.current = undefined;
+      return onRefuse();
+    }
     own.current = text;
   }, [text]);
 
