@@ -181,9 +181,10 @@ fieldset {
   border-radius: var(--qm-radius);
 }
 
-/* Chunky buttons: a solid face on a 4px edge that flattens when pressed. A plain <button> is the quiet one. */
+/* Chunky buttons: a solid face on a 4px edge that flattens when pressed. A plain <button> is the second choice. */
 button,
-.qm-button {
+.qm-button,
+.qm-button-quiet {
   min-height: 3rem;
   padding: var(--qm-space-2) var(--qm-space-6);
   border: 2px solid var(--qm-hairline);
@@ -223,7 +224,8 @@ button[type='submit']:hover:where(:not(:disabled, [aria-disabled='true'])),
   filter: brightness(1.06);
 }
 
-.qm-button {
+.qm-button,
+.qm-button-quiet {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -253,11 +255,58 @@ button[aria-disabled='true'] {
   cursor: not-allowed;
 }
 
+/* For a link or a button beside the main one: no edge, and it does not move when it is pressed. */
+.qm-button-quiet,
+.qm-button-quiet:is(:active, :disabled, [aria-disabled='true']) {
+  min-height: 2.75rem;
+  padding-inline: var(--qm-space-3);
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  transform: none;
+}
+
+.qm-button-quiet:hover:where(:not(:disabled, [aria-disabled='true'])) {
+  background: var(--qm-surface);
+}
+
 .qm-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--qm-space-2) var(--qm-space-4);
   align-items: center;
+}
+
+/* Its words, not its invisible edge, stand in line with the text around it, on whichever row it lands. The wider gap keeps it clear of a button with a face. */
+.qm-actions > .qm-button-quiet {
+  margin-inline: calc(-2px - var(--qm-space-3));
+}
+
+.qm-actions:has(> .qm-button-quiet) {
+  column-gap: 1.75rem;
+}
+
+/* The way back, above the h1. */
+.qm-back {
+  margin: 0 0 var(--qm-space-3);
+}
+
+.qm-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-muted);
+}
+
+/* From PageTop. Two classes, because lessons.css has its own `.qm-back`. */
+.qm-back.qm-page-back a {
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+.qm-back.qm-page-back a:hover {
+  color: var(--qm-text);
+  text-decoration-thickness: 2px;
 }
 
 .qm-card {
@@ -273,12 +322,14 @@ button[aria-disabled='true'] {
 }
 
 .qm-card > :first-child,
-.qm-notice > :first-child {
+.qm-notice > :first-child,
+.qm-columns > * > :first-child {
   margin-top: 0;
 }
 
 .qm-card > :last-child,
-.qm-notice > :last-child {
+.qm-notice > :last-child,
+.qm-columns > * > :last-child {
   margin-bottom: 0;
 }
 
@@ -286,6 +337,23 @@ button[aria-disabled='true'] {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
   gap: var(--qm-space-6);
+}
+
+/* Two equal halves on a wide screen: for cards on a page, or for the two parts of one card. */
+.qm-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-6);
+}
+
+.qm-columns > .qm-notice {
+  align-self: start;
+}
+
+@media (min-width: 60rem) {
+  .qm-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .qm-site-header {

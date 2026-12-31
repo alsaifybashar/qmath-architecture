@@ -5,7 +5,6 @@ export interface ArchiveMessages {
   mapLoading: string;
   mapFailed: string;
   mapEmpty: string;
-  toIsland: string;
   map: string;
   noMap: string;
   weeks: string;
@@ -29,6 +28,7 @@ export interface ArchiveMessages {
   next: string;
   finishedStep: string;
   finished: string;
+  level: string;
   scene: string;
   noScene: string;
   didStep: string;
@@ -57,7 +57,6 @@ const MESSAGES: Record<Locale, ArchiveMessages> = {
     mapLoading: 'Loading your islands…',
     mapFailed: 'Your islands cannot be shown right now. They are safe, and the rest of the site works as usual.',
     mapEmpty: 'You have no finished islands yet. The island of a week comes here when the week is over.',
-    toIsland: 'To the island of this week',
     map: 'Your finished islands in 3D, the newest on the right. The left and right arrow keys move the map. The list has the same islands with links.',
     noMap: 'The 3D map cannot be shown in this browser. The list has the same islands.',
     weeks: 'Finished weeks',
@@ -80,6 +79,7 @@ const MESSAGES: Record<Locale, ArchiveMessages> = {
     back: 'Back',
     next: 'Next',
     finishedStep: 'Your island is finished',
+    level: 'Level',
     finished: 'It now has its place on your map, and you can visit it whenever you like.',
     scene: 'Your finished island in 3D. Arrow keys turn it, plus and minus zoom. The next step lists your topics of the week.',
     noScene: 'The 3D island cannot be shown in this browser. The next step lists what you did.',
@@ -110,7 +110,6 @@ const MESSAGES: Record<Locale, ArchiveMessages> = {
     mapLoading: 'Laddar dina öar…',
     mapFailed: 'Dina öar kan inte visas just nu. De är sparade och resten av sidan fungerar som vanligt.',
     mapEmpty: 'Du har inga färdiga öar än. Veckans ö kommer hit när veckan är slut.',
-    toIsland: 'Till veckans ö',
     map: 'Dina färdiga öar i 3D, den nyaste till höger. Vänster och höger piltangent flyttar kartan. Listan har samma öar med länkar.',
     noMap: '3D-kartan kan inte visas i den här webbläsaren. Listan har samma öar.',
     weeks: 'Färdiga veckor',
@@ -133,6 +132,7 @@ const MESSAGES: Record<Locale, ArchiveMessages> = {
     back: 'Tillbaka',
     next: 'Nästa',
     finishedStep: 'Din ö är färdig',
+    level: 'Nivå',
     finished: 'Nu har den sin plats på din karta och du kan besöka den när du vill.',
     scene: 'Din färdiga ö i 3D. Piltangenterna vrider den, plus och minus zoomar. Nästa steg listar veckans ämnen.',
     noScene: '3D-ön kan inte visas i den här webbläsaren. Nästa steg listar vad du gjorde.',

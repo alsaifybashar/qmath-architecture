@@ -1,9 +1,13 @@
 .qm-map,
-.qm-map-sea {
+.qm-week {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-6);
-  align-content: start;
-  min-width: 0;
+}
+
+/* Beside the middle of Pip. */
+.qm-island-next > p {
+  margin: 0;
 }
 
 .qm-map-labels span {
@@ -26,28 +30,52 @@
   cursor: pointer;
 }
 
-.qm-map-sea > p {
-  margin: 0;
-}
-
 /* Below the newest island, where the sea ends. */
 .qm-map .qm-island-tools {
   top: auto;
   bottom: var(--qm-space-4);
 }
 
-.qm-review {
-  display: grid;
-  gap: var(--qm-space-6);
-  max-width: 48rem;
+/* The words stand beside the middle of the picture. */
+.qm-week .qm-columns:has(.qm-island-scene) > :last-child {
+  align-self: center;
 }
 
-.qm-review .qm-card,
-.qm-review nav {
+.qm-week .qm-week-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* One under the other and larger than on the progress page: they stand beside a picture. */
+.qm-week-totals {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.qm-week-totals dd {
+  font-size: clamp(1.75rem, 4vw, 3.5rem);
+}
+
+/* Equal, so that two lists beside each other start on one line. */
+.qm-week :is(h2, h3) {
+  margin-bottom: var(--qm-space-4);
+}
+
+.qm-week .qm-island-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Keeps a name of two lines clear of the lines around it. */
+.qm-week .qm-island-list li {
+  padding-block: var(--qm-space-1);
+}
+
+/* A long Swedish word breaks inside the card. */
+.qm-week .qm-island-list strong {
   min-width: 0;
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 
-.qm-review ol {
+.qm-week ol {
   display: flex;
   gap: var(--qm-space-3);
   margin: 0;
@@ -55,24 +83,24 @@
   list-style: none;
 }
 
-.qm-review nav button {
+.qm-week nav button {
   width: 2.875rem;
   padding: 0;
 }
 
-.qm-review nav button[aria-current='step'] {
+.qm-week nav button[aria-current='step'] {
   border-color: var(--qm-primary);
   background: var(--qm-primary);
   color: var(--qm-primary-text);
 }
 
-.qm-review h2:focus {
+.qm-week h2:focus {
   outline: none;
 }
 
 /* The system colours leave out backgrounds and shadows. */
 @media (forced-colors: active) {
-  .qm-review nav button[aria-current='step'] {
+  .qm-week nav button[aria-current='step'] {
     border-color: Highlight;
     background: Highlight;
     color: HighlightText;
@@ -87,18 +115,21 @@
   }
 }
 
-/* The sea as wide as the page, and the weeks below it in columns. */
+/* The weeks or topics fill the row, however few they are. */
+.qm-map .qm-island-list,
+.qm-week .qm-week-repeat {
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  column-gap: var(--qm-space-6);
+}
+
+.qm-map .qm-island-list li:first-child,
+.qm-week .qm-week-repeat li:first-child {
+  border-top: 2px solid var(--qm-hairline);
+}
+
+/* The sea as wide as the page. */
 @media (min-width: 60rem) {
   .qm-map :is(.qm-island-hold, .qm-island-stage) {
     aspect-ratio: 2;
-  }
-
-  .qm-map .qm-island-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: var(--qm-space-6);
-  }
-
-  .qm-map .qm-island-list li:first-child {
-    border-top: 2px solid var(--qm-hairline);
   }
 }
