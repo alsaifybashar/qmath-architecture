@@ -26,7 +26,7 @@ const show = (raw: { type: string } & Record<string, unknown>, locale: RenderLoc
   const parsed = parseWidget(raw);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed));
   const html = renderToStaticMarkup(createElement(COMPONENTS[raw.type] as (typeof COMPONENTS)[string], { widget: parsed.widget, locale }));
-  const heard = html.replace(/<span aria-hidden="true">[^<]*<\/span>/g, '');
+  const heard = html.replace(/<span aria-hidden="true"[^>]*>[^<]*<\/span>/g, '');
   return {
     html,
     seen: html.replace(/<span class="qm-widget-said">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, ''),
@@ -807,6 +807,8 @@ describe('the figures for linear algebra as they are drawn', () => {
     expect(html).toContain('role="slider" tabindex="0" aria-label="Vektorn v"');
     expect(values[0]).toBe('v = (2; 0,5)');
     expect(values).toHaveLength(5);
+    // Of 424 units: 212 + 72 from the left, 212 - 18 from the top.
+    expect(html).toMatch(/style="left:66\.98[^;]*%;top:45\.75[^"]*%"/);
     const { html: line } = show({ type: 'projection', vector: [1, 3], onto: [[3, 1]] });
     expect(count(line, 'qm-widget-handle')).toBe(2);
   });
@@ -833,6 +835,91 @@ describe('the figures for linear algebra as they are drawn', () => {
       { type: 'fourier', values: [0, 0] },
     ])
       for (const locale of ['en', 'sv'] as const) expect(show(widget, locale).html).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  /** The points of an arrow with this class, solid or dashed, as plane coordinates for a picture of ±5. */
+  const arrows = (html: string, className: string, isDashed = false) =>
+    [...html.matchAll(/<g stroke-width="([\d.]+)"(?: class="([^"]*)")?><path d="M(\S+) (\S+)L(\S+) (\S+)"/g)]
+      .filter((m) => (m[2] ?? '') === className && (m[1] === '2') === isDashed)
+      .map((m) => m.slice(3, 7).map((n, i) => Math.round(((i % 2 ? -1 : 1) * Number(n) * 50) / 180) / 10 + 0));
+  /** Where the names stand. */
+  const nameAt = (html: string, name: string) => {
+    const [, x, y] = new RegExp(`<text x="([^"]*)" y="([^"]*)"[^>]*>${name}</text>`).exec(html) ?? [];
+    return [Number(x) / 36, -Number(y) / 36] as const;
+  };
+
+  it('an eigen figure: v and Av where they belong, the shorter one on top', () => {
+    const { html } = show({ type: 'eigen', matrix: [[1, 2], [0, -1]], vector: [1, 0.5] });
+    expect(arrows(html, 'qm-widget-vector')).toEqual([[0, 0, 1, 0.5]]);
+    expect(arrows(html, 'qm-widget-mark', true)).toEqual([[0, 0, 2, -0.5]]);
+    const order = (value: number) => {
+      const found = show({ type: 'eigen', matrix: [[value, 0], [0, 3]], vector: [2, 0] }).html;
+      return found.indexOf('stroke-width="2.5" class="qm-widget-vector"') < found.indexOf('stroke-width="2.5" class="qm-widget-shape"');
+    };
+    expect([order(0.5), order(2)]).toEqual([true, false]);
+  });
+
+  it('a combination: s is av + bw, over the grid of v and w', () => {
+    const { html } = show({ type: 'combination', vectors: [[2, 1], [0, 2]], weights: [-1, 2] });
+    expect(arrows(html, 'qm-widget-shape')).toEqual([[0, 0, -2, 3]]);
+    expect(arrows(html, 'qm-widget-vector', true)).toEqual([[0, 0, -2, -1]]);
+    expect(arrows(html, 'qm-widget-mark', true)).toEqual([[-2, -1, -2, 3]]);
+    for (const name of ['v', 'w', 's', 'av', 'bw']) expect(html).toContain(`>${name}</text>`);
+    expect(show({ type: 'combination', vectors: [[2, 1], [0, 0]] }).html).not.toContain('>bw<');
+  });
+
+  it('a transform: the grid follows the images of both base vectors', () => {
+    const { html } = show({ type: 'transform', matrix: [[2, 0], [1, 1]], vectors: [[1, 2]] });
+    const lines = [...html.matchAll(/<polyline points="([^"]*)"/g)].map((m) => (m[1] ?? '').split(/[ ,]/).map(Number)).map(([x = 0, y = 0, u = 0, v = 0]) => [u - x, y - v] as const);
+    const slopes = lines.map(([x, y]) => (Math.abs(x) < 1e-6 ? 'up' : (y / x).toFixed(3)));
+    expect([slopes.filter((s) => s === 'up').length, slopes.filter((s) => s === '0.500').length, slopes.length]).toEqual([41, 41, 82]);
+    expect(arrows(html, '')).toEqual([[0, 0, 2, 1], [0, 0, 0, 1]]);
+    expect(arrows(html, 'qm-widget-vector')).toEqual([[0, 0, 1, 2]]);
+    expect(arrows(html, 'qm-widget-mark', true)).toEqual([[0, 0, 2, 3]]);
+  });
+
+  it('a projection: p at its place with its name, the shorter arrow on top', () => {
+    const { html } = show({ type: 'projection', vector: [1, 3], onto: [[3, 1]] });
+    expect(arrows(html, 'qm-widget-shape')).toEqual([[0, 0, 1.8, 0.6]]);
+    expect(arrows(html, '', true)).toEqual([[1.8, 0.6, 1, 3]]);
+    const [x, y] = nameAt(html, 'p');
+    expect(Math.hypot(x - 1.8, y - 0.6)).toBeLessThan(1);
+    const pLast = (onto: number[]) => {
+      const found = show({ type: 'projection', vector: [1, 3], onto: [onto] }).html;
+      return found.indexOf('stroke-width="2.5" class="qm-widget-mark"') < found.indexOf('stroke-width="2.5" class="qm-widget-shape"');
+    };
+    expect([pLast([3, 1]), pLast([1, 0.5])]).toEqual([true, false]);
+  });
+
+  it('a Fourier sum: the terms asked for, numbered from 0, with room for the curve', () => {
+    const { html, seen } = show({ type: 'fourier', values: [1, 2, 6], terms: 2 });
+    expect(seen).toContain('Sum of cosine terms: 2 of 3');
+    expect(seen).toContain('F₀ = 3, F₁ = -2.887');
+    expect(seen).not.toContain('F₂');
+    expect(html).toContain('\\sum_{j=0}^{1} F_j \\cos\\frac{(2k+1)j\\pi}{6}');
+    const heights = (terms: number, values = [1, 2, 6]) => {
+      const curve = / d="([^"]*)"[^>]*class="qm-widget-curve"/.exec(show({ type: 'fourier', values, terms }).html)?.[1] ?? '';
+      return curve.split(/[ML]/).slice(1).map((p) => Number(p.split(' ')[1]));
+    };
+    expect(new Set(heights(1)).size).toBe(1);
+    // With two terms the curve falls from one end to the other; the third bends it.
+    const isRising = (ys: number[]) => ys.every((y, i) => i === 0 || y <= (ys[i - 1] ?? 0));
+    expect([isRising(heights(2)), isRising(heights(3))]).toEqual([true, false]);
+    const wild = heights(16, [-1.1, -5, -8.4, 1.6, -0.8, -5, -2.2, 0.2, -1.5, -5.6, 3.5, -10, 7.1, -3, -5.7, 1.6]);
+    expect([Math.min(...wild) > 0, Math.max(...wild) < 360]).toEqual([true, true]);
+  });
+
+  it('tell above the picture what it shows, once', () => {
+    const goal = 'Move v until v and Av lie on the same line';
+    const { seen, label } = show(EIGEN);
+    expect(seen).toMatch(/^The matrix A turns the vector v into Av\. Move v until/);
+    expect(label).not.toContain('turns the vector');
+    expect(show({ ...EIGEN, fixedVectors: true }).seen).not.toContain(goal);
+    for (const [widget, text] of [[{ type: 'transform', matrix: [[1, 0], [0, 1]] }, 'Den streckade kvadraten'], [{ type: 'combination', vectors: [[1, 0], [0, 1]] }, 'Vektorerna v och w'], [{ type: 'projection', vector: [1, 0], onto: [[0, 1]] }, 'Vektorn b och'], [{ type: 'fourier', values: [1, 2, 3] }, 'Summa av cosinustermer: 1 av 3']] as const) {
+      const shown = show(widget, 'sv');
+      expect(count(shown.seen, text)).toBe(1);
+      expect(shown.label).not.toContain(text);
+    }
   });
 
   it('a transform tells the change of area, and a matrix looks as before', () => {

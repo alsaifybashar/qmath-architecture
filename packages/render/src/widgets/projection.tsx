@@ -7,7 +7,7 @@ import type { Pair } from './compute.js';
 import { describeProjection } from './describe.js';
 import { openView, project, seenFrom } from './linear.js';
 import { Caption } from './caption.js';
-import { Arrow, Lines, Plane } from './plane.js';
+import { Lines, Plane, type ArrowShape } from './plane.js';
 import { LINE, Slider, StepSlider, Values } from './plot.js';
 import { useRun } from './use-run.js';
 
@@ -23,8 +23,7 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
   const { range, fixedVectors } = widget;
   const isSpace = b.length === 3;
   const { basis, p, rest } = project(b, onto);
-  const said = describeProjection(b, onto, locale, sayNumber);
-  const label = `${m.projectionOf[basis.length === 2 ? 'plane' : 'line']} ${said}`;
+  const said = describeProjection(b, onto, range, locale, sayNumber);
   const names = onto.length === 1 ? ['a'] : ['a₁', 'a₂'];
   const height = Math.hypot(...rest);
   const flat = Math.hypot(...p);
@@ -41,19 +40,16 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
           <Lines segments={[[-4, 4].map((far) => to((basis[0] ?? []).map((n) => far * range * n))) as [Pair, Pair]]} svg={svg} />
         </g>
       ) : null}
-      {onto.map((a, i) => (
-        <Arrow key={i} to={to(a)} svg={svg} className="qm-widget-mark" />
-      ))}
-      <Arrow from={to(p)} to={to(b)} svg={svg} isDashed />
       <polyline points={corner.map((v) => svg(to(v)).join(',')).join(' ')} {...LINE} />
-      <Arrow to={to(p)} svg={svg} className="qm-widget-shape" />
-      <Arrow to={to(b)} svg={svg} className="qm-widget-vector" />
     </>
   );
-  const tips = (to: (v: Vector) => Pair) => [
-    { name: 'b', at: to(b), className: 'qm-widget-vector' },
-    { name: 'p', at: to(p), className: 'qm-widget-shape' },
-    ...onto.map((a, i) => ({ name: names[i] ?? '', at: to(a), className: 'qm-widget-mark' })),
+  const arrows = (to: (v: Vector) => Pair): ArrowShape[] => [
+    { from: to(p), to: to(b), isDashed: true },
+    // The shorter of two arrows on one line lies on top, so that both are seen.
+    ...[{ name: 'p', v: p, className: 'qm-widget-shape' }, ...onto.map((a, i) => ({ name: names[i] ?? '', v: a, className: 'qm-widget-mark' }))]
+      .sort((one, other) => Math.hypot(...other.v) - Math.hypot(...one.v))
+      .map(({ name, v, className }) => ({ name, to: to(v), className })),
+    { name: 'b', to: to(b), className: 'qm-widget-vector' },
   ];
   const flatPoint = ([x = 0, y = 0]: Vector): Pair => [x, y];
   const spacePoint = (v: Vector) => seenFrom(v, degrees);
@@ -62,14 +58,15 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
   const sheet = basis.length < 2 ? [] : [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([s = 0, t = 0]) => q.map((n, i) => range * (s * n + t * (r[i] ?? 0))));
   return (
     <figure className="qm-widget">
+      <p>{m.projectionOf[basis.length === 2 ? 'plane' : 'line']}</p>
       {isSpace ? (
         <>
           <Plane
-            extent={1.6 * range}
+            extent={1.65 * range}
             grid={0}
             locale={locale}
-            label={label}
-            tips={[...tips(spacePoint), ...axes.map((axis, i) => ({ name: 'xyz'.charAt(i), at: spacePoint(axis) }))]}
+            label={said}
+            arrows={[...arrows(spacePoint), ...axes.map((axis, i) => ({ name: 'xyz'.charAt(i), from: spacePoint(axis), to: spacePoint(axis) }))]}
           >
             {(svg) => (
               <>
@@ -81,15 +78,16 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
               </>
             )}
           </Plane>
-          <StepSlider name={m.rotate} text={`${degrees}°`} min={0} max={359} step={1} value={degrees} onChange={(value) => (stop(), setDegrees(value))} />
           <p className="qm-widget-control">
             <button
               type="button"
+              className="qm-button"
               onClick={() => (isRunning ? stop() : start((done) => setDegrees(Math.round(degrees + 360 * done) % 360), () => setDegrees((degrees + 15) % 360)))}
             >
               {isRunning ? m.pause : m.turnPicture}
             </button>
           </p>
+          <StepSlider name={m.rotate} text={`${degrees}°`} min={0} max={359} step={1} value={degrees} onChange={(value) => (stop(), setDegrees(value))} />
           {fixedVectors
             ? null
             : b.map((n, i) => <Slider key={i} name={`b${'₁₂₃'.charAt(i)}`} locale={locale} min={-range} max={range} value={n} onChange={(value) => setB(b.map((old, j) => (i === j ? value : old)))} />)}
@@ -98,14 +96,14 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
         <Plane
           extent={range}
           locale={locale}
-          label={label}
-          tips={tips(flatPoint)}
+          label={said}
+          arrows={arrows(flatPoint)}
           handles={fixedVectors ? [] : [{ name: 'b', at: flatPoint(b), onMove: setB }, { name: 'a', at: flatPoint(onto[0] ?? []), onMove: (to) => setOnto([to]) }]}
         >
           {(svg) => drawing(flatPoint, svg)}
         </Plane>
       )}
-      <Values seen={describeProjection(b, onto, locale, formatNumber)} said={said} />
+      <Values seen={describeProjection(b, onto, range, locale, formatNumber)} said={said} />
       <Caption text={widget.caption} />
     </figure>
   );

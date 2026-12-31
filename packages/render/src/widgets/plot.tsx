@@ -48,12 +48,30 @@ export function Said({ seen, said }: { seen: string; said: string }) {
   );
 }
 
-/** The values under a widget, announced when they change, but not while they run. */
-export const Values = ({ isQuiet = false, ...texts }: { seen: string; said: string; isQuiet?: boolean }) => (
-  <output className="qm-widget-values" aria-live={isQuiet ? 'off' : undefined}>
+/** The values under a widget, announced when they change. */
+export const Values = (texts: { seen: string; said: string }) => (
+  <output className="qm-widget-values">
     <Said {...texts} />
   </output>
 );
+
+/**
+ * `Values` with its first line as the answer to what the student tries, marked when it is found. The two texts always stand
+ * apart, so that `said` can wait while `seen` runs.
+ */
+export function Verdict({ seen, said, isFound }: { seen: string; said: string; isFound: boolean }) {
+  const [verdict = '', ...rest] = seen.split('\n');
+  return (
+    <output className="qm-widget-values">
+      <span aria-hidden="true" className={`qm-widget-verdict ${isFound ? 'qm-widget-shape' : ''}`}>
+        {isFound ? '✓ ' : ''}
+        {verdict}
+      </span>
+      <span aria-hidden="true">{rest.join('\n')}</span>
+      <span className="qm-widget-said">{said}</span>
+    </output>
+  );
+}
 
 /** The part of the plane that the picture shows. */
 export function Range({ x, y, locale }: { x: readonly number[]; y: readonly number[]; locale: RenderLocale }) {

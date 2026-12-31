@@ -131,18 +131,25 @@
   color: var(--qm-link);
 }
 
+.qm-widget-verdict {
+  display: block;
+  font-weight: 700;
+}
+
+/* No scroll anchor: else the browser scrolls the page to follow a vector that moves. */
 .qm-widget-stage {
+  overflow-anchor: none;
   position: relative;
   max-width: 30rem;
   margin-inline: auto;
 }
 
-/* 44 px for the finger, with a smaller ring to look at. Only here a swipe moves the vector and not the page. */
+/* 44 px for the finger, with a smaller ring to look at, also when the text is larger. Only here a swipe moves the vector and not the page. */
 .qm-widget-handle {
   position: absolute;
   display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   cursor: grab;
   place-items: center;
@@ -152,12 +159,21 @@
 
 .qm-widget-handle::before {
   box-sizing: border-box;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 24px;
+  height: 24px;
   border: 2px solid currentColor;
   border-radius: 50%;
   background: color-mix(in srgb, currentColor 18%, transparent);
   content: '';
+}
+
+.qm-widget-handle:focus-visible {
+  outline: none;
+}
+
+.qm-widget-handle:focus-visible::before {
+  outline: 3px solid var(--qm-focus, currentColor);
+  outline-offset: -1px;
 }
 
 .qm-widget-handle:active {

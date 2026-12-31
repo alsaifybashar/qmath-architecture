@@ -21,23 +21,25 @@ export default function Fourier({ widget, locale }: { widget: FourierWidget; loc
   const m = renderMessages(locale);
   const parts = useMemo(() => cosineParts(values), [values]);
   const [xMin, xMax] = [-0.5, size - 0.5];
+  const xs = useMemo(() => Array.from({ length: PER_VALUE * size + 1 }, (_, i) => xMin + i / PER_VALUE), [size, xMin]);
   // One height for every number of terms, so that the values stay where they are.
   const [yMin, yMax] = useMemo(() => {
-    const all = values.flatMap((_, n) => Array.from({ length: 2 * size + 1 }, (_, i) => cosineSum(parts, n + 1, i / 2 - 0.5)));
+    const all = values.flatMap((_, n) => xs.map((x) => cosineSum(parts, n + 1, x)));
     const [low, high] = [Math.min(...values, ...all), Math.max(...values, ...all)];
     const pad = (high - low) * 0.05 || 1;
     return [low - pad, high + pad];
-  }, [values, parts, size]);
+  }, [values, parts, xs]);
   const sx = (x: number) => ((x - xMin) / size) * PLOT.width;
   const sy = (y: number) => ((yMax - y) / (yMax - yMin)) * PLOT.height;
-  const d = Array.from({ length: PER_VALUE * size + 1 }, (_, i) => xMin + i / PER_VALUE)
+  const d = xs
     .map((x, i) => `${i === 0 ? 'M' : 'L'}${sx(x).toFixed(1)} ${sy(cosineSum(parts, terms, x)).toFixed(1)}`)
     .join('');
   const list = (format: typeof formatNumber) => parts.slice(0, terms).map((part, j) => `F${digits(j)} = ${format(part, locale)}`).join(locale === 'sv' ? '; ' : ', ');
   const said = describeFourier(values, terms, locale, sayNumber);
   return (
     <figure className="qm-widget">
-      <Plot plot={{ d, yMin, yMax, sx, sy }} xMin={xMin} xMax={xMax} label={`${m.fourierOf(terms, size)} ${said}`} locale={locale}>
+      <p>{m.fourierOf(terms, size)}</p>
+      <Plot plot={{ d, yMin, yMax, sx, sy }} xMin={xMin} xMax={xMax} label={said} locale={locale}>
         {values.map((value, k) => (
           <g key={k}>
             <line x1={sx(k)} x2={sx(k)} y1={sy(value)} y2={sy(cosineSum(parts, terms, k))} stroke="currentColor" className={CURVES[1]?.className} />

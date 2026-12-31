@@ -93,7 +93,8 @@ const angleTo = (angle: number, [x, y]: Pair) => {
 /** v turned by `angle` radians. It rests for a moment on each line it passes, so that the eye can catch it. */
 export function turned(v: Pair, angle: number, lines: readonly Pair[]): Pair {
   const to = Math.atan2(v[1], v[0]) + angle;
-  const rest = lines.map((line) => angleTo(to, line)).find((gap) => Math.abs(gap) < 0.07) ?? 0;
+  const [gap = Infinity] = lines.map((line) => angleTo(to, line)).sort((a, b) => Math.abs(a) - Math.abs(b));
+  const rest = Math.abs(gap) < 0.07 ? gap : 0;
   return [length(v) * Math.cos(to + rest), length(v) * Math.sin(to + rest)];
 }
 

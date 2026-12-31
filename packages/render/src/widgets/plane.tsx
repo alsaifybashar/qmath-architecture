@@ -3,6 +3,7 @@ import { renderInline } from '../markdown.js';
 import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import { arrowPath, SURFACE, tipLabels, type Matrix, type Pair } from './compute.js';
 import { keyMove, tidy, type Segment } from './linear.js';
+import { placeNames } from './names.js';
 import { LINE, Range, Slider } from './plot.js';
 
 /** A vector that the student moves. `onMove` gets the new point and how far from it a line may still draw it in. */
@@ -10,6 +11,16 @@ export interface Handle {
   name: string;
   at: Pair;
   onMove: (to: Pair, reach: number) => void;
+}
+
+/** An arrow from the origin, or between two points; its shaft is dashed when it only helps the eye. Its name stands at the tip, or beside the middle. */
+export interface ArrowShape {
+  name?: string;
+  isNamedInMiddle?: boolean;
+  from?: Pair;
+  to: Pair;
+  className?: string | undefined;
+  isDashed?: boolean;
 }
 
 const HALF = SURFACE.size / 2;
@@ -20,8 +31,8 @@ interface PlaneProps {
   extent: number;
   /** The distance between the lines; 0 for a picture of space, which has neither a grid nor a range. */
   grid?: number;
-  /** The names at the tips of the vectors, each in the colour of its class. */
-  tips: readonly { name: string; at: Pair; className?: string | undefined }[];
+  /** Drawn in this order, on top of `children`. */
+  arrows: readonly ArrowShape[];
   /** Whether the picture makes room for every name, for a view that already holds every vector. */
   isFitted?: boolean;
   handles?: readonly Handle[];
@@ -31,7 +42,7 @@ interface PlaneProps {
 }
 
 /** A square part of the plane with a grid, the names of the vectors and the handles that move them. */
-export function Plane({ extent, grid = extent > 10 ? 5 : 1, tips, isFitted = false, handles = [], label, locale, children }: PlaneProps) {
+export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, isFitted = false, handles = [], label, locale, children }: PlaneProps) {
   const clip = useId();
   const stage = useRef<HTMLDivElement>(null);
   const svg = ([x, y]: Pair): Pair => [(x / extent) * HALF, (-y / extent) * HALF];
@@ -42,13 +53,15 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, tips, isFitted = fal
     const beyond = Math.max(1, Math.abs(x) / extent, Math.abs(y) / extent);
     return [x / beyond, y / beyond];
   };
-  const nameAt = (name: string, at: Pair): Pair => {
-    const [x, y] = svg(inside(at));
-    // Beside the ring of a handle, not under it.
-    return handles.some((handle) => handle.name === name) ? [x + (x < 0 ? -10 : 10), y] : [x, y];
-  };
-  const { labels, margin: room } = tipLabels(tips.map(({ name, at }) => ({ name, at: nameAt(name, at) })), HALF);
-  const margin = isFitted ? room : MARGIN;
+  const tips = arrows.flatMap(({ name, isNamedInMiddle, from = [0, 0], to }) => {
+    if (name === undefined) return [];
+    const at: Pair = isNamedInMiddle ? [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2] : to;
+    return [{ name, at: svg(inside(at)), isHandle: handles.some((handle) => handle.name === name) }];
+  });
+  const fitted = isFitted ? tipLabels(tips, HALF) : undefined;
+  const margin = fitted?.margin ?? MARGIN;
+  const names = fitted?.labels ?? placeNames(tips, arrows.map(({ from = [0, 0], to }) => [svg(from), svg(to)]), HALF + MARGIN);
+  const classOf = (name: string | undefined) => arrows.find((arrow) => arrow.name === name)?.className;
   const whole = 2 * (HALF + margin);
   const m = renderMessages(locale);
   /** The point of the plane under the mouse or finger. */
@@ -74,15 +87,20 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, tips, isFitted = fal
           {lines.map((at) => (
             <path key={at} d={`M${at} ${-HALF}V${HALF}M${-HALF} ${at}H${HALF}`} strokeOpacity={at === 0 ? 1 : 0.25} {...LINE} className="qm-widget-axis" />
           ))}
-          <g clipPath={isFitted ? undefined : `url(#${clip})`}>{children(svg)}</g>
-          {labels.map(({ names, at: [x, y] }) => (
-            <text key={names[0]} x={x} y={y} textAnchor={x < 0 ? 'end' : 'start'} fontSize={20} fill="currentColor" className={tips.find(({ name }) => name === names[0])?.className}>
+          <g clipPath={isFitted ? undefined : `url(#${clip})`}>
+            {children(svg)}
+            {arrows.map((arrow, i) => (
+              <Arrow key={i} {...arrow} svg={svg} />
+            ))}
+          </g>
+          {names.map(({ names, at: [x, y] }) => (
+            <text key={names[0]} x={x} y={fitted ? y : y + 6} textAnchor={fitted ? (x < 0 ? 'end' : 'start') : 'middle'} fontSize={20} fill="currentColor" className={classOf(names[0])}>
               {names.join(', ')}
             </text>
           ))}
         </svg>
         {handles.map((handle) => (
-          <HandleKnob key={handle.name} {...handle} extent={extent} locale={locale} pointAt={pointAt} className={tips.find(({ name }) => name === handle.name)?.className} place={svg(handle.at).map((n) => `${(100 * (n + whole / 2)) / whole}%`)} />
+          <HandleKnob key={handle.name} {...handle} extent={extent} locale={locale} pointAt={pointAt} className={classOf(handle.name)} place={svg(handle.at).map((n) => `${(100 * (n + whole / 2)) / whole}%`)} />
         ))}
       </div>
       {count === 0 ? null : <Range x={[-extent, extent]} y={[-extent, extent]} locale={locale} />}
@@ -108,6 +126,8 @@ function HandleKnob({ name, at, onMove, extent, locale, pointAt, className = '',
   };
   const letGo = () => (hold.current = undefined);
   const onKeyDown = (e: KeyboardEvent) => {
+    // On a slider these keys belong to it, not to the page.
+    if (e.key === 'Home' || e.key === 'End') e.preventDefault();
     const to = e.altKey || e.ctrlKey || e.metaKey ? undefined : keyMove(at, e.key, e.shiftKey, extent);
     if (!to) return;
     e.preventDefault();
@@ -137,12 +157,11 @@ function HandleKnob({ name, at, onMove, extent, locale, pointAt, className = '',
 /** Lines across the picture. */
 export const Lines = ({ segments, svg }: { segments: readonly Segment[]; svg: (point: Pair) => Pair }) => segments.map((line, i) => <polyline key={i} points={line.map((p) => svg(p).join(',')).join(' ')} {...LINE} />);
 
-/** An arrow from the origin, or between two points; its shaft is dashed when it only helps the eye. */
-export function Arrow({ to, from = [0, 0], svg, className, isDashed = false }: { to: Pair; from?: Pair; svg: (point: Pair) => Pair; className?: string | undefined; isDashed?: boolean }) {
+function Arrow({ to, from = [0, 0], svg, className, isDashed = false }: ArrowShape & { svg: (point: Pair) => Pair }) {
   const [, shaft = '', head = ''] = arrowPath(svg(from), svg(to)).split('M');
   if (shaft === '') return null;
   return (
-    <g strokeWidth={isDashed ? 2 : 3} className={className}>
+    <g strokeWidth={isDashed ? 2 : 2.5} className={className}>
       <path d={`M${shaft}`} strokeDasharray={isDashed ? '6 4' : undefined} {...LINE} />
       <path d={`M${head}`} {...LINE} />
     </g>

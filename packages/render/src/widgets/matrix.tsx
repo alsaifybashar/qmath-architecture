@@ -7,7 +7,7 @@ import { applyMatrix, matrixView, type Matrix as Entries, type Pair } from './co
 import { describeAreaChange, describeMatrix, movedVectors } from './describe.js';
 import { lattice } from './linear.js';
 import { Caption } from './caption.js';
-import { Arrow, Lines, MatrixEntries, Plane, SQUARE } from './plane.js';
+import { Lines, MatrixEntries, Plane, SQUARE } from './plane.js';
 import { LINE, Values } from './plot.js';
 
 /**
@@ -22,7 +22,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
   const image = SQUARE.map((p) => applyMatrix(matrix, p));
   const view = plane ? { extent: plane.range } : matrixView([...image, ...moved.flatMap(({ from, to }) => [from, to])]);
   const m = renderMessages(locale);
-  const text = (format: typeof formatNumber) => describeMatrix(matrix, vectors, locale, format) + (plane ? `\n${describeAreaChange(matrix, locale, format)}` : '');
+  const text = (format: typeof formatNumber) => describeMatrix(matrix, vectors, locale, format, plane?.range) + (plane ? `\n${describeAreaChange(matrix, locale, format)}` : '');
   const said = text(sayNumber);
   const rows = matrix.map((row) => formatPoint(row, locale, sayNumber)) as [string, string];
   const mark = (i: number) => (i < 2 ? undefined : 'qm-widget-mark');
@@ -30,15 +30,16 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
   const [e1 = [0, 0], e2 = [0, 0]] = moved.map(({ to }): Pair => to);
   return (
     <figure className="qm-widget">
+      {plane ? <p>{m.transformOf}</p> : null}
       <Plane
         {...view}
         isFitted={!plane}
         locale={locale}
-        label={`${plane ? m.transformOf(...rows) : m.matrixOf(...rows)} ${said}`}
-        tips={[
-          ...moved.map(({ name, to }, i) => ({ name: plane ? `A${name}` : name, at: to, className: mark(i) })),
-          ...(plane ? own.map(({ name, from }) => ({ name, at: from, className: 'qm-widget-vector' })) : []),
-        ]}
+        label={plane ? said : `${m.matrixOf(...rows)} ${said}`}
+        arrows={moved.flatMap(({ name, from, to }, i) => [
+          ...(i < 2 ? [] : [{ to: from, ...(plane ? { name, className: 'qm-widget-vector' } : { className: 'qm-widget-mark', isDashed: true }) }]),
+          { name: plane ? `A${name}` : name, to, className: mark(i), isDashed: plane !== undefined && i > 1 },
+        ])}
         handles={plane && !plane.fixedVectors ? own.map(({ name, from }, i) => ({ name, at: from, onMove: (to) => setVectors((all) => all.map((old, j) => (i === j ? to : old))) })) : []}
       >
         {(svg) => {
@@ -52,12 +53,6 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
               ) : null}
               <polygon points={points(SQUARE)} strokeDasharray="6 4" {...LINE} />
               <polygon points={points(image)} fill="currentColor" fillOpacity={0.2} stroke="currentColor" className="qm-widget-shape" />
-              {moved.map(({ name, from, to }, i) => (
-                <g key={name}>
-                  {i < 2 ? null : <Arrow to={from} svg={svg} className={plane ? 'qm-widget-vector' : 'qm-widget-mark'} isDashed={!plane} />}
-                  <Arrow to={to} svg={svg} className={mark(i)} isDashed={plane !== undefined && i > 1} />
-                </g>
-              ))}
             </>
           );
         }}

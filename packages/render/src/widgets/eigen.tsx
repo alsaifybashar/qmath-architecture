@@ -1,14 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
+import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { EigenWidget } from './registry.js';
 import type { Matrix, Pair } from './compute.js';
 import { describeEigen, describeEigenLines } from './describe.js';
 import { eigen, eigenState, isZero, through, toLine, turned, turnStep } from './linear.js';
 import { Caption } from './caption.js';
-import { Arrow, Lines, MatrixEntries, Plane } from './plane.js';
-import { Values } from './plot.js';
+import { Lines, MatrixEntries, Plane, type ArrowShape } from './plane.js';
+import { Verdict } from './plot.js';
 import { useRun } from './use-run.js';
 
 /** v and Av: the student moves v until both lie on one line. v is drawn to such a line, so that the numbers are right there. */
@@ -21,12 +21,20 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   const { range } = widget;
   const found = useMemo(() => eigen(matrix), [matrix]);
   const state = eigenState(matrix, v);
-  const text = (format: typeof formatNumber) => describeEigen(state, v, locale, format) + (showsLines ? `\n${describeEigenLines(found, locale, format)}` : '');
-  const said = text(sayNumber);
-  const [row1, row2] = matrix.map((row) => formatPoint(row, locale, sayNumber)) as [string, string];
+  const text = (format: typeof formatNumber) => describeEigen(matrix, v, range, locale, format) + (showsLines ? `\n${describeEigenLines(found, locale, format)}` : '');
+  // While v turns, a screen reader keeps the last text; where v stops is then a change that it reads.
+  const [before, setBefore] = useState('');
+  const said = isRunning ? before : text(sayNumber);
   const imageClass = state.kind === 'on' ? 'qm-widget-shape' : 'qm-widget-mark';
+  const arrows: ArrowShape[] = [
+    { name: 'Av', to: state.image, className: imageClass, isDashed: state.kind !== 'on' },
+    { name: 'v', to: v, className: 'qm-widget-vector' },
+  ];
+  // The shorter of two arrows on one line lies on top, so that both are seen.
+  const isShorter = Math.hypot(...state.image) < Math.hypot(...v);
   const turn = () => {
     if (isRunning) return stop();
+    setBefore(said);
     // A vector to a corner is longer than the picture is wide, and would swing out of it.
     const shorter = Math.min(1, range / Math.hypot(...v));
     const from: Pair = isZero(v) ? [1, 0] : [v[0] * shorter, v[1] * shorter];
@@ -37,29 +45,25 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   };
   return (
     <figure className="qm-widget">
+      <p>{widget.fixedVectors ? m.eigenOf : `${m.eigenOf} ${m.eigenGoal}`}</p>
       <Plane
         extent={range}
         locale={locale}
-        label={`${m.eigenOf(row1, row2)} ${said}`}
-        tips={[{ name: 'v', at: v, className: 'qm-widget-vector' }, { name: 'Av', at: state.image, className: imageClass }]}
+        label={said}
+        arrows={isShorter ? arrows.reverse() : arrows}
         handles={widget.fixedVectors ? [] : [{ name: 'v', at: v, onMove: (to, reach) => (stop(), setV(toLine(to, found.lines, reach, range))) }]}
       >
-        {(svg) => (
-          <>
-            {showsLines ? (
-              <g className="qm-widget-shape" strokeDasharray="2 6">
-                <Lines segments={found.lines.map((line) => through([0, 0], line, range))} svg={svg} />
-              </g>
-            ) : null}
-            <Arrow to={state.image} svg={svg} className={imageClass} isDashed={state.kind !== 'on'} />
-            <Arrow to={v} svg={svg} className="qm-widget-vector" />
-          </>
-        )}
+        {(svg) =>
+          showsLines ? (
+            <g className="qm-widget-shape" strokeDasharray="2 6">
+              <Lines segments={found.lines.map((line) => through([0, 0], line, range))} svg={svg} />
+            </g>
+          ) : null
+        }
       </Plane>
-      <Values seen={text(formatNumber)} said={said} isQuiet={isRunning} />
       <p className="qm-widget-control">
         {widget.fixedVectors ? null : (
-          <button type="button" onClick={turn}>
+          <button type="button" className="qm-button" onClick={turn}>
             {isRunning ? m.pause : m.turnVector}
           </button>
         )}
@@ -67,6 +71,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
           {showsLines ? m.hideLines : m.showLines}
         </button>
       </p>
+      <Verdict seen={text(formatNumber)} said={said} isFound={state.kind === 'on'} />
       <MatrixEntries matrix={matrix} first={widget.matrix} isFixed={widget.fixedMatrix} locale={locale} onChange={(next) => (stop(), setMatrix(next))} />
       <Caption text={widget.caption} />
     </figure>
