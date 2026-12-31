@@ -16,7 +16,7 @@ describe('the subscription page', () => {
     vi.stubGlobal('fetch', async () => (typeof answer === 'number' ? new Response(null, { status: answer }) : Response.json(answer)));
     await act(async () => root.render(<BillingView locale="en" />));
   };
-  const facts = () => [...document.querySelectorAll('dl.qm-card > div')].map((d) => d.textContent);
+  const facts = () => [...document.querySelectorAll('.qm-card dl > div')].map((d) => d.textContent);
   const steps = () => [...document.querySelectorAll('.qm-actions > *')].map((e) => e.textContent);
 
   beforeEach(() => {
@@ -35,11 +35,60 @@ describe('the subscription page', () => {
     ['premium', premium, [`${m.plan}${m.premium}`, `${m.renews}February 8, 2027`], [m.manage]],
     ['cancelled at the end', { ...premium, cancelAtPeriodEnd: true }, [`${m.plan}${m.premium}`, `${m.ends}February 8, 2027`], [m.manage]],
     ['ended', { ...premium, tier: 'free', status: 'canceled' }, [`${m.plan}${m.free}`], [m.seePlans, m.manage]],
-  ])('%s: the plan in one card and the next step in the other', async (_name, sub, plan, next) => {
+  ])('%s: the plan and the next step in one card', async (_name, sub, plan, next) => {
     await show(sub);
-    expect(document.querySelectorAll('.qm-columns > .qm-card')).toHaveLength(2);
+    expect(document.querySelectorAll('.qm-card')).toHaveLength(1);
     expect(facts()).toEqual(plan);
     expect(steps()).toEqual(next);
+  });
+
+  describe('Manage subscription', () => {
+    const manage = () => [...document.querySelectorAll('button')].find((b) => b.textContent === m.manage);
+    const said = () => document.querySelector('.qm-card > [role=status]');
+    const press = async (sub: Subscription) => {
+      await show(sub);
+      const portal: { answer: (r: Response) => void }[] = [];
+      vi.stubGlobal('fetch', () => new Promise<Response>((answer) => portal.push({ answer })));
+      manage()?.focus();
+      await act(async () => manage()?.click());
+      await act(async () => manage()?.click());
+      expect(portal).toHaveLength(1);
+      expect(manage()?.getAttribute('aria-disabled')).toBe('true');
+      expect(said()?.textContent).toBe(m.redirecting);
+      expect(document.activeElement).toBe(manage());
+      return (r: Response) => act(async () => portal[0]?.answer(r));
+    };
+    const ready = () => {
+      expect(manage()?.getAttribute('aria-disabled')).toBe('false');
+      expect(document.activeElement).toBe(manage());
+    };
+
+    it('leaves for the page of Stripe, once', async () => {
+      const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+      await (await press(premium))(Response.json({ url: 'https://billing.stripe.com/p/x' }));
+      expect(assign.mock.calls).toEqual([['https://billing.stripe.com/p/x']]);
+      expect(said()?.textContent).toBe(m.redirecting);
+      assign.mockRestore();
+    });
+
+    it('offers the plans when Stripe does not know the student', async () => {
+      await (await press(premium))(new Response(null, { status: 404 }));
+      expect(said()?.querySelector('a')?.textContent).toBe(m.seePlans);
+      ready();
+    });
+
+    it('shows the plans only once for an ended subscription', async () => {
+      await (await press({ ...premium, tier: 'free', status: 'canceled' }))(new Response(null, { status: 404 }));
+      expect(document.querySelectorAll('a')).toHaveLength(1);
+      expect(said()?.textContent).toBe(m.failed);
+      ready();
+    });
+
+    it.each([[500, m.failed], [503, m.unavailable]])('says that it failed (%i), and can be pressed again', async (status, words) => {
+      await (await press(premium))(new Response(null, { status }));
+      expect(said()?.textContent).toBe(words);
+      ready();
+    });
   });
 
   it('asks to sign in, and says when billing does not answer', async () => {

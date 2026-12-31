@@ -24,29 +24,34 @@
   font-size: var(--qm-text-md);
 }
 
-.qm-billing-facts {
+.qm-billing-own dl {
   display: flex;
   flex-wrap: wrap;
   gap: var(--qm-space-4) 3rem;
-  margin: 0;
+  margin: 0 0 var(--qm-space-6);
 }
 
-.qm-billing-facts dt {
+.qm-billing-own dt {
   color: var(--qm-muted);
   font-size: var(--qm-text-sm);
 }
 
-.qm-billing-facts dd {
+.qm-billing-own dd {
   margin: 0;
   font-size: 1.25rem;
   font-weight: 700;
 }
 
-/* The long Swedish word on the button, at 200 % text on a phone. */
-.qm-billing-steps {
-  overflow-wrap: anywhere;
+/* The long Swedish words on the buttons, at 200 % text on a phone. */
+.qm-billing-own .qm-actions {
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
-.qm-billing-steps > p:empty {
+.qm-billing-own .qm-actions > a {
+  max-width: 100%;
+}
+
+.qm-billing-own > p:empty {
   margin: 0;
 }

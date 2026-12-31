@@ -2,7 +2,11 @@
   align-items: start;
 }
 
+/* Only words as long as "kalenderprenumeration" get a hyphen. */
 .qm-planner-side {
+  overflow-wrap: break-word;
+  hyphens: auto;
+  hyphenate-limit-chars: 16;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-6);
@@ -65,6 +69,14 @@
 .qm-habit-chain li[data-active='true'] span {
   border-color: var(--qm-good);
   background: var(--qm-good);
+}
+
+@media (forced-colors: active) {
+  .qm-habit-chain li[data-active='true'] span {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: CanvasText;
+  }
 }
 
 .qm-planner-items {
@@ -143,11 +155,15 @@
   .qm-planner-actions button:first-child:not(:only-child) {
     flex-basis: 100%;
   }
+
+  .qm-planner-plan button {
+    width: 100%;
+  }
 }
 
-/* A line of its own: beside the others it would push one of them to the next line. */
+/* A line of its own, outside the other buttons: among them it would push them out of line with the other rows. */
 .qm-planner-plan {
-  flex: 1 0 100%;
+  flex: 0 0 100%;
 }
 
 .qm-planner-form {
@@ -159,6 +175,13 @@
 
 .qm-planner-form p {
   margin: 0;
+}
+
+/* Beside the button and not under it, where the tab bar of a phone could cover it. */
+.qm-planner-form [role='status'] {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .qm-planner-form label,

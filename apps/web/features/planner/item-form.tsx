@@ -9,7 +9,7 @@ import type { PlannerMessages } from './messages';
 type Offset = 'none' | '60' | '1440';
 
 /** Create or edit form; `onSubmit` returns false when the server refused, so the form keeps its values. */
-export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerMessages; catalog: Loaded<Catalog>; item?: PlannerItem; onSubmit: (body: ItemCreate) => Promise<boolean>; onCancel?: () => void }) {
+export function ItemForm({ m, catalog, item, said, onSubmit, onCancel }: { m: PlannerMessages; catalog: Loaded<Catalog>; item?: PlannerItem; said?: string | undefined; onSubmit: (body: ItemCreate) => Promise<boolean>; onCancel?: () => void }) {
   const id = useId();
   const first = item?.reminders[0];
   const [type, setType] = useState<ItemType>(item?.type ?? 'task');
@@ -119,7 +119,9 @@ export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerM
           <button type="button" className="qm-button-quiet" onClick={onCancel}>
             {m.cancel}
           </button>
-        ) : null}
+        ) : (
+          <span role="status">{said}</span>
+        )}
       </p>
       {error ? (
         <p id={`${id}-error`} role="alert" className="qm-planner-error">

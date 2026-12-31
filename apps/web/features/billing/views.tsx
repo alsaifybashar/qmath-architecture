@@ -113,11 +113,12 @@ export function BillingView({ locale }: { locale: Locale }) {
   if (sub === 401) return <SignInPrompt locale={locale} page />;
   if (typeof sub === 'number') {
     return (
-      <p role="status" className="qm-notice">
-        {m.unavailable}
-      </p>
+      <div role="status" className="qm-notice">
+        <p>{m.unavailable}</p>
+      </div>
     );
   }
+  const subscribed = isSubscribed(sub);
   const date = sub.currentPeriodEnd ? new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(sub.currentPeriodEnd)) : undefined;
   const seePlans = (
     <a className="qm-button qm-button-secondary" href={pricingPath(locale)}>
@@ -125,13 +126,13 @@ export function BillingView({ locale }: { locale: Locale }) {
     </a>
   );
   return (
-    <section className="qm-columns">
-      <dl className="qm-card qm-billing-facts">
+    <section className="qm-card qm-billing-own">
+      <dl>
         <div>
           <dt>{m.plan}</dt>
           <dd>{sub.tier === 'premium' ? m.premium : m.free}</dd>
         </div>
-        {date && isSubscribed(sub) ? (
+        {date && subscribed ? (
           <div>
             <dt>{sub.cancelAtPeriodEnd ? m.ends : m.renews}</dt>
             <dd>
@@ -140,17 +141,21 @@ export function BillingView({ locale }: { locale: Locale }) {
           </div>
         ) : null}
       </dl>
-      <div className="qm-card qm-billing-steps">
-        <div className="qm-actions">
-          {isSubscribed(sub) ? null : seePlans}
-          {sub.status === 'none' ? null : (
-            <button type="button" disabled={busy} onClick={() => void go(billingApi.portal, (status) => (status === 404 ? seePlans : failure(status, m)))}>
-              {m.manage}
-            </button>
-          )}
-        </div>
-        <p role="status">{notice}</p>
+      <div className="qm-actions">
+        {subscribed ? null : seePlans}
+        {sub.status === 'none' ? null : (
+          // aria-disabled, not disabled: the button keeps the keyboard focus while Stripe answers.
+          <button
+            type="button"
+            className={subscribed ? undefined : 'qm-button-quiet'}
+            aria-disabled={busy}
+            onClick={() => void (busy || go(billingApi.portal, (status) => (status === 404 && subscribed ? seePlans : failure(status, m))))}
+          >
+            {m.manage}
+          </button>
+        )}
       </div>
+      <p role="status">{notice}</p>
     </section>
   );
 }
