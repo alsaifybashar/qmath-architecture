@@ -306,7 +306,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   }, [arrived]);
 
   useEffect(() => {
-    if (again) form.current?.querySelector<HTMLElement>('input:checked, input, textarea')?.focus();
+    if (again) form.current?.querySelector<HTMLElement>('input:checked, input, textarea, math-field')?.focus();
   }, [again]);
 
   async function submit(event: FormEvent) {

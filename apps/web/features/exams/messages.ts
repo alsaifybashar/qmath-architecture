@@ -1,8 +1,8 @@
 import type { Locale } from '../../i18n/config';
-import { faultyBox, notSavedReason, type AnswerShape, type Draft } from './answers';
+import { EMPTY_PLACE, faultyBox, notSavedReason, type AnswerShape, type Draft } from './answers';
 import type { ItemStatus } from './api';
 import type { AnswerState, Question } from './attempt-session';
-import { boxName } from './grid';
+import { boxesOf, boxName } from './grid';
 
 export interface ExamMessages {
   heading: string;
@@ -61,14 +61,14 @@ export interface ExamMessages {
   box: (row: number, column: number) => string;
   /** An answer kept from before the question asked for a matrix of this size. */
   otherSize: (text: string) => string;
-  readAs: (value: number) => string;
+  readAs: (value: number | string) => string;
   /** Names the box with the formula, which takes the focus when it scrolls. Without `answerLabel` in it: that names the field. */
   readingLabel: string;
   /** A formula as Markdown. */
   formula: (latex: string) => string;
   /** How a typed formula is read, as Markdown. */
   readFormula: (latex: string) => string;
-  /** The part of a typed formula that the grader cannot read, or what to write instead (`hintFor`). */
+  /** The part of a typed formula that the grader cannot read, or what to write instead (`hintFor`). "$" stands for the whole formula: it comes from LaTeX that `toGraderText` keeps. */
   cannotRead: (part: string, hint?: 'twoWays' | 'sin' | 'cos' | 'tan') => string;
   trueLabel: string;
   falseLabel: string;
@@ -82,6 +82,19 @@ export interface ExamMessages {
   emptyBox: (box: string) => string;
   /** While a decimal comma waits for its digits, as in "2,". */
   halfTyped: string;
+  /** While a formula of the visual editor has an empty place. */
+  emptyPlace: string;
+  /** The buttons that change between the two ways to write a formula. */
+  openEditor: string;
+  closeEditor: string;
+  /** While the editor is open. */
+  editorHint: string;
+  editorLoading: string;
+  editorFailed: string;
+  /** The editor cannot show what is in the field. */
+  editorRefused: string;
+  /** Nor what was pasted into it. */
+  editorPaste: string;
   empty: string;
   /** Follows rejected, unreadable or empty when the server holds an earlier answer. */
   earlierCounts: string;
@@ -146,7 +159,7 @@ export interface ExamMessages {
   status: Record<ItemStatus, string>;
 }
 
-const withComma = (n: number) => String(n).replace('.', ',');
+const withComma = (n: number | string) => String(n).replace(/(\d)\.(?=\d)/g, '$1,');
 
 const englishFormula = (latex: string) => `$\\displaystyle ${latex}$`;
 const swedishFormula = (latex: string) => englishFormula(latex.replace(/(\d)\.(?=\d)/g, '$1{,}'));
@@ -202,7 +215,9 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     readFormula: (latex) => `Read as ${englishFormula(latex)}`,
     cannotRead: (part, hint) =>
       hint === undefined
-        ? `“${part}” cannot be read. Write an expression, such as x*y or sin(x)^2.`
+        ? part === '$'
+          ? 'The formula cannot be read. Put a times sign between two factors, and brackets around what belongs together.'
+          : `“${part}” cannot be read. Write an expression, such as x*y or sin(x)^2.`
         : hint === 'twoWays'
           ? 'Use brackets to show what belongs together, such as √(2x) or √(2)x.'
           : `Write arc${hint}(x) or 1/${hint}(x) instead of ${hint}^-1(x).`,
@@ -216,6 +231,14 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unclearComma: 'This answer is not saved: the comma is unclear. Write 2.5 with a point for a decimal, and log(8, 2) with a space for a logarithm with base 2.',
     emptyBox: (box) => `Saved when every box is filled. ${box} is empty.`,
     halfTyped: 'Saved when the digits after the comma are there.',
+    emptyPlace: 'Saved when the empty place in the formula is filled.',
+    openEditor: 'Open the visual editor',
+    closeEditor: 'Type as text',
+    editorHint: 'The right arrow key leads out of a fraction, a root or a power.',
+    editorLoading: 'The visual editor is loading. You can type here meanwhile.',
+    editorFailed: 'The visual editor could not be loaded. Type your answer here instead.',
+    editorRefused: 'The visual editor cannot show this text. Finish it here, or clear the field and open the editor again.',
+    editorPaste: 'The pasted text could not be read as a formula.',
     empty: 'The empty field is not saved.',
     earlierCounts: 'Your earlier saved answer counts until a new one is saved.',
     replaced: 'A newer answer was saved in another tab or on another device, and it is now shown here. Change it if you want to answer something else.',
@@ -324,7 +347,9 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     readFormula: (latex) => `Läses som ${swedishFormula(latex)}`,
     cannotRead: (part, hint) =>
       hint === undefined
-        ? `”${part}” går inte att läsa. Skriv ett uttryck, till exempel x*y eller sin(x)^2.`
+        ? part === '$'
+          ? 'Formeln går inte att läsa. Sätt gångertecken mellan två faktorer och parenteser runt det som hör ihop.'
+          : `”${part}” går inte att läsa. Skriv ett uttryck, till exempel x*y eller sin(x)^2.`
         : hint === 'twoWays'
           ? 'Sätt parenteser som visar vad som hör ihop, till exempel √(2x) eller √(2)x.'
           : `Skriv arc${hint}(x) eller 1/${hint}(x) i stället för ${hint}^-1(x).`,
@@ -338,6 +363,14 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unclearComma: 'Svaret är inte sparat: kommat är otydligt. Skriv 2.5 med punkt för ett decimaltal och log(8, 2) med mellanslag för en logaritm med basen 2.',
     emptyBox: (box) => `Sparas när alla rutor är ifyllda. ${box} är tom.`,
     halfTyped: 'Sparas när siffrorna efter kommat är på plats.',
+    emptyPlace: 'Sparas när den tomma platsen i formeln är ifylld.',
+    openEditor: 'Öppna den visuella redigeraren',
+    closeEditor: 'Skriv som text',
+    editorHint: 'Högerpilen leder ut ur ett bråk, en rot eller en potens.',
+    editorLoading: 'Den visuella redigeraren laddas. Du kan skriva här under tiden.',
+    editorFailed: 'Den visuella redigeraren kunde inte laddas. Skriv ditt svar här i stället.',
+    editorRefused: 'Den visuella redigeraren kan inte visa den här texten. Skriv klart här, eller töm fältet och öppna redigeraren igen.',
+    editorPaste: 'Den inklistrade texten gick inte att läsa som en formel.',
     empty: 'Det tomma fältet är inte sparat.',
     earlierCounts: 'Ditt tidigare sparade svar räknas tills ett nytt har sparats.',
     replaced: 'Ett nyare svar sparades i en annan flik eller på en annan enhet och visas nu här. Ändra det om du vill svara något annat.',
@@ -403,10 +436,12 @@ export function examMessages(locale: Locale): ExamMessages {
 }
 
 /** Why an answer cannot be sent as typed (`toAnswer`), in the words of an exam or an exercise. In a matrix it names the box. */
-export function unreadableText(m: Pick<ExamMessages, 'unreadable' | 'unclearComma' | 'emptyBox' | 'box'> & { halfTyped?: string }, q: AnswerShape, draft: Draft | undefined): string {
+export function unreadableText(m: Pick<ExamMessages, 'unreadable' | 'unclearComma' | 'emptyPlace' | 'emptyBox' | 'box'> & { halfTyped?: string }, q: AnswerShape, draft: Draft | undefined): string {
   if (q.type !== 'symbolic') return m.unreadable;
-  const why = (notSavedReason(q, draft, false, false) === 'halfTyped' && m.halfTyped) || m.unclearComma;
-  const faulty = q.grid && faultyBox(draft?.text ?? '', q.grid);
+  const text = draft?.text ?? '';
+  const faulty = q.grid && faultyBox(text, q.grid);
+  const at = q.grid && faulty ? (boxesOf(text, q.grid)?.[faulty.index] ?? '') : text;
+  const why = at.includes(EMPTY_PLACE) ? m.emptyPlace : (notSavedReason(q, draft, false, false) === 'halfTyped' && m.halfTyped) || m.unclearComma;
   if (!q.grid || !faulty) return why;
   const name = boxName(m, faulty.index, q.grid);
   return faulty.reason === 'unfinished' ? m.emptyBox(name) : `${name}. ${why}`;

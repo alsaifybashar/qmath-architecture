@@ -35,9 +35,12 @@ function hasUnclearComma(text: string): boolean {
   return false;
 }
 
+/** What the visual editor writes for a place that is still empty, such as the root of `1/sqrt(□)`. */
+export const EMPTY_PLACE = '□';
+
 /** What the grader gets for one formula, or for one box of a matrix. */
 function formulaAnswer(text: string): string | undefined {
-  if (text.trim() === '') return undefined;
+  if (text.trim() === '' || text.includes(EMPTY_PLACE)) return undefined;
   const converted = toGraderText(text);
   return hasUnclearComma(converted) ? undefined : converted;
 }
@@ -48,10 +51,11 @@ export function readingOf(text: string): Reading {
   return answer === undefined ? undefined : readTyped(answer);
 }
 
-/** Why one formula or box is not sent: it is empty (`unfinished`), a decimal comma waits for its digits as in "2,", or its comma is unclear. */
+/** Why one formula or box is not sent: it is empty (`unfinished`), it waits for the digits of "2," or for an empty place (`halfTyped`), or its comma is unclear. */
 function faultIn(text: string): 'unreadable' | 'unfinished' | 'halfTyped' | undefined {
   if (text.trim() === '') return 'unfinished';
   if (formulaAnswer(text) !== undefined) return undefined;
+  if (text.includes(EMPTY_PLACE)) return 'halfTyped';
   return /\d,\s*$/.test(text) && formulaAnswer(`${text.trimEnd()}0`) !== undefined ? 'halfTyped' : 'unreadable';
 }
 
@@ -97,7 +101,7 @@ export function toAnswer({ type, grid }: AnswerShape, draft: Draft | undefined):
 /**
  * Why what the student sees is not what will be graded, or undefined when it is (or is on its way to the server). An
  * empty field counts only when the server holds an earlier answer, which stays there: the API cannot clear an answer.
- * `unfinished`: a matrix that only waits for its empty boxes. `halfTyped`: only for the digits after a decimal comma.
+ * `unfinished`: a matrix that only waits for its empty boxes. `halfTyped`: only for the digits after a decimal comma, or for an empty place in the visual editor.
  */
 export function notSavedReason(q: AnswerShape, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'unfinished' | 'halfTyped' | 'empty' | undefined {
   if (toAnswer(q, draft) !== undefined) return rejected ? 'rejected' : undefined;

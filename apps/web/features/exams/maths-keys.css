@@ -16,3 +16,15 @@
   -webkit-user-select: none;
   user-select: none;
 }
+
+.qm-editor-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-1) var(--qm-space-3);
+  align-items: center;
+}
+
+/* Its words stand in line with the field, not its edge. */
+.qm-editor-switch > button {
+  margin-inline-start: calc(-2px - var(--qm-space-3));
+}
