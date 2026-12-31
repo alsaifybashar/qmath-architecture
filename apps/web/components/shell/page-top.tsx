@@ -3,7 +3,7 @@ export function PageTop({ heading, back }: { heading: string; back?: { href: str
   return (
     <>
       {back ? (
-        <p className="qm-back">
+        <p className="qm-back qm-page-back">
           <a href={back.href}>{back.label}</a>
         </p>
       ) : null}

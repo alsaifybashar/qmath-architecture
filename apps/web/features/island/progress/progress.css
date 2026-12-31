@@ -1,5 +1,6 @@
 /* The page, and the cards that the island page can show. */
-.qm-progress > :is(.qm-progress-wide, p[role='status'], .qm-notice:last-child) {
+/* A part without a neighbour takes the row: also the first and the last while they load or fail, and a card whose repeat is hidden. The last of only two parts has a neighbour. */
+.qm-progress > :is(.qm-progress-wide, p[role='status']:first-child, :is(p[role='status'], .qm-notice):last-child:not(:nth-child(2)), :has(+ [hidden])) {
   grid-column: 1 / -1;
 }
 

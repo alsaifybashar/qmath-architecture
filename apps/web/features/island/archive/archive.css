@@ -5,6 +5,11 @@
   gap: var(--qm-space-6);
 }
 
+/* Beside the middle of Pip. */
+.qm-island-next > p {
+  margin: 0;
+}
+
 .qm-map-labels span {
   padding: 0 var(--qm-space-2);
   background: var(--qm-bg);

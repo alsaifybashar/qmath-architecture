@@ -286,20 +286,25 @@ button[aria-disabled='true'] {
   column-gap: 1.75rem;
 }
 
-/* The way back, above the h1. The `p` wins over the older copy in lessons.css. */
+/* The way back, above the h1. */
 .qm-back {
   margin: 0 0 var(--qm-space-3);
 }
 
-p.qm-back a {
+.qm-back a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+  color: var(--qm-muted);
+}
+
+/* From PageTop. Two classes, because lessons.css has its own `.qm-back`. */
+.qm-back.qm-page-back a {
   color: var(--qm-link);
   font-weight: 700;
 }
 
-p.qm-back a:hover {
+.qm-back.qm-page-back a:hover {
   color: var(--qm-text);
   text-decoration-thickness: 2px;
 }
