@@ -119,6 +119,7 @@ describe('the finished islands', () => {
       // Two parts side by side: the picture, then the words and the way on.
       const parts = () => [...document.querySelectorAll('.qm-columns > div')];
       expect(parts()[0]?.querySelector('.qm-island-stage')).not.toBeNull();
+      expect([...document.querySelectorAll('.qm-week-totals > div')].map((e) => e.textContent)).toEqual([`${a.level}6`, 'XP236']);
       expect(parts()[1]?.textContent).toContain(a.finished);
       expect([...(parts()[1]?.querySelectorAll('button, a') ?? [])].map((e) => e.textContent)).toEqual([a.next, a.toMap]);
 
@@ -169,7 +170,7 @@ describe('the finished islands', () => {
           bySource: [{ source: 'focus.session', count: 1, xp: 0 }, { source: 'planner.item.completed', count: 3, xp: 0 }],
         });
       await showReview();
-      expect(text()).not.toContain('0 XP');
+      expect(document.querySelector('.qm-week-totals')?.textContent).toBe(`${a.level}1`);
       await press(a.next);
       expect([...document.querySelectorAll('.qm-island-list li')].map((li) => li.textContent)).toEqual(['3 finished planner items', 'Focus time: 2 min', 'Derivatives', 'LimitsStrong']);
     });
@@ -224,7 +225,7 @@ describe('the finished islands', () => {
       expect([...document.querySelectorAll('.qm-island-list li')].map((li) => li.textContent)).toEqual(['1 solved exercise3 XP']);
       expect(text()).not.toContain(a.topics);
       // The one list takes the width of the card.
-      expect(document.querySelector('.qm-columns')).toBeNull();
+      expect(document.querySelector('.qm-week-one')).not.toBeNull();
     });
 
     it('works without WebGL', async () => {

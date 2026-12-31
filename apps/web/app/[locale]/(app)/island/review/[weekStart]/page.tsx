@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import '../../../../../../features/island/island.css';
+import '../../../../../../features/island/progress/progress.css';
 import '../../../../../../features/island/archive/archive.css';
 import { ModuleGate } from '../../../../../../components/shell/module-gate';
 import { pageMetadata } from '../../../../../../components/shell/page-metadata';

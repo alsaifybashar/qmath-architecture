@@ -277,21 +277,31 @@ button[aria-disabled='true'] {
   align-items: center;
 }
 
-/* First in its row, its words stand under the text above. */
-.qm-actions > .qm-button-quiet:first-child {
-  margin-left: calc(-2px - var(--qm-space-3));
+/* Its words, not its invisible edge, stand in line with the text around it, on whichever row it lands. The wider gap keeps it clear of a button with a face. */
+.qm-actions > .qm-button-quiet {
+  margin-inline: calc(-2px - var(--qm-space-3));
 }
 
-/* The way back, above the h1. */
+.qm-actions:has(> .qm-button-quiet) {
+  column-gap: 1.75rem;
+}
+
+/* The way back, above the h1. The `p` wins over the older copy in lessons.css. */
 .qm-back {
   margin: 0 0 var(--qm-space-3);
 }
 
-.qm-back a {
+p.qm-back a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-  color: var(--qm-muted);
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+p.qm-back a:hover {
+  color: var(--qm-text);
+  text-decoration-thickness: 2px;
 }
 
 .qm-card {

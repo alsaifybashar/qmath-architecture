@@ -89,9 +89,9 @@ export function MapPage({ locale }: { locale: Locale }) {
   return (
     <div className="qm-map">
       {broken ? (
-        <p role="status" className="qm-notice">
-          {a.noMap}
-        </p>
+        <div role="status" className="qm-notice">
+          <p>{a.noMap}</p>
+        </div>
       ) : (
         <MapStage islands={islands} onPick={onPick} onEnd={onEnd} onBroken={onBroken} m={m} a={a} />
       )}

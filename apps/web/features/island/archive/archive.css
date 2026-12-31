@@ -36,6 +36,40 @@
   align-self: center;
 }
 
+.qm-week .qm-week-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* One under the other and larger than on the progress page: they stand beside a picture. */
+.qm-week-totals {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.qm-week-totals dd {
+  font-size: clamp(1.75rem, 4vw, 3.5rem);
+}
+
+/* Equal, so that two lists beside each other start on one line. */
+.qm-week :is(h2, h3) {
+  margin-bottom: var(--qm-space-4);
+}
+
+.qm-week .qm-island-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Keeps a name of two lines clear of the lines around it. */
+.qm-week .qm-island-list li {
+  padding-block: var(--qm-space-1);
+}
+
+/* A long Swedish word breaks inside the card. */
+.qm-week .qm-island-list strong {
+  min-width: 0;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
 .qm-week ol {
   display: flex;
   gap: var(--qm-space-3);
@@ -76,13 +110,15 @@
   }
 }
 
-/* The weeks fill the row, however few they are. */
-.qm-map .qm-island-list {
+/* The weeks or topics fill the row, however few they are. */
+.qm-map .qm-island-list,
+.qm-week .qm-week-repeat {
   grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
   column-gap: var(--qm-space-6);
 }
 
-.qm-map .qm-island-list li:first-child {
+.qm-map .qm-island-list li:first-child,
+.qm-week .qm-week-repeat li:first-child {
   border-top: 2px solid var(--qm-hairline);
 }
 
