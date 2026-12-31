@@ -56,11 +56,13 @@ function speakAsPage() {
   keyboard.layouts = layouts(w);
 }
 
+const AROUND = '.qm-exercise form, .qm-exam-questions section';
+
 /** Scrolls the field in use clear of the keyboard, with "Check answer" and the preview where there is room. */
 function reveal() {
   const field = document.activeElement;
   if (!(field instanceof MathfieldElement) || !keyboard.visible) return;
-  field.closest('.qm-exercise form, .qm-exam-questions section')?.scrollIntoView({ block: 'nearest' });
+  field.closest(AROUND)?.scrollIntoView({ block: 'nearest' });
   field.scrollIntoView({ block: 'nearest' });
 }
 
@@ -193,8 +195,13 @@ export function VisualField({ id, label, text, onText, invalid, description, onR
       },
       { signal, capture: true },
     );
+    // The preview grows, and "Check answer" comes back at the first change to a checked answer.
+    const growing = new ResizeObserver(reveal);
+    const around = field.closest(AROUND);
+    if (around) growing.observe(around);
     return () => {
       listening.abort();
+      growing.disconnect();
       if (own.current) left.set(own.current, field.value);
     };
   }, []);
