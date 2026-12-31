@@ -145,7 +145,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/en/mistakes');
-    const cards = page.locator('#qm-content li.qm-exercise');
+    const cards = page.locator('#qm-content section.qm-exercise');
     await see(cards).toHaveCount(EXERCISES.length);
     const boxes = () =>
       Promise.all(

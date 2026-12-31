@@ -25,7 +25,7 @@
     padding: var(--qm-space-3);
   }
 
-  .qm-mistakes .qm-exercise:last-child:nth-child(odd) {
+  .qm-mistakes .qm-exercises > li:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 }
