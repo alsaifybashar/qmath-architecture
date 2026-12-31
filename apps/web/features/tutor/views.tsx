@@ -44,8 +44,11 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
   const deferredTurns = useDeferredValue(turns);
   const billing = useShown('billing');
   const log = useRef<HTMLDivElement>(null);
-  /** The last question that was brought into view, and where that left the page. */
-  const shown = useRef({ id: 0, y: 0 });
+  /** The last question that was brought into view, and where that left the page. NaN until something is asked. */
+  const shown = useRef({ id: 0, y: Number.NaN });
+  const noticeBox = useRef<HTMLDivElement>(null);
+  /** The text on the page lags behind the stream; a message is brought into view when the last piece has been drawn. */
+  const caughtUp = deferredTurns === turns;
 
   // A new question goes to the top of the window. The page can be too short for that until the answer has grown, so every
   // piece tries again, unless the student has scrolled since.
@@ -55,6 +58,12 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
     log.current?.lastElementChild?.scrollIntoView();
     shown.current = { id, y: window.scrollY };
   }, [deferredTurns]);
+
+  // The message stands below the answer, so it can arrive out of sight. Never for a student who has scrolled.
+  useEffect(() => {
+    if (!notice || !caughtUp || !(Math.abs(window.scrollY - shown.current.y) <= 1)) return;
+    noticeBox.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [notice, caughtUp]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -88,6 +97,7 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
     if (!question || streaming || locked) return;
     setStreaming(true);
     setNotice(undefined);
+    shown.current = { ...shown.current, y: window.scrollY };
     const abort = new AbortController();
     controller.current = abort;
     try {
@@ -171,7 +181,7 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
           </div>
         ) : null}
         {notice ? (
-          <div role="status" className="qm-notice">
+          <div ref={noticeBox} role="status" className="qm-notice">
             <p>
               {notice.text}
               {notice.problem?.code === 'TIER_REQUIRED' && billing ? (
