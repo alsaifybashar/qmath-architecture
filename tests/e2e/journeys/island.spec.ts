@@ -109,14 +109,36 @@ test.describe('the island of the week (ADR-0059)', () => {
     await openMore(page);
     await page.getByRole('link', { name: 'Open the week in review' }).click();
     await see(page).toHaveURL(`/en/island/review/${last?.week}`);
-    await page.getByRole('button', { name: 'Next' }).click();
+    const step = page.locator('h2#review-step');
+    await see(step).toHaveText('Your island is finished');
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width} px`).toBeLessThanOrEqual(0);
+    }
+    // The card is as wide as the page.
+    const [card, content] = await Promise.all(['#qm-content .qm-card', '#qm-content'].map((part) => page.locator(part).boundingBox()));
+    expect(card?.width).toBe(content?.width);
+    await page.getByRole('button', { name: 'Next' }).focus();
+    await page.keyboard.press('Enter');
     await see(page.getByText('1 solved exercise')).toBeVisible();
+    await see(step).toHaveText('What you did');
+    await see(step).toBeFocused();
     const saved = page.waitForResponse((res) => res.url().endsWith(`/islands/${last?.week}/review`));
     await page.getByRole('button', { name: 'Next' }).click();
     expect((await saved).status()).toBe(204);
     await page.getByRole('link', { name: 'To the map' }).click();
     await see(page).toHaveURL(/\/en\/island\/map$/);
     await see(page.locator(`main a[href="/en/island/review/${last?.week}"]`)).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // The same way back at the top of the three pages, and only there.
+    for (const path of ['progress', 'map', `review/${last?.week}`]) {
+      await page.goto(`/en/island/${path}`);
+      await see(page.locator('#qm-content > .qm-back + h1')).toBeVisible();
+      await see(page.getByRole('main').getByRole('link', { name: 'Back to your island' })).toHaveCount(1);
+    }
+    await page.getByRole('link', { name: 'Back to your island' }).click();
+    await see(page).toHaveURL(/\/en\/island$/);
 
     await page.goto('/en/island');
     await openMore(page);

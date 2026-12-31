@@ -47,7 +47,7 @@ function StudyDays({ progress, metric, onMetric, locale, m }: { progress: Progre
   const days = progress.days.filter((d) => d.date >= firstShown(today));
   const date = dayFormat(locale, { dateStyle: 'medium' });
   return (
-    <section className="qm-panel qm-progress-wide" aria-labelledby="qm-progress-year">
+    <section className="qm-card qm-progress-wide" aria-labelledby="qm-progress-year">
       <h2 id="qm-progress-year" tabIndex={-1}>{m.yearHeading}</h2>
       <dl className="qm-progress-totals">
         <div>
@@ -99,7 +99,7 @@ function Topics({ topics, nameOf, m }: { topics: Progress['topics']; nameOf: Nam
   const max = (metric: Metric) => Math.max(1, ...topics.map((t) => t[metric]));
   const [maxXp, maxFocus] = [max('xp'), max('focusMin')];
   return (
-    <section className="qm-panel" aria-labelledby="qm-progress-topics">
+    <section className="qm-card" aria-labelledby="qm-progress-topics">
       <h2 id="qm-progress-topics">{m.topicsHeading}</h2>
       <p>{topics.length === 0 ? m.noTopics : m.topicsHint}</p>
       <ul className="qm-progress-topics">
@@ -121,7 +121,7 @@ function Topics({ topics, nameOf, m }: { topics: Progress['topics']; nameOf: Nam
 
 function Strength({ items, nameOf, locale, m }: { items: MasteryList['items']; nameOf: NameOf; locale: Locale; m: ProgressMessages }) {
   return (
-    <section className="qm-panel" aria-labelledby="qm-progress-strength">
+    <section className="qm-card" aria-labelledby="qm-progress-strength">
       <h2 id="qm-progress-strength" tabIndex={-1}>{m.strengthHeading}</h2>
       <p>{items.length === 0 ? m.noStrength : m.strengthHint}</p>
       <ul className="qm-progress-topics">
@@ -142,7 +142,7 @@ function Strength({ items, nameOf, locale, m }: { items: MasteryList['items']; n
 function Achievements({ items, locale, m }: { items: readonly Achievement[]; locale: Locale; m: ProgressMessages }) {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'Europe/Stockholm' });
   return (
-    <section className="qm-panel qm-progress-wide" aria-labelledby="qm-progress-achievements">
+    <section className="qm-card qm-progress-wide" aria-labelledby="qm-progress-achievements">
       <h2 id="qm-progress-achievements" tabIndex={-1}>{m.achievementsHeading}</h2>
       <ul className="qm-progress-topics">
         {items.map(({ achievementId, title, unlockedAt, progress: { current, target } }) => (
@@ -166,7 +166,7 @@ function ThisMonth({ progress, locale }: { progress: Progress; locale: Locale })
   return island || failure ? (
     <>
       {island ? <MonthCard days={progress.days} today={island.today.date} locale={locale} /> : null}
-      <section className="qm-card" aria-labelledby="qm-progress-how">
+      <section className={island ? 'qm-card' : 'qm-card qm-progress-wide'} aria-labelledby="qm-progress-how">
         <h2 id="qm-progress-how">{m.howHeading}</h2>
         <ul className="qm-progress-how">
           {m.how(island?.today.selfReportedMax).map((line) => (
@@ -199,7 +199,7 @@ export function ProgressPage({ locale }: { locale: Locale }) {
   const nameOf: NameOf = (id) => titles?.get(id)?.title ?? dashboardMessages(locale).topic(untitled.indexOf(id) + 1);
   const gate = { locale, messages: shellMessages(locale) };
   return (
-    <div className="qm-progress">
+    <div className="qm-columns qm-progress">
       <ModuleGate module="gamification" {...gate}>
         <Loaded {...days} heading="qm-progress-year" failed={m.daysFailed} locale={locale} m={m}>
           {(body) => (

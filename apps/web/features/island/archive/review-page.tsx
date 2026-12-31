@@ -25,36 +25,42 @@ interface StepProps {
   a: ArchiveMessages;
 }
 
-function Finished({ review: { island, topics: studied }, topics, m, a }: StepProps) {
+function Picture({ review: { island, topics: studied }, topics, m, a }: StepProps) {
   const [shown, setShown] = useState(island.level);
   const [chosen, setChosen] = useState<string>();
   const [broken, setBroken] = useState(false);
   const onBroken = useCallback(() => setBroken(true), []);
   const layout = useMemo(() => layoutOf({ ...island, topics: studied }, shown), [island, studied, shown]);
   const words = useMemo(() => ({ ...m, scene: a.scene, levelNow: m.level }), [m, a]);
-  return (
-    <>
-      {broken ? (
-        <p role="status" className="qm-notice">
-          {a.noScene}
-        </p>
-      ) : (
-        <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShown} onBroken={onBroken} m={words} />
-      )}
-      <p>
-        <strong>
-          {m.level(island.level)}
-          {island.xp > 0 ? `, ${a.xp(island.xp)}` : null}
-        </strong>
-        <br />
-        {a.finished}
-      </p>
-    </>
+  return broken ? (
+    <div role="status" className="qm-notice">
+      <p>{a.noScene}</p>
+    </div>
+  ) : (
+    <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShown} onBroken={onBroken} m={words} />
   );
 }
 
+const Finished = ({ review: { island }, locale, a }: { review: IslandReview; locale: Locale; a: ArchiveMessages }) => (
+  <>
+    <dl className="qm-progress-totals qm-week-totals">
+      <div>
+        <dt>{a.level}</dt>
+        <dd className="qm-number">{island.level}</dd>
+      </div>
+      {island.xp > 0 ? (
+        <div>
+          <dt>XP</dt>
+          <dd className="qm-number">{island.xp.toLocaleString(locale)}</dd>
+        </div>
+      ) : null}
+    </dl>
+    <p>{a.finished}</p>
+  </>
+);
+
 /** Only what there was: a zero would be a reproach, also for work that gave no XP because of the daily limit. */
-function Did({ review: { island, bySource }, topics, m, a }: StepProps) {
+function Did({ review: { island, bySource }, a }: StepProps) {
   const focus = bySource.find((s) => s.source === 'focus.session');
   const lines = [
     ...bySource.flatMap(({ source, count, xp }) => {
@@ -64,35 +70,35 @@ function Did({ review: { island, bySource }, topics, m, a }: StepProps) {
     ...(island.focusMin > 0 ? [{ id: 'focus', text: `${a.focus}: ${a.minutes(island.focusMin)}`, xp: focus?.xp ?? 0 }] : []),
   ];
   return (
+    <ul className="qm-island-list">
+      {lines.map(({ id, text, xp }) => (
+        <li key={id}>
+          <strong>{text}</strong>
+          {xp > 0 ? <span>{a.xp(xp)}</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const Studied = ({ topics, m, a }: StepProps) =>
+  topics.length === 0 ? null : (
     <>
+      <h3>{a.topics}</h3>
       <ul className="qm-island-list">
-        {lines.map(({ id, text, xp }) => (
-          <li key={id}>
-            <strong>{text}</strong>
-            {xp > 0 ? <span>{a.xp(xp)}</span> : null}
+        {topics.map((t) => (
+          <li key={t.topicId}>
+            <strong>{t.title}</strong>
+            <span>
+              {t.xp > 0 ? a.xp(t.xp) : null}
+              {t.xp > 0 && t.strong ? ' · ' : null}
+              {t.strong ? <span className="qm-island-strong">{m.strong}</span> : null}
+            </span>
           </li>
         ))}
       </ul>
-      {topics.length === 0 ? null : (
-        <>
-          <h3>{a.topics}</h3>
-          <ul className="qm-island-list">
-            {topics.map((t) => (
-              <li key={t.topicId}>
-                <strong>{t.title}</strong>
-                <span>
-                  {t.xp > 0 ? a.xp(t.xp) : null}
-                  {t.xp > 0 && t.strong ? ' · ' : null}
-                  {t.strong ? <span className="qm-island-strong">{m.strong}</span> : null}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
     </>
   );
-}
 
 interface RepeatProps {
   mastery: readonly TopicMastery[] | 'failed' | undefined;
@@ -110,8 +116,10 @@ function Repeat({ mastery, listed, lessonsOf, locale, m, a }: RepeatProps) {
     return (
       <>
         <p role="status">{topics === 'failed' ? a.repeatFailed : Array.isArray(mastery) && mastery.some(isWeak) ? a.repeatUnlisted : a.repeatNone}</p>
-        <p>
-          <a href={coursesHref(locale)}>{a.toCourses}</a>
+        <p className="qm-actions">
+          <a className="qm-button qm-button-secondary" href={coursesHref(locale)}>
+            {a.toCourses}
+          </a>
         </p>
       </>
     );
@@ -119,7 +127,7 @@ function Repeat({ mastery, listed, lessonsOf, locale, m, a }: RepeatProps) {
   return (
     <>
       <p>{a.repeat}</p>
-      <ul className="qm-island-list">
+      <ul className="qm-island-list qm-week-repeat">
         {topics.map((t) => (
           <li key={t.topicId}>
             <strong>{t.title}</strong>
@@ -173,17 +181,15 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
 
   if (review === undefined)
     return (
-      <div className="qm-review">
-        <div className="qm-card">
-          <p role="status" className="qm-island-hold">
-            {a.reviewLoading}
-          </p>
-        </div>
+      <div className="qm-card qm-columns">
+        <p role="status" className="qm-island-hold">
+          {a.reviewLoading}
+        </p>
       </div>
     );
   if (review === 'signedOut') return <SignInPrompt locale={locale} page />;
   const toMap = (
-    <a className={review === 'unknown' ? 'qm-button qm-button-secondary' : step === 2 ? 'qm-button' : undefined} href={mapHref(locale)}>
+    <a className={review === 'unknown' ? 'qm-button qm-button-secondary' : step === 2 ? 'qm-button' : 'qm-button-quiet'} href={mapHref(locale)}>
       {a.toMap}
     </a>
   );
@@ -210,7 +216,7 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
   const props = { review, topics, m, a };
   const names = [a.finishedStep, a.didStep, a.repeatStep];
   return (
-    <div className="qm-review">
+    <div className="qm-week">
       <p className="qm-island-week">{weekName(weekStart, locale, m)}</p>
       <nav aria-label={a.steps}>
         <ol>
@@ -223,24 +229,30 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
           ))}
         </ol>
       </nav>
-      <section className="qm-card" aria-labelledby="review-step">
-        <h2 id="review-step" ref={heading} tabIndex={-1}>
-          {names[step]}
-        </h2>
-        {step === 0 ? <Finished {...props} /> : step === 1 ? <Did {...props} /> : <Repeat mastery={mastery} listed={listed} lessonsOf={lessonsOf} locale={locale} m={m} a={a} />}
-        <p className="qm-actions">
-          {step === 0 ? null : (
-            <button type="button" onClick={() => open(step - 1)}>
-              {a.back}
-            </button>
-          )}
-          {step === 2 ? null : (
-            <button type="button" className="qm-button" onClick={() => open(step + 1)}>
-              {a.next}
-            </button>
-          )}
-          {toMap}
-        </p>
+      {/* With only the buttons for the second column, there is one. */}
+      <section className={step === 2 || (step === 1 && topics.length === 0) ? 'qm-card qm-columns qm-week-one' : 'qm-card qm-columns'} aria-labelledby="review-step">
+        <div>
+          <h2 id="review-step" ref={heading} tabIndex={-1}>
+            {names[step]}
+          </h2>
+          {step === 0 ? <Picture {...props} /> : step === 1 ? <Did {...props} /> : <Repeat mastery={mastery} listed={listed} lessonsOf={lessonsOf} locale={locale} m={m} a={a} />}
+        </div>
+        <div>
+          {step === 0 ? <Finished review={review} locale={locale} a={a} /> : step === 1 ? <Studied {...props} /> : null}
+          <p className="qm-actions">
+            {step === 0 ? null : (
+              <button type="button" className="qm-button-quiet" onClick={() => open(step - 1)}>
+                {a.back}
+              </button>
+            )}
+            {step === 2 ? null : (
+              <button type="button" className="qm-button" onClick={() => open(step + 1)}>
+                {a.next}
+              </button>
+            )}
+            {toMap}
+          </p>
+        </div>
       </section>
     </div>
   );
