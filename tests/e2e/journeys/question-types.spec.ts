@@ -455,6 +455,51 @@ test.describe('the visual editor, as a choice beside the text field', () => {
     await expect.poll(shown).toBe('x^2+1');
   });
 
+  test('hides its keyboard with its button, and does not pull back a student who scrolled away', async () => {
+    const w = TEXT.sv;
+    const on = await phone.newPage();
+    await on.goto(`/sv/courses/${COURSE}/lessons/${NEXT_LESSON}`);
+    const question = symbolic(on, w);
+    await see(question.getByRole('button', { name: /Öppna den visuella|Skriv som text/ })).toBeVisible();
+    await on.evaluate(() => localStorage.removeItem('qm:visual-editor'));
+    await on.reload();
+    await question.getByRole('button', { name: w.open }).tap();
+    const field = editor(question);
+    const toggle = field.getByRole('button');
+    const plate = keyboard(on).locator('.MLK__plate');
+    await expect(plate).toBeVisible();
+    for (const open of [() => toggle.tap(), () => field.tap({ position: { x: 40, y: 30 } })]) {
+      await toggle.tap();
+      // MathLive would open it again after 300 ms.
+      await on.waitForTimeout(600);
+      await expect(plate).toHaveCount(0);
+      await expect(field).toBeFocused();
+      await open();
+      await expect(plate).toBeVisible();
+      await on.waitForTimeout(600);
+      await expect(plate).toBeVisible();
+    }
+
+    // The question gets longer: in view it moves clear of the keyboard, and not after the student left it.
+    const grow = () =>
+      question.locator('form').evaluate(async (form) => {
+        const more = document.createElement('div');
+        more.style.height = '40px';
+        form.append(more);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return [window.scrollY, form.getBoundingClientRect().bottom] as const;
+      });
+    const [, bottom] = await grow();
+    expect(bottom).toBeLessThanOrEqual((await plate.boundingBox())?.y ?? 0);
+    const away = await on.evaluate(() => {
+      window.scrollTo(0, 0);
+      return window.scrollY;
+    });
+    await expect(field).not.toBeInViewport();
+    expect((await grow())[0]).toBe(away);
+    await on.close();
+  });
+
   test('has a point for a decimal in ln, on the Swedish keys', async () => {
     const on = await phone.newPage();
     await on.goto(`/sv/courses/${COURSE}/lessons/${NEXT_LESSON}`);

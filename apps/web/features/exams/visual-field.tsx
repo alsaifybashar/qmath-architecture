@@ -74,6 +74,13 @@ keyboard.addEventListener('geometrychange', () => {
   reveal();
 });
 
+/** The student hid the keyboard and is still in a field. MathLive opens it again 300 ms after each focus, also after the one that its own button causes. */
+let hidden = false;
+keyboard.addEventListener('before-virtual-keyboard-toggle', (e) => {
+  if (hidden && (e as CustomEvent<{ visible: boolean }>).detail.visible) e.preventDefault();
+});
+const inField = () => document.activeElement instanceof MathfieldElement;
+
 /** What the editor showed for a draft when it was left, to show it again: also a formula that is not finished, or that cannot be read. */
 const left = new Map<string, string>();
 
@@ -139,7 +146,8 @@ export function VisualField({ id, label, text, onText, invalid, description, onR
     field.popoverPolicy = 'off';
     field.environmentPopoverPolicy = 'off';
     // Its own name is in English.
-    field.shadowRoot?.querySelector('[part=virtual-keyboard-toggle]')?.setAttribute('aria-label', WORDS[locale()].toggle);
+    const toggle = field.shadowRoot?.querySelector('[part=virtual-keyboard-toggle]');
+    toggle?.setAttribute('aria-label', WORDS[locale()].toggle);
     // An editor that loads after the time is up.
     field.disabled = field.matches('fieldset:disabled *');
     const listening = new AbortController();
@@ -165,6 +173,20 @@ export function VisualField({ id, label, text, onText, invalid, description, onR
     field.addEventListener('input', tell, { signal });
     // MathLive's event comes a moment after the key, which is too late when the student has left by then.
     field.addEventListener('focusout', tell, { signal });
+    // MathLive moves the focus out and back at once.
+    field.addEventListener('focusout', () => void setTimeout(() => (hidden &&= inField())), { signal });
+    // Before MathLive sees it: its button shows or hides, and a finger in the field shows.
+    field.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (toggle && e.composedPath().includes(toggle)) hidden = keyboard.visible;
+        else if (hidden && e.pointerType !== 'mouse') {
+          hidden = false;
+          keyboard.show({ animate: true });
+        }
+      },
+      { signal, capture: true },
+    );
     field.addEventListener('focus', () => (arriving && field.select(), reveal()), { signal });
     // It speaks English only. Our own words are in the description and beside the field.
     field.addEventListener('announce', (e) => e.preventDefault(), { signal });
@@ -174,6 +196,8 @@ export function VisualField({ id, label, text, onText, invalid, description, onR
     field.addEventListener(
       'keydown',
       (e) => {
+        // MathLive's keys for its button.
+        if (e.code === 'Space' && e.altKey && e.shiftKey) hidden = keyboard.visible;
         const space = e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey;
         if (e.key !== 'Enter' && !space) return;
         e.preventDefault();
@@ -196,7 +220,11 @@ export function VisualField({ id, label, text, onText, invalid, description, onR
       { signal, capture: true },
     );
     // The preview grows, and "Check answer" comes back at the first change to a checked answer.
-    const growing = new ResizeObserver(reveal);
+    const growing = new ResizeObserver(() => {
+      const { x, y, width, height } = field.getBoundingClientRect();
+      // Not when the student scrolled away: nothing else covers the middle of the field in use.
+      if (document.activeElement === field && document.elementFromPoint(x + width / 2, y + height / 2) === field) reveal();
+    });
     const around = field.closest(AROUND);
     if (around) growing.observe(around);
     return () => {
@@ -231,7 +259,9 @@ export function VisualField({ id, label, text, onText, invalid, description, onR
   useEffect(
     () => () => {
       // Another box of the matrix can have the focus by now.
-      if (!(document.activeElement instanceof MathfieldElement)) keyboard.hide();
+      if (inField()) return;
+      hidden = false;
+      keyboard.hide();
     },
     [],
   );
