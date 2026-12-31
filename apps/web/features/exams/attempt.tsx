@@ -45,7 +45,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
     );
   }
   if (q.type === 'symbolic' && q.grid) return <GridInput {...{ id, draft, onChange, rejected, note, m }} exam={!announceNote} grid={q.grid} />;
-  const typing = q.type === 'numeric' || q.type === 'symbolic' ? m.typing[q.type] : undefined;
+  const typing = q.type === 'numeric' ? m.typing.numeric : undefined;
   // "1,000" is 1 here and "1 000" is 1000, so neither is read in silence.
   const read = q.type === 'numeric' && /[,\s]/.test(draft.text.trim()) ? toAnswer(q, { text: draft.text }) : undefined;
   const readAs = typeof read === 'number' ? m.readAs(read) : null;
@@ -59,7 +59,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
         </span>
       )}
       {q.type === 'symbolic' ? (
-        <FormulaField id={id} text={draft.text} onText={(text) => onChange({ ...draft, text })} invalid={invalid} describedBy={[help, error]} m={m} />
+        <FormulaField id={id} text={draft.text} onText={(text) => onChange({ ...draft, text })} invalid={invalid} error={error} fault={noted ? [rejected && m.rejected, note].filter(Boolean).join(' ') : undefined} exam={!announceNote} m={m} />
       ) : q.type === 'numeric' ? (
         <input
           id={id}

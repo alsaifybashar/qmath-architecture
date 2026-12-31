@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from 'react';
+import { readingOf } from './answers';
 import { MathsKeys } from './maths-keys';
 import type { ExamMessages } from './messages';
-import { MATHS_FIELD } from './reading';
+import { MATHS_FIELD, unreadablePart } from './reading';
 import type { VisualField } from './visual-field';
 
 /** On this device: whether the student chose the visual editor. Without it a formula is typed as text. */
@@ -12,6 +13,8 @@ const CHOICE = 'qm:visual-editor';
 let state: 'text' | 'loading' | 'failed' | 'ready' = 'text';
 let Editor: typeof VisualField | undefined;
 let started = false;
+/** The formula field that had the focus last, since a button of an editor was pressed. */
+let focused: string | undefined;
 const listeners = new Set<() => void>();
 
 function set(next: typeof state) {
@@ -66,31 +69,37 @@ type EditorMessages = Pick<ExamMessages, 'openEditor' | 'closeEditor' | 'editorH
 export function useVisualEditor(field: string, text: string, m: EditorMessages) {
   const now = useSyncExternalStore(subscribe, () => state, () => 'text' as const);
   useEffect(start, []);
-  const [note, setNote] = useState<'editorRefused' | 'editorPaste'>();
-  // Another box of a matrix is tried anew.
-  useLayoutEffect(() => () => setNote(undefined), [field]);
-  const Field = now === 'ready' && note !== 'editorRefused' ? Editor : undefined;
+  const [note, setNote] = useState<{ kind: 'editorRefused' | 'editorPaste' | 'typing'; field: string; text: string }>();
+  // It is about that text in that field. Another one is tried anew.
+  const kind = note?.field === field && note.text === text ? note.kind : undefined;
+  const Field = now === 'ready' && kind !== 'editorRefused' && kind !== 'typing' ? Editor : undefined;
 
-  /** The field that had the focus last. */
-  const focused = useRef<string>(undefined);
-  // Only the question whose button was pressed takes the focus and is read aloud.
+  // Only the question whose button was pressed takes the focus, unless the student went on to another field, and is read aloud.
   const [pressed, setPressed] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const waiting = useRef(false);
   useLayoutEffect(() => {
     const at = document.activeElement;
     // The field that the student is in gave way to the editor, or the editor to the field.
-    let lost = focused.current === field && at === document.body;
+    let lost = focused === field && at === document.body;
     if (waiting.current && now !== 'loading') {
       waiting.current = false;
       // Safari gives a pressed button no focus: it is on the body then, or on the main element.
-      lost ||= now !== 'failed' && at?.contains(button.current) === true;
+      lost ||= focused === undefined && now !== 'failed' && at?.contains(button.current) === true;
     }
     if (lost) document.getElementById(field)?.focus();
   }, [field, Field, now]);
+  // The field with this ID on the next page has not had the focus.
+  useEffect(
+    () => () => {
+      if (focused === field) focused = undefined;
+    },
+    [field],
+  );
 
   function toggle() {
     waiting.current = true;
+    focused = undefined;
     setPressed(true);
     setNote(undefined);
     choose(!Field);
@@ -98,16 +107,18 @@ export function useVisualEditor(field: string, text: string, m: EditorMessages) 
     else void load();
   }
 
-  const why = now === 'loading' ? pressed && m.editorLoading : now === 'failed' ? m.editorFailed : now === 'ready' && note && (note === 'editorPaste' || text !== '') && m[note];
+  const why = now === 'loading' ? pressed && m.editorLoading : now === 'failed' ? m.editorFailed : now === 'ready' && kind && kind !== 'typing' && (kind === 'editorPaste' || text !== '') && m[kind];
   return {
     Field,
     onRefuse: () => {
       waiting.current = false;
-      setNote('editorRefused');
+      setNote({ kind: 'editorRefused', field, text });
     },
     /** For every field that `field` can name. */
-    onFocus: ({ currentTarget: { id } }: FocusEvent<HTMLElement>) => void (focused.current = id),
-    onPasted: (read: boolean) => setNote(read ? undefined : 'editorPaste'),
+    onFocus: ({ currentTarget: { id } }: FocusEvent<HTMLElement>) => void (focused = id),
+    onPasteRefused: () => setNote({ kind: 'editorPaste', field, text }),
+    /** After a refusal the student goes on in the text field, and the editor does not take it from them. */
+    onTyped: (typed: string) => kind && setNote({ kind: 'typing', field, text: typed }),
     /** The ID of the reason, for the text field that it is about. */
     why: why && !Field ? `${field}-editor` : undefined,
     button: (
@@ -124,33 +135,50 @@ export function useVisualEditor(field: string, text: string, m: EditorMessages) 
   };
 }
 
+/** For the editor, as one text: how to use it, what is wrong, and how the formula is read. */
+export const describe = (m: ExamMessages, text: string, fault: string | undefined) => {
+  const reading = readingOf(text);
+  const unreadable = unreadablePart(text);
+  return [m.editorHint, fault, reading && 'latex' in reading ? m.readAs(text) : unreadable && m.cannotRead(unreadable.part, unreadable.hint)].filter(Boolean).join(' ');
+};
+
 interface Props {
   id: string;
   text: string;
   onText: (text: string) => void;
   invalid: boolean;
-  describedBy: (string | undefined)[];
+  /** The ID and the text of what is wrong with the answer. */
+  error: string | undefined;
+  fault: string | undefined;
+  /** In an exam Enter does not hand it in. */
+  exam: boolean;
   m: ExamMessages;
 }
 
 /** The field for one formula, with its buttons. */
-export function FormulaField({ id, text, onText, invalid, describedBy, m }: Props) {
-  const { Field, onRefuse, onPasted, onFocus, why, button } = useVisualEditor(id, text, m);
+export function FormulaField({ id, text, onText, invalid, error, fault, exam, m }: Props) {
+  const { Field, onRefuse, onPasteRefused, onTyped, onFocus, why, button } = useVisualEditor(id, text, m);
   return (
     <>
       {Field ? (
-        <Field id={id} label={m.answerLabel} {...{ text, onText, invalid, onRefuse, onPasted, onFocus }} />
+        <Field id={id} label={m.answerLabel} description={describe(m, text, fault)} onLeave={() => exam} {...{ text, onText, invalid, onRefuse, onPasteRefused, onFocus }} />
       ) : (
         <>
+          <span id={`${id}-help`} className="qm-exam-help">
+            {m.typing.symbolic}
+          </span>
           <input
             id={id}
             // No inputMode: the decimal keypad of an iPhone has no minus key.
             {...MATHS_FIELD}
             aria-invalid={invalid}
-            aria-describedby={[...describedBy, why].filter(Boolean).join(' ') || undefined}
+            aria-describedby={[`${id}-help`, error, why].filter(Boolean).join(' ')}
             value={text}
             onFocus={onFocus}
-            onChange={(e) => onText(e.target.value)}
+            onChange={(e) => {
+              onTyped(e.target.value);
+              onText(e.target.value);
+            }}
           />
           <MathsKeys field={id} />
         </>

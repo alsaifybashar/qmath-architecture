@@ -61,7 +61,7 @@ export interface ExamMessages {
   box: (row: number, column: number) => string;
   /** An answer kept from before the question asked for a matrix of this size. */
   otherSize: (text: string) => string;
-  readAs: (value: number) => string;
+  readAs: (value: number | string) => string;
   /** Names the box with the formula, which takes the focus when it scrolls. Without `answerLabel` in it: that names the field. */
   readingLabel: string;
   /** A formula as Markdown. */
@@ -159,7 +159,7 @@ export interface ExamMessages {
   status: Record<ItemStatus, string>;
 }
 
-const withComma = (n: number) => String(n).replace('.', ',');
+const withComma = (n: number | string) => String(n).replace(/(\d)\.(?=\d)/g, '$1,');
 
 const englishFormula = (latex: string) => `$\\displaystyle ${latex}$`;
 const swedishFormula = (latex: string) => englishFormula(latex.replace(/(\d)\.(?=\d)/g, '$1{,}'));

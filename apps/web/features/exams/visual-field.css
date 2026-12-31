@@ -89,6 +89,30 @@ body > .ML__keyboard {
   --box-placeholder-color: var(--qm-link);
 }
 
+/* It is there at once. While it fades in, its text has too little contrast. */
+body > .ML__keyboard.is-visible.animate > .MLK__backdrop.MLK__backdrop {
+  transition: none;
+}
+
+/* A small or turned phone keeps room for the field and "Check answer". */
+@media (max-height: 42rem) {
+  body > .ML__keyboard {
+    --keycap-height: 2.25rem;
+  }
+}
+
+@media (max-height: 30rem) {
+  body > .ML__keyboard {
+    --keycap-height: 1.75rem;
+  }
+
+  .ML__keyboard .MLK__toolbar > .left > div {
+    min-height: 1.75rem;
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+}
+
 /* A page of at most seven keys in a row fills a phone. */
 .ML__keyboard .MLK__rows:not(:has(> .MLK__row > :nth-child(8))) {
   --keycap-width: min(13.3cqw, 4.5rem);

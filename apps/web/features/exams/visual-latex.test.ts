@@ -41,6 +41,20 @@ describe('the text for what the visual editor shows', () => {
   });
 });
 
+describe('a comma', () => {
+  it.each(['\\log\\left(8{,}2\\right)', '\\ln\\left(8{,}2\\right)', '\\log\\left(8,2\\right)', '2+\\log\\left(\\left(1{,}5\\right)+x{,}2\\right)'])('in %s is unclear, as in the text field', (latex) => {
+    expect(notSavedReason({ type: 'symbolic' }, { text: textOf(latex) }, false, false)).toBe('unreadable');
+  });
+
+  it.each([
+    ['\\lg\\left(2{,}5\\right)', 'lg(2.5)'],
+    ['\\log\\left(x\\right)+2{,}5', 'log(x)+2.5'],
+    ['\\log\\left(\\left(1{,}5\\right)\\right)', 'log((1.5))'],
+  ])('in %s is a decimal comma', (latex, text) => expect(toAnswer({ type: 'symbolic' }, { text: textOf(latex) })).toBe(toAnswer({ type: 'symbolic' }, { text })));
+
+  it('at the end waits for its digits', () => expect(textOf('2{,}')).toContain('□'));
+});
+
 describe('a draft in the visual editor', () => {
   it.each(['', 'x^2/2+C', '1/2x', '2,5', 'sin 2x', '-(x+1)/(x-1)', '1.5e-3', 'exp(2x)', 'abs(x)', 'x^(-1)', '√2', '$\\frac{1}{2}$', 'pi/2'])('%s is the same formula there', (text) => {
     expect(shows(latexOf(text) ?? '\\alpha', text)).toBe(true);

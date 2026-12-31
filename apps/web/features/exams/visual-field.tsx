@@ -15,7 +15,7 @@ MathfieldElement.speakHook = () => undefined;
 
 /** Names that turn into a function while they are typed. MathLive's own list makes "log(" a subscript, "xx" a × and "dx" a differential. */
 const NAMES = ['sin', 'cos', 'tan', 'cot', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'ln', 'lg', 'log', 'exp', 'pi'];
-const SHORTCUTS = { ...Object.fromEntries(NAMES.map((name) => [name, `\\${name}`])), sqrt: '\\sqrt{#?}', abs: '\\left|#?\\right|' };
+const SHORTCUTS = { ...Object.fromEntries(NAMES.map((name) => [name, `\\${name}`])), asin: '\\arcsin', acos: '\\arccos', atan: '\\arctan', sqrt: '\\sqrt{#?}', abs: '\\left|#?\\right|' };
 
 const key = (latex: string, label?: string) => ({ latex, class: 'hide-shift', ...(label !== undefined && { label }) });
 const call = (name: string) => ({ ...key(`\\${name}\\left(#0\\right)`, name), width: 1.5 as const });
@@ -75,6 +75,18 @@ keyboard.addEventListener('geometrychange', () => {
 /** What the editor showed for a draft when it was left, to show it again: also a formula that is not finished, or that cannot be read. */
 const left = new Map<string, string>();
 
+/** While Enter in a matrix or Tab moves the focus: what stands in the field is selected then, as in a text field. */
+let arriving = false;
+document.addEventListener(
+  'keydown',
+  ({ key, target }) => {
+    if (key !== 'Tab' && !(key === 'Enter' && (target as Element).closest('.qm-exam-grid'))) return;
+    arriving = true;
+    setTimeout(() => (arriving = false));
+  },
+  { capture: true },
+);
+
 type Arrow = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 const ARROWS: Record<string, Arrow> = { backward: 'ArrowLeft', forward: 'ArrowRight', upward: 'ArrowUp', downward: 'ArrowDown' };
 
@@ -86,16 +98,19 @@ interface Props {
   text: string;
   onText: (text: string) => void;
   invalid: boolean;
+  /** What a screen reader hears after the name: the help, the fault and the reading. An ID does not reach into the editor. */
+  description: string;
   /** It cannot show the draft. */
   onRefuse: () => void;
-  onPasted: (read: boolean) => void;
+  /** What was pasted cannot be read. */
+  onPasteRefused: () => void;
   onFocus: FocusEventHandler<HTMLElement>;
   /** Enter, or an arrow key at the edge of the formula. When it is false, Enter does what it does in a text field. */
   onLeave?: (key: 'Enter' | Arrow) => boolean;
 }
 
 /** One formula in MathLive. What it shows goes out as the text that a student would have typed. */
-export function VisualField({ id, label, text, onText, invalid, onRefuse, onPasted, onFocus, onLeave }: Props) {
+export function VisualField({ id, label, text, onText, invalid, description, onRefuse, onPasteRefused, onFocus, onLeave }: Props) {
   const host = useRef<MathfieldElement>(null);
   /** The draft that is on screen. Any other one comes from outside: a stored answer, or an emptied field. */
   const own = useRef<string>(undefined);
@@ -103,15 +118,17 @@ export function VisualField({ id, label, text, onText, invalid, onRefuse, onPast
   const drawn = useRef<string>(undefined);
 
   // The listeners stay, and what they call is of the last render.
-  const calls = useRef({ onText, onPasted, onLeave });
-  useLayoutEffect(() => void (calls.current = { onText, onPasted, onLeave }));
+  const calls = useRef({ onText, onPasteRefused, onLeave });
+  useLayoutEffect(() => void (calls.current = { onText, onPasteRefused, onLeave }));
 
   useLayoutEffect(() => {
     const field = host.current as MathfieldElement;
     speakAsPage();
     field.inlineShortcuts = SHORTCUTS;
-    // Tab is the browser's, and there is no LaTeX mode, which would keep it.
-    field.keybindings = field.keybindings.filter(({ key, ifMode }) => !/\[(?:Tab|Escape)\]/.test(key) && ifMode !== 'latex');
+    // Else x^10 is x¹0.
+    field.smartSuperscript = false;
+    // Tab is the browser's. The key for LaTeX mode is | on some keyboards.
+    field.keybindings = field.keybindings.filter(({ key, ifMode, command }) => !/\[(?:Tab|Escape)\]/.test(key) && ifMode !== 'latex' && command[0] !== 'switchMode');
     field.menuItems = [];
     // MathLive's own waits 60 ms, and what is typed meanwhile is lost.
     field.focus = () => HTMLElement.prototype.focus.call(field);
@@ -121,13 +138,14 @@ export function VisualField({ id, label, text, onText, invalid, onRefuse, onPast
     field.environmentPopoverPolicy = 'off';
     // Its own name is in English.
     field.shadowRoot?.querySelector('[part=virtual-keyboard-toggle]')?.setAttribute('aria-label', WORDS[locale()].toggle);
+    // An editor that loads after the time is up.
+    field.disabled = field.matches('fieldset:disabled *');
     const listening = new AbortController();
     const { signal } = listening;
     const tell = () => {
       if (field.value === drawn.current) return;
       drawn.current = field.value;
       own.current = textOf(field.value);
-      calls.current.onPasted(true);
       calls.current.onText(own.current);
     };
     const leave = (to: 'Enter' | Arrow) => {
@@ -135,21 +153,31 @@ export function VisualField({ id, label, text, onText, invalid, onRefuse, onPast
       // As the browser does for Enter in a text field.
       if (!calls.current.onLeave?.(to) && to === 'Enter') field.closest('form')?.querySelector<HTMLButtonElement>('button[type=submit]')?.click();
     };
+    // A space leads out of a fraction, a root or a power. MathLive leaves a bracket too, and 2(x + 1) is 2(x)+1) then.
+    const stepOut = () => {
+      const at = field.position;
+      field.executeCommand('moveAfterParent');
+      if (/\\right[)|]$/.test(field.getValue(0, field.position))) field.position = at;
+    };
     field.addEventListener('mode-change', (e) => e.preventDefault(), { signal });
     field.addEventListener('input', tell, { signal });
     // MathLive's event comes a moment after the key, which is too late when the student has left by then.
     field.addEventListener('focusout', tell, { signal });
-    field.addEventListener('focus', reveal, { signal });
+    field.addEventListener('focus', () => (arriving && field.select(), reveal()), { signal });
+    // It speaks English only. Our own words are in the description and beside the field.
+    field.addEventListener('announce', (e) => e.preventDefault(), { signal });
     // Else MathLive goes to the next field of the page.
     field.addEventListener('move-out', (e) => (e.preventDefault(), leave(ARROWS[e.detail.direction] as Arrow)), { signal });
     // Before MathLive sees them.
     field.addEventListener(
       'keydown',
       (e) => {
-        if (e.key !== 'Enter') return;
+        const space = e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey;
+        if (e.key !== 'Enter' && !space) return;
         e.preventDefault();
         e.stopPropagation();
-        if (!e.repeat) leave('Enter');
+        if (space) stepOut();
+        else if (!e.repeat) leave('Enter');
       },
       { signal, capture: true },
     );
@@ -161,7 +189,7 @@ export function VisualField({ id, label, text, onText, invalid, onRefuse, onPast
         e.stopPropagation();
         const latex = latexOf(e.clipboardData?.getData('text/plain') ?? '');
         if (latex) field.insert(latex, { format: 'latex', focus: true });
-        else if (latex === undefined) calls.current.onPasted(false);
+        else if (latex === undefined) calls.current.onPasteRefused();
       },
       { signal, capture: true },
     );
@@ -175,12 +203,19 @@ export function VisualField({ id, label, text, onText, invalid, onRefuse, onPast
     const field = host.current as MathfieldElement;
     if (text === own.current) return;
     const latex = left.get(text) ?? latexOf(text);
+    // Before the new value, or the first change to it cannot be undone. A new field has nothing to undo yet.
+    if (own.current !== undefined) field.resetUndo();
     if (latex !== undefined) field.setValue(latex, { silenceNotifications: true });
     drawn.current = field.value;
     if (latex === undefined || !shows(field.value, text)) return onRefuse();
     own.current = text;
-    field.resetUndo();
   }, [text]);
+
+  useLayoutEffect(() => {
+    const box = host.current?.shadowRoot?.querySelector('[role=textbox]');
+    box?.setAttribute('aria-invalid', String(invalid));
+    box?.setAttribute('aria-description', description);
+  }, [invalid, description]);
 
   useEffect(
     () => () => {

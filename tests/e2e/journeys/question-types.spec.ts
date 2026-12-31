@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type BrowserContext, type Locator, type Page, type Response } from '@playwright/test';
+import { expect, type BrowserContext, type Dialog, type Locator, type Page, type Response } from '@playwright/test';
 import { MATRIX_EXAM_TITLE, publishMatrixQuestions } from '../support/matrix.js';
 import { hasLocalStack, localStack, postInternal, SETTLE, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
@@ -392,10 +392,15 @@ test.describe('the visual editor, as a choice beside the text field', () => {
       await build(on, question, touch);
       if (touch) await expectClear(on, editor(question));
       await see(on.getByText(w.saved)).toBeVisible();
-      // In an exam Enter never asks to hand it in: the dialog would be accepted, and the exam closed.
+      // In an exam Enter does nothing: it does not ask to hand it in.
+      const asked: string[] = [];
+      const note = (dialog: Dialog) => void asked.push(dialog.message());
+      on.on('dialog', note);
       await editor(question).focus();
       await on.keyboard.press('Enter');
       await expect(editor(question)).toBeFocused();
+      expect(asked).toEqual([]);
+      on.off('dialog', note);
       await on.reload();
       await see(editor(question)).toHaveJSProperty('value', '\\frac{4 x}{\\sqrt{4}}');
       await on.getByRole('button', { name: w.submit }).click();
@@ -410,6 +415,89 @@ test.describe('the visual editor, as a choice beside the text field', () => {
     });
   }
 
+  test('keeps what is typed key by key', async () => {
+    const w = TEXT.en;
+    await page.goto(`/en/courses/${COURSE}/lessons/${NEXT_LESSON}`);
+    const question = symbolic(page, w);
+    await question.getByRole('button', { name: w.open }).click();
+    const field = editor(question);
+    await expect(field).toBeFocused();
+    await expect(question.getByText('sqrt(2)')).toHaveCount(0);
+    for (const [keys, value] of [
+      ['x^10', 'x^{10}'],
+      ['|x|', '\\left|x\\right|'],
+      ['asin(x)', '\\arcsin\\left(x\\right)'],
+      ['acos(x)', '\\arccos\\left(x\\right)'],
+      ['atan(x)', '\\arctan\\left(x\\right)'],
+      // A space leads out of a power, and not out of a bracket.
+      ['2(x + 1)', '2\\left(x+1\\right)'],
+      ['x^2 + 1', 'x^2+1'],
+    ] as const) {
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.press('Backspace');
+      for (const key of keys) await page.keyboard.press(key === ' ' ? 'Space' : key);
+      await expect(field).toHaveJSProperty('value', value);
+    }
+    // What the focused element inside it tells a screen reader.
+    await expect(field.getByRole('textbox')).toHaveAttribute('aria-description', /Read as/);
+    await expect(field.getByRole('textbox')).toHaveAttribute('aria-invalid', 'false');
+
+    // The first change to an answer that was there can be undone.
+    await see.poll(() => page.evaluate(() => JSON.stringify(localStorage))).toContain('x^2+1');
+    await page.reload();
+    const shown = () => field.evaluate((element) => (element as HTMLElement & { value: string }).value.replace(/[{}\s]/g, ''));
+    await see.poll(shown).toBe('x^2+1');
+    await field.focus();
+    await page.keyboard.press('End');
+    await page.keyboard.type('7');
+    await expect.poll(shown).toBe('x^2+17');
+    await page.keyboard.press('ControlOrMeta+Z');
+    await expect.poll(shown).toBe('x^2+1');
+  });
+
+  test('is locked when it finishes loading after the time is up', async () => {
+    const w = TEXT.en;
+    await page.goto(`/en/courses/${COURSE}/lessons/${NEXT_LESSON}`);
+    const question = symbolic(page, w);
+    await see(question.getByRole('button', { name: w.open })).toBeVisible();
+    // The lock of the exam page is a disabled fieldset around the questions. Here one stands around the exercise.
+    await question.evaluate((section) => {
+      const lock = document.createElement('fieldset');
+      section.replaceWith(lock);
+      lock.append(section);
+    });
+    await page.waitForLoadState('networkidle');
+    let come = () => {};
+    const locked = new Promise<void>((resolve) => (come = resolve));
+    await page.route('**/_next/static/**', async (route) => {
+      await locked;
+      await route.continue();
+    });
+    await question.getByRole('button', { name: w.open }).click();
+    await question.evaluate((section) => void ((section.parentElement as HTMLFieldSetElement).disabled = true));
+    come();
+    await see(editor(question)).toHaveJSProperty('disabled', true);
+    await page.unroute('**/_next/static/**');
+  });
+
+  test('leaves room for the field and "Check answer" on a small phone, and for the field on a turned one', async () => {
+    const w = TEXT.sv;
+    const on = await phone.newPage();
+    for (const [width, height, check] of [[320, 568, true], [844, 390, false]] as const) {
+      await on.setViewportSize({ width, height });
+      await on.goto(`/sv/courses/${COURSE}/lessons/${NEXT_LESSON}`);
+      const question = symbolic(on, w);
+      await on.evaluate(() => localStorage.removeItem('qm:visual-editor'));
+      await on.reload();
+      await question.getByRole('button', { name: w.open }).tap();
+      await expect(editor(question)).toBeFocused();
+      await build(on, question, true);
+      await expectClear(on, editor(question));
+      if (check) await expectClear(on, question.getByRole('button', { name: w.check }));
+    }
+    await on.close();
+  });
+
   test('stands in the box in use of a vector, by keyboard', async () => {
     const w = WORDS.en;
     await page.goto(`/en/courses/${COURSE}/lessons/${NEXT_LESSON}`);
@@ -417,8 +505,9 @@ test.describe('the visual editor, as a choice beside the text field', () => {
     await vector.getByRole('button', { name: TEXT.en.open }).click();
     await expect(vector.locator('math-field[aria-label="Row 1, column 1"]')).toBeFocused();
     // Each way on: Enter, Tab and an arrow key at the edge. The last key of a box is not lost.
-    for (const [typed, on] of [['4/4', 'Enter'], ['sqrt4', 'Tab'], ['-1', 'ArrowUp']] as const) {
-      await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('ControlOrMeta+A');
+    // Enter and Tab select what stands in the next box, as in the text field.
+    for (const [typed, on] of [['4/4', 'Enter'], ['9', 'Enter'], ['-1', 'Shift+Tab'], ['sqrt4', 'Tab'], ['-1', 'ArrowUp']] as const) {
       await page.keyboard.type(typed);
       await page.keyboard.press(on);
     }

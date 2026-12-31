@@ -90,7 +90,10 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
     // A phone opens the keyboard by itself.
     await editor.getByRole('button', { name: 'Visa eller dölj tangentbordet' }).click();
     await see(page.locator('.ML__keyboard')).toBeVisible();
-    await audit('visual editor');
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await audit('visual editor');
+    }
     await page.getByRole('button', { name: 'Skriv som text' }).first().click();
     await expect(page.locator('.ML__keyboard')).toHaveCount(0);
   });

@@ -11,24 +11,29 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/en/exams/A' }));
 const m = examMessages('en');
 const CHOICE = 'qm:visual-editor';
 let root: Root;
+/** What the page answers to Enter in the editor: true when it did something with it, or wants nothing done. */
+let entered: boolean | undefined;
 let text: string;
 /** How often the library was asked for, and whether it comes. */
 let asked: number;
 let comes: boolean;
+/** What it waits for before it comes. */
+let wait: Promise<void> | undefined;
 
 /** In the place of MathLive, which needs a real browser: tests/e2e/journeys/question-types.spec.ts has that. */
-function Editor({ id, label, text, onText, onRefuse, onFocus, onLeave }: ComponentProps<typeof VisualField>) {
+function Editor({ id, label, description, text, onText, onRefuse, onFocus, onLeave }: ComponentProps<typeof VisualField>) {
   useLayoutEffect(() => {
     if (text === 'xy') onRefuse();
   }, [text]);
-  return <textarea id={id} aria-label={label} value={text} onFocus={onFocus} onChange={(e) => onText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onLeave?.('Enter')} />;
+  return <textarea id={id} aria-label={label} title={description} value={text} onFocus={onFocus} onChange={(e) => onText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (entered = onLeave?.('Enter'))} />;
 }
 
 /** A page of its own each time: the module keeps the choice for the page. */
-async function open(start: string, grid?: Grid) {
+async function open(start: string, grid?: Grid, props: { announceNote?: boolean; note?: string; second?: boolean } = {}) {
   vi.resetModules();
-  vi.doMock('./visual-field', () => {
+  vi.doMock('./visual-field', async () => {
     asked++;
+    await wait;
     if (!comes) throw new Error('blocked');
     return { VisualField: Editor };
   });
@@ -36,7 +41,8 @@ async function open(start: string, grid?: Grid) {
   function Page() {
     const [draft, setDraft] = useState({ text: start });
     text = draft.text;
-    return <AnswerInput q={{ questionId: 'Q', type: 'symbolic', stem: '', maxScore: 1, ...(grid && { grid }) }} draft={draft} onChange={setDraft} rejected={false} note={undefined} m={m} />;
+    const other = props.second && <AnswerInput q={{ questionId: 'B', type: 'symbolic', stem: '', maxScore: 1 }} draft={{ text: 'x' }} onChange={() => {}} rejected={false} note={undefined} m={m} />;
+    return <>{other}<AnswerInput q={{ questionId: 'Q', type: 'symbolic', stem: '', maxScore: 1, ...(grid && { grid }) }} draft={draft} onChange={setDraft} rejected={false} note={props.note} announceNote={props.announceNote ?? true} m={m} /></>;
   }
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => root.render(<Page />));
@@ -52,7 +58,7 @@ const press = async () => {
 const said = () => document.querySelector('.qm-editor-switch [role=status]')?.textContent;
 
 beforeEach(() => {
-  [asked, comes] = [0, true];
+  [asked, comes, wait, entered] = [0, true, undefined, undefined];
   localStorage.clear();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 });
@@ -95,6 +101,52 @@ describe('the visual editor', () => {
     await open('xy');
     await press();
     expect([field().tagName, field().value, text, said()]).toEqual(['INPUT', 'xy', 'xy', m.editorRefused]);
+  });
+
+  it('is tried again for another text than the refused one, but not while the student types it', async () => {
+    await open('xy');
+    await press();
+    const type = (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field(), value);
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await type('x+y');
+    expect([field().tagName, text, said()]).toEqual(['INPUT', 'x+y', '']);
+    await press();
+    expect([field().tagName, said()]).toEqual(['TEXTAREA', '']);
+  });
+
+  it('does not take the focus from another field that the student went on to while it loaded', async () => {
+    let come = () => {};
+    wait = new Promise((resolve) => (come = resolve));
+    await open('x', undefined, { second: true });
+    const other = () => document.getElementById('answer-B');
+    const own = document.querySelectorAll<HTMLButtonElement>('.qm-editor-switch button')[1];
+    await act(async () => (own?.focus(), own?.click()));
+    await act(async () => other()?.focus());
+    await act(async () => come());
+    await act(() => vi.dynamicImportSettled());
+    expect([field().tagName, document.activeElement]).toEqual(['TEXTAREA', other()]);
+  });
+
+  it('checks the answer with Enter in a lesson, and does nothing in an exam', async () => {
+    for (const announceNote of [true, false]) {
+      await open('x', undefined, { announceNote });
+      if (field().tagName === 'INPUT') await press();
+      await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      expect(entered).toBe(!announceNote);
+      if (announceNote) await act(async () => root.unmount());
+      document.body.replaceChildren();
+    }
+  });
+
+  it('gives a screen reader the help, the fault and the reading, and hides the hint for typing', async () => {
+    await open('x^2', undefined, { note: 'Why' });
+    expect(document.body.textContent).toContain(m.typing.symbolic);
+    await press();
+    expect(field().title).toBe(`${m.editorHint} Why ${m.readAs('x^2')}`);
+    expect(document.body.textContent).not.toContain(m.typing.symbolic);
   });
 
   it('stands in the place of one box of a matrix: the one in use', async () => {

@@ -1,13 +1,26 @@
 import { EMPTY_PLACE, readingOf } from './answers';
 import { toGraderText } from './typed-maths';
 
+/**
+ * Directly inside log and ln a comma separates the base (`hasUnclearComma` in answers.ts), so there it stays a comma, and log(8,2) is as
+ * unclear as in the text field. Elsewhere {,} is the comma of a decimal number, so that 1,125 is not taken for the thousands of an English text.
+ */
+function commas(latex: string): string {
+  const inLog = [false];
+  return latex.replace(/(?:\\(?:log|ln)(?:\^(?:\d|\{\d+\}))?\s*)?(?:\\left\s*)?\(|(?:\\right\s*)?\)|\{,\}|[{}]/g, (token, at: number) => {
+    // "2," waits for its digits.
+    if (token === '{,}') return inLog.at(-1) ? ',' : /^\d/.test(latex.slice(at + 3)) ? '.' : `.${EMPTY_PLACE}`;
+    if (/[({]$/.test(token)) inLog.push(/^\\l[on]/.test(token));
+    else inLog.pop();
+    return token;
+  });
+}
+
 /** The draft for the LaTeX of the visual editor. LaTeX that `toGraderText` cannot read stays between `$` signs, which the grader refuses. */
 export function textOf(latex: string): string {
-  const tidy = latex
+  const tidy = commas(latex)
     .replace(/\\placeholder(?:\[[^\]]*\])?\{[^{}]*\}/g, EMPTY_PLACE)
     .replace(/\\exponentialE(?![A-Za-z])|\\mathrm\{e\}/g, 'e')
-    // The comma of a decimal number, so that 1,125 is not taken for the thousands of an English text.
-    .replace(/(\d)\{,\}(?=\d)/g, '$1.')
     // MathLive leaves the braces around one digit out: \frac12x and x^23 are ½x and x²3.
     .replace(/\\frac(\d)(\d)/g, '\\frac{$1}{$2}')
     .replace(/(\\sqrt|\^)(\d)/g, '$1{$2}');

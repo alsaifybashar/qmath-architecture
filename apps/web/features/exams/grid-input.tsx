@@ -4,7 +4,7 @@ import { memo, useDeferredValue, useMemo, useState, type CSSProperties, type Key
 import { faultyBox, readingOf, type Draft } from './answers';
 import { boxesOf, boxName, emptyBoxes, joinBoxes, type Grid } from './grid';
 import { MathsKeys, stayInside } from './maths-keys';
-import { useVisualEditor } from './formula-field';
+import { describe, useVisualEditor } from './formula-field';
 import type { ExamMessages } from './messages';
 import { MATHS_FIELD, Reading, unreadablePart, usePaused } from './reading';
 import { Markdown } from './stem';
@@ -59,7 +59,7 @@ export function GridInput({ id, grid, draft, onChange, rejected, note, exam, m }
   // The buttons write into the box used last.
   const [used, setUsed] = useState(0);
   // One visual editor for all boxes: it stands in the place of the box used last.
-  const { Field, onRefuse, onPasted, onFocus, why, button } = useVisualEditor(`${id}-${used}`, boxes[used] ?? '', m);
+  const { Field, onRefuse, onPasteRefused, onTyped, onFocus, why, button } = useVisualEditor(`${id}-${used}`, boxes[used] ?? '', m);
   const shown = useDeferredValue(draft.text);
   // What the student typed since the last pause. Read aloud then: the last box, and each that cannot be read. Never the whole matrix.
   const [changed, setChanged] = useState<readonly { index: number; text: string }[]>([]);
@@ -123,13 +123,15 @@ export function GridInput({ id, grid, draft, onChange, rejected, note, exam, m }
   }
 
   return (
-    <div role="group" aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`} className="qm-exam-answer" onBlur={stayInside}>
+    <div role="group" aria-labelledby={`${id}-label`} aria-describedby={Field ? undefined : `${id}-help`} className="qm-exam-answer" onBlur={stayInside}>
       <span id={`${id}-label`} className="qm-exam-label">
         {m.answerLabel}
       </span>
-      <span id={`${id}-help`} className="qm-exam-help">
-        {m.typingGrid}
-      </span>
+      {Field ? null : (
+        <span id={`${id}-help`} className="qm-exam-help">
+          {m.typingGrid}
+        </span>
+      )}
       {fitting ? null : <span className="qm-exam-written">{m.otherSize(draft.text)}</span>}
       <div className="qm-exam-grid">
         <div>
@@ -148,7 +150,8 @@ export function GridInput({ id, grid, draft, onChange, rejected, note, exam, m }
                       onText={(typed) => type(index, typed)}
                       invalid={noted || unreadable[index] === true}
                       onRefuse={onRefuse}
-                      onPasted={onPasted}
+                      description={describe(m, text, noted ? [rejected && m.rejected, note].filter(Boolean).join(' ') : undefined)}
+                      onPasteRefused={onPasteRefused}
                       onFocus={onFocus}
                       onLeave={(to) => {
                         if (to !== 'Enter') beside(to, index)?.focus();
@@ -183,7 +186,10 @@ export function GridInput({ id, grid, draft, onChange, rejected, note, exam, m }
                       setUsed(index);
                     }}
                     onKeyDown={(e) => move(e, index)}
-                    onChange={(e) => type(index, e.target.value)}
+                    onChange={(e) => {
+                      onTyped(e.target.value);
+                      type(index, e.target.value);
+                    }}
                   />
                 );
               })}
