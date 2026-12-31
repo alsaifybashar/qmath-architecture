@@ -1,0 +1,123 @@
+import type { Locale } from '../../i18n/config';
+import type { Subject } from './books';
+
+export interface LibraryMessages {
+  heading: string;
+  allBooks: string;
+  loading: string;
+  loadFailed: string;
+  noBooks: string;
+  bookNotFound: string;
+  sectionNotFound: string;
+  subjects: Record<Subject, string>;
+  /** `lang` is the language of the book. */
+  inLanguage: (lang: string) => string;
+  bookIn: (lang: string) => string;
+  search: string;
+  results: string;
+  /** Only the first `shown` are on the page. */
+  found: (count: number, shown: number) => string;
+  /** Some book could not be searched. */
+  searchFailed: string;
+  term: string;
+  startReading: string;
+  contents: string;
+  close: string;
+  smaller: string;
+  larger: string;
+  textSize: (percent: number) => string;
+  previous: string;
+  next: string;
+  pager: string;
+  about: string;
+  licence: string;
+  fetched: (date: string) => string;
+  changed: string;
+}
+
+const language = (locale: Locale, lang: string) => new Intl.DisplayNames([locale], { type: 'language' }).of(lang) ?? lang;
+
+const MESSAGES: Record<Locale, LibraryMessages> = {
+  en: {
+    heading: 'Library',
+    allBooks: 'All books',
+    loading: 'Loading…',
+    loadFailed: 'This content could not be loaded. Check your connection and reload the page.',
+    noBooks: 'There are no books here yet.',
+    bookNotFound: 'This book could not be found.',
+    sectionNotFound: 'This section could not be found in the book.',
+    subjects: {
+      'linear-algebra': 'Linear algebra',
+      calculus: 'Calculus',
+      'differential-equations': 'Differential equations',
+      analysis: 'Real analysis',
+      'numerical-analysis': 'Numerical methods',
+      'probability-statistics': 'Probability and statistics',
+      'abstract-algebra': 'Abstract algebra',
+      physics: 'Physics',
+      electromagnetics: 'Electromagnetics',
+    },
+    inLanguage: (lang) => `In ${language('en', lang)}`,
+    bookIn: (lang) => `The book is in ${language('en', lang)}.`,
+    search: 'Search in the books',
+    results: 'Search results',
+    found: (count, shown) => (count === 0 ? 'Nothing found. Try a shorter word, in the language of the book.' : count > shown ? `The first ${shown} of ${count} places. Add a word to find fewer.` : count === 1 ? '1 place found.' : `${count} places found.`),
+    searchFailed: 'Not every book could be searched. Check your connection and reload the page.',
+    term: 'Index',
+    startReading: 'Start reading',
+    contents: 'Contents',
+    close: 'Close',
+    smaller: 'Smaller text',
+    larger: 'Larger text',
+    textSize: (percent) => `Text size ${percent}%`,
+    previous: 'Previous',
+    next: 'Next',
+    pager: 'Previous and next section',
+    about: 'About this book',
+    licence: 'Licence',
+    fetched: (date) => `Copied from the author’s page on ${date}.`,
+    changed: 'Changed by Formla:',
+  },
+  sv: {
+    heading: 'Bibliotek',
+    allBooks: 'Alla böcker',
+    loading: 'Laddar…',
+    loadFailed: 'Innehållet kunde inte laddas. Kontrollera anslutningen och ladda om sidan.',
+    noBooks: 'Det finns inga böcker här än.',
+    bookNotFound: 'Boken hittades inte.',
+    sectionNotFound: 'Avsnittet hittades inte i boken.',
+    subjects: {
+      'linear-algebra': 'Linjär algebra',
+      calculus: 'Analys',
+      'differential-equations': 'Differentialekvationer',
+      analysis: 'Reell analys',
+      'numerical-analysis': 'Numeriska metoder',
+      'probability-statistics': 'Sannolikhet och statistik',
+      'abstract-algebra': 'Abstrakt algebra',
+      physics: 'Fysik',
+      electromagnetics: 'Elektromagnetism',
+    },
+    inLanguage: (lang) => `På ${language('sv', lang)}`,
+    bookIn: (lang) => `Boken är på ${language('sv', lang)}.`,
+    search: 'Sök i böckerna',
+    results: 'Sökresultat',
+    found: (count, shown) => (count === 0 ? 'Inget hittades. Prova ett kortare ord, på bokens språk.' : count > shown ? `De första ${shown} av ${count} ställen. Lägg till ett ord för att hitta färre.` : count === 1 ? '1 ställe hittades.' : `${count} ställen hittades.`),
+    searchFailed: 'Alla böcker kunde inte sökas igenom. Kontrollera anslutningen och ladda om sidan.',
+    term: 'Register',
+    startReading: 'Börja läsa',
+    contents: 'Innehåll',
+    close: 'Stäng',
+    smaller: 'Mindre text',
+    larger: 'Större text',
+    textSize: (percent) => `Textstorlek ${percent} %`,
+    previous: 'Föregående',
+    next: 'Nästa',
+    pager: 'Föregående och nästa avsnitt',
+    about: 'Om boken',
+    licence: 'Licens',
+    fetched: (date) => `Hämtad från författarens sida den ${date}.`,
+    changed: 'Ändrat av Formla:',
+  },
+};
+
+export const libraryMessages = (locale: Locale): LibraryMessages => MESSAGES[locale];

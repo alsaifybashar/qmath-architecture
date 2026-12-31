@@ -1,0 +1,601 @@
+/* --- library --- */
+
+.qm-book-search {
+  max-width: 52rem;
+  margin-bottom: 2.5rem;
+}
+
+.qm-book-search label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-2);
+  font-weight: 700;
+}
+
+.qm-book-search [role='status'] {
+  margin: var(--qm-space-2) 0 0;
+  color: var(--qm-muted);
+}
+
+.qm-book-search [role='status']:empty {
+  margin: 0;
+}
+
+.qm-book-search ul {
+  margin: var(--qm-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-book-search li {
+  padding: var(--qm-space-2) var(--qm-space-1);
+  border-bottom: 2px solid var(--qm-hairline);
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.qm-book-search a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.qm-book-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+  gap: 1.75rem 1.25rem;
+  margin: 0 0 2.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 60rem) {
+  .qm-book-shelf {
+    grid-template-columns: repeat(auto-fill, 11rem);
+  }
+}
+
+.qm-book-shelf a {
+  display: grid;
+  border-radius: var(--qm-radius-lg);
+  text-decoration: none;
+}
+
+.qm-book-shelf svg {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: var(--qm-space-2);
+  border-left: 0.5rem solid var(--qm-primary-edge);
+  border-radius: var(--qm-space-1) var(--qm-radius) var(--qm-radius) var(--qm-space-1);
+  background: var(--qm-primary);
+  fill: none;
+  stroke: var(--qm-primary-text);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 5;
+}
+
+.qm-book-shelf b {
+  line-height: 1.25;
+}
+
+.qm-book-shelf span {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+/* --- contents of a book --- */
+
+.qm-book-by {
+  color: var(--qm-muted);
+}
+
+.qm-book-chapters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr));
+  gap: var(--qm-space-6);
+  align-items: start;
+  margin-top: var(--qm-space-6);
+}
+
+:is(.qm-book-chapters, .qm-book-contents) ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:is(.qm-book-chapters, .qm-book-contents) li a {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: var(--qm-space-1) var(--qm-space-2);
+  border-radius: var(--qm-space-2);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+:is(.qm-book-chapters, .qm-book-contents) li a:hover {
+  background: var(--qm-surface);
+}
+
+.qm-book-chapters ol {
+  margin-inline: calc(-1 * var(--qm-space-2));
+}
+
+/* --- reader --- */
+
+/* The bar covers the top of the page, on a phone the tabs cover the end of it. */
+:root:has(.qm-reader) {
+  scroll-padding-block: 5rem;
+}
+
+.qm-reader-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+  align-items: center;
+  margin: calc(-1 * var(--qm-space-4)) calc(-1 * var(--qm-gutter)) var(--qm-space-6);
+  padding: var(--qm-space-2) var(--qm-gutter);
+  border-bottom: 2px solid var(--qm-hairline);
+  background: var(--qm-bg);
+}
+
+.qm-reader-bar button,
+.qm-reader-bar button:active {
+  min-height: 2.75rem;
+  padding: var(--qm-space-1) var(--qm-space-2);
+  min-width: 3rem;
+  border-color: var(--qm-border);
+  box-shadow: none;
+  color: var(--qm-text);
+  font-size: 1rem;
+  letter-spacing: normal;
+  text-transform: none;
+  transform: none;
+}
+
+.qm-reader-bar button[aria-disabled='true'] {
+  border-color: var(--qm-hairline);
+  color: var(--qm-muted);
+}
+
+.qm-reader-bar .qm-reader-contents {
+  flex: 1 1 auto;
+}
+
+.qm-reader-title {
+  display: none;
+  flex: 1 1 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qm-reader-size {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.qm-book-contents {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: auto;
+  max-width: none;
+  max-height: 75vh;
+  padding: var(--qm-space-4);
+  border: 0;
+  border-top: 2px solid var(--qm-border);
+  border-radius: var(--qm-radius-lg) var(--qm-radius-lg) 0 0;
+  background: var(--qm-bg);
+  color: inherit;
+  overflow-y: auto;
+}
+
+.qm-book-contents h2 {
+  margin: var(--qm-space-2) 0 var(--qm-space-3);
+  font-size: 1.125rem;
+}
+
+.qm-book-contents > button {
+  float: right;
+}
+
+.qm-book-contents summary {
+  padding: 0.75rem var(--qm-space-1);
+  font-weight: 700;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.qm-book-contents li a {
+  font-size: var(--qm-text-sm);
+}
+
+.qm-book-contents li a[aria-current] {
+  background: var(--qm-surface);
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+.qm-reader > article {
+  max-width: 46rem;
+  margin: 0 auto;
+}
+
+@media (min-width: 62rem) {
+  .qm-reader {
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    gap: 0 3rem;
+  }
+
+  .qm-reader > article {
+    width: 100%;
+  }
+
+  .qm-reader-bar {
+    grid-column: 1 / -1;
+  }
+
+  .qm-reader-title {
+    display: block;
+  }
+
+  .qm-reader-bar .qm-reader-contents,
+  .qm-book-contents > button {
+    display: none;
+  }
+
+  .qm-book-contents {
+    position: sticky;
+    inset: 5rem auto auto;
+    display: block;
+    align-self: start;
+    margin: 0;
+    max-height: calc(100vh - 6rem);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* Safari 16 has no popover: there the list stands above the text. */
+@supports not selector(:popover-open) {
+  @media (max-width: 61.99rem) {
+    .qm-reader-bar .qm-reader-contents,
+    .qm-book-contents > button {
+      display: none;
+    }
+
+    .qm-book-contents {
+      position: static;
+      max-height: none;
+      padding: 0;
+      border: 0;
+    }
+  }
+}
+
+.qm-reader-language {
+  color: var(--qm-muted);
+}
+
+.qm-reader h1 {
+  font-size: clamp(2rem, 4.5vw, 2.5rem);
+}
+
+.qm-reader h1 > span {
+  display: block;
+  color: var(--qm-muted);
+  font-size: 1.125rem;
+  letter-spacing: normal;
+}
+
+.qm-book-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-4);
+  margin-top: 2.5rem;
+}
+
+.qm-book-pager a {
+  flex: 1 1 13rem;
+  padding: var(--qm-space-3) var(--qm-space-4);
+  border: 2px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  font-weight: 700;
+  line-height: 1.375;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.qm-book-pager a:hover {
+  background: var(--qm-surface);
+}
+
+.qm-book-pager a[rel='next'] {
+  text-align: right;
+}
+
+.qm-book-pager small {
+  display: block;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  font-weight: 400;
+}
+
+.qm-book-about {
+  margin-top: 2.5rem;
+  padding-top: var(--qm-space-2);
+  border-top: 2px solid var(--qm-hairline);
+}
+
+.qm-book-about summary {
+  padding-block: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qm-book-about :is(p, ul) {
+  max-width: 70ch;
+}
+
+.qm-book-about a {
+  color: var(--qm-link);
+}
+
+/* --- the text of a book: the markup of docs/plans/library/format.md --- */
+
+.qm-book-text {
+  font-size: calc(1.125rem * var(--qm-book-size));
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+.qm-book-text :is(p, li, figcaption, dd) {
+  max-width: none;
+}
+
+.qm-book-text :is(p, ul, ol, dl, blockquote, pre, div[data-block], .bk-scroll, .bk-row, .bk-more) {
+  margin: 0 0 1em;
+}
+
+.qm-book-text a {
+  color: var(--qm-link);
+}
+
+.qm-book-text h2 {
+  margin: 3rem 0 1rem;
+  font-size: 1.333em;
+}
+
+.qm-book-text :is(h3, h4) {
+  margin: 2rem 0 0.75rem;
+  font-size: 1.125em;
+}
+
+.qm-book-text :is(ul, ol) {
+  padding-left: 2em;
+}
+
+.qm-book-text li {
+  margin-bottom: 0.5em;
+}
+
+.qm-book-text :is(li, td, th, blockquote) > p:last-child {
+  margin-bottom: 0;
+}
+
+.qm-book-text dt {
+  font-weight: 700;
+}
+
+.qm-book-text dd {
+  margin: 0 0 0.5em 1.5em;
+}
+
+.qm-book-text blockquote {
+  padding-left: var(--qm-space-4);
+  border-left: 4px solid var(--qm-hairline);
+}
+
+.qm-book-text .bk-box {
+  margin: 1.75rem 0;
+  padding: 1.25rem 1.25rem var(--qm-space-1);
+  border: 2px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+}
+
+.qm-book-text .bk-box-title {
+  margin-bottom: 0.75rem;
+  font-weight: 700;
+}
+
+.qm-book-text .bk-box[data-kind='definition'] {
+  border-color: var(--qm-primary);
+  background: color-mix(in srgb, var(--qm-primary) 6%, var(--qm-bg));
+}
+
+.qm-book-text .bk-box[data-kind='definition'] > .bk-box-title {
+  color: var(--qm-link);
+}
+
+.qm-book-text .bk-box[data-kind='activity'] {
+  border-color: transparent;
+  background: var(--qm-surface);
+}
+
+/* A part of an activity or exercise: its letter stands beside the text. */
+.qm-book-text .bk-box .bk-box:is([data-kind='activity'], [data-kind='exercise']) {
+  display: grid;
+  grid-template-columns: fit-content(6rem) minmax(0, 1fr);
+  column-gap: var(--qm-space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.qm-book-text .bk-box .bk-box > * {
+  grid-column: 2;
+}
+
+.qm-book-text .bk-box .bk-box > .bk-box-title {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.qm-book-text .bk-figure {
+  margin: 2rem 0;
+}
+
+.qm-book-text :is(figcaption, caption) {
+  margin-top: var(--qm-space-3);
+  color: var(--qm-muted);
+  font-size: 0.95em;
+}
+
+/* The images are drawn for white paper, so the card is white in both themes. */
+.qm-book-text img {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  padding: var(--qm-space-2);
+  border-radius: var(--qm-radius);
+  background: white;
+}
+
+.qm-book-text .bk-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.qm-book-text .bk-row > * {
+  flex: 1 1 14rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.qm-book-text .bk-more > summary {
+  width: fit-content;
+  padding-block: 0.5rem;
+  color: var(--qm-link);
+  font-size: var(--qm-text-sm);
+  cursor: pointer;
+}
+
+.qm-book-text .bk-code {
+  padding: var(--qm-space-3) var(--qm-space-4);
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
+  overflow-x: auto;
+}
+
+.qm-book-text :is(code, pre) {
+  font-family: var(--qm-font-mono);
+  font-size: 0.9em;
+}
+
+.qm-book-text pre code {
+  font-size: inherit;
+}
+
+.qm-book-text .bk-box[data-kind='activity'] .bk-code {
+  background: var(--qm-bg);
+}
+
+.qm-book-text .bk-scroll {
+  overflow-x: auto;
+}
+
+.qm-book-text table {
+  margin: 0 auto;
+  border-collapse: collapse;
+}
+
+.qm-book-text :is(th, td) {
+  padding: var(--qm-space-2) var(--qm-space-3);
+  border-bottom: 2px solid var(--qm-hairline);
+}
+
+/*
+ * A section has hundreds of formulas, and laying them all out at once stops a phone for more than a second. So the browser leaves out what is far
+ * from the screen, and still finds it by search and by address. Only where it also keeps the place while the real heights come in; Safari does not.
+ */
+@supports (overflow-anchor: auto) {
+  .qm-book-text .bk-section > :not(.bk-section) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 10rem;
+    /* Room for the focus ring. */
+    overflow-clip-margin: var(--qm-space-2);
+  }
+}
+
+/* --- formulas: a wide one scrolls inside its own box, not with the page --- */
+
+.qm-book-text .katex {
+  font-size: 1.08em;
+}
+
+.qm-book-text .bk-display {
+  display: flex;
+  gap: var(--qm-space-3);
+  align-items: center;
+}
+
+.qm-book-text .bk-display > .katex-display {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-block: 0.5rem;
+  overflow: auto hidden;
+}
+
+.qm-book-text .bk-display[data-number]::after {
+  content: '(' attr(data-number) ')';
+}
+
+/* `baseline-source` keeps a part of a formula on its line, which a box that scrolls would leave. The room around it keeps the edges of the signs. */
+@supports (baseline-source: first) {
+  .qm-book-text .bk-fx:not(.bk-display) .katex-base {
+    max-width: 100%;
+    margin: -0.25em;
+    padding: 0.25em;
+    overflow: auto hidden;
+    baseline-source: first;
+  }
+}
+
+/* Safari: the whole paragraph. Goes away when Safari has `baseline-source`. */
+@supports not (baseline-source: first) {
+  .qm-book-text p:has(> .bk-fx) {
+    overflow: auto hidden;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .qm-book-text :is(ul, ol) {
+    padding-left: 1.5em;
+  }
+
+  .qm-book-text .bk-box {
+    padding: var(--qm-space-4) var(--qm-space-4) 0;
+  }
+}

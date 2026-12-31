@@ -1,0 +1,280 @@
+// @vitest-environment happy-dom
+import katex from 'katex';
+import { act, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LOCALES } from '../../i18n/config';
+import { SUBJECTS, isBook, isIndex, isSearch, isSection, loadBookFile, type Book } from './books';
+import { libraryMessages } from './messages';
+import { SectionView } from './reader';
+import { findInBooks } from './search';
+import { buildSection } from './section-html';
+import { testBook, testFiles, testIndex, testSearch, testSections } from './test-book';
+import { BookView, LibraryView } from './views';
+
+const EDITION = '/content/books/made-up/2026-12-31.a';
+let root: Root;
+let files: Record<string, unknown>;
+const requests: string[] = [];
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector);
+const text = () => document.body.textContent ?? '';
+const hrefs = (selector: string) => [...document.querySelectorAll(`${selector} a`)].map((a) => a.getAttribute('href'));
+const open = async (page: ReactElement, ready: () => boolean) => {
+  await act(async () => root.render(page));
+  await vi.waitFor(async () => {
+    await act(async () => undefined);
+    expect(ready()).toBe(true);
+  });
+};
+const read = (sectionId = 'sec-vectors', locale: 'en' | 'sv' = 'en') => open(<SectionView locale={locale} bookId="made-up" sectionId={sectionId} />, () => ($('.qm-book-text')?.childElementCount ?? 0) > 0);
+const alerted = () => $('[role="alert"]') !== null;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  files = { ...testFiles };
+  requests.length = 0;
+  vi.stubGlobal('fetch', async (path: string) => {
+    requests.push(path);
+    if (files[path] === undefined) return new Response('', { status: 404 });
+    const file = files[path];
+    if (file instanceof Error) throw file;
+    return typeof file === 'string' ? new Response(file) : Response.json(file);
+  });
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+  localStorage.clear();
+  window.location.hash = '';
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('the files', () => {
+  it('accepts the made-up book', () => {
+    expect(isIndex(testIndex) && isBook(testBook) && isSearch(testSearch) && testSections.every(isSection)).toBe(true);
+  });
+
+  it('lists every block of a section in reading order', () => {
+    for (const s of testSections) {
+      const { content } = Object.assign(document.createElement('template'), { innerHTML: s.html });
+      expect([...content.querySelectorAll('[data-block]')].map((b) => b.id)).toEqual(s.blocks);
+    }
+  });
+
+  it.each<[string, Partial<Record<keyof Book, unknown>>]>([
+    ['licence', { licence: undefined }],
+    ['web address of the licence', { licence: { name: 'x', url: 'javascript:alert(1)' } }],
+    ['source', { source: undefined }],
+    ['date', { source: { ...testBook.source, fetchedAt: 'yesterday' } }],
+    ['list of changes', { changes: undefined }],
+    ['ID', { id: '../x' }],
+    ['subject', { subject: 'poetry' }],
+    ['macros', { macros: { '\\x': 1 } }],
+    ['chapters', { chapters: [{ id: 'c', number: '1', title: 'x' }] }],
+  ])('refuses a book with no usable %s', (_name, change) => expect(isBook({ ...testBook, ...change })).toBe(false));
+
+  it('reads only from the folder of the books', async () => {
+    for (const path of ['/content/v1/en/catalog.json', '/api/content/v1/access', 'https://example.org/content/books/index.json', '/content/books/../v1/premium/x.json']) {
+      expect(await loadBookFile(path, isIndex)).toEqual({ state: 'error' });
+    }
+    expect(requests).toEqual([]);
+  });
+
+  it('tells a missing file from a broken one', async () => {
+    const answer = (response: Response) => loadBookFile('/content/books/index.json', isIndex, async () => response);
+    expect(await answer(new Response('', { status: 404 }))).toEqual({ state: 'error', missing: true });
+    for (const response of [new Response('', { status: 500 }), new Response('<html>'), Response.json({ books: [{}] })]) expect(await answer(response)).toEqual({ state: 'error' });
+  });
+});
+
+describe('search', () => {
+  const [book] = testIndex.books;
+  const find = (query: string) => findInBooks(book ? [{ book, entries: testSearch.entries }] : [], query).map((h) => [h.text, h.section]);
+
+  it('finds headings before index terms, with the section they stand in', () => {
+    expect(find('MULTIPLE')).toEqual([
+      ['Vectors and their multiples', undefined],
+      ['Multiples', 'Vectors and their multiples'],
+      ['multiple of a vector', 'Vectors and their multiples'],
+    ]);
+  });
+
+  it('allows for accents and curly apostrophes, wants every word, and finds nothing for spaces', () => {
+    expect(find("vector hopital's")).toEqual([['Hôpital’s vector', 'Lines through the origin']]);
+    expect(find('multiple line')).toEqual([]);
+    expect(find('  ')).toEqual([]);
+  });
+});
+
+describe('buildSection', () => {
+  const build = async (html: string, macros = testBook.macros) => {
+    const holder = document.createElement('div');
+    holder.append(await buildSection(html, { ...testBook, macros }, 'sv', katex));
+    return holder;
+  };
+
+  it('draws every formula and each distinct one once', async () => {
+    const draw = vi.spyOn(katex, 'renderToString');
+    const html = testSections[1]?.html ?? '';
+    const built = await build(html);
+    const formulas = [...built.querySelectorAll('.bk-fx')];
+    expect(formulas.every((f) => f.querySelector('.katex math'))).toBe(true);
+    expect(built.querySelector('.katex-error')).toBeNull();
+    const distinct = new Set([...html.matchAll(/class="bk-fx( bk-display)?"[^>]*>([^<]*)</g)].map((f) => `${f[1]}${f[2]}`));
+    expect(distinct.size).toBeLessThan(formulas.length);
+    expect(draw).toHaveBeenCalledTimes(distinct.size);
+  });
+
+  it('does not let one formula change the macros of the next', async () => {
+    const macros = { '\\x': 'a' };
+    const built = await build('<p><span class="bk-fx">\\gdef\\x{b}\\x</span><span class="bk-fx">\\x</span></p>', macros);
+    expect([...built.querySelectorAll('math mi')].map((n) => n.textContent)).toEqual(['b', 'a']);
+    expect(macros).toEqual({ '\\x': 'a' });
+  });
+
+  it('shows a formula that KaTeX refuses as it is written, and keeps the rest', async () => {
+    const built = await build('<p><span class="bk-fx">\\frac{1</span> <span class="bk-fx">\\href{javascript:alert(1)}{x}</span> text</p>');
+    expect(built.textContent).toContain('\\frac{1');
+    expect(built.querySelector('a')).toBeNull();
+    expect(built.textContent).toContain('text');
+  });
+
+  it('completes the addresses of images and of links inside the book', async () => {
+    const built = await build(testSections[1]?.html ?? '');
+    expect(built.querySelector('img')?.getAttribute('src')).toBe(`${EDITION}/images/arrow.svg`);
+    expect([...built.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/sv/library/made-up/sec-lines#lines-p1', '/sv/library/made-up/sec-vectors#act-1-b-hint-p1', 'https://example.org/more']);
+  });
+});
+
+describe('the library page', () => {
+  const m = libraryMessages('sv');
+  const search = async (query: string) => {
+    const input = $<HTMLInputElement>('input[type="search"]');
+    await act(async () => input?.focus());
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, query);
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+
+  it('shows the books by subject, each in its own language', async () => {
+    await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Linjär algebra']);
+    expect(hrefs('.qm-book-shelf')).toEqual(['/sv/library/made-up']);
+    expect($('.qm-book-shelf b')?.lang).toBe('en');
+    expect($('.qm-book-shelf')?.textContent).toContain('På engelska');
+  });
+
+  it('finds a section by a word, and loads the search files only when the student goes to the field', async () => {
+    await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
+    expect(requests).toEqual(['/content/books/index.json']);
+    await search('multiple');
+    expect($('[role="search"] [role="status"]')?.textContent).toBe('3 ställen hittades.');
+    expect(hrefs('.qm-book-search')).toEqual(['/sv/library/made-up/sec-vectors', '/sv/library/made-up/sec-vectors#sub-multiples', '/sv/library/made-up/sec-vectors#def-multiple']);
+    await search('zzz');
+    expect($('[role="search"] [role="status"]')?.textContent).toBe(m.found(0, 20));
+  });
+
+  it('says when a book could not be searched', async () => {
+    files[`${EDITION}/search.json`] = undefined;
+    await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
+    await search('multiple');
+    expect($('[role="search"] [role="status"]')?.textContent).toBe(m.searchFailed);
+  });
+
+  it.each([
+    ['no index', undefined, m.noBooks],
+    ['an empty index', { books: [] }, m.noBooks],
+    ['a broken index', '{', m.loadFailed],
+  ])('explains %s', async (_name, index, message) => {
+    files['/content/books/index.json'] = index;
+    await open(<LibraryView locale="sv" />, () => text().includes(message));
+  });
+});
+
+describe('the contents of a book', () => {
+  it('lists every section, with the licence, the source and the changes', async () => {
+    await open(<BookView locale="sv" bookId="made-up" />, () => $('.qm-book-chapters') !== null);
+    expect(hrefs('.qm-book-chapters')).toEqual(testSections.map((s) => `/sv/library/made-up/${s.id}`));
+    expect($('a.qm-button')?.getAttribute('href')).toBe('/sv/library/made-up/ch-start-intro');
+    expect(hrefs('.qm-book-about')).toEqual([testBook.source.url, testBook.licence.url]);
+    expect($('.qm-book-about')?.textContent).toMatch(/31 december 2026.*Kodrutor visas som text\./);
+  });
+
+  it('explains a book that is not in the index', async () => {
+    await open(<BookView locale="en" bookId="other" />, alerted);
+    expect(text()).toContain(libraryMessages('en').bookNotFound);
+    expect(requests).toEqual(['/content/books/index.json']);
+  });
+});
+
+describe('the reader', () => {
+  const m = libraryMessages('en');
+
+  it('shows the text in the language of the book, with source, licence, contents and the ways on', async () => {
+    await read('sec-vectors', 'sv');
+    expect($('.qm-book-text')?.lang).toBe('en');
+    expect($('h1')?.textContent).toBe('1.1 Vectors and their multiples');
+    expect(document.title).toContain('1.1 Vectors and their multiples');
+    expect(hrefs('.qm-book-about')).toEqual(['https://example.org/made-up/sec-vectors.html', testBook.licence.url]);
+    expect(hrefs('.qm-book-pager')).toEqual(['/sv/library/made-up/ch-start-intro', '/sv/library/made-up/sec-lines']);
+    expect($('.qm-book-contents [aria-current="page"]')?.textContent).toBe('1.1 Vectors and their multiples');
+    expect([...document.querySelectorAll<HTMLDetailsElement>('.qm-book-contents details')].map((d) => d.open)).toEqual([true, false, false]);
+    expect(requests.every((path) => path.startsWith('/content/books/'))).toBe(true);
+  });
+
+  it('has only the ways on that exist', async () => {
+    await read('ch-start-intro');
+    expect(hrefs('.qm-book-pager')).toEqual(['/en/library/made-up/sec-vectors']);
+  });
+
+  it('keeps the text size on the device, and the elements of the text', async () => {
+    await read();
+    const first = $('#p1');
+    const press = (name: string) => act(async () => $(`button[aria-label="${name}"]`)?.click());
+    await press(m.larger);
+    expect($('.qm-reader > article')?.style.getPropertyValue('--qm-book-size')).toBe('1.1');
+    expect($('.qm-reader-bar [role="status"]')?.textContent).toBe(m.textSize(110));
+    expect($('#p1')).toBe(first);
+    for (let i = 0; i < 9; i += 1) await press(m.larger);
+    expect($(`button[aria-label="${m.larger}"]`)?.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => root.render(null));
+    await read();
+    expect($('.qm-reader > article')?.style.getPropertyValue('--qm-book-size')).toBe('1.45');
+  });
+
+  it('opens the part that the address names, also inside a folded hint', async () => {
+    window.location.hash = '#act-1-b-hint-p1';
+    await read();
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('act-1-b-hint-p1'));
+    expect($('#act-1-b-hint-p1')?.closest('details')?.open).toBe(true);
+  });
+
+  it('explains a missing section without asking for a file outside the book', async () => {
+    await open(<SectionView locale="en" bookId="made-up" sectionId="..%2Fbook" />, alerted);
+    expect(text()).toContain(m.sectionNotFound);
+    expect(requests).toEqual(['/content/books/index.json', `${EDITION}/book.json`]);
+  });
+
+  it.each([
+    ['a missing book', '/content/books/index.json', { books: [] }, m.bookNotFound],
+    ['a broken book', `${EDITION}/book.json`, { ...testBook, licence: undefined }, m.loadFailed],
+    ['a missing file of a section', `${EDITION}/sections/sec-vectors.json`, undefined, m.sectionNotFound],
+    ['a broken section', `${EDITION}/sections/sec-vectors.json`, '{"id":"sec-vec', m.loadFailed],
+    ['no connection', `${EDITION}/sections/sec-vectors.json`, new Error('offline'), m.loadFailed],
+  ])('explains %s', async (_name, path, file, message) => {
+    files[path] = file;
+    await open(<SectionView locale="en" bookId="made-up" sectionId="sec-vectors" />, alerted);
+    expect($('[role="alert"]')?.textContent).toBe(message);
+  });
+});
+
+it('has every string in both languages', () => {
+  const [en, sv] = LOCALES.map(libraryMessages);
+  expect(Object.keys(sv ?? {})).toEqual(Object.keys(en ?? {}));
+  for (const m of [en, sv]) for (const s of SUBJECTS) expect(m?.subjects[s]).toMatch(/\S/);
+  expect(en?.inLanguage('en')).toBe('In English');
+  expect(sv?.inLanguage('en')).toBe('På engelska');
+});
