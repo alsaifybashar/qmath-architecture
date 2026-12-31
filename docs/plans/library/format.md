@@ -24,11 +24,13 @@ All files are UTF-8 JSON under `/content/books/`. Field names are exact. A field
 
 `{ "entries": [{ kind: "heading" | "term", text, sectionId, anchor? }] }`
 
+`text` is plain text without the number. An entry without `anchor` leads to the start of the section; the title of each section is such an entry.
+
 ## `{bookId}/{edition}/sections/{sectionId}.json`
 
 `{ id, number, title, html, blocks: [string], figures: [{ id, number, caption }] }`
 
-`sourceUrl` is not stored: the author's page of a section is `{source.url}{sectionId}.html`. `blocks` lists the IDs of all `data-block` elements in reading order. `html` does not repeat the title of the section.
+`sourceUrl` is not stored: the author's page of a section is `{source.url}{sectionId}.html`. `blocks` lists the IDs of all `data-block` elements in reading order. `html` does not repeat the title of the section. `caption` is plain text with its formulas as readable text.
 
 ## `html`
 
@@ -38,14 +40,15 @@ Only these elements: `p div section h2 h3 h4 ul ol li dl dt dd em strong code pr
 |---|---|
 | `<p id data-block>` | A paragraph; also on `li`, `dt`, `dd`, `td`, `th`, `figcaption`, `pre` or `div` when text stands directly in it. Blocks never contain blocks. A mark refers to a block. |
 | `<span class="bk-fx">TeX</span>` | A formula in the line. The content is escaped TeX without delimiters. |
-| `<div class="bk-fx bk-display" id?>TeX</div>` | A formula on its own line, outside `p`, itself a `data-block`. `data-number` holds its number if it has one. |
+| `<div class="bk-fx bk-display" id?>TeX</div>` | A formula on its own line, outside `p`, itself a `data-block`. `data-number` holds its number if it has one, without parentheses: `4.1.3`. |
 | `<section class="bk-section" id>` | A part of the section; starts with `h2` or `h3`. |
-| `<div class="bk-box" data-kind id>` | A numbered or titled unit. Its first child is `<p class="bk-box-title">` with label, number and title as the author shows them, for example "Definition 4.1.2." `data-kind`: `theorem` (also proposition, lemma, corollary, fact), `definition`, `example` (also question), `activity` (also exploration, task), `exercise`, `proof`, `note` (also remark, aside, assemblage). |
+| `<div class="bk-box" data-kind id>` | A numbered or titled unit. Its first child is `<p class="bk-box-title">` with label, number and title as the author shows them, for example "Definition 4.1.2." `data-kind`: `theorem` (also proposition, lemma, corollary, fact), `definition`, `example` (also question), `activity` (also exploration; a task "(a)" is an `activity` box inside its `activity` or `exercise` box), `exercise`, `proof`, `note` (also remark, aside, assemblage). |
 | `<figure class="bk-figure" id>` | An image or table with its `figcaption`. |
-| `<img src alt width height>` | `src` is relative to the edition folder: `images/x.svg`. `width` and `height` always. |
+| `<img src alt width height>` | `src` is relative to the edition folder: `images/x.svg`. `width` and `height` always: whole CSS pixels at which the author shows the image, at the normal text size. |
 | `<details class="bk-more">` | What the author's page shows folded: a hint, an answer, the description of a figure. |
 | `<div class="bk-row">` | Items side by side; the reader stacks them on a phone. |
 | `<pre class="bk-code">` | Code, among it the former Sage cells. |
+| `<p class="bk-cell"><a href="https://…" rel="noreferrer">` | An empty Sage cell of the author: a link to the place on the author's page where it works. Our words, so it is not a block and cannot be marked. |
 | `<div class="bk-scroll">` | Around every table. |
 | `<ol type start>` | `type` is `1`, `a`, `A`, `i` or `I`. |
 | `<a href="/library/{bookId}/{sectionId}#{id}">` | A link inside the book. The reader puts the language in front. |
@@ -53,7 +56,7 @@ Only these elements: `p div section h2 h3 h4 ul ol li dl dt dd em strong code pr
 
 ## Who does what
 
-- The converter renders every formula once with the KaTeX version of the web app and `macros`, and stops at the first that fails. It does not store the result: rendered formulas make a section about ten times larger (600 KB for section 4.1 of the first book).
+- The converter renders every formula once with the KaTeX version and options of the web app (`trust: false`, `strict: "ignore"`, a fresh copy of `macros` for each formula) but with `throwOnError: true`, and stops at the first that fails. It does not store the result: rendered formulas make a section about ten times larger (600 KB for section 4.1 of the first book).
 - The reader renders formulas in the browser with KaTeX (`trust: false`, HTML and MathML) while it builds the page, each distinct one once.
 - For a mark, a character is a character of the text of the block as shown; a whole `bk-fx` counts as one.
 - `interactive.json` beside `book.json` is written by hand (LIB-08): `{ "figures": [{ after, widget }] }`, where `after` is the ID of a figure, box or block, and `widget` is a widget of `@qmath/render`.
