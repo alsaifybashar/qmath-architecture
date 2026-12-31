@@ -280,7 +280,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     if (askAgain > 0 && check.shown?.attemptId && isGrading(check.shown.status)) follow(check.shown.attemptId);
   }, [askAgain]);
 
-  const unreadable = (d: Draft) => notSavedReason(exercise.type, d, false, false) === 'unreadable';
+  const unreadable = (d: Draft) => notSavedReason(exercise, d, false, false) === 'unreadable';
 
   function change(d: Draft) {
     asking?.ask.current();
@@ -311,7 +311,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (check.busy) return;
-    const answer = toAnswer(exercise.type, draft);
+    const answer = toAnswer(exercise, draft);
     if (answer === undefined) return setExplain(unreadable(draft));
     answered.current = true;
     const typedBefore = typed.current;
@@ -429,11 +429,11 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
             draft={draft}
             onChange={change}
             rejected={fieldRejected && !explain}
-            note={explain ? unreadableText(m, exercise.type) : undefined}
+            note={explain ? unreadableText({ ...m, box: e.box }, exercise, draft) : undefined}
             announceNote
             m={{ ...e, rejected: m.rejected }}
           />
-          <button type="submit" hidden={settled} aria-disabled={check.busy} disabled={!check.busy && (toAnswer(exercise.type, draft) === undefined && !unreadable(draft))}>
+          <button type="submit" hidden={settled} aria-disabled={check.busy} disabled={!check.busy && (toAnswer(exercise, draft) === undefined && !unreadable(draft))}>
             {m.check}
           </button>
         </form>

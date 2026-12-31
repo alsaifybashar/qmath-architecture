@@ -45,7 +45,7 @@ describe('toAnswer', () => {
     ['aiGraded', { text: 'First, x = 1, 2' }, 'First, x = 1, 2'],
     ['aiGraded', { text: 'Because…' }, 'Because…'],
   ])('encodes a %s draft as the module expects', (type, draft, answer) => {
-    expect(toAnswer(type, draft)).toEqual(answer);
+    expect(toAnswer({ type }, draft)).toEqual(answer);
   });
 
   it.each([
@@ -71,7 +71,7 @@ describe('toAnswer', () => {
     ['symbolic', { text: '   ' }],
     ['mc', undefined],
   ])('saves nothing for an unfinished %s draft', (type, draft) => {
-    expect(toAnswer(type, draft)).toBeUndefined();
+    expect(toAnswer({ type }, draft)).toBeUndefined();
   });
 
   it('round-trips saved answers into drafts', () => {
@@ -95,7 +95,7 @@ describe('notSavedReason', () => {
     ['a refused answer cleared again', 'symbolic', { text: '' }, false, true, undefined],
     ['a question never answered', 'numeric', undefined, false, false, undefined],
   ])('judges %s', (_, type, draft, saved, rejected, reason) => {
-    expect(notSavedReason(type, draft, saved, rejected)).toBe(reason);
+    expect(notSavedReason({ type }, draft, saved, rejected)).toBe(reason);
   });
 });
 

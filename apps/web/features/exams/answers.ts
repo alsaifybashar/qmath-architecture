@@ -1,5 +1,6 @@
 import type { ApiResult, Problem } from './api';
-import { toGraderText } from './typed-maths';
+import { boxesOf, emptyBoxes, joinBoxes, type Grid } from './grid';
+import { readTyped, toGraderText, type Reading } from './typed-maths';
 
 /** What an input holds while the student types; `unit` only for numeric questions. */
 export interface Draft {
@@ -34,12 +35,35 @@ function hasUnclearComma(text: string): boolean {
   return false;
 }
 
+/** What the grader gets for one formula, or for one box of a matrix. */
+function formulaAnswer(text: string): string | undefined {
+  if (text.trim() === '') return undefined;
+  const converted = toGraderText(text);
+  return hasUnclearComma(converted) ? undefined : converted;
+}
+
+/** How the grader reads one formula or box. Undefined too for one that is not sent: that has its own note. */
+export function readingOf(text: string): Reading {
+  const answer = formulaAnswer(text);
+  return answer === undefined ? undefined : readTyped(answer);
+}
+
+/** The first box that keeps a matrix from being an answer. */
+export function faultyBox(text: string, grid: Grid): { index: number; empty: boolean } | undefined {
+  const boxes = boxesOf(text, grid) ?? emptyBoxes(grid);
+  const index = boxes.findIndex((box) => formulaAnswer(box) === undefined);
+  return index < 0 ? undefined : { index, empty: boxes[index]?.trim() === '' };
+}
+
+/** What decides how an answer is written. */
+export type AnswerShape = { type: string; grid?: Grid | undefined };
+
 /**
  * The `Answer` the exams module accepts for a question type (packages/modules/src/exams/domain/grading.ts): an option
- * ID for `mc`, a boolean for `tf`, a number or `{value, unit}` for `numeric`, what the grader reads for `symbolic`, and text otherwise. Undefined while the
+ * ID for `mc`, a boolean for `tf`, a number or `{value, unit}` for `numeric`, what the grader reads for `symbolic` (every box of a `grid`), and text otherwise. Undefined while the
  * draft is not yet an answer, so nothing invalid is saved.
  */
-export function toAnswer(type: string, draft: Draft | undefined): unknown {
+export function toAnswer({ type, grid }: AnswerShape, draft: Draft | undefined): unknown {
   const text = draft?.text.trim() ?? '';
   if (text === '') return undefined;
   switch (type) {
@@ -54,8 +78,9 @@ export function toAnswer(type: string, draft: Draft | undefined): unknown {
     case 'mc':
       return text;
     case 'symbolic': {
-      const converted = toGraderText(draft?.text ?? '');
-      return hasUnclearComma(converted) ? undefined : converted;
+      if (!grid) return formulaAnswer(draft?.text ?? '');
+      const answers = boxesOf(text, grid)?.map(formulaAnswer);
+      return answers?.every((answer) => answer !== undefined) ? joinBoxes(answers, grid) : undefined;
     }
     default:
       return draft?.text;
@@ -66,8 +91,8 @@ export function toAnswer(type: string, draft: Draft | undefined): unknown {
  * Why what the student sees is not what will be graded, or undefined when it is (or is on its way to the server). An
  * empty field counts only when the server holds an earlier answer, which stays there: the API cannot clear an answer.
  */
-export function notSavedReason(type: string, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'empty' | undefined {
-  if (toAnswer(type, draft) !== undefined) return rejected ? 'rejected' : undefined;
+export function notSavedReason(q: AnswerShape, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'empty' | undefined {
+  if (toAnswer(q, draft) !== undefined) return rejected ? 'rejected' : undefined;
   if (draft?.text.trim() || draft?.unit?.trim()) return 'unreadable';
   return saved ? 'empty' : undefined;
 }

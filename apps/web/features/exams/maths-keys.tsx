@@ -54,6 +54,9 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
   useEffect(() => {
     const field = document.getElementById(id) as HTMLInputElement | null;
     if (!field) return;
+    // A matrix has a field for each box, and what is known is of the one before.
+    own.current = false;
+    left.current = { at: 0, value: '' };
     const listening = new AbortController();
     const { signal } = listening;
     field.addEventListener('compositionstart', () => (composing.current = true), { signal });
@@ -80,7 +83,7 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
     );
     // Undo brings back the selection of the browser too.
     field.addEventListener('input', (e) => (own.current &&= !(e as InputEvent).inputType?.startsWith('history')), { signal });
-    const answer = field.parentElement;
+    const answer = field.closest<HTMLElement>('.qm-exam-answer');
     const outside = (e: FocusEvent) => !answer?.contains(e.relatedTarget as Node | null);
     let otherWindow = false;
     answer?.addEventListener(

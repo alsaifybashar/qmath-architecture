@@ -93,6 +93,16 @@ afterEach(async () => {
 });
 
 describe('going through the mistakes', () => {
+  it('shows the text of a typical error with the result, before the solution', async () => {
+    items[2] = graded(3, 0, { feedback: 'ZQX typical' });
+    await open();
+    await press(m.mistakes(3));
+    expect(text().split('ZQX typical')).toHaveLength(2);
+    expect(text().indexOf('ZQX typical')).toBeLessThan(text().indexOf(m.showSolution));
+    await press(m.showSolution);
+    expect(text().split('ZQX typical')).toHaveLength(2);
+  });
+
   it('shows only the wrong answers, one at a time, each solution after it is asked for', async () => {
     await open();
     expect(buttons()).toEqual([m.mistakes(3), m.showSolutions]);
