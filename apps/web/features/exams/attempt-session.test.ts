@@ -48,6 +48,32 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe('an answer in LaTeX', () => {
+  it('is sent as the grader reads it, keeps the text of the student, and counts as saved', async () => {
+    const { session, type } = await open();
+    type(Q2, '\\frac{x^{2}}{2}+C');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(answers).toEqual({ Q2: 'x^2/2+C' });
+    expect(session.view().drafts['Q2']?.text).toBe('\\frac{x^{2}}{2}+C');
+    expect(unsent()).toEqual({});
+    save.mockClear();
+    const again = await open();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(again.session.view().drafts['Q2']?.text).toBe('x^2/2+C');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('above 2 KB is refused by the server, and the student is told', async () => {
+    const { session, type } = await open();
+    save.mockResolvedValue(fail(400));
+    type(Q2, `${'√2+'.repeat(300)}1`);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(String(save.mock.calls[0]?.[2]).length).toBeGreaterThan(2048);
+    expect(session.reasonFor('Q2')).toBe('rejected');
+    expect(session.stateOf('Q2')).toBe('notSaved');
+  });
+});
+
 describe('time-up', () => {
   it('retries a failed save within the grace period, then submits', async () => {
     const { session, onClosed, type } = await open();
