@@ -25,7 +25,7 @@ export interface AttemptView {
   retriesOver: boolean;
 }
 
-/** `notSaved`: what the student sees is not what will be graded (notSavedReason). */
+/** `notSaved`: what the student sees is not what will be graded (notSavedReason), and more than a part of a first answer. */
 export type AnswerState = 'answered' | 'unanswered' | 'notSaved';
 
 export type Question = 'submit' | 'notSaved' | 'saveFailed';
@@ -101,7 +101,10 @@ export function createAttemptSession(
 
   const reasonFor = (questionId: string) => notSavedReason(questionOf(questionId), view.drafts[questionId], view.onServer.has(questionId), view.refused.has(questionId));
   function stateOf(questionId: string): AnswerState {
-    if (reasonFor(questionId) !== undefined || (view.retriesOver && pending.has(questionId))) return 'notSaved';
+    const reason = reasonFor(questionId);
+    // Nothing is wrong yet, and no earlier answer counts in its place.
+    if ((reason === 'unfinished' || reason === 'halfTyped') && !view.onServer.has(questionId)) return 'unanswered';
+    if (reason !== undefined || (view.retriesOver && pending.has(questionId))) return 'notSaved';
     return toAnswer(questionOf(questionId), view.drafts[questionId]) === undefined ? 'unanswered' : 'answered';
   }
   const notSaved = () => questions.map((q) => q.questionId).filter((id) => reasonFor(id) !== undefined);
@@ -206,12 +209,12 @@ export function createAttemptSession(
     reasonFor,
     stateOf,
     notSaved,
-    /** How many questions have no answer at all: neither in the field nor on the server. */
+    /** How many questions have no answer: neither a whole one in the field nor one on the server. */
     unanswered: () => questions.filter((q) => stateOf(q.questionId) === 'unanswered').length,
     /** After the time and the last retries: how many typed answers the server has not confirmed. 0 while none waits and the submit has not failed. */
     unconfirmed: () =>
       view.retriesOver && (pending.size > 0 || view.submitProblem !== undefined)
-        ? questions.filter(({ questionId: id }) => stateOf(id) === 'notSaved' && reasonFor(id) !== 'empty').length
+        ? questions.filter(({ questionId: id }) => pending.has(id) || ![undefined, 'empty'].includes(reasonFor(id))).length
         : 0,
     timeUp,
 

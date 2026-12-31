@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExamQuestion } from './api';
-import { examMessages } from './messages';
+import { confirmText, examMessages } from './messages';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/exams/A' }));
 const { AnswerInput, ExamAttempt } = await import('./attempt');
@@ -37,6 +37,13 @@ describe('AnswerInput', () => {
     expect(html).toMatch(/aria-invalid="true" aria-describedby="answer-Q-help answer-Q-error"/);
     expect(html).not.toContain('role="alert"');
     expect(render('numeric', '14/2', { note: 'Why', announceNote: true })).toContain('<span id="answer-Q-error" role="alert"');
+  });
+
+  it('marks no fault at "2," on the way to "2,5" in an exam', () => {
+    const waits = render('symbolic', '2,', { note: 'Why' });
+    expect(waits).toContain('aria-invalid="false" aria-describedby="answer-Q-help answer-Q-error"');
+    expect(waits).toContain('<span id="answer-Q-error" class="qm-exam-help">');
+    for (const html of [render('symbolic', '1,2,3', { note: 'Why' }), render('symbolic', '2,', { note: 'Why', announceNote: true })]) expect(html).toMatch(/aria-invalid="true".*qm-exam-problem/);
   });
 });
 
@@ -182,7 +189,11 @@ describe('a matrix in an exam', () => {
     expect(box.querySelector('.qm-exam-problem')).toBeNull();
     expect(box.textContent).toContain('Saved when every box is filled. Row 2, column 1 is empty.');
     await act(async () => box.querySelector<HTMLButtonElement>('button[type=submit]')?.click());
-    expect(ask).toHaveBeenCalledWith(m.confirmNotSaved);
+    expect(ask).toHaveBeenCalledWith(confirmText(m, 'notSaved', 1));
+    await type(1, '2,');
+    expect(bar()).toBe(m.notYetSaved);
+    expect(box.querySelector('.qm-exam-problem, [aria-invalid=true]')).toBeNull();
+    expect(box.textContent).toContain(`Row 2, column 1. ${m.halfTyped}`);
     await type(1, '1,2,3');
     expect(bar()).toBe(m.notAllSaved);
     expect(box.querySelector('.qm-exam-problem')).not.toBeNull();

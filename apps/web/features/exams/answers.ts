@@ -48,13 +48,18 @@ export function readingOf(text: string): Reading {
   return answer === undefined ? undefined : readTyped(answer);
 }
 
-/** The box that keeps a matrix from being an answer: the first with a text that is not sent, else the first empty one. */
-export function faultyBox(text: string, grid: Grid): { index: number; empty: boolean } | undefined {
-  const boxes = boxesOf(text, grid) ?? emptyBoxes(grid);
-  const unclear = boxes.findIndex((box) => box.trim() !== '' && formulaAnswer(box) === undefined);
-  if (unclear >= 0) return { index: unclear, empty: false };
-  const index = boxes.findIndex((box) => box.trim() === '');
-  return index < 0 ? undefined : { index, empty: true };
+/** Why one formula or box is not sent: it is empty (`unfinished`), a decimal comma waits for its digits as in "2,", or its comma is unclear. */
+function faultIn(text: string): 'unreadable' | 'unfinished' | 'halfTyped' | undefined {
+  if (text.trim() === '') return 'unfinished';
+  if (formulaAnswer(text) !== undefined) return undefined;
+  return /\d,\s*$/.test(text) && formulaAnswer(`${text.trimEnd()}0`) !== undefined ? 'halfTyped' : 'unreadable';
+}
+
+/** The box that keeps a matrix from being an answer: the first unclear one, else the first empty one, else the first half-typed one. */
+export function faultyBox(text: string, grid: Grid) {
+  const faults = (boxesOf(text, grid) ?? emptyBoxes(grid)).map(faultIn);
+  const reason = (['unreadable', 'unfinished', 'halfTyped'] as const).find((r) => faults.includes(r));
+  return reason && { index: faults.indexOf(reason), reason };
 }
 
 /** What decides how an answer is written. */
@@ -92,11 +97,14 @@ export function toAnswer({ type, grid }: AnswerShape, draft: Draft | undefined):
 /**
  * Why what the student sees is not what will be graded, or undefined when it is (or is on its way to the server). An
  * empty field counts only when the server holds an earlier answer, which stays there: the API cannot clear an answer.
- * `unfinished`: a matrix that only waits for its empty boxes.
+ * `unfinished`: a matrix that only waits for its empty boxes. `halfTyped`: only for the digits after a decimal comma.
  */
-export function notSavedReason(q: AnswerShape, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'unfinished' | 'empty' | undefined {
+export function notSavedReason(q: AnswerShape, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'unfinished' | 'halfTyped' | 'empty' | undefined {
   if (toAnswer(q, draft) !== undefined) return rejected ? 'rejected' : undefined;
-  if (draft?.text.trim() || draft?.unit?.trim()) return q.type === 'symbolic' && q.grid && faultyBox(draft.text, q.grid)?.empty ? 'unfinished' : 'unreadable';
+  if (draft?.text.trim() || draft?.unit?.trim()) {
+    if (q.type !== 'symbolic') return 'unreadable';
+    return (q.grid ? faultyBox(draft.text, q.grid)?.reason : faultIn(draft.text)) ?? 'unreadable';
+  }
   return saved ? 'empty' : undefined;
 }
 

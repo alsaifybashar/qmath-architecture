@@ -515,7 +515,9 @@
 @media (max-width: 39.99rem) {
   :is(.qm-exam-questions, .qm-exercise) .qm-exam-answer .qm-exam-grid input {
     width: 4rem;
-    padding-inline: var(--qm-space-1);
+    /* So that "sqrt(2)" fits. */
+    padding-inline: 0;
+    font-size: 1.125rem;
   }
 }
 

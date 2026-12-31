@@ -93,6 +93,10 @@ describe('notSavedReason', () => {
     ['a refused answer', 'symbolic', { text: 'x' }, true, true, 'rejected'],
     ['a readable answer', 'numeric', { text: '0,33' }, true, false, undefined],
     ['a refused answer cleared again', 'symbolic', { text: '' }, false, true, undefined],
+    ['a decimal comma that waits for its digits', 'symbolic', { text: 'sqrt(2)+2, ' }, false, false, 'halfTyped'],
+    ['a second comma in a number', 'symbolic', { text: '1,2,' }, false, false, 'unreadable'],
+    ['a comma after no digit', 'symbolic', { text: 'x,' }, false, false, 'unreadable'],
+    ['a point that waits for its digits, which the grader reads', 'symbolic', { text: '2.' }, false, false, undefined],
     ['a question never answered', 'numeric', undefined, false, false, undefined],
   ])('judges %s', (_, type, draft, saved, rejected, reason) => {
     expect(notSavedReason({ type }, draft, saved, rejected)).toBe(reason);

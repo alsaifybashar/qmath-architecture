@@ -291,7 +291,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     typed.current = { ...d, draw, typedAt: Date.now() };
     setDraft(typed.current);
     keep.current(typed.current, false);
-    if (!faultIn(d)) setExplain(false);
+    if ([undefined, 'halfTyped'].includes(faultIn(d))) setExplain(false);
   }
 
   // "Check answer" has gone. A phone closes its keyboard, which would hide the result. Safari gives a pressed button no focus.
@@ -424,7 +424,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
         ) : null}
         {waiting ? null : <Hints hints={hints} opened={opened} newest={newest} onOpen={() => setOpened((n) => n + 1)} m={m} />}
         {waiting ? null : (
-        <form ref={form} onSubmit={(event) => void submit(event)} onBlur={() => faultIn(draft) === 'unreadable' && setExplain(true)}>
+        <form ref={form} onSubmit={(event) => void submit(event)} onBlur={() => ['unreadable', 'halfTyped'].includes(faultIn(draft) ?? '') && setExplain(true)}>
           <AnswerInput
             q={{ ...exercise, questionId: exercise.exerciseId }}
             draft={draft}

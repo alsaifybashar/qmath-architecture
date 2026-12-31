@@ -1,5 +1,5 @@
 import type { Locale } from '../../i18n/config';
-import { faultyBox, type AnswerShape, type Draft } from './answers';
+import { faultyBox, notSavedReason, type AnswerShape, type Draft } from './answers';
 import type { ItemStatus } from './api';
 import type { AnswerState, Question } from './attempt-session';
 import { boxName } from './grid';
@@ -80,6 +80,8 @@ export interface ExamMessages {
   unclearComma: string;
   /** A matrix with an empty box, by its name. */
   emptyBox: (box: string) => string;
+  /** While a decimal comma waits for its digits, as in "2,". */
+  halfTyped: string;
   empty: string;
   /** Follows rejected, unreadable or empty when the server holds an earlier answer. */
   earlierCounts: string;
@@ -213,6 +215,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unreadable: 'This answer is not saved: write a number such as 0.25, not a fraction or text.',
     unclearComma: 'This answer is not saved: the comma is unclear. Write 2.5 with a point for a decimal, and log(8, 2) with a space for a logarithm with base 2.',
     emptyBox: (box) => `Saved when every box is filled. ${box} is empty.`,
+    halfTyped: 'Saved when the digits after the comma are there.',
     empty: 'The empty field is not saved.',
     earlierCounts: 'Your earlier saved answer counts until a new one is saved.',
     replaced: 'A newer answer was saved in another tab or on another device, and it is now shown here. Change it if you want to answer something else.',
@@ -334,6 +337,7 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     unreadable: 'Svaret är inte sparat: skriv ett tal, till exempel 0,25, inte ett bråk eller text.',
     unclearComma: 'Svaret är inte sparat: kommat är otydligt. Skriv 2.5 med punkt för ett decimaltal och log(8, 2) med mellanslag för en logaritm med basen 2.',
     emptyBox: (box) => `Sparas när alla rutor är ifyllda. ${box} är tom.`,
+    halfTyped: 'Sparas när siffrorna efter kommat är på plats.',
     empty: 'Det tomma fältet är inte sparat.',
     earlierCounts: 'Ditt tidigare sparade svar räknas tills ett nytt har sparats.',
     replaced: 'Ett nyare svar sparades i en annan flik eller på en annan enhet och visas nu här. Ändra det om du vill svara något annat.',
@@ -399,12 +403,13 @@ export function examMessages(locale: Locale): ExamMessages {
 }
 
 /** Why an answer cannot be sent as typed (`toAnswer`), in the words of an exam or an exercise. In a matrix it names the box. */
-export function unreadableText(m: Pick<ExamMessages, 'unreadable' | 'unclearComma' | 'emptyBox' | 'box'>, { type, grid }: AnswerShape, draft: Draft | undefined): string {
-  if (type !== 'symbolic') return m.unreadable;
-  const faulty = grid && faultyBox(draft?.text ?? '', grid);
-  if (!faulty) return m.unclearComma;
-  const name = boxName(m, faulty.index, grid);
-  return faulty.empty ? m.emptyBox(name) : `${name}. ${m.unclearComma}`;
+export function unreadableText(m: Pick<ExamMessages, 'unreadable' | 'unclearComma' | 'emptyBox' | 'box'> & { halfTyped?: string }, q: AnswerShape, draft: Draft | undefined): string {
+  if (q.type !== 'symbolic') return m.unreadable;
+  const why = (notSavedReason(q, draft, false, false) === 'halfTyped' && m.halfTyped) || m.unclearComma;
+  const faulty = q.grid && faultyBox(draft?.text ?? '', q.grid);
+  if (!q.grid || !faulty) return why;
+  const name = boxName(m, faulty.index, q.grid);
+  return faulty.reason === 'unfinished' ? m.emptyBox(name) : `${name}. ${why}`;
 }
 
 /** What the student confirms before the exam is submitted. */

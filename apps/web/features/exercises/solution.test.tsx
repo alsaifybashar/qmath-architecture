@@ -434,6 +434,17 @@ describe('an exercise with a grid', () => {
     await act(async () => (boxes()[0]?.focus(), boxes()[0]?.blur()));
     expect(section().querySelector('[role=alert]')).toBeNull();
 
+    // "2," on the way to "2,5" is a fault only when it is checked.
+    const alert = () => section().querySelector('[role=alert]')?.textContent;
+    await checkIt();
+    expect(alert()).toContain('is empty');
+    await fill(1, '2,');
+    expect(alert()).toBeUndefined();
+    await checkIt();
+    expect(alert()).toContain('Row 2, column 1. The comma is unclear.');
+    await fill(1, '2,5');
+    expect(alert()).toBeUndefined();
+
     await fill(1, '2');
     await checkIt();
     expect(section().textContent?.split('ZQX typical')).toHaveLength(2);

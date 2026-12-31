@@ -41,13 +41,15 @@ describe('the answer of a matrix', () => {
   });
 
   it.each([
-    ['an empty box', '1;2|;4', { index: 2, empty: true }, 'unfinished', 'Saved when every box is filled. Row 2, column 1 is empty.'],
-    ['an unclear comma', '1;1,2,3|3;4', { index: 1, empty: false }, 'unreadable', 'Row 1, column 2. This answer is not saved: the comma'],
-    ['an empty box before an unclear comma', ';1,2,3|3;4', { index: 1, empty: false }, 'unreadable', 'Row 1, column 2. This answer is not saved: the comma'],
-    ['another size', '1;2', { index: 0, empty: true }, 'unfinished', 'Row 1, column 1 is empty'],
-  ])('is none with %s, and names the box', (_, text, faulty, reason, words) => {
+    ['an empty box', '1;2|;4', { index: 2, reason: 'unfinished' }, 'Saved when every box is filled. Row 2, column 1 is empty.'],
+    ['an unclear comma', '1;1,2,3|3;4', { index: 1, reason: 'unreadable' }, 'Row 1, column 2. This answer is not saved: the comma'],
+    ['an empty box before an unclear comma', ';1,2,3|3;4', { index: 1, reason: 'unreadable' }, 'Row 1, column 2. This answer is not saved: the comma'],
+    ['a decimal comma without digits', '1;2,|3;4', { index: 1, reason: 'halfTyped' }, 'Row 1, column 2. Saved when the digits after the comma are there.'],
+    ['an empty box after such a comma', '1;2,|;4', { index: 2, reason: 'unfinished' }, 'Row 2, column 1 is empty.'],
+    ['another size', '1;2', { index: 0, reason: 'unfinished' }, 'Row 1, column 1 is empty'],
+  ])('is none with %s, and names the box', (_, text, faulty, words) => {
     expect(toAnswer(q, { text })).toBeUndefined();
-    expect(notSavedReason(q, { text }, false, false)).toBe(reason);
+    expect(notSavedReason(q, { text }, false, false)).toBe(faulty.reason);
     expect(faultyBox(text, grid)).toEqual(faulty);
     expect(unreadableText(examMessages('en'), q, { text })).toContain(words);
   });

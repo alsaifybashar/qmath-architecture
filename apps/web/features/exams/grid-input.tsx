@@ -45,7 +45,7 @@ interface Props {
   onChange: (d: Draft) => void;
   rejected: boolean;
   note: string | undefined;
-  /** In an exam an empty box is no fault yet, and Enter does not hand the exam in. */
+  /** In an exam an empty or half-typed box is no fault yet, and Enter does not hand the exam in. */
   exam: boolean;
   m: ExamMessages;
 }
@@ -64,7 +64,7 @@ export function GridInput({ id, grid, draft, onChange, rejected, note, exam, m }
   const spoken = paused.filter(({ index, text }, i) => boxes[index] === text && (i === paused.length - 1 || unreadablePart(text)));
   const unreadable = useMemo(() => boxes.map((box) => unreadablePart(box) !== undefined), [draft.text, rows, cols]);
   const fault = note === undefined ? undefined : faultyBox(draft.text, grid);
-  const waits = exam && !rejected && fault?.empty === true;
+  const waits = exam && !rejected && fault !== undefined && fault.reason !== 'unreadable';
   const error = `${id}-error`;
 
   function type(index: number, text: string) {

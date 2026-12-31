@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { toAnswer, type Draft } from './answers';
+import { notSavedReason, toAnswer, type Draft } from './answers';
 import type { ExamQuestion } from './api';
 import { createAttemptSession, type Question } from './attempt-session';
 import { formatClock, secondsLeft } from './clock';
@@ -24,8 +24,10 @@ const MAX_LENGTH: Record<string, number> = { aiGraded: 8000 };
 /** `announceNote`: for a note that does not change while the student types. */
 export function AnswerInput({ q, draft, onChange, rejected, note, announceNote = false, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; rejected: boolean; note?: string | undefined; announceNote?: boolean; m: ExamMessages }) {
   const id = `answer-${q.questionId}`;
-  const invalid = rejected || note !== undefined;
-  const error = invalid ? `${id}-error` : undefined;
+  const noted = rejected || note !== undefined;
+  // "2," on the way to "2,5" is no fault in an exam.
+  const invalid = noted && (rejected || announceNote || notSavedReason(q, draft, false, false) !== 'halfTyped');
+  const error = noted ? `${id}-error` : undefined;
   if (q.type === 'mc' || q.type === 'tf') {
     const options = q.type === 'tf' ? [['true', m.trueLabel], ['false', m.falseLabel]] : (q.options ?? []).map((o) => [o, o]);
     if (options.length === 0) return <p className="qm-notice">{m.noOptions}</p>;
@@ -71,8 +73,8 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
       {q.type === 'symbolic' ? <MathsKeys field={id} /> : null}
       {q.type === 'symbolic' ? <TypedFormula text={draft.text} label={m.readingLabel} readFormula={m.readFormula} cannotRead={m.cannotRead} /> : null}
       {/* In an exam a note alone is no live region: it can change with every key, and the status bar announces it. */}
-      {invalid ? (
-        <span id={error} role={rejected || announceNote ? 'alert' : undefined} className="qm-exam-problem">
+      {noted ? (
+        <span id={error} role={rejected || announceNote ? 'alert' : undefined} className={invalid ? 'qm-exam-problem' : 'qm-exam-help'}>
           {rejected ? m.rejected : null} {note}
         </span>
       ) : null}
@@ -216,8 +218,8 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     // The rejected text itself comes from AnswerInput.
     return [reason === 'rejected' ? '' : reason !== 'empty' ? unreadableText(m, q, drafts[questionId]) : m.empty, onServer.has(questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
   };
-  const reasons = new Set(session.notSaved().map(session.reasonFor));
-  const savedText = reasons.size === 0 ? m.saved : reasons.size === 1 && reasons.has('unfinished') ? m.notYetSaved : m.notAllSaved;
+  const reasons = session.notSaved().map(session.reasonFor);
+  const savedText = reasons.length === 0 ? m.saved : reasons.every((r) => r === 'unfinished' || r === 'halfTyped') ? m.notYetSaved : m.notAllSaved;
   const status = { saving: m.saving, unsaved: m.unsaved, signedOut: m.signedOut, saved: savedText }[sync];
   const unconfirmed = session.unconfirmed();
   const states = questions.map((q) => session.stateOf(q.questionId));
