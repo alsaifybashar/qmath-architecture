@@ -45,9 +45,9 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
     heading.current?.focus();
   }
 
-  const toDashboard = (
-    <a className="qm-button" href={`/${locale}/dashboard`}>
-      {m.toDashboard}
+  const toIsland = (
+    <a className="qm-button" href={`/${locale}/island`}>
+      {m.toIsland}
     </a>
   );
   return (
@@ -63,7 +63,7 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
         <div role="status" className="qm-exam-state">
           <Pip pose="sleeping" size={96} />
           <p>{m.nothingDue}</p>
-          {toDashboard}
+          {toIsland}
         </div>
       ) : (
         <SetExercises
@@ -81,7 +81,7 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
           {(finished) => (
             <div className="qm-set-foot">
               <p className="qm-actions" hidden={!finished}>
-                {toDashboard}
+                {toIsland}
                 <button type="button" onClick={() => reload(true)}>
                   {m.moreReview}
                 </button>

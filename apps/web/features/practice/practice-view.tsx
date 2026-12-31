@@ -124,10 +124,9 @@ export function PracticeBody({ locale, owner, courseId, topicId, unlisted = fals
             <div className="qm-set-foot">
               {saved.repeats || finished ? null : <p>{m.intro}</p>}
               <p className="qm-actions">
-                <button type="button" className={finished ? 'qm-button' : 'qm-link-button'} onClick={onNew}>
+                <button type="button" className={finished ? 'qm-button' : 'qm-button-quiet'} onClick={onNew}>
                   {m.newSet}
                 </button>
-                {finished ? <a href={toCourse}>{m.toCourse}</a> : null}
               </p>
               {/* Below everything to press, because the links arrive after the exercises. */}
               {saved.repeats || lessons.length === 0 ? null : (
