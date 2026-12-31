@@ -75,6 +75,8 @@ One student gets a = 2 and b = -3: "Let f(x) = x³ + (-3)x. Calculate f'(2)." Th
 
 In a symbolic key, a letter that is not one of your random numbers, here `x`, is a letter that the student writes too. Leave **Tolerance** and **Units** empty, as in every symbolic question.
 
+Of the [answer rules](authoring-guide.md#answer-rules), only `antiderivative` works with random numbers: the key `a*x^2 + C` with the rule `antiderivative x`. Its variable cannot be one of the random numbers. The rules `matrix` and `basis`, and [typical errors](authoring-guide.md#typical-errors), are refused so far.
+
 ## Rules for the texts
 
 - **Only plain text and maths.** No bold, italics, lists, links, tables, headings, quotes or code marks. Write maths between dollar signs, also a single multiplication: `$2 \cdot 3$`, not `2 * 3`.

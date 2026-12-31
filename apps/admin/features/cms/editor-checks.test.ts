@@ -50,7 +50,7 @@ describe('lessonChecks', () => {
   });
 });
 
-const q = { type: 'numeric', stemEn: 'Double {{a}}', stemSv: 'Dubbla {{a}}', answerKey: '2*a', options: '', tolerance: '0.01', solutionEn: '$2a$', solutionSv: '$2a$' };
+const q = { type: 'numeric', stemEn: 'Double {{a}}', stemSv: 'Dubbla {{a}}', answerKey: '2*a', rule: '', options: '', tolerance: '0.01', solutionEn: '$2a$', solutionSv: '$2a$' };
 
 describe('questionChecks', () => {
   it('passes a complete question', () => {
@@ -67,6 +67,12 @@ describe('questionChecks', () => {
     expect(questionChecks({ ...q, type: 'mc', options: 'only one\n\n' }).find((x) => x.id === 'options')).toMatchObject({ level: 'bad', n: 1 });
     expect(level(questionChecks({ ...q, tolerance: '' }), 'tolerance')).toBe('warn');
     expect(questionChecks({ ...q, type: 'tf' }).some((x) => x.id === 'tolerance')).toBe(false);
+  });
+  it('warns about a constant in the key without an answer rule', () => {
+    const warns = (answerKey: string, rule = '') => questionChecks({ ...q, type: 'symbolic', answerKey, rule }).some((x) => x.id === 'constant' && x.level === 'warn');
+    for (const key of ['x^2 + C', 'x^2+C', 'C + x', 'x - C']) expect(warns(key)).toBe(true);
+    for (const key of ['x^2', 'C*x + 1', 'x + Cos', 'sin(x + C)']) expect(warns(key)).toBe(false);
+    expect(warns('x^2 + C', 'antiderivative x')).toBe(false);
   });
 });
 

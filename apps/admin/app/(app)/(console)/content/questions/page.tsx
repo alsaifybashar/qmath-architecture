@@ -8,7 +8,7 @@ import { attachItem } from '../../../../../features/cms/actions';
 import { QuestionEditor, type QuestionDraft } from '../../../../../features/cms/editor';
 import { editorMessages } from '../../../../../features/cms/editor-messages';
 import '../../../../../features/cms/editor.css';
-import { HINT_FIELDS, type HintField } from '../../../../../features/cms/error-text';
+import { HINT_FIELDS, TYPICAL_FIELDS, type HintField, type TypicalField } from '../../../../../features/cms/error-text';
 import { cmsMessages, errorText, outcome, type CmsMessages } from '../../../../../features/cms/messages';
 import { savedExamples } from '../../../../../features/cms/saved-examples';
 import { writeVariables } from '../../../../../features/cms/variables-text';
@@ -25,8 +25,12 @@ type Get = (request: Request, ...args: Args) => Promise<Response>;
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const hintsOf = (hints: NonNullable<Question['hints']>) =>
   Object.fromEntries(HINT_FIELDS.flatMap(({ n, en, sv }) => [[en, hints[n - 1]?.en ?? ''], [sv, hints[n - 1]?.sv ?? '']])) as Record<HintField, string>;
+const typicalOf = (errors: NonNullable<Question['typicalErrors']>) =>
+  Object.fromEntries(
+    TYPICAL_FIELDS.flatMap(({ n, answer, en, sv }) => [[answer, String(errors[n - 1]?.answer ?? '')], [en, errors[n - 1]?.feedback.en ?? ''], [sv, errors[n - 1]?.feedback.sv ?? '']]),
+  ) as Record<TypicalField, string>;
 const BLANK: QuestionDraft = {
-  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', variables: '', options: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '', difficulty: '', ...hintsOf([]),
+  type: 'numeric', stemEn: '', stemSv: '', answerKey: '', rule: '', ruleVariable: 'x', variables: '', options: '', tolerance: '', units: '', symbolicForm: '', rubric: '', solutionEn: '', solutionSv: '', difficulty: '', ...hintsOf([]), ...typicalOf([]),
 };
 
 const draftOf = (x: Question): QuestionDraft => ({
@@ -34,6 +38,8 @@ const draftOf = (x: Question): QuestionDraft => ({
   stemEn: x.stem.en,
   stemSv: x.stem.sv,
   answerKey: typeof x.answerKey === 'string' ? x.answerKey : JSON.stringify(x.answerKey),
+  rule: x.answerRule?.kind ?? '',
+  ruleVariable: x.answerRule?.variable ?? 'x',
   variables: writeVariables(x.variables ?? []),
   options: (x.options ?? []).join('\n'),
   tolerance: x.tolerance === undefined ? '' : String(x.tolerance),
@@ -44,6 +50,7 @@ const draftOf = (x: Question): QuestionDraft => ({
   solutionSv: x.solution?.sv ?? '',
   difficulty: x.difficulty ?? '',
   ...hintsOf(x.hints ?? []),
+  ...typicalOf(x.typicalErrors ?? []),
 });
 
 /** The items a question backs, and a form to back the missing kind; a question without an item has no course (ADR-0049). */

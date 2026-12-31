@@ -1,4 +1,5 @@
 import type { AdminComponents } from '@qmath/contracts/api';
+import { lacksRule, writeRule } from './answer-rules';
 import type { PreviewQuestion } from './editor-preview';
 import { parseWidgets } from './widgets';
 
@@ -94,6 +95,8 @@ export interface QuestionInput {
   stemEn: string;
   stemSv: string;
   answerKey: string;
+  /** Blank without one. */
+  rule: string;
   options: string;
   tolerance: string;
   solutionEn: string;
@@ -106,6 +109,7 @@ export function questionChecks(q: QuestionInput): Check[] {
   const stemMissing = LANGS.filter((l) => blank(l === 'en' ? q.stemEn : q.stemSv));
   out.push(stemMissing.length > 0 ? check('stem', 'bad', { langs: [...stemMissing] }) : check('stem', 'ok'));
   out.push(blank(q.answerKey) ? check('answerKey', 'bad') : check('answerKey', 'ok'));
+  if (lacksRule({ ...q, answerRule: q.rule })) out.push(check('constant', 'warn'));
   if (q.type === 'mc') {
     const options = q.options.split('\n').filter((o) => !blank(o)).length;
     out.push(options < 2 ? check('options', 'bad', { n: options }) : check('options', 'ok', { n: options }));
@@ -149,6 +153,8 @@ export const previewOfQuestion = (x: AdminComponents['schemas']['Question']): Pr
   stemEn: x.stem.en,
   stemSv: x.stem.sv,
   answerKey: typeof x.answerKey === 'string' ? x.answerKey : JSON.stringify(x.answerKey),
+  rule: x.answerRule === undefined ? '' : writeRule(x.answerRule),
+  typicalErrors: (x.typicalErrors ?? []).map(({ answer, feedback }) => ({ answer: String(answer), en: feedback.en, sv: feedback.sv })),
   options: (x.options ?? []).join('\n'),
   tolerance: x.tolerance === undefined ? '' : String(x.tolerance),
   units: x.units ?? '',

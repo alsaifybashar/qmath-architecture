@@ -30,8 +30,9 @@ import { DIFFICULTY_LEVELS } from '@qmath/contracts/events/difficulty';
 import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';
-import { ambiguousKeyError, importErrorText, symbolicKeyError, type ImportFile } from './import-file';
-import { errorText, HINT_FIELDS } from './error-text';
+import { ruleErrors, type RuledQuestion } from './answer-rules';
+import { ambiguousKeyError, importErrorText, isGrid, readRule, readTypical, symbolicKeyError, type ImportFile } from './import-file';
+import { errorText, fieldName, formField, HINT_FIELDS, TYPICAL_FIELDS } from './error-text';
 import { cmsMessages, type CmsMessages } from './messages';
 import { readVariables, type Variables } from './variables-text';
 import { parseWidgets } from './widgets';
@@ -44,7 +45,7 @@ const PLACE = /^[1-9]\d{0,3}$/;
 const TOTP_CODE = /^\d{6}$/;
 const TUTOR_MODES = ['hint', 'socratic', 'full', 'off'];
 /** api.md's publish `extra.missing[]` entries (ADR-0047). */
-const MISSING = ['answerKey', 'options', 'solution.en', 'solution.sv', 'title.en', 'title.sv', 'emptyToleranceAndUnits', 'variables'];
+const MISSING = ['answerKey', 'options', 'solution.en', 'solution.sv', 'title.en', 'title.sv', 'emptyToleranceAndUnits', 'variables', 'answerRule', 'typicalErrors'];
 const MINUTES = /^[1-9]\d{0,3}$/;
 const COUNT = /^[1-9]\d{0,2}$/;
 
@@ -60,7 +61,8 @@ const TRANSITIONS: Record<string, { handler: Handler; path: string; versioned: b
 };
 
 const NO_PARAMS = { params: Promise.resolve({}) };
-const field = (f: FormData, name: string) => String(f.get(name) ?? '');
+/** A form sends a line break as \r\n, which `maxLength` counts as one character and the routes as two. */
+const field = (f: FormData, name: string) => String(f.get(name) ?? '').replaceAll('\r\n', '\n');
 const refOf = (id: string | undefined) => (id === undefined ? '' : `&ref=${encodeURIComponent(id)}`);
 
 /**
@@ -362,7 +364,7 @@ function symbolicErrors(formData: FormData, m: CmsMessages, random: Variables | 
   }));
   const keyField = filled('symbolicForm') ? 'symbolicForm' : 'answerKey';
   const key = field(formData, keyField).trim();
-  const error = random ? ambiguousKeyError(key, random) : symbolicKeyError(key);
+  const error = random ? ambiguousKeyError(key, random) : isGrid(readRule(field(formData, 'rule'))) ? undefined : symbolicKeyError(key);
   return error === undefined ? numericOnly : [{ path: `${m.fieldNames[keyField]}: ${importErrorText(m.imports.lang, error)}`, field: keyField }, ...numericOnly];
 }
 
@@ -441,14 +443,28 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
     stem: { en: field(formData, 'stemEn').trim(), sv: field(formData, 'stemSv').trim() },
     solution: { en: field(formData, 'solutionEn'), sv: field(formData, 'solutionSv') },
   };
-  // The page was opened before it had the fields. A save would remove the hints or the level that a colleague has written since.
-  if (!showing && !creating && (!formData.has('hintEn1') || !formData.has('levelShown'))) {
+  // The page was opened before it had the fields. A save would remove the hints, the level, the rule or the typical errors that a colleague has written since.
+  if (!showing && !creating && (!formData.has('hintEn1') || !formData.has('levelShown') || !formData.has('ruleShown'))) {
     // That page does not know the code either, but it shows a path that it does not know as it is.
     return { error: 'PAGE_OUTDATED', errors: [{ path: errorText(m, 'PAGE_OUTDATED') }] };
   }
   // Without the empty ones at the end only, so that the route's refusal of one in between names its field.
   const hints = HINT_FIELDS.map((h) => ({ en: field(formData, h.en).trim(), sv: field(formData, h.sv).trim() }));
   while (hints.at(-1)?.en === '' && hints.at(-1)?.sv === '') hints.pop();
+  const typicalErrors = TYPICAL_FIELDS.map((f) => ({ answer: readTypical(type, field(formData, f.answer).trim()), feedback: { en: field(formData, f.en).trim(), sv: field(formData, f.sv).trim() } }));
+  while ([typicalErrors.at(-1)?.answer, typicalErrors.at(-1)?.feedback.en, typicalErrors.at(-1)?.feedback.sv].every((x) => x === '')) typicalErrors.pop();
+  const answerRule = readRule(`${field(formData, 'rule')} ${field(formData, 'ruleVariable')}`);
+  const answerKey = key.ok && type !== 'symbolic' && !random ? key.value : keyText;
+  const ruled = {
+    ...(type === 'mc' ? { options } : {}),
+    ...optional('symbolicForm'),
+    ...(random ? { variables } : {}),
+    ...(answerRule === undefined ? {} : { answerRule }),
+    ...(typicalErrors.length > 0 ? { typicalErrors } : {}),
+  };
+  if (keyText !== '') {
+    for (const e of ruleErrors(m.imports.lang, { type: type as RuledQuestion['type'], answerKey, ...ruled })) errors.push({ path: `${fieldName(m, e.path)}: ${e.text}`, field: formField(e) });
+  }
   if (showing && !random && unreadable.length === 0) {
     errors.push({ path: `${m.fieldNames['variables']}: ${m.variablesEmpty}`, field: 'variables' }, ...unfilledPlaceholders({ type: type as 'numeric', ...texts }));
   }
@@ -456,13 +472,11 @@ export async function saveQuestion(_previous: QuestionState, formData: FormData)
   const question = {
     type,
     ...texts,
-    answerKey: key.ok && type !== 'symbolic' && !random ? key.value : keyText,
+    answerKey,
     ...(tolerance === '' ? {} : { tolerance: Number(tolerance) }),
     ...optional('units'),
-    ...optional('symbolicForm'),
-    ...(type === 'mc' ? { options } : {}),
+    ...ruled,
     ...(rubric.value === undefined ? {} : { rubric: rubric.value }),
-    ...(random ? { variables } : {}),
     ...(hints.length > 0 ? { hints } : {}),
     ...((DIFFICULTY_LEVELS as readonly string[]).includes(field(formData, 'difficulty')) ? { difficulty: field(formData, 'difficulty') } : {}),
   };
