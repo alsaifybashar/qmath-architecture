@@ -12,8 +12,8 @@ async function inDatabase(
   test: (t: {
     /** Inserts `count` attempts one minute apart; the first is `n` minutes after START. */
     add: (userId: string, exerciseId: string, n: number, over?: { status?: string; correct?: boolean | null; count?: number }) => Promise<unknown>;
-    answers: (userId: string) => ReturnType<ReturnType<typeof createAnswerHistory>['answers']>;
-  }) => Promise<void>,
+    owner: Awaited<ReturnType<typeof rolledBackAdminDb>>['owner'];
+  } & ReturnType<typeof createAnswerHistory>) => Promise<void>,
 ) {
   const { dbFor, owner, rollback } = await rolledBackAdminDb(url as string);
   try {
@@ -27,7 +27,8 @@ async function inDatabase(
              from generate_series($6::int, $6::int + $7::int - 1) g`,
           [userId, exerciseId, status, correct, START, n, count],
         )),
-      answers: createAnswerHistory(db).answers,
+      owner,
+      ...createAnswerHistory(db),
     });
   } finally {
     await rollback();
@@ -40,7 +41,7 @@ describe.skipIf(url === undefined)('answer history (LRN-64)', () => {
       await add(A, X.tfTrue, 0, { correct: false });
       await add(B, X.tfTrue, 1);
       await add(A, X.tfTrue, 2);
-      const own = { exerciseId: X.tfTrue, topicIds: [TOPIC], status: 'GRADED', durationSec: 42, hintsUsed: 2 };
+      const own = { exerciseId: X.tfTrue, topicIds: [TOPIC], status: 'GRADED', durationSec: 42, hintsUsed: 2, canOpen: true };
       expect(await answers(A)).toEqual([
         { ...own, answeredAt: '2026-12-01T08:02:00.000Z', correct: true, attemptNo: 2 },
         { ...own, answeredAt: '2026-12-01T08:00:00.000Z', correct: false, attemptNo: 1 },
@@ -65,5 +66,29 @@ describe.skipIf(url === undefined)('answer history (LRN-64)', () => {
       expect(history).toHaveLength(1000);
       expect(history[0]).toMatchObject({ exerciseId: X.tfFalse, attemptNo: 2 });
       expect(history.at(-1)).toMatchObject({ exerciseId: X.tfTrue, attemptNo: 1 });
+    }));
+
+  it('gives the student\'s own open mistakes, and says what the student can open now (LRN-76)', () =>
+    inDatabase(async ({ owner, add, answers, openMistakes }) => {
+      await add(A, X.tfTrue, 0, { correct: false });
+      await add(A, X.tfFalse, 1, { correct: false });
+      await add(A, X.symbolic, 2, { correct: false });
+      await add(A, X.symbolic, 3);
+      await add(B, X.symbolic, 4, { status: 'UNDETERMINED', correct: false });
+      const canOpen = async () => Object.fromEntries((await answers(A)).map((a) => [a.exerciseId, a.canOpen]));
+      const open = async (userId: string) => (await openMistakes(userId)).map((m) => m.exerciseId).sort();
+      expect(await openMistakes(B)).toEqual([{ exerciseId: X.symbolic, topicIds: [TOPIC] }]);
+      expect(await openMistakes(id(103))).toEqual([]);
+      expect(await open(A)).toEqual([X.tfTrue, X.tfFalse]);
+      await owner.query('update exams.question_bank set unpublished_at = now() where item_id = $1', [X.tfTrue]);
+      await owner.query('update exams.question_bank set premium = true where item_id = $1', [X.tfFalse]);
+      expect(await open(A)).toEqual([]);
+      expect(await canOpen()).toEqual({ [X.tfTrue]: false, [X.tfFalse]: false, [X.symbolic]: true });
+      // Another student's premium gives A nothing.
+      await owner.query(`insert into exams.entitlements (user_id, tier, status) values ($1, 'premium', 'active')`, [B]);
+      expect(await open(A)).toEqual([]);
+      await owner.query(`insert into exams.entitlements (user_id, tier, status) values ($1, 'premium', 'active')`, [A]);
+      expect(await open(A)).toEqual([X.tfFalse]);
+      expect(await canOpen()).toMatchObject({ [X.tfTrue]: false, [X.tfFalse]: true });
     }));
 });

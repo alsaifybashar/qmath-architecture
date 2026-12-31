@@ -136,7 +136,7 @@ export interface components {
             progress: components["schemas"]["ProgressPoint"][];
             /** @description True when there is no topRecommendation because the student snoozed it: at least one recommendation is snoozed now and its item is still published. Absent otherwise. */
             recommendationSnoozed?: boolean;
-            /** @description Topics whose review is due today (Europe/Stockholm), longest due first. A topic without a published exercise is left out. The dashboard shows the first 3 with an exercise the student can open. */
+            /** @description Topics whose review is due today (Europe/Stockholm), longest due first. A topic without a published exercise is left out. */
             reviewToday?: components["schemas"]["ReviewTopic"][];
             streak: {
                 current: number;
@@ -219,7 +219,7 @@ export interface components {
             /** @description First tries that were right. */
             right: number;
         };
-        /** @description Published exercises answered wrong at least once: open while the latest readable answer is wrong, repaired when it is right. Adaptive does not know which exercises are premium, so these count too when the student has no access any more; GET /exams/v1/mistakes leaves them out and can be shorter or empty. */
+        /** @description Exercises the student can open now: published, and not premium without access. open: the exercises of GET /exams/v1/mistakes, also when the newest answer could not be read or is older than the newest 1,000. repaired: among the newest 1,000 answers, those answered wrong whose latest readable answer is right and that are not open. The page /mistakes can show fewer: it leaves out exercises of a lesson that is offline, which only content knows. */
         InsightMistakes: {
             open: number;
             repaired: number;
@@ -243,7 +243,7 @@ export interface components {
             /** @description The first of reviewToday. */
             topicId: components["schemas"]["Id"];
         };
-        /** @description Counts come from the newest 1,000 exercise answers. An answer that could not be read is left out: it is not a wrong answer. Without the answers (answersAvailable is false) findings is empty, and firstTries, levels, mistakes and the counts of each topic are absent. */
+        /** @description Counts come from the newest 1,000 exercise answers. An answer that could not be read is left out: it is not a wrong answer. Open mistakes are the exception (InsightMistakes). Without the answers (answersAvailable is false) findings is empty, and firstTries, levels, mistakes and the counts of each topic are absent. */
         Insights: {
             answersAvailable: boolean;
             /** @description In a fixed order, claims before facts. A claim is a pattern that passed its test; say "goes together with", never a cause. A finding can name a topic that is not in topics, such as one the student only repeated. */

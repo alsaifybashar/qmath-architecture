@@ -212,17 +212,21 @@ export async function latestLessonAttempts(
   return rows;
 }
 
+/** The student can open exercise `b` now; `$2` says whether they have premium. */
+export const CAN_OPEN = "(b.item_type = 'exercise' and b.unpublished_at is null and ($2::boolean or not b.premium))";
 /**
- * The student's wrong answers that no newer verdict on the same exercise follows, newest first. An answer that waits for its
- * grade, or never got one, does not take a mistake away.
+ * Attempt `x` on exercise `b` is an open mistake of student `$1`: a wrong answer that no newer verdict on the same exercise
+ * follows. An answer that waits for its grade, or never got one, does not take a mistake away.
  */
+export const OPEN_MISTAKE = `x.user_id = $1 and x.correct = false and ${CAN_OPEN}
+        and not exists (select 1 from exams.exercise_attempts n where n.user_id = $1 and n.exercise_id = x.exercise_id
+                           and n.attempt_id > x.attempt_id and n.correct is not null)`;
+
+/** The student's open mistakes, newest first. */
 export async function mistakes(tx: Sql, userId: string, premium: boolean, cursor: CursorKey | undefined, limit: number): Promise<(AttemptRow & { topic_ids: string[] })[]> {
   const { rows } = await tx.query<AttemptRow & { topic_ids: string[] }>(
     `select ${ATTEMPT_COLUMNS}, b.topic_ids from exams.exercise_attempts x join ${EXERCISE_ROW}
-      where x.user_id = $1 and x.correct = false and ($3::text is null or x.attempt_id < $3)
-        and b.item_type = 'exercise' and b.unpublished_at is null and ($2::boolean or not b.premium)
-        and not exists (select 1 from exams.exercise_attempts n where n.user_id = $1 and n.exercise_id = x.exercise_id
-                           and n.attempt_id > x.attempt_id and n.correct is not null)
+      where ${OPEN_MISTAKE} and ($3::text is null or x.attempt_id < $3)
       order by x.attempt_id desc limit $4`,
     [userId, premium, typeof cursor?.['id'] === 'string' ? cursor['id'] : null, limit + 1],
   );

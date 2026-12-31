@@ -1,5 +1,5 @@
 import { DIFFICULTY_LEVELS, type Difficulty } from '@qmath/contracts/events/difficulty';
-import type { AnswerRecord } from '../../exams/answer-history/index.js';
+import type { AnswerRecord, OpenMistake } from '../../exams/answer-history/index.js';
 
 /**
  * A student's answers in, findings and counts out (ADR-0063). Pure. The limits come from a simulation of students
@@ -12,8 +12,6 @@ const DATE = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' });
 export interface Answer extends AnswerRecord {
   /** null counts as medium, as in domain/level.ts. */
   difficulty: Difficulty | null;
-  /** False once the exercise is unpublished: its answers still count, but the student can no longer repair a mistake in it. */
-  published: boolean;
 }
 
 const LIMITS = {
@@ -115,19 +113,19 @@ interface Measures {
   tooFast: Gap;
   fastWrong: string[];
   hints: { right: number; withHint: number; topicId: string | undefined };
-  mistakes: Mistakes;
 }
 
-/** `wrong` counts the published exercises answered wrong at least once, `repaired` those of them that are right now. */
-interface Mistakes { wrong: number; repaired: number }
+interface Mistakes { open: number; repaired: number }
 
-/** The latest readable answer decides. /mistakes also leaves out premium exercises without access, which adaptive cannot see. */
-function countMistakes(rows: readonly Row[]): Mistakes {
-  const wrong = [...groupBy(rows.filter((r) => r.published), (r) => r.exerciseId).values()].filter((own) => own.some((r) => !r.correct));
-  return { wrong: wrong.length, repaired: wrong.filter((own) => own.at(-1)?.correct).length };
+/**
+ * Exams decides what is open, as on /mistakes. Repaired: the student can open the exercise, answered it wrong before, and the
+ * latest readable answer is right. An unreadable answer after that opens it again.
+ */
+function countMistakes(rows: readonly Row[], open: readonly OpenMistake[]): Mistakes {
+  const ids = new Set(open.map((o) => o.exerciseId));
+  const closed = groupBy(rows.filter((r) => r.canOpen && !ids.has(r.exerciseId)), (r) => r.exerciseId);
+  return { open: open.length, repaired: [...closed.values()].filter((own) => own.at(-1)?.correct && own.some((r) => !r.correct)).length };
 }
-
-const openAndRepaired = ({ wrong, repaired }: Mistakes) => ({ open: wrong - repaired, repaired });
 
 export function measure(rows: readonly Row[]): Measures {
   const tries = rows.filter((r) => r.first);
@@ -164,7 +162,6 @@ export function measure(rows: readonly Row[]): Measures {
       right: rightTries.length, withHint: hinted.length,
       topicId: [...groupBy(hinted.flatMap((r) => r.topicIds), (t) => t)].sort((a, b) => b[1].length - a[1].length)[0]?.[0],
     },
-    mistakes: countMistakes(rows),
   };
 }
 
@@ -197,7 +194,7 @@ type Finding =
  * At most three. A claim beats a fact. Order: the good news, then the claims with the most direct action, then facts with
  * something to do. The order is fixed, not by size, so the cards do not change places from day to day.
  */
-function findingsOf(m: Measures, due: readonly string[]): Finding[] {
+function findingsOf(m: Measures, { open, repaired }: Mistakes, due: readonly string[]): Finding[] {
   const found = new Set(claims(m));
   const out: Finding[] = [];
   const gap = (g: Gap) => ({ kind: 'claim' as const, now: round4(g.nowShare), other: round4(g.otherShare), answers: g.nowN + g.otherN });
@@ -207,24 +204,23 @@ function findingsOf(m: Measures, due: readonly string[]): Finding[] {
   if (found.has('HINTS')) out.push({ code: 'HINTS', kind: 'claim', ...m.hints });
   if (m.firstTries >= LIMITS.minFacts) {
     if (due[0] !== undefined && !found.has('FORGETTING')) out.push({ code: 'REVIEW_DUE', kind: 'fact', topicId: due[0], count: due.length });
-    const open = m.mistakes.wrong - m.mistakes.repaired;
-    if (open > 0) out.push({ code: 'OPEN_MISTAKES', kind: 'fact', open, wrong: m.mistakes.wrong });
+    if (open > 0) out.push({ code: 'OPEN_MISTAKES', kind: 'fact', open, wrong: open + repaired });
   }
   return out.slice(0, 3);
 }
 
-/** The counts of the page beside the findings: readable answers only. */
-interface TopicCounts { answers: number; firstTries: number; right: number; rightWithHint: number; mistakes: { open: number; repaired: number }; lastFive: boolean[] }
+/** The counts of the page beside the findings: readable answers only, except for the open mistakes. */
+interface TopicCounts { answers: number; firstTries: number; right: number; rightWithHint: number; mistakes: Mistakes; lastFive: boolean[] }
 
 export const NO_ANSWERS: TopicCounts = { answers: 0, firstTries: 0, right: 0, rightWithHint: 0, mistakes: { open: 0, repaired: 0 }, lastFive: [] };
 
-function countTopic(own: readonly Row[]): TopicCounts {
+function countTopic(own: readonly Row[], open: readonly OpenMistake[]): TopicCounts {
   const tries = own.filter((r) => r.first);
   const right = tries.filter((r) => r.correct);
   return {
     answers: own.length, firstTries: tries.length, right: right.length,
     rightWithHint: right.filter((r) => r.hintsUsed > 0).length,
-    mistakes: openAndRepaired(countMistakes(own)),
+    mistakes: countMistakes(own, open),
     lastFive: own.slice(-5).map((r) => r.correct),
   };
 }
@@ -238,17 +234,20 @@ function countLevel(difficulty: Difficulty, rows: readonly Row[]) {
   return { difficulty, firstTries: tries.length, right: rightIn(tries), groups };
 }
 
-/** `due` are the topics to review now, longest due first. */
-export function insights(answers: readonly Answer[], due: readonly string[]) {
+/** `open` are all open mistakes of the student, `due` the topics to review now, longest due first. */
+export function insights(answers: readonly Answer[], open: readonly OpenMistake[], due: readonly string[]) {
   const rows = toRows(answers);
   const m = measure(rows);
+  const mistakes = countMistakes(rows, open);
   const byTopic = groupBy(rows.flatMap((row) => row.topicIds.map((topicId) => ({ topicId, row }))), (r) => r.topicId);
   return {
     firstTries: m.firstTries,
-    findings: findingsOf(m, due),
+    findings: findingsOf(m, mistakes, due),
     levels: DIFFICULTY_LEVELS.map((d) => countLevel(d, rows)),
-    mistakes: openAndRepaired(m.mistakes),
-    topics: new Map([...byTopic].map(([topicId, own]) => [topicId, countTopic(own.map((r) => r.row))])),
+    mistakes,
+    topics: new Map([...new Set([...byTopic.keys(), ...open.flatMap((o) => o.topicIds)])].map((topicId) => [
+      topicId, countTopic((byTopic.get(topicId) ?? []).map((r) => r.row), open.filter((o) => o.topicIds.includes(topicId))),
+    ])),
   };
 }
 
