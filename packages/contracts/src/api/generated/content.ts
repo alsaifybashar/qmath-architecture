@@ -27,7 +27,7 @@ export interface paths {
         };
         /**
          * The caller's marks in the books of the library, last changed first
-         * @description Without a filter all marks in all books. The server does not know the books, so an unknown ID gives an empty list.
+         * @description Without a filter all marks in all books. The server does not know the books, so an unknown ID gives an empty list. A mark that is changed during paging can be missing until the next load, so a mark that is not in the list is not therefore deleted.
          */
         get: operations["listAnnotations"];
         put?: never;
@@ -54,8 +54,10 @@ export interface paths {
          *     version the text was written on; an empty text removes the comment, and the colour stays.
          *     `404` when a colour or comment is sent for a mark the caller does not have. `409 CONFLICT` with `extra.reason`: `COMMENT_CHANGED`
          *     (the stored comment has another version and another text), `ID_USED` (the caller has another mark with this ID) or `MARK_LIMIT`
-         *     (2,000 marks in this book, `extra.limit`; `message` can be shown). No answer but the `200` ever holds a comment or a quote.
-         *     An `Idempotency-Key` is ignored.
+         *     (2,000 marks in this book or 20,000 in all books, `extra.limit`; `message` can be shown). A page shows these at once and does not retry
+         *     them by itself. `400` also for a colour or a comment on a bookmark. No answer but the `200` ever holds a comment or a quote.
+         *     An `Idempotency-Key` is ignored. A page sends the requests for one mark one after another: an old copy that arrives after a later
+         *     change can bring back a deleted mark, a cleared comment or an older colour.
          */
         put: operations["putAnnotation"];
         post?: never;
@@ -300,7 +302,10 @@ export interface paths {
         };
         /** The section the caller read last in a book */
         get: operations["getReadingPosition"];
-        /** Save the section the caller reads now. The last one wins */
+        /**
+         * Save the section the caller reads now. The last one wins
+         * @description `409 CONFLICT` with `extra.reason` `POSITION_LIMIT` for a new book when the caller has a position in 200 books (`extra.limit`; `message` can be shown). A position that exists can always move.
+         */
         put: operations["putReadingPosition"];
         post?: never;
         delete?: never;
@@ -339,6 +344,7 @@ export interface components {
             colour: components["schemas"]["AnnotationColour"];
         };
         AnnotationCommentUpdate: {
+            /** @description Counted in Unicode code points. */
             comment: string;
             /** @description The version of the comment that the text was written on. Null when there was none. */
             version: string | null;
@@ -499,15 +505,15 @@ export interface components {
             colour: components["schemas"]["AnnotationColour"];
             edition: string;
             endBlock: components["schemas"]["BookId"];
-            /** @description Characters of the end block up to the end of the mark. */
+            /** @description Characters (Unicode code points) of the end block up to the end of the mark. */
             endOffset: number;
             /** @enum {string} */
             kind: "highlight";
-            /** @description The marked text, cut to its first 500 characters. */
+            /** @description The marked text, cut to its first 500 characters (Unicode code points). A formula is the one character U+FFFC. */
             quote: string;
             sectionId: components["schemas"]["BookId"];
             startBlock: components["schemas"]["BookId"];
-            /** @description Characters of the block before the mark. A formula counts as one. */
+            /** @description Characters (Unicode code points) of the block before the mark. A formula counts as one. */
             startOffset: number;
         };
         /** @description Opaque cursor, or null on the last page. */
@@ -1192,6 +1198,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["ProblemDefault"];
         };
     };

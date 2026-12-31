@@ -18,7 +18,7 @@ import type { ModuleDb } from '../../db.js';
 import { toCatalog, toExercise, toLesson, toOutline } from '../domain/catalog.js';
 import type { Locale } from '../domain/catalog.js';
 import { entitlementSetCookie, signEntitlement, tierOf, usableEntitlementKey } from '../domain/entitlement.js';
-import { isBookId, isMarkId, MARK_KINDS, MAX_MARKS_PER_BOOK, parseMarkUpdate, parsePositionUpdate } from '../domain/mark.js';
+import { isBookId, isMarkId, MARK_KINDS, MAX_MARKS, MAX_MARKS_PER_BOOK, MAX_POSITIONS, parseMarkUpdate, parsePositionUpdate } from '../domain/mark.js';
 import type { NewMark } from '../domain/mark.js';
 import { parseBookmarkUpdate, parseNoteUpdate } from '../domain/note.js';
 import { isId, parseProgressUpdate } from '../domain/progress.js';
@@ -69,6 +69,8 @@ function requireTimeCursor(cursor: CursorKey | undefined): void {
 
 /** `reason` tells the page what to do. Neither text says a word of a comment or a quote. */
 const markConflict = (reason: 'COMMENT_CHANGED' | 'ID_USED', detail: string) => problems.conflict({ detail, extra: { reason } });
+const limitReached = (reason: 'MARK_LIMIT' | 'POSITION_LIMIT', limit: number, message: { en: string; sv: string }) =>
+  problems.conflict({ detail: 'The student has reached a limit', message, extra: { reason, limit } });
 const commentChanged = () => markConflict('COMMENT_CHANGED', 'The comment has changed since it was read');
 
 export function createContentApi(deps: ContentApiDeps) {
@@ -371,14 +373,17 @@ export function createContentApi(deps: ContentApiDeps) {
       const bookmark = await marks.bookmarkOf(tx, userId, mark.book_id, mark.section_id);
       if (bookmark) return bookmark;
     }
-    if ((await marks.countMarks(tx, userId, mark.book_id)) >= MAX_MARKS_PER_BOOK) {
-      throw problems.conflict({
-        detail: 'The student has the most marks that one book can hold',
-        message: {
-          en: 'You have 2,000 marks in this book, which is the most it can hold. Remove one to add another.',
-          sv: 'Du har 2 000 markeringar i den här boken, och fler ryms inte. Ta bort en för att lägga till en ny.',
-        },
-        extra: { reason: 'MARK_LIMIT', limit: MAX_MARKS_PER_BOOK },
+    const count = await marks.countMarks(tx, userId, mark.book_id);
+    if (count.in_book >= MAX_MARKS_PER_BOOK) {
+      throw limitReached('MARK_LIMIT', MAX_MARKS_PER_BOOK, {
+        en: 'You have 2,000 marks in this book, which is the most it can hold. Remove one to add another.',
+        sv: 'Du har 2 000 markeringar i den här boken, och fler ryms inte. Ta bort en för att lägga till en ny.',
+      });
+    }
+    if (count.total >= MAX_MARKS) {
+      throw limitReached('MARK_LIMIT', MAX_MARKS, {
+        en: 'You have 20,000 marks in all your books, which is the most you can have. Remove one to add another.',
+        sv: 'Du har 20 000 markeringar i alla dina böcker, och fler ryms inte. Ta bort en för att lägga till en ny.',
       });
     }
     await marks.insertMark(tx, { userId, tenantId: identity.tenant, id, mark });
@@ -440,6 +445,12 @@ export function createContentApi(deps: ContentApiDeps) {
     const sectionId = parsePositionUpdate(parseJsonBody(await readBody(request, ctx)));
     await deps.db.run(actor, async (tx) => {
       if (await notes.lockNotes(tx, identity.qmathUserId)) throw problems.unauthenticated();
+      if ((await marks.positionOf(tx, identity.qmathUserId, bookId)) === null && (await marks.countPositions(tx, identity.qmathUserId)) >= MAX_POSITIONS) {
+        throw limitReached('POSITION_LIMIT', MAX_POSITIONS, {
+          en: 'Your place is saved in 200 books, which is the most we can keep. Your place in this book is not saved.',
+          sv: 'Din plats är sparad i 200 böcker, och fler kan vi inte spara. Din plats i den här boken sparas inte.',
+        });
+      }
       await marks.savePosition(tx, { userId: identity.qmathUserId, tenantId: identity.tenant, bookId, sectionId });
     });
     return ok({ bookId, sectionId }, PRIVATE_HEADERS);

@@ -1,11 +1,14 @@
 import { problems } from '@qmath/server';
-import { parseVersionedText, strictObject } from './note.js';
+import { parseVersionedText, storable, strictObject } from './note.js';
 
 /** The same limits as the checks in `content.book_annotations`. */
 export const MAX_QUOTE_CHARS = 500;
 const MAX_OFFSET = 1_000_000;
 /** Of one student in one book, bookmarks included. */
 export const MAX_MARKS_PER_BOOK = 2000;
+/** Over all books. The server does not know the books, so without these two a student could fill the database with made-up IDs. */
+export const MAX_MARKS = 20_000;
+export const MAX_POSITIONS = 200;
 
 export const MARK_KINDS = ['highlight', 'bookmark'] as const;
 const COLOURS = ['important', 'unsure', 'learned'] as const;
@@ -63,7 +66,7 @@ function parseNewMark(input: unknown): NewMark {
   for (const path of ['bookId', 'sectionId', ...(highlight ? ['startBlock', 'endBlock'] : [])]) check(isBookId(body[path]), path, 'Must be an ID of the book');
   const { edition, startOffset, endOffset } = body;
   check(typeof edition === 'string' && /^[a-z0-9.-]{1,64}$/.test(edition), 'edition', 'Must be 1 to 64 of a-z, 0-9, . and -');
-  const quote = typeof body['quote'] === 'string' ? body['quote'].replaceAll('\0', '') : '';
+  const quote = typeof body['quote'] === 'string' ? storable(body['quote']) : '';
   if (highlight) {
     for (const path of ['startOffset', 'endOffset']) check(isOffset(body[path]), path, `Must be an integer from 0 to ${MAX_OFFSET}`);
     if (body['startBlock'] === body['endBlock'] && isOffset(startOffset) && isOffset(endOffset)) {

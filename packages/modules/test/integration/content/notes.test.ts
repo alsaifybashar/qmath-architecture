@@ -207,6 +207,32 @@ describe.skipIf(url === undefined)('notes, and marks in books, against Postgres'
     expect(await row()).toEqual([]);
   });
 
+  it('takes a repeat of a text that was cut within a character as the same text', async () => {
+    const { putAnnotation, putLessonNote } = api(ctx.db);
+    const [annotationId, lessonId] = [ulid(), ulid()];
+    await course(ctx.owner, [{ id: lessonId }]);
+    const half = 'cut \ud835';
+    for (let i = 0; i < 2; i++) {
+      expect(await call(putAnnotation, A, { annotationId }, { ...highlight, quote: half })).toMatchObject({ status: 200, body: { quote: 'cut \ufffd' } });
+    }
+    for (let i = 0; i < 2; i++) expect(await call(putAnnotation, A, { annotationId }, { comment: half, version: null })).toMatchObject({ status: 200, body: { comment: 'cut \ufffd' } });
+    for (let i = 0; i < 2; i++) expect(await call(putLessonNote, A, { lessonId }, { text: half, version: null })).toMatchObject({ status: 200, body: { text: 'cut \ufffd' } });
+  });
+
+  it('stops at 20,000 marks over all books and at 200 positions, and still moves a position that is kept', async () => {
+    const { putAnnotation, putReadingPosition } = api(ctx.db);
+    await ctx.owner.query(
+      `insert into content.book_annotations (user_id, id, book_id, edition, section_id, kind)
+       select $1, '01JMARK' || lpad(n::text, 19, '0'), 'b' || n % 20, '1', 'sec-' || n, 'bookmark' from generate_series(1, 20000) n`,
+      [A],
+    );
+    expect(await call(putAnnotation, A, { annotationId: ulid() }, highlight)).toMatchObject({ status: 409, code: 'CONFLICT' });
+    expect(await call(putAnnotation, B, { annotationId: ulid() }, highlight)).toMatchObject({ status: 200 });
+    await ctx.owner.query(`insert into content.book_positions (user_id, book_id, section_id) select $1, 'b' || n, 'sec-1' from generate_series(1, 200) n`, [A]);
+    expect(await call(putReadingPosition, A, { bookId: 'ula' }, { sectionId: 'sec-1' })).toMatchObject({ status: 409, code: 'CONFLICT' });
+    expect(await call(putReadingPosition, A, { bookId: 'b1' }, { sectionId: 'sec-2' })).toMatchObject({ status: 200, body: { sectionId: 'sec-2' } });
+  });
+
   it('has one bookmark per section, at most 2,000 marks per book, and the last section read', async () => {
     const { putAnnotation, putReadingPosition } = api(ctx.db);
     const first = ulid();

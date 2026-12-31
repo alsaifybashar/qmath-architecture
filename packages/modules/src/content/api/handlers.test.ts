@@ -546,10 +546,11 @@ describe('marks and reading positions in books', () => {
     ...stored, id: '01JF9A000000000000000000M2', kind: 'bookmark', start_block: null, start_offset: null, end_block: null, end_offset: null, quote: null, colour: null, comment: '', comment_version: null,
   };
   /** `row` is the mark with the ID, `other` a bookmark of the section with another ID. */
-  const server = (row?: object, { erased = false, count = 0, other = undefined as object | undefined } = {}) =>
+  const server = (row?: object, { erased = false, count = 0, total = 0, position = undefined as string | undefined, positions = 0, other = undefined as object | undefined } = {}) =>
     setup((text) => {
       if (text.includes('content.lock_notes')) return [{ erased }];
-      if (text.includes('count(*)')) return [{ n: count }];
+      if (text.includes('count(*)')) return text.includes('book_positions') ? [{ n: positions }] : [{ total: Math.max(total, count), in_book: count }];
+      if (text.startsWith('select section_id')) return position === undefined ? [] : [{ section_id: position }];
       if (text.includes("kind = 'bookmark'")) return other ? [other] : [];
       return text.startsWith('select id') && row ? [row] : [];
     });
@@ -582,11 +583,13 @@ describe('marks and reading positions in books', () => {
   it('changes the colour or the comment, and leaves the other as it is', async () => {
     const colour = server(stored);
     expect((await put(colour.api, { colour: 'important' })).result?.body).toMatchObject({ colour: 'important', comment: 'OLDCOMMENT', version: V1 });
+    expect(colour.calls[0]?.text).toContain('content.lock_notes');
     expect(writes(colour.calls)).toMatchObject([{ values: [USER, MARK, 'important', 'OLDCOMMENT', V1] }]);
     const comment = server(stored);
     const saved = (await put(comment.api, { comment: 'New <b>one</b>', version: V1 })).result?.body as { version: string };
     expect(saved).toMatchObject({ colour: 'learned', comment: 'New <b>one</b>' });
     expect(saved.version).not.toBe(V1);
+    expect(comment.calls[0]?.text).toContain('content.lock_notes');
     const gone = server(stored);
     expect((await put(gone.api, { comment: ' \n', version: V1 })).result?.body).toMatchObject({ comment: '', version: null, colour: 'learned' });
   });
@@ -604,6 +607,7 @@ describe('marks and reading positions in books', () => {
   it('deletes a mark with the comment that was seen, one without a comment as it is, and answers a repeat', async () => {
     const seen = server(stored);
     expect((await remove(seen.api, `?version=${V1}`)).result).toMatchObject({ status: 204 });
+    expect(seen.calls[0]?.text).toContain('content.lock_notes');
     expect(writes(seen.calls)).toMatchObject([{ values: [USER, MARK] }]);
     expect((await remove(server({ ...stored, comment: '', comment_version: null }).api)).result?.status).toBe(204);
     const none = server();
@@ -638,6 +642,24 @@ describe('marks and reading positions in books', () => {
     }
     expect(writes(full.calls)).toEqual([]);
     expect((await put(server(undefined, { count: 1999 }).api, highlight)).result?.status).toBe(200);
+  });
+
+  it('stops at 20,000 marks over all books, with its own limit and message', async () => {
+    const full = server(undefined, { count: 5, total: 20_000 });
+    expect((await put(full.api, highlight)).error).toMatchObject({ status: 409, extra: { reason: 'MARK_LIMIT', limit: 20_000 }, bilingual: { en: expect.stringContaining('20,000'), sv: expect.stringContaining('20 000') } });
+    expect(writes(full.calls)).toEqual([]);
+    expect((await put(server(undefined, { count: 5, total: 19_999 }).api, highlight)).result?.status).toBe(200);
+  });
+
+  it('keeps the place in at most 200 books, and still moves one that is kept', async () => {
+    const full = server(undefined, { positions: 200 });
+    expect((await position(full.api, { sectionId: 'sec-2' })).error).toMatchObject({ status: 409, code: 'CONFLICT', extra: { reason: 'POSITION_LIMIT', limit: 200 }, bilingual: { en: expect.stringContaining('200'), sv: expect.stringContaining('200') } });
+    expect(writes(full.calls)).toEqual([]);
+    expect((await position(server(undefined, { positions: 199 }).api, { sectionId: 'sec-2' })).result?.status).toBe(200);
+    const kept = server(undefined, { positions: 200, position: 'sec-1' });
+    expect((await position(kept.api, { sectionId: 'sec-2' })).result?.status).toBe(200);
+    expect(kept.calls[0]?.text).toContain('content.lock_notes');
+    expect(writes(kept.calls)).toHaveLength(1);
   });
 
   it('checks the form of every field before the database, and never repeats a value', async () => {
@@ -676,6 +698,13 @@ describe('marks and reading positions in books', () => {
     } finally {
       log.mockRestore();
     }
+  });
+
+  it('takes the same half of a surrogate pair again as a repeat, in a quote and in a comment', async () => {
+    const { api, calls } = server({ ...stored, quote: 'cut \ufffd', comment: 'cut \ufffd' });
+    expect((await put(api, { ...highlight, quote: 'cut \ud835' })).result?.status).toBe(200);
+    expect((await put(api, { comment: 'cut \ud835', version: null })).result?.status).toBe(200);
+    expect(writes(calls)).toEqual([]);
   });
 
   it('takes the longest quote and comment of 4-byte characters', async () => {

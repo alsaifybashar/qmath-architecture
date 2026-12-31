@@ -35,9 +35,12 @@ export async function bookmarkOf(tx: Sql, userId: string, bookId: string, sectio
   return rows[0];
 }
 
-export async function countMarks(tx: Sql, userId: string, bookId: string): Promise<number> {
-  const { rows } = await tx.query<{ n: number }>('select count(*)::int as n from content.book_annotations where user_id = $1 and book_id = $2', [userId, bookId]);
-  return rows[0]?.n ?? 0;
+export async function countMarks(tx: Sql, userId: string, bookId: string): Promise<{ total: number; in_book: number }> {
+  const { rows } = await tx.query<{ total: number; in_book: number }>(
+    'select count(*)::int as total, (count(*) filter (where book_id = $2))::int as in_book from content.book_annotations where user_id = $1',
+    [userId, bookId],
+  );
+  return rows[0] ?? { total: 0, in_book: 0 };
 }
 
 /** Call this and the writes below under `lockNotes`. */
@@ -81,6 +84,11 @@ export async function listMarks(tx: Sql, userId: string, filter: MarkFilter, aft
 export async function positionOf(tx: Sql, userId: string, bookId: string): Promise<string | null> {
   const { rows } = await tx.query<{ section_id: string }>('select section_id from content.book_positions where user_id = $1 and book_id = $2', [userId, bookId]);
   return rows[0]?.section_id ?? null;
+}
+
+export async function countPositions(tx: Sql, userId: string): Promise<number> {
+  const { rows } = await tx.query<{ n: number }>('select count(*)::int as n from content.book_positions where user_id = $1', [userId]);
+  return rows[0]?.n ?? 0;
 }
 
 /** The same section again changes nothing, its time neither. */

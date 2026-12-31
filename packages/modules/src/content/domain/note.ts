@@ -1,3 +1,5 @@
+// For `toWellFormed`: Node 22 has it, the shared tsconfig stops at ES2023.
+/// <reference lib="es2024.string" />
 import { problems } from '@qmath/server';
 
 /** The same limit as the checks in `content.lesson_notes` and `content.book_annotations`, in characters (code points). */
@@ -11,9 +13,12 @@ export function strictObject(input: unknown, fields: readonly string[]): { body:
   return { body, errors: Object.keys(body).filter((name) => !fields.includes(name)).map((path) => ({ path, message: 'Unknown field' })) };
 }
 
+/** The text as Postgres stores it: without NUL, and with U+FFFD for half a surrogate pair, so that a repeat is equal to what is stored. */
+export const storable = (text: string): string => text.replaceAll('\0', '').toWellFormed();
+
 /**
  * A strict body with a text of the student under `field` and the `version` it was written on. The messages never repeat the
- * text. A text of only white space is no text; Postgres cannot store NUL.
+ * text. A text of only white space is no text.
  */
 export function parseVersionedText(input: unknown, field: 'text' | 'comment'): { text: string; version: string | null } {
   const { body, errors } = strictObject(input, [field, 'version']);
@@ -23,7 +28,7 @@ export function parseVersionedText(input: unknown, field: 'text' | 'comment'): {
   }
   if (version !== null && typeof version !== 'string') errors.push({ path: 'version', message: 'Must be the version of the text that was read, or null' });
   if (errors.length > 0) throw problems.validationFailed(errors);
-  const clean = (text as string).replaceAll('\0', '');
+  const clean = storable(text as string);
   return { text: clean.trim() === '' ? '' : clean, version: version as string | null };
 }
 
