@@ -1,0 +1,241 @@
+epic: LIB
+title: Library of open textbooks
+description: >
+  ADR-0067: complete open textbooks that students read, highlight, comment and bookmark, with interactive figures. The approved mockup is docs/plans/library/prototype.html.
+  The first book is Austin, Understanding Linear Algebra; the student launch waits for it. LIB-01 to LIB-04 share no paths and run side by side. The tasks for the other books are written after LIB-10.
+  The session that owns this epic starts these tasks, not the development loop, until LIB-10 is merged.
+tasks:
+  - id: LIB-01
+    title: "Converter for PreTeXt books, and the first book"
+    wave: 18
+    role: ts-backend
+    owns_paths:
+      - packages/library-import/**
+      - apps/web/public/content/books/**
+      - pnpm-lock.yaml
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/format.md, docs/plans/library/README.md, packages/render/src/markdown.ts]
+    srs: [FR-LRN-01, FR-LRN-02]
+    adrs: [ADR-0067]
+    description: >
+      A developer tool, never part of the running app. It reads the published pages of a PreTeXt book, saves nothing it does not understand, and writes the files of ADR-0067 point 6 for bookId `austin-linear-algebra`.
+      The files follow docs/plans/library/format.md exactly. The converter checks its own output with a strict zod schema, `index.json` included.
+      HTML comes from an allowlist of elements, attributes and classes; every other element is an error. No script, frame, form, event attribute or outside address stays, except plain https links. SVG images are checked the same way and kept as files, with the description of the author as text.
+      Every formula is rendered once by KaTeX with the macros of the book as a check, and stored as TeX; one that fails is an error with its section and ID. Sage cells become the code as text. Links between sections point to the reader's address `/library/{bookId}/{sectionId}#{id}`, without a language.
+      Fetched pages go to a folder that git ignores, with a pause between requests; `book.json` records the address, the date and the source commit. Running the tool twice on the same input gives the same bytes.
+      Hidden solutions stay hidden. The list of changes in `book.json` names everything that differs from the author's page.
+      A second command, `verify`, compares each section with the author's XML source at the recorded commit: words, formulas, images, exercises. It shares no code with the converter. Every difference is fixed or listed with a reason.
+      A test in CI checks every committed book: the schema, its size, that each reference and image exists, that IDs are unique, and that a licence and a source are there.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/library-import
+    done_when: "All sections of the seven chapters and the appendix of the first book are committed, `verify` reports no difference without a reason, tests cover each refusal, a second run changes no byte, and the book is below 15 MB."
+    deploys_dev: true
+
+  - id: LIB-02
+    title: "Library page and reader"
+    wave: 18
+    role: frontend
+    owns_paths:
+      - apps/web/features/library/*
+      - "apps/web/app/[locale]/(app)/library/**"
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/format.md, docs/plans/library/prototype.html, apps/web/design/README.md, apps/web/features/lessons/use-bundle.ts, apps/web/features/lessons/bundles.ts, apps/web/components/shell/page-top.tsx]
+    srs: [FR-LRN-01, C-02]
+    adrs: [ADR-0067, ADR-0060]
+    description: >
+      `/library`: the books by subject and a search over headings and index terms of all books, in the browser. `/library/{bookId}`: the contents. `/library/{bookId}/{sectionId}`: the reader of the mockup with contents, text size, previous and next, and the source, licence and changes on each page.
+      Only books whose files exist are shown. The text has `lang` of the book. The page asks no module API, and reads with every backend down. The files follow docs/plans/library/format.md; formulas are rendered in the browser, each distinct one once. Work with a small made-up book in the tests, so that the task does not wait for LIB-01; check the real one when it is there.
+      The text size is kept on the device. A link to an ID opens the section there. Wide formulas scroll inside their own box. Book images stand on a white card in the dark theme. No menu entry yet: LIB-07 adds it.
+      Leave one place for the marks (LIB-05) and one for the figures (LIB-04): a component that gets the book, the section and the element that holds the text.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "A student finds a section by a word, reads it at 390 px and 1512 px, in both themes, both interface languages and 200 % text, moves through the book by keyboard, sees source and licence on each page, and the page works with every API unavailable; unit tests cover a missing book, a missing section and a broken file."
+    deploys_dev: true
+
+  - id: LIB-03
+    title: "Marks and reading positions: tables, routes, export and erasure"
+    wave: 18
+    role: ts-backend
+    owns_paths:
+      - packages/modules/src/content/**
+      - packages/modules/test/integration/content/**
+      - packages/contracts/**
+      - supabase/migrations/20270106010000_content_book_marks.sql
+      - supabase/tests/content/**
+      - apps/web/app/api/content/v1/**
+      - docs/architecture/contracts/api.md
+      - docs/architecture/contracts/events.md
+      - docs/architecture/README.md
+      - docs/architecture/traceability.md
+      - docs/architecture/security/dpia.md
+      - docs/operations/retention.md
+      - tests/e2e/gdpr/**
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, supabase/migrations/20270104230000_content_lesson_notes.sql, supabase/tests/content/lesson_notes.test.sql, packages/modules/src/content/repo/notes-repo.ts, packages/modules/src/content/events/privacy.ts]
+    srs: [FR-LRN-01, PRV-01, PRV-05]
+    adrs: [ADR-0067, ADR-0019, ADR-0028]
+    description: >
+      Follow the lesson notes (LRN-08) in every rule: row-level security, `content.lock_notes`, the tombstone, the header `x-qmath-page-owner`, versions with `409 CONFLICT`, no text in events, logs, errors or stored responses, export and erasure.
+      Table `content.book_annotations`: `id` (ULID made by the page), `user_id`, `tenant_id`, `book_id`, `edition`, `section_id`, `kind` (`highlight` or `bookmark`), `start_block`, `start_offset`, `end_block`, `end_offset`, `quote` (at most 500), `colour` (`important`, `unsure`, `learned`), `comment` (at most 4,000) and its version, times. A comment is text on a highlight. A bookmark has no place in the text, and there is one per student and section.
+      Table `content.book_positions`: one row per student and book with the last section.
+      Routes under `/api/content/v1`: `GET /annotations` (`bookId`, `sectionId`, `kind`, `cursor`, `limit`), `PUT` and `DELETE /annotations/{annotationId}`, `GET` and `PUT /reading-positions/{bookId}`. A repeat changes nothing. The ID of another student's mark answers as if it did not exist.
+      At most 2,000 marks per student and book; above it `409` with a reason that the page can show. IDs of books, sections and blocks are checked for form and length only: the server does not know the books.
+      Update the contract, the README, the retention table, the DPIA and the traceability in the same PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/contracts --filter=@qmath/web
+      - pnpm run db:lint
+      - pnpm run db:test
+    done_when: "Integration and pgTAP tests prove that a student reads and changes only their own marks, that an old version gets 409, that a repeat changes nothing, that the export holds every mark and position, and that erasure removes them also when a save runs at the same time."
+    deploys_dev: true
+
+  - id: LIB-04
+    title: "Interactive figures for linear algebra"
+    wave: 18
+    role: frontend
+    owns_paths:
+      - packages/render/**
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/prototype.html, packages/render/src/widgets/registry.ts, packages/render/src/widgets/matrix.tsx, packages/render/src/widgets/compute.ts, apps/web/design/README.md]
+    srs: [FR-LRN-02]
+    adrs: [ADR-0067]
+    description: >
+      New widgets, each with checked parameters, a pure function for its numbers, words for what is seen, and both languages: `eigen` (drag v, see Av, as in the mockup), `combination` (two vectors, their multiples, sum and span), `transform` (a 2×2 matrix acting on the plane, with the determinant as area), `projection` (a vector onto a line or a plane, turnable in 3D) and `fourier` (a sum of terms against the function).
+      Extend a present widget when that is less code. No new dependency; 3D is projected into SVG as in `surface`.
+      Movement starts only when the student asks, lasts at most 5 seconds, can be paused, and is one step instead under reduced motion. Dragging has a keyboard way. A figure never needs colour alone. On a phone a vertical swipe beside the handle scrolls the page.
+      The present widgets and their parameters keep working.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/render --filter=@qmath/web
+    done_when: "Each widget works by mouse, touch and keyboard in both themes and languages, unit tests check its numbers against values worked out by hand, special cases (zero vector, repeated and complex eigenvalues, dependent vectors, determinant 0) included, and wrong parameters are refused."
+    deploys_dev: true
+
+  - id: LIB-05
+    title: "Highlight, comment and bookmark in the reader, and My notes"
+    wave: 19
+    role: frontend
+    depends_on: [LIB-01, LIB-02, LIB-03]
+    owns_paths:
+      - apps/web/features/library/marks/**
+      - apps/web/features/library/*
+      - "apps/web/app/[locale]/(app)/library/**"
+      - apps/web/features/notes/**
+      - tests/e2e/journeys/library.spec.ts
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/prototype.html, docs/architecture/contracts/api.md#4.2, apps/web/features/notes/drafts.ts, apps/web/features/notes/note.tsx]
+    srs: [FR-LRN-01]
+    adrs: [ADR-0067, ADR-0060]
+    description: >
+      Marking as in the mockup: select text, choose Important, Unsure or Understood, or write a comment; a mark grows to whole words and whole formulas and can cross paragraphs. Drawn with the CSS Custom Highlight API; without it the list of marks still works. The three kinds differ by the line under the text, not only by colour.
+      A keyboard or screen-reader user marks a whole paragraph with a button that shows on focus. The same button is the way on a phone when selecting is hard.
+      Bookmark, "Continue reading", and all marks on `/notes` beside the lesson notes, each with a link to its place. A mark of an older edition is found again by its text, or listed with "the text has changed".
+      Reading never waits for the marks: when the API is away the book reads, and the page says that marks cannot be saved. A comment that is not saved stays on the device like a note draft, bound to the student.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "The browser test marks text across a formula, comments, bookmarks, reloads, signs in in a second browser and finds all of it on /notes; a second student on the same device sees none of it; unit tests cover places, whole words, two paragraphs, a changed edition, 409 and an unavailable API."
+    deploys_dev: true
+
+  - id: LIB-06
+    title: "Topics point to sections of a book"
+    wave: 19
+    role: ts-backend
+    depends_on: [LIB-01, LIB-03]
+    owns_paths:
+      - packages/modules/src/content/**
+      - packages/modules/test/integration/content/**
+      - packages/contracts/**
+      - supabase/migrations/20270106020000_content_topic_book_sections.sql
+      - supabase/tests/content/**
+      - apps/admin/features/cms/**
+      - docs/architecture/contracts/api.md
+      - docs/architecture/README.md
+      - docs/operations/authoring-guide.md
+      - apps/web/features/lessons/**
+      - apps/web/features/mistakes/**
+      - apps/web/features/practice/**
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/architecture/README.md#5.2, apps/web/features/search/search.ts]
+    srs: [FR-LRN-01, FR-ADM-07]
+    adrs: [ADR-0067]
+    description: >
+      `content.topics.book_sections`: at most five `{bookId, sectionId, title}` per topic, set in the topic form of the CMS by searching the books. They count at once, like the links between topics, and are in `catalog.json`.
+      A lesson, "My mistakes" and practice show "Read about this in the book" with these links, also when the content API is down. During a timed exam nothing links to a book.
+      A link to a section that is no longer there is not shown to students and is marked in the CMS.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/modules --filter=@qmath/contracts --filter=@qmath/admin --filter=@qmath/web
+      - pnpm run db:lint
+      - pnpm run db:test
+    done_when: "An author links a topic to a section and a student reaches it from a lesson, a mistake and a practice set of that topic; tests cover five links, a missing section, and that an exam page has no such link."
+    deploys_dev: true
+
+  - id: LIB-07
+    title: "Menu entry, privacy texts and accessibility list for the library"
+    wave: 21
+    role: frontend
+    depends_on: [LIB-05, LIB-06, LIB-08, LIB-09]
+    owns_paths:
+      - apps/web/components/shell/**
+      - apps/web/features/legal/**
+      - tests/e2e/journeys/accessibility.spec.ts
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/operations/retention.md, apps/web/components/shell/sections.ts]
+    srs: [PRV-01, FR-LRN-01]
+    adrs: [ADR-0067, ADR-0060]
+    description: >
+      Merged only after the project owner has read a chapter on a computer and a phone and approved the first book. The library is the third entry of the menu, so a tab on the phone, and the island moves under "More".
+      The privacy page and the page on cookies name highlights, comments, bookmarks, the reading position and what stays on the device, in both languages.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "The owner's approval is linked in the PR, the menu shows the library in both languages at 320 px without cut words, the axe audit covers the library page, a contents page and a section, and the privacy texts name the new data."
+    deploys_dev: true
+
+  - id: LIB-08
+    title: "Interactive figures placed in the first book"
+    wave: 19
+    role: frontend
+    depends_on: [LIB-01, LIB-02, LIB-04]
+    owns_paths:
+      - apps/web/features/library/figures/**
+      - apps/web/features/library/extras.tsx
+      - apps/web/public/content/books/austin-linear-algebra/**/interactive.json
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/prototype.html, packages/render/src/widgets/registry.ts]
+    srs: [FR-LRN-02]
+    adrs: [ADR-0067]
+    description: >
+      `interactive.json` links the ID of a figure or paragraph to a widget with its parameters. Each interactive figure of the author gets our own version, and each of the seven chapters has at least one. The numbers come from the text beside the figure.
+      A figure of the author that we cannot rebuild well is left out, with a link to the author's page. Each of ours is labelled as ours. One that fails to load leaves the text and the book's own figure as they are.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/library-import
+    done_when: "Every chapter has a figure that a student can change, a test checks each entry against the widget schema and the IDs of the book, and the PR lists each figure with the place in the text that its numbers come from."
+    deploys_dev: true
+
+  - id: LIB-09
+    title: "Independent check of the first book and its figures"
+    wave: 20
+    role: qa
+    depends_on: [LIB-05, LIB-06, LIB-08]
+    owns_paths:
+      - docs/plans/library/check-first-book.md
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/README.md]
+    srs: [FR-LRN-01, FR-LRN-02]
+    adrs: [ADR-0067]
+    description: >
+      By agents that built none of it. Compare every section on screen with the author's page: text, formulas, numbers of theorems and figures, images, links. Work out the numbers of each interactive figure again, apart from our code, and compare them with the text beside it.
+      Run all browser groups, with the database stopped for the reader, by keyboard only, with 200 % text and reduced motion. Faults go back to the task that owns the file.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+    done_when: "The report lists each section and figure as right, or with its fault and the PR that fixed it, and names what only the owner can test: selecting text on an iPhone and an Android phone."
+    deploys_dev: false
+
+  - id: LIB-10
+    title: "One chapter from LaTeX, as proof for the other books"
+    wave: 21
+    role: ts-backend
+    depends_on: [LIB-09]
+    owns_paths:
+      - packages/library-import/**
+      - docs/plans/library/next-books.md
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/README.md]
+    srs: [FR-LRN-01]
+    adrs: [ADR-0067]
+    description: >
+      Convert one chapter of Lebl, Notes on Diffy Qs, first by way of the author's own conversion to PreTeXt. Say what the other LaTeX books need, and check each licence at its source: invariant sections in the GFDL books, the version for Hefferon, images with another licence, the source of Ellingson volume 1.
+      Then write the tasks for the other books, one per book, in waves.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/library-import
+    done_when: "The chapter passes the same checks as the first book without being shown to students, and next-books.md names for each book the licence with its address, the way to convert it and what stands in the way."
+    deploys_dev: false
