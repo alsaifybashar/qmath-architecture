@@ -172,9 +172,9 @@ export function PlannerView({ locale }: { locale: Locale }) {
   const now = today.toISOString();
   const when = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
   return (
-    <div className="qm-planner">
+    <div className="qm-columns qm-planner">
       {habits ? <HabitChain habits={habits} locale={locale} m={m} /> : null}
-      <section aria-labelledby="qm-items" className="qm-panel qm-planner-panel">
+      <section aria-labelledby="qm-items" className="qm-card">
         <div className="qm-planner-head">
           <h2 id="qm-items" ref={heading} tabIndex={-1}>
             {m.itemsHeading}
@@ -230,7 +230,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
                     </div>
                     {item.courseId === undefined ? null : <CourseLink catalog={catalog} courseId={item.courseId} locale={locale} />}
                   </div>
-                  <span className="qm-planner-actions">
+                  <span className="qm-actions qm-planner-actions">
                     {item.completed ? null : (
                       <>
                         <button
@@ -254,7 +254,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
                         >
                           {m.complete}
                         </button>
-                        <button type="button" className="qm-planner-quiet" aria-label={`${m.edit}: ${item.title}`} autoFocus={closed?.itemId === item.itemId && closed.button === 'edit'} onClick={() => {
+                        <button type="button" className="qm-button-quiet" aria-label={`${m.edit}: ${item.title}`} autoFocus={closed?.itemId === item.itemId && closed.button === 'edit'} onClick={() => {
                             setClosed(undefined);
                             setEditing({ itemId: item.itemId });
                           }}>
@@ -264,7 +264,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
                     )}
                     <button
                       type="button"
-                      className="qm-planner-quiet"
+                      className="qm-button-quiet"
                       aria-label={`${m.remove}: ${item.title}`}
                       aria-disabled={pending === item.itemId}
                       onClick={() =>
@@ -301,7 +301,7 @@ export function PlannerView({ locale }: { locale: Locale }) {
         </ul>
       </section>
       <div className="qm-planner-side">
-        <section aria-labelledby="qm-new-item" className="qm-panel qm-planner-panel">
+        <section aria-labelledby="qm-new-item" className="qm-card">
           <h2 id="qm-new-item" tabIndex={-1}>{m.newItem}</h2>
           <ItemForm m={m} catalog={catalog} onSubmit={(body) => act(plannerApi.create(body), m.did.added(body.title), (created) => setItems((list) => (Array.isArray(list) ? [...list.filter((i) => i.itemId !== created.itemId), created] : list)))} />
         </section>

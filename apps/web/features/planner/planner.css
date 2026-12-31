@@ -1,22 +1,11 @@
-.qm-planner,
+.qm-planner {
+  align-items: start;
+}
+
 .qm-planner-side {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-6);
-  align-content: start;
-}
-
-.qm-planner > *,
-.qm-planner-side > * {
-  min-width: 0;
-}
-
-.qm-planner-panel {
-  padding: clamp(1.25rem, 2vw, 1.5rem);
-}
-
-.qm-planner-panel h2 {
-  margin-top: 0;
-  font-size: 1.25rem;
 }
 
 .qm-planner-head {
@@ -134,27 +123,19 @@
   font-weight: 800;
 }
 
-.qm-planner-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qm-space-2);
-}
-
+/* Less padding than elsewhere, so that three fit beside each other on a phone, also in Swedish. */
 .qm-planner-actions button {
-  padding-inline: var(--qm-space-4);
-}
-
-.qm-planner-actions .qm-planner-quiet {
   padding-inline: var(--qm-space-3);
 }
 
-.qm-planner-actions .qm-planner-quiet:first-child {
-  white-space: nowrap;
-  margin-left: calc(-1 * var(--qm-space-3));
+/* The negative margins make the row too narrow for its words. */
+.qm-planner-actions .qm-button-quiet:only-child {
+  flex-shrink: 0;
+  max-width: none;
 }
 
 /* Three beside each other do not fit on the smallest phones. */
-@media (max-width: 23rem) {
+@media (max-width: 24rem) {
   .qm-planner-actions button:not(:only-child) {
     flex: 1 0 auto;
   }
@@ -167,12 +148,6 @@
 /* A line of its own: beside the others it would push one of them to the next line. */
 .qm-planner-plan {
   flex: 1 0 100%;
-}
-
-.qm-planner-quiet:not(:active) {
-  border-color: transparent;
-  background: none;
-  box-shadow: none;
 }
 
 .qm-planner-form {
@@ -232,7 +207,7 @@
   }
 }
 
-@media (min-width: 64rem) {
+@media (min-width: 60rem) {
   .qm-planner {
     grid-template-columns: minmax(0, 1fr) 26rem;
   }
@@ -243,10 +218,6 @@
 
   .qm-planner-jump {
     display: none;
-  }
-
-  .qm-planner > .qm-planner-panel {
-    align-self: start;
   }
 }
 
@@ -324,7 +295,7 @@
 }
 
 .qm-study-plan-list time {
-  flex: 0 0 14rem;
+  flex: 0 1 14rem;
   color: var(--qm-muted);
 }
 

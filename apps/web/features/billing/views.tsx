@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { billingApi, formatPrice, hostedUrl, isSubscribed, type ApiResult, type Plan, type Subscription } from './api';
 import { billingMessages, type BillingMessages } from './messages';
@@ -109,13 +110,7 @@ export function BillingView({ locale }: { locale: Locale }) {
   }, []);
 
   if (sub === undefined) return <p role="status">{m.loading}</p>;
-  if (sub === 401) {
-    return (
-      <p role="status">
-        <a href={signInHref(locale, billingPath(locale))}>{m.signIn}</a>
-      </p>
-    );
-  }
+  if (sub === 401) return <SignInPrompt locale={locale} page />;
   if (typeof sub === 'number') {
     return (
       <p role="status" className="qm-notice">
@@ -124,28 +119,38 @@ export function BillingView({ locale }: { locale: Locale }) {
     );
   }
   const date = sub.currentPeriodEnd ? new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(sub.currentPeriodEnd)) : undefined;
-  const seePlans = <a href={pricingPath(locale)}>{m.seePlans}</a>;
+  const seePlans = (
+    <a className="qm-button qm-button-secondary" href={pricingPath(locale)}>
+      {m.seePlans}
+    </a>
+  );
   return (
-    <section className="qm-billing">
-      <dl>
-        <dt>{m.plan}</dt>
-        <dd>{sub.tier === 'premium' ? m.premium : m.free}</dd>
+    <section className="qm-columns">
+      <dl className="qm-card qm-billing-facts">
+        <div>
+          <dt>{m.plan}</dt>
+          <dd>{sub.tier === 'premium' ? m.premium : m.free}</dd>
+        </div>
         {date && isSubscribed(sub) ? (
-          <>
+          <div>
             <dt>{sub.cancelAtPeriodEnd ? m.ends : m.renews}</dt>
             <dd>
               <time dateTime={sub.currentPeriodEnd ?? undefined}>{date}</time>
             </dd>
-          </>
+          </div>
         ) : null}
       </dl>
-      {isSubscribed(sub) ? null : seePlans}
-      {sub.status === 'none' ? null : (
-        <button type="button" disabled={busy} onClick={() => void go(billingApi.portal, (status) => (status === 404 ? seePlans : failure(status, m)))}>
-          {m.manage}
-        </button>
-      )}
-      <p role="status">{notice}</p>
+      <div className="qm-card qm-billing-steps">
+        <div className="qm-actions">
+          {isSubscribed(sub) ? null : seePlans}
+          {sub.status === 'none' ? null : (
+            <button type="button" disabled={busy} onClick={() => void go(billingApi.portal, (status) => (status === 404 ? seePlans : failure(status, m)))}>
+              {m.manage}
+            </button>
+          )}
+        </div>
+        <p role="status">{notice}</p>
+      </div>
     </section>
   );
 }

@@ -24,7 +24,7 @@ describe('the list of the planner', () => {
       b.focus();
       b.click();
     });
-  const said = () => document.querySelector('.qm-planner-panel > [role=status]')?.textContent;
+  const said = () => document.querySelector('[aria-labelledby=qm-items] > [role=status]')?.textContent;
   const titles = () => [...document.querySelectorAll('.qm-planner-items strong')].map((t) => t.textContent);
   const show = () => act(async () => root.render(<PlannerView locale="en" />));
 

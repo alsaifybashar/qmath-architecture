@@ -23,3 +23,30 @@
   margin: 0;
   font-size: var(--qm-text-md);
 }
+
+.qm-billing-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-4) 3rem;
+  margin: 0;
+}
+
+.qm-billing-facts dt {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-billing-facts dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+/* The long Swedish word on the button, at 200 % text on a phone. */
+.qm-billing-steps {
+  overflow-wrap: anywhere;
+}
+
+.qm-billing-steps > p:empty {
+  margin: 0;
+}

@@ -116,7 +116,7 @@ export function ItemForm({ m, catalog, item, onSubmit, onCancel }: { m: PlannerM
           {item ? m.save : m.add}
         </button>
         {onCancel ? (
-          <button type="button" onClick={onCancel}>
+          <button type="button" className="qm-button-quiet" onClick={onCancel}>
             {m.cancel}
           </button>
         ) : null}

@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import '../../../../features/planner/planner.css';
 import { ModuleGate } from '../../../../components/shell/module-gate';
 import { pageMetadata } from '../../../../components/shell/page-metadata';
+import { PageTop } from '../../../../components/shell/page-top';
 import { shellMessages } from '../../../../components/shell/messages';
 import { PlannerView } from '../../../../features/planner/planner-view';
 import { isLocale } from '../../../../i18n/config';
@@ -14,7 +15,7 @@ export default async function PlannerPage({ params }: { params: Promise<{ locale
   const { maintenanceHeading, maintenanceBody, sections } = shellMessages(locale);
   return (
     <>
-      <h1>{sections.planner}</h1>
+      <PageTop heading={sections.planner} />
       <ModuleGate module="planner" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
         <PlannerView locale={locale} />
       </ModuleGate>
