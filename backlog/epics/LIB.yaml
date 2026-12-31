@@ -13,14 +13,14 @@ tasks:
       - packages/library-import/**
       - apps/web/public/content/books/**
       - pnpm-lock.yaml
-    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/README.md, packages/render/src/markdown.ts]
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/format.md, docs/plans/library/README.md, packages/render/src/markdown.ts]
     srs: [FR-LRN-01, FR-LRN-02]
     adrs: [ADR-0067]
     description: >
       A developer tool, never part of the running app. It reads the published pages of a PreTeXt book, saves nothing it does not understand, and writes the files of ADR-0067 point 6 for bookId `austin-linear-algebra`.
-      Export the types and a zod schema of `book.json`, `search.json` and a section file, so that the app checks what it loads. A section also lists its paragraph IDs and its figures (ID, number, caption).
+      The files follow docs/plans/library/format.md exactly. The converter checks its own output with a strict zod schema, `index.json` included.
       HTML comes from an allowlist of elements, attributes and classes; every other element is an error. No script, frame, form, event attribute or outside address stays, except plain https links. SVG images are checked the same way and kept as files, with the description of the author as text.
-      Formulas are rendered by KaTeX with the macros of the book; one that fails is an error with its section and ID. Sage cells become the code as text. Links between sections point to the reader's address `/library/{bookId}/{sectionId}#{id}`, without a language.
+      Every formula is rendered once by KaTeX with the macros of the book as a check, and stored as TeX; one that fails is an error with its section and ID. Sage cells become the code as text. Links between sections point to the reader's address `/library/{bookId}/{sectionId}#{id}`, without a language.
       Fetched pages go to a folder that git ignores, with a pause between requests; `book.json` records the address, the date and the source commit. Running the tool twice on the same input gives the same bytes.
       Hidden solutions stay hidden. The list of changes in `book.json` names everything that differs from the author's page.
       A second command, `verify`, compares each section with the author's XML source at the recorded commit: words, formulas, images, exercises. It shares no code with the converter. Every difference is fixed or listed with a reason.
@@ -37,12 +37,12 @@ tasks:
     owns_paths:
       - apps/web/features/library/*
       - "apps/web/app/[locale]/(app)/library/**"
-    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/prototype.html, apps/web/design/README.md, apps/web/features/lessons/use-bundle.ts, apps/web/features/lessons/bundles.ts, apps/web/components/shell/page-top.tsx]
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/format.md, docs/plans/library/prototype.html, apps/web/design/README.md, apps/web/features/lessons/use-bundle.ts, apps/web/features/lessons/bundles.ts, apps/web/components/shell/page-top.tsx]
     srs: [FR-LRN-01, C-02]
     adrs: [ADR-0067, ADR-0060]
     description: >
       `/library`: the books by subject and a search over headings and index terms of all books, in the browser. `/library/{bookId}`: the contents. `/library/{bookId}/{sectionId}`: the reader of the mockup with contents, text size, previous and next, and the source, licence and changes on each page.
-      Only books whose files exist are shown. The text has `lang` of the book. The page asks no module API, and reads with every backend down. Work with a small made-up book in the tests, so that the task does not wait for LIB-01; check the real one when it is there.
+      Only books whose files exist are shown. The text has `lang` of the book. The page asks no module API, and reads with every backend down. The files follow docs/plans/library/format.md; formulas are rendered in the browser, each distinct one once. Work with a small made-up book in the tests, so that the task does not wait for LIB-01; check the real one when it is there.
       The text size is kept on the device. A link to an ID opens the section there. Wide formulas scroll inside their own box. Book images stand on a white card in the dark theme. No menu entry yet: LIB-07 adds it.
       Leave one place for the marks (LIB-05) and one for the figures (LIB-04): a component that gets the book, the section and the element that holds the text.
     acceptance:
