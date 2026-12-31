@@ -1,30 +1,61 @@
 .qm-tutor {
+  align-items: start;
+}
+
+.qm-tutor > *,
+.qm-tutor-log,
+.qm-tutor-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-4);
-  max-width: 48rem;
 }
 
-.qm-tutor h2 {
-  margin: 0;
-  font-size: var(--qm-text-md);
+.qm-tutor > * > * {
+  margin-block: 0;
 }
 
-.qm-tutor-log {
-  display: grid;
-  gap: var(--qm-space-4);
-  margin: 0;
-  padding-left: 0;
-  list-style: none;
+/* On a phone the form is what the student came for. */
+@media (max-width: 59.99rem) {
+  .qm-tutor-talk > .qm-pip-card {
+    align-items: start;
+    padding: 0;
+    text-align: left;
+  }
+
+  .qm-tutor-talk > .qm-pip-card > svg {
+    display: none;
+  }
 }
 
-.qm-tutor-log > li {
-  padding: var(--qm-space-4);
-  border: 1px solid var(--qm-border);
-  border-radius: var(--qm-radius);
+/* Beside a long conversation the form stays in sight. */
+@media (min-width: 60rem) {
+  .qm-tutor-ask {
+    position: sticky;
+    top: var(--qm-space-4);
+  }
+}
+
+/* Not display: none, which would stop screen readers announcing the first answer. */
+.qm-tutor-talk > :empty {
+  position: absolute;
+}
+
+.qm-tutor-log > * {
+  scroll-margin-top: var(--qm-space-4);
+}
+
+.qm-tutor-log > * + * {
+  padding-top: var(--qm-space-4);
+  border-top: 2px solid var(--qm-hairline);
+}
+
+.qm-tutor-log > * > :first-child {
+  margin-top: 0;
 }
 
 .qm-tutor-question {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .qm-tutor-answer {
@@ -32,9 +63,12 @@
 }
 
 .qm-tutor-form {
-  display: grid;
   gap: var(--qm-space-2);
   justify-items: start;
+}
+
+.qm-tutor-form p {
+  margin: 0;
 }
 
 .qm-tutor-form textarea {

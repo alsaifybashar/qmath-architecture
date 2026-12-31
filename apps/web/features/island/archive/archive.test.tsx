@@ -8,6 +8,7 @@ import { parseClientConfig } from '../../../components/shell/client-config';
 import { shellMessages } from '../../../components/shell/messages';
 import { ModuleStatusContext } from '../../../components/shell/module-status';
 import { islandMessages } from '../messages';
+import { progressMessages } from '../progress/messages';
 import { archiveMessages } from './messages';
 import { isOver, toRepeat, type IslandReview, type IslandSummary } from './weeks';
 
@@ -99,6 +100,15 @@ describe('the finished islands', () => {
     vi.restoreAllMocks();
   });
 
+  it.each(['en', 'sv'] as const)('has one link back to the island, above the heading, on both pages (%s)', async (locale) => {
+    const back = progressMessages(locale).back;
+    for (const [show, heading] of [[showMap, archiveMessages(locale).mapHeading], [showReview, archiveMessages(locale).reviewHeading]] as const) {
+      await show(locale);
+      expect([...(document.body.firstElementChild?.children ?? [])].slice(0, 2).map((e) => [e.tagName, e.textContent])).toEqual([['P', back], ['H1', heading]]);
+      expect([...document.querySelectorAll(`a[href="/${locale}/island"]`)].map((a) => a.textContent)).toEqual([back]);
+    }
+  });
+
   describe('week in review', () => {
     it.each(['en', 'sv'] as const)('goes through three steps and marks the week once (%s)', async (locale) => {
       const [m, a] = [islandMessages(locale), archiveMessages(locale)];
@@ -106,6 +116,12 @@ describe('the finished islands', () => {
       expect(text()).toMatch(locale === 'en' ? /Week 51, Dec 14\s–\s20/ : /Vecka 51, 14–20 dec/);
       expect(text()).toContain(m.level(6));
       expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 6, biome: 'volcano' }));
+      // Two parts side by side: the picture, then the words and the way on.
+      const parts = () => [...document.querySelectorAll('.qm-columns > div')];
+      expect(parts()[0]?.querySelector('.qm-island-stage')).not.toBeNull();
+      expect([...document.querySelectorAll('.qm-week-totals > div')].map((e) => e.textContent)).toEqual([`${a.level}6`, 'XP236']);
+      expect(parts()[1]?.textContent).toContain(a.finished);
+      expect([...(parts()[1]?.querySelectorAll('button, a') ?? [])].map((e) => e.textContent)).toEqual([a.next, a.toMap]);
 
       await press(a.next);
       for (const part of ['exercise.attempted', 'lesson.completed', 'exam.graded']) expect(text()).toContain(a.did[part]?.(part === 'exercise.attempted' ? 32 : 1));
@@ -154,7 +170,7 @@ describe('the finished islands', () => {
           bySource: [{ source: 'focus.session', count: 1, xp: 0 }, { source: 'planner.item.completed', count: 3, xp: 0 }],
         });
       await showReview();
-      expect(text()).not.toContain('0 XP');
+      expect(document.querySelector('.qm-week-totals')?.textContent).toBe(`${a.level}1`);
       await press(a.next);
       expect([...document.querySelectorAll('.qm-island-list li')].map((li) => li.textContent)).toEqual(['3 finished planner items', 'Focus time: 2 min', 'Derivatives', 'LimitsStrong']);
     });
@@ -208,6 +224,8 @@ describe('the finished islands', () => {
       await press(a.next);
       expect([...document.querySelectorAll('.qm-island-list li')].map((li) => li.textContent)).toEqual(['1 solved exercise3 XP']);
       expect(text()).not.toContain(a.topics);
+      // The one list takes the width of the card.
+      expect(document.querySelector('.qm-week-one')).not.toBeNull();
     });
 
     it('works without WebGL', async () => {
@@ -335,7 +353,6 @@ describe('the finished islands', () => {
       answers['/api/gamification/v1/islands?limit=12'] = () => Response.json({ items: [], nextCursor: null });
       await showMap();
       expect(text()).toContain(archiveMessages('en').mapEmpty);
-      expect(document.querySelector('.qm-actions a')?.getAttribute('href')).toBe('/en/island');
       expect(three.mapScene.show).not.toHaveBeenCalled();
     });
 

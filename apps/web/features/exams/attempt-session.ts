@@ -25,7 +25,7 @@ export interface AttemptView {
   retriesOver: boolean;
 }
 
-/** `notSaved`: what the student sees is not what will be graded (notSavedReason). */
+/** `notSaved`: what the student sees is not what will be graded (notSavedReason), and more than a part of a first answer. */
 export type AnswerState = 'answered' | 'unanswered' | 'notSaved';
 
 export type Question = 'submit' | 'notSaved' | 'saveFailed';
@@ -71,7 +71,7 @@ export function createAttemptSession(
     onClosed();
   }
 
-  const typeOf = (questionId: string) => questions.find((q) => q.questionId === questionId)?.type ?? '';
+  const questionOf = (questionId: string) => questions.find((q) => q.questionId === questionId) ?? { type: '' };
 
   /** Reads the stored set again before each change, so two tabs never write over each other's questions. */
   function store(change: (unsent: Map<string, Draft>) => void) {
@@ -88,20 +88,24 @@ export function createAttemptSession(
     // Drafts of the version before this one may be older than the server's answer, so they count only where it has none.
     const old = loadLocal(attemptId, storage);
     const unsent = store((s) => {
-      for (const { questionId, type } of asked) {
+      for (const q of asked) {
+        const { questionId } = q;
         const draft = old[questionId];
         if (draft?.text.trim() && !(questionId in answers) && !s.has(questionId)) s.set(questionId, draft);
-        if (questionId in answers && sameAnswer(toAnswer(type, s.get(questionId)), answers[questionId])) s.delete(questionId);
+        if (questionId in answers && sameAnswer(toAnswer(q, s.get(questionId)), answers[questionId])) s.delete(questionId);
       }
     });
     clearLocal(attemptId, storage);
     return unsent;
   }
 
-  const reasonFor = (questionId: string) => notSavedReason(typeOf(questionId), view.drafts[questionId], view.onServer.has(questionId), view.refused.has(questionId));
+  const reasonFor = (questionId: string) => notSavedReason(questionOf(questionId), view.drafts[questionId], view.onServer.has(questionId), view.refused.has(questionId));
   function stateOf(questionId: string): AnswerState {
-    if (reasonFor(questionId) !== undefined || (view.retriesOver && pending.has(questionId))) return 'notSaved';
-    return toAnswer(typeOf(questionId), view.drafts[questionId]) === undefined ? 'unanswered' : 'answered';
+    const reason = reasonFor(questionId);
+    // Nothing is wrong yet, and no earlier answer counts in its place.
+    if ((reason === 'unfinished' || reason === 'halfTyped') && !view.onServer.has(questionId)) return 'unanswered';
+    if (reason !== undefined || (view.retriesOver && pending.has(questionId))) return 'notSaved';
+    return toAnswer(questionOf(questionId), view.drafts[questionId]) === undefined ? 'unanswered' : 'answered';
   }
   const notSaved = () => questions.map((q) => q.questionId).filter((id) => reasonFor(id) !== undefined);
 
@@ -151,9 +155,9 @@ export function createAttemptSession(
       refused.delete(questionId);
       store((s) => {
         const draft = view.drafts[questionId];
-        if (sameAnswer(toAnswer(typeOf(questionId), s.get(questionId)), sent.get(questionId))) s.delete(questionId);
+        if (sameAnswer(toAnswer(questionOf(questionId), s.get(questionId)), sent.get(questionId))) s.delete(questionId);
         // The field was emptied while its first answer was on the way.
-        else if (draft && !s.has(questionId) && toAnswer(typeOf(questionId), draft) === undefined) s.set(questionId, draft);
+        else if (draft && !s.has(questionId) && toAnswer(questionOf(questionId), draft) === undefined) s.set(questionId, draft);
       });
     }
     set({ onServer, refused });
@@ -205,12 +209,12 @@ export function createAttemptSession(
     reasonFor,
     stateOf,
     notSaved,
-    /** How many questions have no answer at all: neither in the field nor on the server. */
+    /** How many questions have no answer: neither a whole one in the field nor one on the server. */
     unanswered: () => questions.filter((q) => stateOf(q.questionId) === 'unanswered').length,
     /** After the time and the last retries: how many typed answers the server has not confirmed. 0 while none waits and the submit has not failed. */
     unconfirmed: () =>
       view.retriesOver && (pending.size > 0 || view.submitProblem !== undefined)
-        ? questions.filter(({ questionId: id }) => stateOf(id) === 'notSaved' && reasonFor(id) !== 'empty').length
+        ? questions.filter(({ questionId: id }) => pending.has(id) || ![undefined, 'empty'].includes(reasonFor(id))).length
         : 0,
     timeUp,
 
@@ -220,8 +224,9 @@ export function createAttemptSession(
       const unsent = reconcile(loaded.body);
       if (loaded.body.status === 'SUBMITTED') return close();
       const answers = Object.fromEntries(Object.entries(loaded.body.answers).map(([id, answer]) => [id, toDraft(answer)]));
-      for (const { questionId, type } of questions) {
-        const answer = toAnswer(type, unsent.get(questionId));
+      for (const q of questions) {
+        const { questionId } = q;
+        const answer = toAnswer(q, unsent.get(questionId));
         // A draft stored without its time may be older than the server's answer, so it is sent as the oldest: it counts only where there is none.
         if (answer !== undefined) pending.set(questionId, { answer, typedAt: unsent.get(questionId)?.typedAt ?? 0 });
       }
@@ -240,11 +245,12 @@ export function createAttemptSession(
       set({ end: endsAt(loaded.body.remainingSec) });
     },
 
-    change({ questionId, type }: ExamQuestion, draft: Draft) {
+    change(q: ExamQuestion, draft: Draft) {
       if (view.locked || closed) return;
+      const { questionId } = q;
       set({ drafts: { ...view.drafts, [questionId]: draft }, refused: without(view.refused, questionId), replaced: without(view.replaced, questionId) });
       const typedAt = Date.now();
-      const answer = toAnswer(type, draft);
+      const answer = toAnswer(q, draft);
       store((s) => {
         if (answer === undefined && reasonFor(questionId) === undefined) s.delete(questionId);
         else s.set(questionId, { ...draft, typedAt });

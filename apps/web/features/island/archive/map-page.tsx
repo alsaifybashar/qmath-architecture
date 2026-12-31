@@ -61,13 +61,6 @@ export function MapPage({ locale }: { locale: Locale }) {
   const onPick = useCallback((weekStart: string) => window.location.assign(reviewHref(locale, weekStart)), [locale]);
 
   if (state === 'signedOut') return <SignInPrompt locale={locale} page />;
-  const toIsland = (
-    <p className="qm-actions">
-      <a className="qm-button qm-button-secondary" href={`/${locale}/island`}>
-        {a.toIsland}
-      </a>
-    </p>
-  );
   if (islands.length === 0) {
     if (state === 'loading') return (
         <div className="qm-map">
@@ -80,10 +73,7 @@ export function MapPage({ locale }: { locale: Locale }) {
       return (
         <div className="qm-card qm-island-next">
           <Pip size={88} />
-          <div>
-            <p>{a.mapEmpty}</p>
-            {toIsland}
-          </div>
+          <p>{a.mapEmpty}</p>
         </div>
       );
     }
@@ -98,16 +88,13 @@ export function MapPage({ locale }: { locale: Locale }) {
   }
   return (
     <div className="qm-map">
-      <div className="qm-map-sea">
-        {broken ? (
-          <p role="status" className="qm-notice">
-            {a.noMap}
-          </p>
-        ) : (
-          <MapStage islands={islands} onPick={onPick} onEnd={onEnd} onBroken={onBroken} m={m} a={a} />
-        )}
-        {toIsland}
-      </div>
+      {broken ? (
+        <div role="status" className="qm-notice">
+          <p>{a.noMap}</p>
+        </div>
+      ) : (
+        <MapStage islands={islands} onPick={onPick} onEnd={onEnd} onBroken={onBroken} m={m} a={a} />
+      )}
       <section className="qm-card">
         <h2>{a.weeks}</h2>
         <p>{a.weeksHint}</p>

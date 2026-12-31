@@ -6,6 +6,7 @@ import { DEFAULT_LOCALE, isLocale, type Locale } from '../../i18n/config';
 import './maths-keys.css';
 
 const ROW: Record<Locale, string> = { en: 'Maths symbols', sv: 'Matematiska tecken' };
+const FOR: Record<Locale, string> = { en: 'for', sv: 'för' };
 
 /** `types`: only what the grader reads (typed-maths.ts). The same for every question, so that it gives no hint. */
 const KEYS: readonly ({ shows: string; types: string } & Record<Locale, string>)[] = [
@@ -41,8 +42,8 @@ export function stayInside(e: ReactFocusEvent<HTMLElement>) {
   if (e.currentTarget.contains(e.relatedTarget)) e.stopPropagation();
 }
 
-/** Buttons that type into the field with the ID `field`. One Tab stop with arrow keys (the toolbar pattern of ARIA). */
-export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string }) {
+/** Buttons that type into the field with the ID `field`, which is one box of a matrix when it has the name `box`. One Tab stop with arrow keys (the toolbar pattern of ARIA). */
+export const MathsKeys = memo(function MathsKeys({ field: id, box }: { field: string; box?: string }) {
   const first = usePathname().split('/')[1];
   const locale = isLocale(first) ? first : DEFAULT_LOCALE;
   const [stop, setStop] = useState(0);
@@ -54,6 +55,9 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
   useEffect(() => {
     const field = document.getElementById(id) as HTMLInputElement | null;
     if (!field) return;
+    // A matrix has a field for each box, and what is known is of the one before.
+    own.current = false;
+    left.current = { at: 0, value: '' };
     const listening = new AbortController();
     const { signal } = listening;
     field.addEventListener('compositionstart', () => (composing.current = true), { signal });
@@ -80,7 +84,7 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
     );
     // Undo brings back the selection of the browser too.
     field.addEventListener('input', (e) => (own.current &&= !(e as InputEvent).inputType?.startsWith('history')), { signal });
-    const answer = field.parentElement;
+    const answer = field.closest<HTMLElement>('.qm-exam-answer');
     const outside = (e: FocusEvent) => !answer?.contains(e.relatedTarget as Node | null);
     let otherWindow = false;
     answer?.addEventListener(
@@ -146,7 +150,7 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
 
   return (
     // A press must not take the focus from the field, or a phone closes its keyboard. Spans, because the row stands in a paragraph.
-    <span role="toolbar" aria-label={ROW[locale]} className="qm-maths-keys" onMouseDown={(e) => e.preventDefault()} onKeyDown={move}>
+    <span role="toolbar" aria-label={box === undefined ? ROW[locale] : `${ROW[locale]}, ${FOR[locale]} ${box.toLowerCase()}`} className="qm-maths-keys" onMouseDown={(e) => e.preventDefault()} onKeyDown={move}>
       {KEYS.map(({ shows, types, [locale]: name }, i) => (
         <button key={types} type="button" aria-label={name} tabIndex={i === stop ? 0 : -1} onFocus={() => setStop(i)} onClick={(e) => press(e, types)}>
           {shows}

@@ -24,7 +24,7 @@ describe('the list of the planner', () => {
       b.focus();
       b.click();
     });
-  const said = () => document.querySelector('.qm-planner-panel > [role=status]')?.textContent;
+  const said = () => document.querySelector('[aria-labelledby=qm-items] > [role=status]')?.textContent;
   const titles = () => [...document.querySelectorAll('.qm-planner-items strong')].map((t) => t.textContent);
   const show = () => act(async () => root.render(<PlannerView locale="en" />));
 
@@ -35,12 +35,14 @@ describe('the list of the planner', () => {
     status = 200;
     gate = undefined;
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === '/api/planner/v1/ical-feed') return Response.json({ exists: false });
       if (!url.startsWith('/api/planner/v1/items')) return new Response(null, { status: 503 });
       if (init?.method === undefined) return Response.json({ items });
       sent.push(`${init.method} ${url.replace('/api/planner/v1/items/', '')}`);
       await gate;
       if (status !== 200) return new Response(null, { status });
       if (init.method === 'DELETE') return new Response(null, { status: 204 });
+      if (init.method === 'POST' && url.endsWith('/items')) return Response.json({ ...task(3), title: 'New' }, { status: 201 });
       return Response.json({ ...task(Number(/I(\d)/.exec(url)?.[1])), completed: url.endsWith('/complete') });
     });
     root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -160,9 +162,7 @@ describe('the list of the planner', () => {
     expect(document.activeElement).toBe(button(m.save));
   });
 
-  it('says a failed Add once, in the form', async () => {
-    status = 503;
-    await show();
+  const fillIn = async () => {
     const form = document.querySelector('.qm-planner-side form');
     const [title, due] = form?.querySelectorAll('input') ?? [];
     await act(async () => {
@@ -171,6 +171,25 @@ describe('the list of the planner', () => {
         el?.dispatchEvent(new Event('input', { bubbles: true }));
       }
     });
+    return form;
+  };
+
+  it('says an Add once, by the form, and keeps the focus on the button', async () => {
+    await show();
+    const form = await fillIn();
+    await click(m.add);
+    const saying = () => [...document.querySelectorAll('[role=status]')].filter((s) => s.textContent !== '');
+    expect(saying().map((s) => s.textContent)).toEqual([m.did.added('New')]);
+    expect(form?.contains(saying()[0] ?? null)).toBe(true);
+    expect(document.activeElement).toBe(form?.querySelector('button[type=submit]'));
+    await click(`${m.complete}: Task 1`);
+    expect(saying().map((s) => s.textContent)).toEqual([m.did.done('Task 1')]);
+  });
+
+  it('says a failed Add once, in the form', async () => {
+    status = 503;
+    await show();
+    const form = await fillIn();
     await click(m.add);
     expect(sent).toHaveLength(1);
     expect(form?.querySelector('[role=alert]')?.textContent).toBe(m.failed);
