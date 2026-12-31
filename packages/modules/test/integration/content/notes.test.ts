@@ -27,9 +27,9 @@ const api = (db: ModuleDb) =>
     version: 'it',
   });
 
-async function call<P>(handler: ContentHandler<P>, student: string, params: P, body?: object, query = '', locale = 'en', pageOwner = student): Promise<HttpResult & { code?: string }> {
+async function call<P>(handler: ContentHandler<P>, student: string, params: P, body?: object, query = '', locale = 'en', pageOwner = student, method = body ? 'PUT' : 'GET'): Promise<HttpResult & { code?: string }> {
   const request = new Request(`https://qmath.invalid/api/content/v1/notes${query}`, {
-    method: body ? 'PUT' : 'GET',
+    method,
     headers: { authorization: student },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -60,10 +60,16 @@ async function course(owner: pg.Client, lessons: { id: string; premium?: boolean
   return courseId;
 }
 
+const highlight = {
+  kind: 'highlight', bookId: 'ula', edition: '2026.1', sectionId: 'sec-1', startBlock: 'p-9', startOffset: 7, endBlock: 'p-1', endOffset: 0, quote: 'the vectors \uFFFC <b>and</b>', colour: 'important',
+};
+const bookmark = { kind: 'bookmark', bookId: 'ula', edition: '2026.1', sectionId: 'sec-1' };
+
+type Mark = { annotationId: string; colour: string | null; comment: string; version: string | null };
 type Note = { text: string; version: string | null; bookmarked: boolean };
 type Page = { items: (Note & { lessonId: string; lessonTitle: string | null; courseTitle: string })[]; nextCursor: string | null };
 
-describe.skipIf(url === undefined)('notes and bookmarks against Postgres', () => {
+describe.skipIf(url === undefined)('notes, and marks in books, against Postgres', () => {
   let ctx: Awaited<ReturnType<typeof rolledBackContentDb>>;
   const [A, B] = [ulid(), ulid()];
   beforeEach(async () => void (ctx = await rolledBackContentDb(url as string)));
@@ -155,8 +161,110 @@ describe.skipIf(url === undefined)('notes and bookmarks against Postgres', () =>
     for (let i = 0; i < 2; i++) expect(await call(putLessonNote, A, { lessonId: old.lessonId }, { text: '', version })).toMatchObject({ status: 200, body: { text: '', version: null } });
   });
 
+  it("keeps marks and positions for their own student only, and says nothing about another's", async () => {
+    const { putAnnotation, deleteAnnotation, listAnnotations, putReadingPosition, getReadingPosition } = api(ctx.db);
+    const annotationId = ulid();
+    const list = async (student: string, query = '') => ((await call(listAnnotations, student, undefined, undefined, query)).body as { items: Mark[] }).items;
+    const made = (await call(putAnnotation, A, { annotationId }, highlight)).body as Mark;
+    expect(contractErrors('Annotation', made)).toEqual([]);
+    const commented = (await call(putAnnotation, A, { annotationId }, { comment: "A's", version: null })).body as Mark;
+    await call(putReadingPosition, A, { bookId: 'ula' }, { sectionId: 'sec-1' });
+
+    const unknown = ulid();
+    for (const body of [{ colour: 'learned' }, { comment: 'B', version: commented.version }]) {
+      expect(await call(putAnnotation, B, { annotationId }, body)).toEqual(await call(putAnnotation, B, { annotationId: unknown }, body));
+    }
+    expect(await call(deleteAnnotation, B, { annotationId }, undefined, '', 'en', B, 'DELETE')).toMatchObject({ status: 204 });
+    expect((await call(getReadingPosition, B, { bookId: 'ula' })).body).toEqual({ bookId: 'ula', sectionId: null });
+    expect(await list(B)).toEqual([]);
+    // B can even use the same ID: it makes a mark of B's own.
+    expect((await call(putAnnotation, B, { annotationId }, { ...highlight, quote: "B's" })).body).toMatchObject({ annotationId, quote: "B's", comment: '' });
+    expect(await call(deleteAnnotation, B, { annotationId }, undefined, '', 'en', B, 'DELETE')).toMatchObject({ status: 204 });
+    expect(await list(A)).toEqual([commented]);
+    expect((await call(getReadingPosition, A, { bookId: 'ula' })).body).toEqual({ bookId: 'ula', sectionId: 'sec-1' });
+  });
+
+  it('keeps a colour from one device and a comment from another, and an old version gets 409', async () => {
+    const { putAnnotation, deleteAnnotation, listAnnotations } = api(ctx.db);
+    const annotationId = ulid();
+    const put = (body: object) => call(putAnnotation, A, { annotationId }, body);
+    const remove = (query: string) => call(deleteAnnotation, A, { annotationId }, undefined, query, 'en', A, 'DELETE');
+    await put(highlight);
+    const first = ((await put({ comment: 'One', version: null })).body as Mark).version;
+    expect((await put({ colour: 'learned' })).body).toMatchObject({ colour: 'learned', comment: 'One', version: first });
+    const second = ((await put({ comment: 'Two', version: first })).body as Mark).version;
+    for (const answer of [await put({ comment: 'Late', version: first }), await remove(`?version=${first}`), await remove('')]) expect(answer).toMatchObject({ status: 409, code: 'CONFLICT' });
+
+    // Repeats, the first request included, change nothing, not even the time.
+    const row = async () => (await ctx.owner.query('select *, xmin::text from content.book_annotations where user_id = $1', [A])).rows;
+    const before = await row();
+    for (const body of [highlight, { colour: 'learned' }, { comment: 'Two', version: first }]) {
+      expect((await put(body)).body).toMatchObject({ colour: 'learned', comment: 'Two', version: second });
+    }
+    expect(await row()).toEqual(before);
+    expect(((await call(listAnnotations, A, undefined)).body as { items: Mark[] }).items).toHaveLength(1);
+    for (let i = 0; i < 2; i++) expect(await remove(`?version=${second}`)).toMatchObject({ status: 204 });
+    expect(await row()).toEqual([]);
+  });
+
+  it('has one bookmark per section, at most 2,000 marks per book, and the last section read', async () => {
+    const { putAnnotation, putReadingPosition } = api(ctx.db);
+    const first = ulid();
+    await call(putAnnotation, A, { annotationId: first }, bookmark);
+    expect((await call(putAnnotation, A, { annotationId: ulid() }, { ...bookmark, edition: '2027' })).body).toMatchObject({ annotationId: first });
+    await ctx.owner.query(
+      `insert into content.book_annotations (user_id, id, book_id, edition, section_id, kind)
+       select $1, '01JMARK' || lpad(n::text, 19, '0'), 'ula', '2026.1', 'sec-x' || n, 'bookmark' from generate_series(1, 1999) n`,
+      [A],
+    );
+    expect(await call(putAnnotation, A, { annotationId: ulid() }, highlight)).toMatchObject({ status: 409, code: 'CONFLICT' });
+    expect(await call(putAnnotation, A, { annotationId: first }, bookmark)).toMatchObject({ status: 200 });
+    expect(await call(putAnnotation, A, { annotationId: ulid() }, { ...highlight, bookId: 'other' })).toMatchObject({ status: 200 });
+
+    const position = async () => (await ctx.owner.query('select section_id, xmin::text from content.book_positions where user_id = $1', [A])).rows;
+    await call(putReadingPosition, A, { bookId: 'ula' }, { sectionId: 'sec-1' });
+    const before = await position();
+    await call(putReadingPosition, A, { bookId: 'ula' }, { sectionId: 'sec-1' });
+    expect(await position()).toEqual(before);
+    await call(putReadingPosition, A, { bookId: 'ula' }, { sectionId: 'sec-2' });
+    expect(await position()).toMatchObject([{ section_id: 'sec-2' }]);
+  });
+
+  it('lists marks in pages with the filters, and exports every mark and position', async () => {
+    const { putAnnotation, listAnnotations, putReadingPosition } = api(ctx.db);
+    const ids = Array.from({ length: 3 }, () => ulid());
+    for (const [i, annotationId] of ids.entries()) await call(putAnnotation, A, { annotationId }, { ...highlight, sectionId: `sec-${i}` });
+    await call(putAnnotation, A, { annotationId: ids[0] as string }, { comment: 'Ask <b>this</b>', version: null });
+    await call(putAnnotation, A, { annotationId: ulid() }, { ...bookmark, sectionId: 'sec-0' });
+    await call(putAnnotation, A, { annotationId: ulid() }, { ...highlight, bookId: 'other' });
+    for (const bookId of ['ula', 'other']) await call(putReadingPosition, A, { bookId }, { sectionId: 'sec-1' });
+    // Microseconds apart, like the notes above.
+    await ctx.owner.query('alter table content.book_annotations disable trigger book_annotations_updated_at');
+    for (const [i, id] of ids.entries()) await ctx.owner.query(`update content.book_annotations set updated_at = '2027-01-01T00:00:00.123450Z'::timestamptz + $2 * interval '1 microsecond' where id = $1`, [id, i]);
+    await ctx.owner.query('alter table content.book_annotations enable trigger book_annotations_updated_at');
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: HttpResult = await call(listAnnotations, A, undefined, undefined, `?bookId=ula&kind=highlight&limit=1${cursor === null ? '' : `&cursor=${cursor}`}`);
+      expect(contractErrors('AnnotationPage', page.body)).toEqual([]);
+      const body = page.body as { items: Mark[]; nextCursor: string | null };
+      seen.push(...body.items.map((m) => m.annotationId));
+      cursor = body.nextCursor;
+    } while (cursor !== null);
+    expect(seen).toEqual([...ids].reverse());
+    const count = async (query: string) => ((await call(listAnnotations, A, undefined, undefined, query)).body as { items: Mark[] }).items.length;
+    expect([await count(''), await count('?bookId=ula&sectionId=sec-0'), await count('?kind=bookmark'), await count('?bookId=unknown')]).toEqual([5, 2, 1, 0]);
+
+    await call(putAnnotation, B, { annotationId: ulid() }, highlight);
+    const part = (await ctx.db.run({ kind: 'system' }, (tx) => contentPrivacy.export(tx, A))) as unknown as { bookAnnotations: Record<string, unknown>[]; bookPositions: object[] };
+    expect(part.bookAnnotations).toHaveLength(5);
+    expect(part.bookAnnotations.find((m) => m['id'] === ids[0])).toMatchObject({ book_id: 'ula', section_id: 'sec-0', quote: highlight.quote, colour: 'important', comment: 'Ask <b>this</b>' });
+    expect(part.bookPositions).toMatchObject([{ book_id: 'other', section_id: 'sec-1' }, { book_id: 'ula', section_id: 'sec-1' }]);
+  });
+
   // Two connections, so these rows are committed. The IDs are new each time, and everything is deleted again.
-  it.each(['save first', 'erasure first'])('leaves no note behind when a save and the erasure run at once (%s)', async (order) => {
+  it.each(['save first', 'erasure first'].flatMap((order) => (['note', 'mark', 'position'] as const).map((what) => [order, what] as const)))('leaves nothing behind when a save and the erasure run at once (%s, %s)', async (order, what) => {
     const [student, lessonId] = [ulid(), ulid()];
     const owner = new pg.Client({ connectionString: url });
     await owner.connect();
@@ -181,7 +289,11 @@ describe.skipIf(url === undefined)('notes and bookmarks against Postgres', () =>
         await contentPrivacy.erase(tx, student);
         await eraseEventTraces(tx, 'content', student);
       });
-    const save = (on: ModuleDb) => call(api(on).putLessonNote, student, { lessonId }, { text: 'Under way', version: null });
+    const save = (on: ModuleDb) =>
+      what === 'note' ? call(api(on).putLessonNote, student, { lessonId }, { text: 'Under way', version: null })
+      : what === 'mark' ? call(api(on).putAnnotation, student, { annotationId: ulid() }, highlight)
+      : call(api(on).putReadingPosition, student, { bookId: 'ula' }, { sectionId: 'sec-1' });
+    const tables = ['lesson_notes', 'book_annotations', 'book_positions'];
     const waiting = async () => (await owner.query("select 1 from pg_locks where locktype = 'advisory' and not granted")).rows.length > 0;
     const locked = async () =>
       (await owner.query(`select 1 from pg_locks where locktype = 'advisory' and granted and ((classid::bigint << 32) | objid::bigint) = hashtextextended('content-notes:' || $1, 0)`, [student])).rows.length > 0;
@@ -194,10 +306,10 @@ describe.skipIf(url === undefined)('notes and bookmarks against Postgres', () =>
       release();
       const results = await Promise.all([first, second]);
       expect(results[saveFirst ? 0 : 1]).toMatchObject({ status: saveFirst ? 200 : 401 });
-      expect((await owner.query('select 1 from content.lesson_notes where user_id = $1', [student])).rows).toEqual([]);
+      for (const table of tables) expect((await owner.query(`select 1 from content.${table} where user_id = $1`, [student])).rows, table).toEqual([]);
     } finally {
       release();
-      await owner.query('delete from content.lesson_notes where user_id = $1', [student]);
+      for (const table of tables) await owner.query(`delete from content.${table} where user_id = $1`, [student]);
       await owner.query('delete from content.tombstones where user_id = $1', [student]);
       await owner.query('delete from content.item_versions where item_id = $1', [lessonId]);
       await owner.query('delete from content.items where id = $1', [lessonId]);

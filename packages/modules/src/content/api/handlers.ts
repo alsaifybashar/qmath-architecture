@@ -13,14 +13,17 @@ import {
   resolveLocale,
   ulid,
 } from '@qmath/server';
-import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
+import type { CursorKey, HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { toCatalog, toExercise, toLesson, toOutline } from '../domain/catalog.js';
 import type { Locale } from '../domain/catalog.js';
 import { entitlementSetCookie, signEntitlement, tierOf, usableEntitlementKey } from '../domain/entitlement.js';
+import { isBookId, isMarkId, MARK_KINDS, MAX_MARKS_PER_BOOK, parseMarkUpdate, parsePositionUpdate } from '../domain/mark.js';
+import type { NewMark } from '../domain/mark.js';
 import { parseBookmarkUpdate, parseNoteUpdate } from '../domain/note.js';
 import { isId, parseProgressUpdate } from '../domain/progress.js';
 import * as repo from '../repo/content-repo.js';
+import * as marks from '../repo/marks-repo.js';
 import * as notes from '../repo/notes-repo.js';
 
 const MODULE = 'content';
@@ -56,6 +59,17 @@ export type ContentHandler<P = undefined> = (request: Request, ctx: ApiContext, 
 function requireIds(...ids: string[]): void {
   if (!ids.every(isId)) throw problems.notFound();
 }
+
+/** The cursor of a list in the order of its last change. */
+function requireTimeCursor(cursor: CursorKey | undefined): void {
+  if (cursor && !(typeof cursor['at'] === 'string' && /^\d{1,16}$/.test(cursor['at']) && typeof cursor['id'] === 'string' && isId(cursor['id']))) {
+    throw problems.validationFailed([{ path: 'cursor', message: 'Invalid cursor' }]);
+  }
+}
+
+/** `reason` tells the page what to do. Neither text says a word of a comment or a quote. */
+const markConflict = (reason: 'COMMENT_CHANGED' | 'ID_USED', detail: string) => problems.conflict({ detail, extra: { reason } });
+const commentChanged = () => markConflict('COMMENT_CHANGED', 'The comment has changed since it was read');
 
 export function createContentApi(deps: ContentApiDeps) {
   const now = deps.now ?? Date.now;
@@ -248,9 +262,7 @@ export function createContentApi(deps: ContentApiDeps) {
     await guard(request);
     const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
     const { cursor, limit } = parsePageParams(new URL(request.url).searchParams);
-    if (cursor && !(typeof cursor['at'] === 'string' && /^\d{1,16}$/.test(cursor['at']) && typeof cursor['id'] === 'string' && isId(cursor['id']))) {
-      throw problems.validationFailed([{ path: 'cursor', message: 'Invalid cursor' }]);
-    }
+    requireTimeCursor(cursor);
     const locale = localeOf(ctx);
     const rows = await deps.db.run(actor, (tx) => notes.listNotes(tx, identity.qmathUserId, locale, cursor, limit));
     const page = buildPage(rows, limit, (r) => ({ at: r.at, id: r.lesson_id }));
@@ -311,6 +323,128 @@ export function createContentApi(deps: ContentApiDeps) {
       return (row) => (row.bookmarked === bookmarked ? row : { ...row, bookmarked });
     });
 
+  const toMark = (row: marks.MarkRow) => ({
+    annotationId: row.id,
+    kind: row.kind,
+    bookId: row.book_id,
+    edition: row.edition,
+    sectionId: row.section_id,
+    startBlock: row.start_block,
+    startOffset: row.start_offset,
+    endBlock: row.end_block,
+    endOffset: row.end_offset,
+    quote: row.quote,
+    colour: row.colour,
+    comment: row.comment,
+    version: row.comment_version,
+  });
+
+  const listAnnotations: ContentHandler = async (request, ctx) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
+    const query = new URL(request.url).searchParams;
+    const { cursor, limit } = parsePageParams(query);
+    requireTimeCursor(cursor);
+    const filter = { bookId: query.get('bookId'), sectionId: query.get('sectionId'), kind: query.get('kind') };
+    const errors: { path: string; message: string }[] = [];
+    if (filter.bookId !== null && !isBookId(filter.bookId)) errors.push({ path: 'bookId', message: 'Must be the ID of a book' });
+    if (filter.sectionId !== null && !(isBookId(filter.sectionId) && filter.bookId !== null)) {
+      errors.push({ path: 'sectionId', message: 'Must be the ID of a section, together with bookId' });
+    }
+    if (filter.kind !== null && !(MARK_KINDS as readonly string[]).includes(filter.kind)) errors.push({ path: 'kind', message: `Must be one of ${MARK_KINDS.join(', ')}` });
+    if (errors.length > 0) throw problems.validationFailed(errors);
+    const rows = await deps.db.run(actor, (tx) => marks.listMarks(tx, identity.qmathUserId, filter, cursor, limit));
+    const page = buildPage(rows, limit, (r) => ({ at: r.at, id: r.id }));
+    return ok({ items: page.items.map(toMark), nextCursor: page.nextCursor }, PRIVATE_HEADERS);
+  };
+
+  /** A repeat gives the mark as it is now, so a late one never takes back a colour or a comment that came after it. */
+  async function createMark(tx: Sql, identity: StudentIdentity, id: string, mark: NewMark): Promise<marks.MarkRow> {
+    const userId = identity.qmathUserId;
+    const before = await marks.markOf(tx, userId, id);
+    if (before) {
+      const samePlace = (Object.keys(mark) as (keyof NewMark)[]).every((key) => key === 'colour' || before[key] === mark[key]);
+      if (!samePlace) throw markConflict('ID_USED', 'The student has another mark with this ID');
+      return before;
+    }
+    if (mark.kind === 'bookmark') {
+      const bookmark = await marks.bookmarkOf(tx, userId, mark.book_id, mark.section_id);
+      if (bookmark) return bookmark;
+    }
+    if ((await marks.countMarks(tx, userId, mark.book_id)) >= MAX_MARKS_PER_BOOK) {
+      throw problems.conflict({
+        detail: 'The student has the most marks that one book can hold',
+        message: {
+          en: 'You have 2,000 marks in this book, which is the most it can hold. Remove one to add another.',
+          sv: 'Du har 2 000 markeringar i den här boken, och fler ryms inte. Ta bort en för att lägga till en ny.',
+        },
+        extra: { reason: 'MARK_LIMIT', limit: MAX_MARKS_PER_BOOK },
+      });
+    }
+    await marks.insertMark(tx, { userId, tenantId: identity.tenant, id, mark });
+    return { ...mark, id, comment: '', comment_version: null };
+  }
+
+  /** `Idempotency-Key` is ignored, as for the notes: a repeat changes nothing, and the stored response would be a copy of the text. */
+  const putAnnotation: ContentHandler<{ annotationId: string }> = async (request, ctx, { annotationId }) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
+    if (!isMarkId(annotationId)) throw problems.notFound();
+    const update = parseMarkUpdate(parseJsonBody(await readBody(request, ctx)));
+    const saved = await deps.db.run(actor, async (tx) => {
+      if (await notes.lockNotes(tx, identity.qmathUserId)) throw problems.unauthenticated();
+      if (update.type === 'create') return createMark(tx, identity, annotationId, update.mark);
+      const before = await marks.markOf(tx, identity.qmathUserId, annotationId);
+      if (!before) throw problems.notFound();
+      if (before.kind === 'bookmark') throw problems.validationFailed([{ path: update.type, message: 'A bookmark has none' }]);
+      if (update.type === 'colour' ? before.colour === update.colour : before.comment === update.text) return before;
+      if (update.type === 'comment' && before.comment_version !== update.version) throw commentChanged();
+      const after: marks.MarkRow =
+        update.type === 'colour'
+          ? { ...before, colour: update.colour }
+          : { ...before, comment: update.text, comment_version: update.text === '' ? null : ulid() };
+      await marks.updateMark(tx, identity.qmathUserId, after);
+      return after;
+    });
+    return ok(toMark(saved), PRIVATE_HEADERS);
+  };
+
+  /** `?version=` is that of the comment that goes with the mark: a comment the student has not seen is not deleted. */
+  const deleteAnnotation: ContentHandler<{ annotationId: string }> = async (request, ctx, { annotationId }) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
+    if (!isMarkId(annotationId)) throw problems.notFound();
+    const version = new URL(request.url).searchParams.get('version');
+    await deps.db.run(actor, async (tx) => {
+      if (await notes.lockNotes(tx, identity.qmathUserId)) throw problems.unauthenticated();
+      const before = await marks.markOf(tx, identity.qmathUserId, annotationId);
+      if (!before) return;
+      if (before.comment_version !== null && before.comment_version !== version) throw commentChanged();
+      await marks.deleteMark(tx, identity.qmathUserId, annotationId);
+    });
+    return { status: 204, headers: PRIVATE_HEADERS };
+  };
+
+  const getReadingPosition: ContentHandler<{ bookId: string }> = async (request, ctx, { bookId }) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
+    if (!isBookId(bookId)) throw problems.notFound();
+    const sectionId = await deps.db.run(actor, (tx) => marks.positionOf(tx, identity.qmathUserId, bookId));
+    return ok({ bookId, sectionId }, PRIVATE_HEADERS);
+  };
+
+  const putReadingPosition: ContentHandler<{ bookId: string }> = async (request, ctx, { bookId }) => {
+    await guard(request);
+    const { identity, actor } = await authenticate(request, ctx.headers[PAGE_OWNER_HEADER]);
+    if (!isBookId(bookId)) throw problems.notFound();
+    const sectionId = parsePositionUpdate(parseJsonBody(await readBody(request, ctx)));
+    await deps.db.run(actor, async (tx) => {
+      if (await notes.lockNotes(tx, identity.qmathUserId)) throw problems.unauthenticated();
+      await marks.savePosition(tx, { userId: identity.qmathUserId, tenantId: identity.tenant, bookId, sectionId });
+    });
+    return ok({ bookId, sectionId }, PRIVATE_HEADERS);
+  };
+
   const getHealth: ContentHandler = async () => {
     if (!deps.configured()) throw problems.dependencyUnavailable({ detail: 'Configuration is incomplete' });
     try {
@@ -321,7 +455,7 @@ export function createContentApi(deps: ContentApiDeps) {
     return ok({ status: 'ok', module: MODULE, version: deps.version }, PUBLIC_HEADERS);
   };
 
-  return { listCourses, getCourseOutline, getLesson, listLessonExercises, listExercises, getAccess, putLessonProgress, listProgress, getCourseProgress, listNotes, getLessonNote, putLessonNote, putLessonBookmark, getHealth };
+  return { listCourses, getCourseOutline, getLesson, listLessonExercises, listExercises, getAccess, putLessonProgress, listProgress, getCourseProgress, listNotes, getLessonNote, putLessonNote, putLessonBookmark, listAnnotations, putAnnotation, deleteAnnotation, getReadingPosition, putReadingPosition, getHealth };
 }
 
 export type ContentApi = ReturnType<typeof createContentApi>;

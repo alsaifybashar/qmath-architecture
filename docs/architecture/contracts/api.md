@@ -147,7 +147,32 @@ Sign-up, sign-in, federation (Google, Microsoft, Apple), MFA enrolment and verif
 | GET | `/v1/notes/lessons/{lessonId}` | student | `{lessonId, text, version, bookmarked}`: the caller's own note, empty when there is none |
 | PUT | `/v1/notes/lessons/{lessonId}` | student | `{text, version}`: plain text, at most 4,000 characters; an empty text removes the note. `409 CONFLICT` when the note has changed since `version`. An `Idempotency-Key` is ignored: a repeat changes nothing, and the stored response would be a copy of the note |
 | PUT | `/v1/notes/lessons/{lessonId}/bookmark` | student | `{bookmarked}`. An `Idempotency-Key` is ignored: a repeat changes nothing |
+| GET | `/v1/annotations` | student | The caller's marks in the books of the library, last changed first: `?bookId=&sectionId=&kind=&cursor=&limit=`, each optional, `sectionId` only with `bookId`. The rules for marks are below this table |
+| PUT | `/v1/annotations/{annotationId}` | student | Make a mark, change its colour, or save its comment: one of the three in one request |
+| DELETE | `/v1/annotations/{annotationId}` | student | `?version=`. `204`, also when there is no such mark. `409 CONFLICT` when the mark has a comment with another version |
+| GET | `/v1/reading-positions/{bookId}` | student | `{bookId, sectionId}`: the last section read, `null` when there is none |
+| PUT | `/v1/reading-positions/{bookId}` | student | `{sectionId}`. The last one wins; the same again changes nothing. Returns `{bookId, sectionId}` |
 | GET | `/v1/health` | public | Health |
+
+**Marks in books** (ADR-0067). The five routes above take the header `x-qmath-page-owner` like the notes routes. They ignore an `Idempotency-Key`, because a stored response would be a copy of the text. The server does not know the books: it checks the form of an ID (`docs/plans/library/format.md`), never that it exists. A path ID of another form is `404`.
+
+A mark in a response always has all of these fields: `{annotationId, kind, bookId, edition, sectionId, startBlock, startOffset, endBlock, endOffset, quote, colour, comment, version}`. `version` belongs to the comment only: a new one for each saved text, `null` without a comment. For a `bookmark` the place, `quote` and `colour` are `null` and `comment` is `""`. `quote` and `comment` are plain text, never HTML.
+
+| To | Send | Rules |
+|---|---|---|
+| highlight | `PUT` `{kind:"highlight", bookId, edition, sectionId, startBlock, startOffset, endBlock, endOffset, quote, colour}` | The page makes `annotationId`: a new ULID in capital letters. All fields are required. Offsets are 0 to 1,000,000, a formula counts as one character, and `endOffset` is the first character after the mark. The server checks that the end comes after the start only within one block. `quote` is 1 to 500 characters: the page cuts a longer passage. `colour` is `important`, `unsure` or `learned` |
+| bookmark | `PUT` `{kind:"bookmark", bookId, edition, sectionId}` | One per student and section. When another device made it already, the answer is that bookmark, so **go on with the `annotationId` of the response** |
+| change the colour | `PUT` `{colour}` | No version. The last choice wins, and the comment is not touched |
+| save a comment | `PUT` `{comment, version}` | At most 4,000 characters. `version` is that of the comment the text was written on, `null` when there was none. An empty text removes the comment. The colour is not touched. A new highlight with a comment is two requests: first the highlight, then the comment with `version: null` |
+| delete | `DELETE` `?version=` | `version` is that of the mark as the page shows it, and is left out when it is `null` |
+
+So a colour changed on one device and a comment on another are both kept: a page sends only what the student changed. The place, `quote` and `edition` of a mark never change; to move a mark, make a new one and delete the old. A repeat is safe for each request: creating again with the same place answers `200` with the mark as it is now, also when its colour or comment has changed since, and the comment that is stored already is not saved again.
+
+Answers other than `200` and `204`:
+
+- `404` to `{colour}` or `{comment}`: the student does not have this mark, for example because another device deleted it. The ID of another student's mark gives the same. A page that still holds the text can create the mark again and then save the comment.
+- `409 CONFLICT` with `extra.reason`. `COMMENT_CHANGED`: the comment has another version and another text, or a delete did not name its version. The answer never holds a text, so the page reads the list of the section again and lets the student choose. `ID_USED`: the student has a mark with this ID in another place; make a new ID. `MARK_LIMIT`: the book has 2,000 marks of this student, bookmarks included (`extra.limit`); `message` says so in both languages and can be shown.
+- `400` names the wrong field in `extra.errors[]` and never repeats a value. A colour or a comment on a bookmark is `400`.
 
 ### 4.3 exams
 

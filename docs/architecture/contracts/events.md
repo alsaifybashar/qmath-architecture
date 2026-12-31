@@ -183,7 +183,7 @@ Student DELETE /profile/v1/me (auth_time ≤ 5 min)    or    Admin DELETE /admin
 
 T+7d  erasure-execute job (hourly): dsr status IN_PROGRESS, outbox → user.deleted
   │   fan-out (one queue per module, idempotent on erasureRequestId)
-  ├─► content       delete progress, lesson_notes                        ─┐
+  ├─► content       delete progress, lesson_notes, marks and positions   ─┐
   ├─► exams         delete attempts + exam-artifacts/{userId}/*            │
   ├─► tutor         delete conversations, Q&A, counters, projections       │ each module, in one transaction,
   ├─► adaptive      delete all rows for userId                             │ deletes rows (incl. its outbox rows
