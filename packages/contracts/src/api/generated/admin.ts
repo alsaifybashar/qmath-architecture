@@ -1115,6 +1115,7 @@ export interface components {
         CmsImportExercise: {
             /** @description As QuestionWrite.answerKey. */
             answerKey: unknown;
+            answerRule?: components["schemas"]["QuestionAnswerRule"];
             difficulty?: components["schemas"]["ExerciseDifficulty"];
             hints?: components["schemas"]["QuestionHints"];
             options?: string[];
@@ -1125,6 +1126,7 @@ export interface components {
             topics: components["schemas"]["CmsImportName"][];
             /** @enum {string} */
             type: "mc" | "tf" | "numeric" | "symbolic";
+            typicalErrors?: components["schemas"]["QuestionTypicalErrors"];
             units?: string;
             variables?: components["schemas"]["QuestionVariables"];
         };
@@ -1137,6 +1139,7 @@ export interface components {
         CmsImportQuestion: {
             /** @description As QuestionWrite.answerKey. */
             answerKey: unknown;
+            answerRule?: components["schemas"]["QuestionAnswerRule"];
             hints?: components["schemas"]["QuestionHints"];
             options?: string[];
             solution?: components["schemas"]["QuestionSolution"];
@@ -1146,6 +1149,7 @@ export interface components {
             topics: components["schemas"]["CmsImportName"][];
             /** @enum {string} */
             type: "mc" | "tf" | "numeric" | "symbolic";
+            typicalErrors?: components["schemas"]["QuestionTypicalErrors"];
             units?: string;
             variables?: components["schemas"]["QuestionVariables"];
         };
@@ -1321,6 +1325,7 @@ export interface components {
         ExamQuestionCreate: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            answerRule?: components["schemas"]["QuestionAnswerRule"];
             hints?: components["schemas"]["QuestionHints"];
             /** @description Multiple-choice options, the same in both locales; each may contain inline maths (Markdown with LaTeX) and is also its option ID, so answerKey lists exactly one of them (a student picks one). Required for mc, 400 for any other type. */
             options?: string[];
@@ -1337,6 +1342,7 @@ export interface components {
             /** @description Topics of the course; 400 for any other ID. */
             topicIds: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
+            typicalErrors?: components["schemas"]["QuestionTypicalErrors"];
             units?: string;
             variables?: components["schemas"]["QuestionVariables"];
         };
@@ -1357,6 +1363,7 @@ export interface components {
         ExerciseCreate: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            answerRule?: components["schemas"]["QuestionAnswerRule"];
             difficulty?: components["schemas"]["ExerciseDifficulty"];
             hints?: components["schemas"]["QuestionHints"];
             /** @description A lesson item of the same course, else 400 VALIDATION_FAILED; kept in every item version. */
@@ -1378,6 +1385,7 @@ export interface components {
             /** @description Topics of the course; 400 for any other ID. Default: the lesson's topics; 400 when both are empty. */
             topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
+            typicalErrors?: components["schemas"]["QuestionTypicalErrors"];
             units?: string;
             variables?: components["schemas"]["QuestionVariables"];
         };
@@ -1497,6 +1505,7 @@ export interface components {
         Question: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            answerRule?: components["schemas"]["QuestionAnswerRule"];
             /** @description The course of its items; absent for a question without an item. */
             courseId?: components["schemas"]["Id"];
             difficulty?: components["schemas"]["ExerciseDifficulty"];
@@ -1519,10 +1528,18 @@ export interface components {
             /** @description The topics of its items; absent for a question without an item. */
             topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
+            typicalErrors?: components["schemas"]["QuestionTypicalErrors"];
             units?: string;
             updatedAt?: components["schemas"]["Timestamp"];
             variables?: components["schemas"]["QuestionVariables"];
             version: number;
+        };
+        /** @description When an answer to a symbolic question equals the key (ADR-0064); without one, when it has the same value. As secret as the key. `antiderivative`: the same slope in `variable`, and a free constant. `matrix`: the same size, and equal cells. `basis`: as many columns, and the same span. A matrix or basis key is one string, `1;2|3;4`, of at most 5 rows and 5 columns. 400 for any other type, with a tolerance, units or a symbolic form, for a key that does not fit, and for matrix or basis with `variables`. */
+        QuestionAnswerRule: {
+            /** @enum {string} */
+            kind: "antiderivative" | "matrix" | "basis";
+            /** @description Required for antiderivative, 400 for the others. */
+            variable?: string;
         };
         /** @description Hints in Markdown with LaTeX, in the order in which a student opens them. Only an exercise shows them. Never blank, and 400 for {{...}}, also in a question with `variables`. */
         QuestionHints: {
@@ -1540,6 +1557,16 @@ export interface components {
         };
         /** @enum {string} */
         QuestionType: "mc" | "tf" | "numeric" | "symbolic" | "aiGraded";
+        /** @description Wrong answers that the author expects, each with the feedback a student gets for it (ADR-0064). The first one that the answer equals counts. As secret as the key. For mc, numeric and symbolic; 400 with `variables`. */
+        QuestionTypicalErrors: {
+            /** @description mc: a wrong option. numeric: a number in the unit of the question. symbolic: a formula of at most 500 characters, for a matrix or basis in the form of the key. */
+            answer: unknown;
+            /** @description Markdown with LaTeX. Never blank, and 400 for {{...}}. */
+            feedback: {
+                en: string;
+                sv: string;
+            };
+        }[];
         /** @description The random numbers of a numeric or symbolic question (README §5.3): each is min, min + step, ... up to max, without the excluded values. Texts then hold {{expression}} and answerKey is an expression in the names, as text also for numeric. 1 to 10 numbers and at most 10,000 combinations; 400 for a definition that some numbers would break, and for any other type. */
         QuestionVariables: {
             exclude?: number[];
@@ -1552,6 +1579,7 @@ export interface components {
         QuestionWrite: {
             /** @description Type specific key: option IDs, boolean, number or symbolic expression. */
             answerKey: unknown;
+            answerRule?: components["schemas"]["QuestionAnswerRule"];
             difficulty?: components["schemas"]["ExerciseDifficulty"];
             hints?: components["schemas"]["QuestionHints"];
             /** @description Moves the exercise item to another lesson of the same course with this version; 400 without an exercise item (ADR-0049). */
@@ -1574,6 +1602,7 @@ export interface components {
             /** @description Topics of the course; 400 for any other ID. Applies to every item of the question (ADR-0045, ADR-0049); 400 for a question without an item. */
             topicIds?: components["schemas"]["Id"][];
             type: components["schemas"]["QuestionType"];
+            typicalErrors?: components["schemas"]["QuestionTypicalErrors"];
             units?: string;
             variables?: components["schemas"]["QuestionVariables"];
         };

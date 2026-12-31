@@ -213,10 +213,51 @@ describe('the island page', () => {
     expect(linked()).toEqual([[`/${locale}/island/review/2026-12-28`, a.openReview], ...always]);
   });
 
-  it.each([[true, ['qm-ins-island', 'qm-ins-next', 'qm-focus-goal', 'qm-focus', 'qm-ins-finding']], [false, ['qm-ins-next', 'qm-focus-goal', 'qm-ins-finding', 'qm-ins-island', 'qm-focus']]])('has one order for the eye and the keyboard (wide: %s)', async (wide, order) => {
+  const WIDE_ORDER = ['qm-ins-island', 'qm-ins-next', 'qm-focus-goal', 'qm-focus', 'qm-ins-finding'];
+  const PHONE_ORDER = ['qm-ins-next', 'qm-focus-goal', 'qm-ins-finding', 'qm-ins-island', 'qm-focus'];
+  const RUNNING_ORDER = ['qm-ins-next', 'qm-focus', 'qm-focus-goal', 'qm-ins-finding', 'qm-ins-island'];
+  const order = () => [...document.querySelectorAll('.qm-ins-hero > *')].map((part) => part.className.split(' ').at(-1));
+  const session = () => ({ sessionId: 'S1', startedAt: new Date().toISOString(), endsAt: new Date(Date.now() + 25 * 60_000).toISOString() });
+
+  it.each([
+    [true, false, WIDE_ORDER],
+    [true, true, WIDE_ORDER],
+    [false, false, PHONE_ORDER],
+    [false, true, RUNNING_ORDER],
+  ])('has one order for the eye and the keyboard (wide: %s, a session runs: %s)', async (wide, running, expected) => {
+    if (running) answer = () => Response.json({ ...week, focus: session() });
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: wide, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as MediaQueryList);
     await show();
-    expect([...document.querySelectorAll('.qm-ins-hero > *')].map((part) => part.className.split(' ').at(-1))).toEqual(order);
+    expect(order()).toEqual(expected);
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the focus timer in its place on a phone when a session starts or ends, until the next visit', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as MediaQueryList);
+    const m = islandMessages('en');
+    const focus = session();
+    cards['/api/gamification/v1/focus-sessions'] = () => Response.json(focus, { status: 201 });
+    cards['/api/gamification/v1/focus-sessions/S1/end'] = () => Response.json({ minutes: 5, xp: 1 });
+    await show();
+    const card = document.querySelector('.qm-focus:not(.qm-focus-goal)');
+    button(m.focusStart)?.focus();
+    await press(m.focusStart);
+    expect(button(m.focusEnd)).toBeDefined();
+    expect(order()).toEqual(PHONE_ORDER);
+    expect(card?.contains(document.activeElement)).toBe(true);
+
+    await act(async () => root.unmount());
+    root = createRoot(document.body.firstElementChild as Element);
+    answer = () => Response.json({ ...week, focus });
+    await show();
+    expect(order()).toEqual(RUNNING_ORDER);
+    answer = () => Response.json(week);
+    button(m.focusEnd)?.focus();
+    await press(m.focusEnd);
+    await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    expect(order()).toEqual(RUNNING_ORDER);
+    expect(document.querySelector('.qm-focus:not(.qm-focus-goal)')?.textContent).toContain(m.focusResult(5, 1));
+    expect(document.activeElement?.id).toBe('qm-focus');
     vi.restoreAllMocks();
   });
 

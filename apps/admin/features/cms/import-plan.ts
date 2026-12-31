@@ -1,4 +1,5 @@
 import type { ImportState } from './actions';
+import { lacksRule, ruleErrors } from './answer-rules';
 import { placeholderText } from './error-text';
 import { importErrorText, parseImportFile, type ImportFile, type Names } from './import-file';
 import type { CmsMessages } from './messages';
@@ -27,6 +28,8 @@ export interface PlannedFile {
   name: string;
   file?: ImportFile;
   problems: Problem[];
+  /** What to look at in a file that can be imported. */
+  warnings?: Problem[];
   newChapter?: Names;
   newTopics: Names[];
 }
@@ -105,20 +108,26 @@ export function planImport(files: readonly ChosenFile[], course: CourseNames, m:
       const cycle = buildsOn && topicCycle(linked, keyOf(topic));
       if (cycle) problems.push({ ...placeOf(text, `topics.${i}.buildsOn`), text: `${m.imports.cycle} ${cycle.join(` ${m.imports.cycleStep} `)}.` });
     }
+    const questions = (['exercises', 'examQuestions'] as const).flatMap((kind) => (file[kind] ?? []).map((q, i) => ({ q, path: `${kind}.${i}` })));
+    for (const { q, path } of questions) for (const e of ruleErrors(m.imports.lang, q)) problems.push({ ...placeOf(text, `${path}.${e.path}`), text: e.text });
+    const warnings = questions.flatMap(({ q, path }) => (lacksRule(q) ? [{ ...placeOf(text, `${path}.answerKey`), text: m.imports.lacksRule }] : []));
     if (problems.length === 0) {
       if (newChapter) chapters.push(newChapter);
       if (title) lessons.push(title);
       topics.push(...newTopics);
       links = linked;
     }
-    return { name, file, problems, newTopics, ...(newChapter ? { newChapter } : {}) };
+    return { name, file, problems, newTopics, ...(warnings.length > 0 ? { warnings } : {}), ...(newChapter ? { newChapter } : {}) };
   });
 }
 
 const FIELD: Record<string, string> = {
-  title: 'Title', chapter: 'Chapter', stem: 'Question', solution: 'Solution', answerKey: 'Answer key', options: 'Options', topics: 'Topics', tolerance: 'Tolerance', units: 'Units', variables: 'Random numbers', difficulty: 'Difficulty',
+  title: 'Title', chapter: 'Chapter', stem: 'Question', solution: 'Solution', answerKey: 'Answer key', options: 'Options', topics: 'Topics', tolerance: 'Tolerance', units: 'Units', variables: 'Random numbers', difficulty: 'Difficulty', answerRule: 'Answer rule', typicalErrors: 'Typical error',
   buildsOn: 'Builds on', durationSec: 'Minutes', questionCount: 'Questions', passRatio: 'Pass mark',
 };
+
+/** Fields with a number of their own, such as `Hint 2`. */
+const NUMBERED: Record<string, string> = { hints: 'Hint', typicalErrors: 'Typical error' };
 
 /** Where in the file a path of the import route is, such as `exercises.1.solution.en`. */
 function placeOf(text: string, path: string): Pick<Problem, 'line' | 'where'> {
@@ -132,7 +141,8 @@ function placeOf(text: string, path: string): Pick<Problem, 'line' | 'where'> {
   const written = parts[1] === 'versions' ? `${parts[3] === 'widgets' ? 'Widgets' : 'Body'} (${lang ?? ''})` : undefined;
   const heading = numbered ?? written ?? { lesson: 'Lesson', examTemplate: 'Exam' }[parts[0] ?? ''];
   if (heading === undefined) return path === '' ? {} : { where: path };
-  const field = isTopic && parts[2] === 'title' ? 'Topic' : written === undefined ? parts[2] === 'hints' ? `Hint ${Number(parts[3] ?? 0) + 1}` : FIELD[parts[numbered === undefined ? 1 : 2] ?? ''] : undefined;
+  const isNumbered = Object.hasOwn(NUMBERED, parts[2] ?? '');
+  const field = isTopic && parts[2] === 'title' ? 'Topic' : written === undefined ? isNumbered && parts[3] !== undefined ? `${NUMBERED[parts[2] ?? '']} ${Number(parts[3]) + 1}` : FIELD[parts[numbered === undefined ? 1 : 2] ?? ''] : undefined;
   const lines = linesOf(text).map((l) => plain(l).toLowerCase());
   const start = lines.flatMap((l, i) => (l.replace(/[=\s]/g, '') === heading.toLowerCase().replace(/\s/g, '') && l.startsWith('===') ? [i] : []))[nth];
   const label = field === undefined ? undefined : `${field}${lang === undefined ? '' : ` (${lang})`}`;

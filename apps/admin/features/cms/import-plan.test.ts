@@ -52,6 +52,52 @@ describe('planImport', () => {
   });
 });
 
+describe('answer rules and typical errors', () => {
+  const plan = (type: string, fields: string[], messages = m) => {
+    const text = ['=== Exam question ===', `Type: ${type}`, 'Topics: Aa / Ae', 'Question (sv): Vad?', 'Question (en): What?', ...fields, 'Solution (sv): Så.', 'Solution (en): So.'].join('\n');
+    const [planned] = planImport([{ name: 'a', text }], empty, messages);
+    return { problems: planned?.problems, warnings: planned?.warnings };
+  };
+  const typical = (n: number, answer: string) => [`Typical error ${n}: ${answer}`, `Typical error ${n} (sv): Se`, `Typical error ${n} (en): See`];
+
+  it.each<[string, string, string[], number, string, RegExp]>([
+    ['a rule on another type', 'numeric', ['Answer rule: matrix', 'Answer key: 2'], 6, 'Answer rule', /^Only a symbolic question/],
+    ['an unknown rule', 'symbolic', ['Answer rule: antiderivative', 'Answer key: x'], 6, 'Answer rule', /"antiderivative x"/],
+    ['a variable that the key has not', 'symbolic', ['Answer rule: antiderivative t', 'Answer key: x'], 6, 'Answer rule', /^There is no t in the answer key/],
+    ['uneven rows', 'symbolic', ['Answer rule: matrix', 'Answer key: 1;2|3'], 7, 'Answer key', /as many cells in every row/],
+    ['a cell the grader cannot read', 'symbolic', ['Answer rule: matrix', 'Answer key: xy|3'], 7, 'Answer key', /xy/],
+    ['a basis with a letter', 'symbolic', ['Answer rule: basis', 'Answer key: a|3'], 7, 'Answer key', /"a" cannot be read/],
+    ['a matrix with random numbers', 'symbolic', ['Random numbers: a = 2 to 9', 'Answer rule: matrix', 'Answer key: a|3'], 7, 'Answer rule', /random numbers/],
+    ['a typical error written as the key', 'symbolic', ['Answer key: x + 1', ...typical(1, 'x'), ...typical(2, 'x+1')], 10, 'Typical error 2', /^This is the answer key/],
+    ['a typical error the grader cannot read', 'symbolic', ['Answer key: x', ...typical(1, 'log(8,2)')], 7, 'Typical error 1', /./],
+    ['a typical error that is no option', 'mc', ['Options:', 'A', 'B', 'Answer key: A', ...typical(1, 'C')], 10, 'Typical error 1', /"C" is not one of the options/],
+    ['a typical error with a unit', 'numeric', ['Answer key: 2', ...typical(1, '3 m')], 7, 'Typical error 1', /not "3 m"/],
+    ['typical errors with random numbers', 'numeric', ['Random numbers: a = 2 to 9', 'Answer key: a', ...typical(1, '3')], 8, 'Typical error', /random numbers/],
+  ])('refuses %s, with the line and what to write', (_what, type, fields, line, where, text) => {
+    expect(plan(type, fields).problems).toEqual([{ line, where: `Exam question 1, ${where}`, text: expect.stringMatching(text) as string }]);
+  });
+
+  it('says it in Swedish too, and accepts what is right', () => {
+    expect(plan('symbolic', ['Answer rule: matrix', 'Answer key: 1;2|3'], sv).problems?.[0]?.text).toMatch(/^Skriv en matris som 1;2\|3;4/);
+    expect(plan('symbolic', ['Answer rule: basis', 'Answer key: 1;0|0;1/2', ...typical(1, '1|0')])).toEqual({ problems: [], warnings: undefined });
+  });
+
+  it('does not call an unreadable typical error an answer key', () => {
+    for (const [messages, about] of [[m, /^The grader .*"/], [sv, /^Rättaren .*"/]] as const) {
+      for (const wrong of ['xy', '1/2x']) {
+        const text = plan('symbolic', ['Answer key: x', ...typical(1, wrong)], messages).problems?.[0]?.text;
+        expect(text).toMatch(about);
+        expect(text).not.toMatch(/answer key|facit/i);
+      }
+    }
+  });
+
+  it('warns about a constant without a rule, and imports the file', () => {
+    expect(plan('symbolic', ['Answer key: x^2 + C'])).toEqual({ problems: [], warnings: [{ line: 6, where: 'Exam question 1, Answer key', text: m.imports.lacksRule }] });
+    expect(plan('symbolic', ['Answer rule: antiderivative x', 'Answer key: x^2 + C']).warnings).toBeUndefined();
+  });
+});
+
 describe('links between topics', () => {
   const [A, B, C] = [{ sv: 'Aa', en: 'Ae' }, { sv: 'Ba', en: 'Be' }, { sv: 'Ca', en: 'Ce' }];
   const topic = (title: typeof A, ...buildsOn: (typeof A)[]) => `=== Topic ===\nTopic: ${title.sv} / ${title.en}\nBuilds on: ${buildsOn.map((t) => `${t.sv} / ${t.en}`).join('; ')}\n`;
@@ -135,6 +181,17 @@ describe('refusalProblems', () => {
     expect(refusalProblems(LESSON1.text, { error: 'VALIDATION_FAILED', errors }, m)).toMatchObject([
       { line: nth('Hint 2 (en):', 0), where: 'Exercise 3, Hint 2 (en)' },
       { line: nth('Hint 1 (sv):', 0), where: 'Exercise 3, Hint 1 (sv)' },
+    ]);
+  });
+
+  it('finds the line of a refused rule and typical error', () => {
+    const { text } = sample('lesson-2.txt');
+    const at = (start: string) => text.split('\n').findIndex((l) => l.startsWith(start)) + 1;
+    const errors = ['exercises.1.answerRule', 'exercises.0.typicalErrors.1.answer', 'exercises.0.typicalErrors[1].feedback.en'].map((path) => ({ path, message: 'x' }));
+    expect(refusalProblems(text, { error: 'VALIDATION_FAILED', errors }, m)).toMatchObject([
+      { line: at('Answer rule:'), where: 'Exercise 2, Answer rule' },
+      { line: at('Typical error 2:'), where: 'Exercise 1, Typical error 2' },
+      { line: at('Typical error 2 (en):'), where: 'Exercise 1, Typical error 2 (en)' },
     ]);
   });
 

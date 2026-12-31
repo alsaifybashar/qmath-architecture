@@ -440,7 +440,7 @@ describe('saveQuestion', () => {
   const COURSE = '01JTESTCMSC0VRSE0000000001';
   const fields = {
     type: 'numeric', stemEn: ' 2+2? ', stemSv: '2+2?', answerKey: '4', tolerance: '0.5', units: '', symbolicForm: '', rubric: '',
-    solutionEn: 'Add: $2+2=4$', solutionSv: 'Addera: $2+2=4$', hintEn1: '', levelShown: '1',
+    solutionEn: 'Add: $2+2=4$', solutionSv: 'Addera: $2+2=4$', hintEn1: '', levelShown: '1', ruleShown: '1',
   };
   const written = { type: 'numeric', stem: { en: '2+2?', sv: '2+2?' }, answerKey: 4, solution: { en: 'Add: $2+2=4$', sv: 'Addera: $2+2=4$' }, tolerance: 0.5 };
 
@@ -477,9 +477,10 @@ describe('saveQuestion', () => {
     expect(await sent('extreme')).toBeUndefined();
   });
 
-  it('saves nothing from a page without the level, which would erase it', async () => {
-    const { levelShown: _, ...old } = fields;
-    await expect(saveQuestion({}, form({ ...old, questionId: ID }))).resolves.toMatchObject({ error: 'PAGE_OUTDATED' });
+  it('saves nothing from a page without the level or the rule, which would erase them', async () => {
+    const { levelShown: _, ...noLevel } = fields;
+    const { ruleShown: __, ...noRule } = fields;
+    for (const old of [noLevel, noRule]) await expect(saveQuestion({}, form({ ...old, questionId: ID }))).resolves.toMatchObject({ error: 'PAGE_OUTDATED' });
     expect(calls).toEqual([]);
   });
 
@@ -502,6 +503,50 @@ describe('saveQuestion', () => {
     expect(await sent({ hintEn2: 'Only here' })).toEqual([{ en: '', sv: '' }, { en: 'Only here', sv: '' }]);
     const m = await cmsMessages();
     for (const path of ['hints.1.sv', 'hints[1].sv']) expect([fieldName(m, path), formField({ path })]).toEqual(['Hint 2 (Swedish)', 'hintSv2']);
+  });
+
+  it('sends the answer rule and the typical errors, and none when their fields are empty', async () => {
+    reply = { ok: true, body: { questionId: ID } };
+    const sent = async (extra: Record<string, string>) => {
+      calls.length = 0;
+      await expect(saveQuestion({}, form({ ...fields, questionId: ID, tolerance: '', ...extra }))).rejects.toThrow('done=question');
+      const { answerKey, answerRule, typicalErrors } = calls[0]?.init.body as Record<string, unknown>;
+      return { answerKey, answerRule, typicalErrors };
+    };
+    const text = { typicalEn1: ' Look at $2$. ', typicalSv1: 'Se på $2$.' };
+    const feedback = { en: 'Look at $2$.', sv: 'Se på $2$.' };
+    expect(await sent({ typical1: ' ' })).toEqual({ answerKey: 4 });
+    expect(await sent({ typical1: ' 5 ', ...text })).toEqual({ answerKey: 4, typicalErrors: [{ answer: 5, feedback }] });
+    expect(await sent({ type: 'symbolic', answerKey: '1;2|3;4', rule: 'matrix', typical1: '1;3|2;4', ...text })).toEqual({ answerKey: '1;2|3;4', answerRule: { kind: 'matrix' }, typicalErrors: [{ answer: '1;3|2;4', feedback }] });
+    expect(await sent({ type: 'symbolic', answerKey: 'x^2+C', rule: 'antiderivative', ruleVariable: 'x' })).toEqual({ answerKey: 'x^2+C', answerRule: { kind: 'antiderivative', variable: 'x' } });
+    expect(await sent({ type: 'mc', answerKey: '["a"]', options: 'a\nb', typical1: 'b', ...text })).toEqual({ answerKey: ['a'], typicalErrors: [{ answer: 'b', feedback }] });
+  });
+
+  it('counts a line break as the form does, so that a text as long as it allows is saved', async () => {
+    reply = { ok: true, body: { questionId: ID } };
+    const typed = `${'x'.repeat(249)}\r\n${'x'.repeat(250)}`;
+    await expect(saveQuestion({}, form({ ...fields, questionId: ID, typical1: '5', typicalEn1: typed, typicalSv1: typed }))).rejects.toThrow('done=question');
+    const [error] = (calls[0]?.init.body as { typicalErrors: { feedback: { en: string } }[] }).typicalErrors;
+    expect(error?.feedback.en).toBe(typed.replace('\r', ''));
+    expect(error?.feedback.en).toHaveLength(500);
+  });
+
+  it('names the field and the reason, in the language of the console, of a faulty rule, key or typical error', async () => {
+    const refused = async (extra: Record<string, string>) => {
+      const { errors } = await saveQuestion({}, form({ ...fields, questionId: ID, tolerance: '', type: 'symbolic', ...extra }));
+      return errors?.map((e) => [e.field, e.path]);
+    };
+    expect(await refused({ answerKey: 'x', rule: 'antiderivative' })).toEqual([['rule', expect.stringMatching(/^Answer rule: Write the answer rule as/)]]);
+    expect(await refused({ answerKey: '1;2|3', rule: 'matrix' })).toEqual([['answerKey', expect.stringMatching(/^Answer key: Write a matrix as 1;2\|3;4/)]]);
+    expect(await refused({ answerKey: 'xy;1', rule: 'matrix' })).toEqual([['answerKey', expect.stringMatching(/^Answer key: .*xy/)]]);
+    expect(await refused({ answerKey: '1|2', rule: 'basis', typical1: '1|2', typical2: '2|a' })).toEqual([
+      ['typical1', expect.stringMatching(/^Typical error 1: This is the answer key/)],
+      ['typical2', expect.stringMatching(/^Typical error 2: In a basis, every cell is a number. "a"/)],
+    ]);
+    expect(await refused({ type: 'numeric', typical1: '5 m' })).toEqual([['typical1', expect.stringContaining('not "5 m"')]]);
+    expect(calls).toEqual([]);
+    const m = await cmsMessages();
+    expect([fieldName(m, 'typicalErrors[1].feedback.sv'), formField({ path: 'typicalErrors[1].feedback.sv' })]).toEqual(['Typical error 2 (Swedish)', 'typicalSv2']);
   });
 
   it('sends the ticked topics when editing, an empty list when all are unticked, and none when they were not shown', async () => {
@@ -656,11 +701,11 @@ describe('saveQuestion', () => {
     });
 
     it.each([
-      [{ answerKey: 'xy' }, 'Answer key: The grader cannot read "xy" in this answer key.'],
-      [{ answerKey: 'x+1)' }, 'Answer key: The grader cannot read ")" in this answer key.'],
-      [{ answerKey: '1/2x' }, 'Answer key: The grader can misread "1/2x" in this answer key.'],
+      [{ answerKey: 'xy' }, 'Answer key: The grader cannot read "xy".'],
+      [{ answerKey: 'x+1)' }, 'Answer key: The grader cannot read ")".'],
+      [{ answerKey: '1/2x' }, 'Answer key: The grader can misread "1/2x".'],
       [{ answerKey: '10 000' }, 'Answer key: The grader reads "10 000" as two numbers to multiply.'],
-      [{ symbolicForm: 'e^2x' }, 'Symbolic form: The grader can misread "e^2x" in this answer key.'],
+      [{ symbolicForm: 'e^2x' }, 'Symbolic form: The grader can misread "e^2x".'],
     ])('is refused with the key %o, saying what to correct', async (over, text) => {
       expect(await refusals(over)).toEqual([expect.stringContaining(text)]);
     });

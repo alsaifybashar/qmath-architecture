@@ -294,9 +294,10 @@ describe('CMS routes', () => {
     const imported = { type: 'tf', stem: name, answerKey: true, topics: [name] };
     const lesson = { title: name, chapter: name, versions: { en: { body: 'x' }, sv: { body: 'x', widgets: [{ type: 'steps' }] } } };
     const hints = [name, name, name];
+    const ruled = { ...imported, type: 'symbolic', answerKey: '1|2', answerRule: { kind: 'matrix' }, typicalErrors: [{ answer: '2|1', feedback: name }] };
     const random = { ...imported, type: 'numeric', answerKey: 'a+1', hints, variables: [{ name: 'a', min: 2, max: 9, step: 1, exclude: [5] }] };
     const send = async (body: object) => (await invoke(api.importCmsFile, req(`/courses/${COURSE}/import`, 'POST', body), args({ courseId: COURSE }))).status;
-    const file = { lesson, exercises: [{ ...imported, difficulty: 'hard' }], examQuestions: [imported, ...Array.from({ length: 10 }, () => random)], examTemplate: { title: name, durationSec: 60, questionCount: 1, passRatio: 0.5 } };
+    const file = { lesson, exercises: [{ ...imported, difficulty: 'hard' }], examQuestions: [imported, ruled, ...Array.from({ length: 10 }, () => random)], examTemplate: { title: name, durationSec: 60, questionCount: 1, passRatio: 0.5 } };
     expect(await send({ ...file, lesson: { ...lesson, title: { en: ' Limits ', sv: 'Gränsvärden' } } })).toBe(201);
     expect(portCalls).toEqual([['importFile', COURSE, file]]);
     const topics = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ en: `N${from + i}`, sv: `Ä${from + i}` }));
@@ -325,6 +326,8 @@ describe('CMS routes', () => {
       { lesson, exercises: [random], examQuestions: Array.from({ length: 10 }, () => random) },
       { examQuestions: [{ ...imported, stem: { en: ' ', sv: 'x' } }] },
       ...[[], [...hints, name], [{ en: 'x' }], [{ en: 'x', sv: ' ' }], [{ en: 'x', sv: 'x'.repeat(2001) }]].map((h) => ({ examQuestions: [{ ...imported, hints: h }] })),
+      ...[{ kind: 'set' }, { kind: 'antiderivative' }, { kind: 'antiderivative', variable: 'e' }, { kind: 'matrix', rows: 2 }].map((answerRule) => ({ examQuestions: [{ ...ruled, answerRule }] })),
+      ...[[], Array(6).fill(ruled.typicalErrors[0]), [{ answer: 'x' }], [{ answer: 'x', feedback: { en: 'x', sv: ' ' } }], [{ answer: 'x', feedback: { en: 'x', sv: 'x'.repeat(501) } }], [{ answer: true, feedback: name }]].map((typicalErrors) => ({ examQuestions: [{ ...ruled, typicalErrors }] })),
       { examQuestions: [{ ...imported, difficulty: 'easy' }] },
       { lesson, exercises: [{ ...imported, difficulty: 'extreme' }] },
       { lesson: { ...lesson, versions: { en: { body: 'x' } } } },

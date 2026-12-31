@@ -6,7 +6,7 @@ import { AppNav } from '../../../components/shell/app-nav';
 import { parseClientConfig } from '../../../components/shell/client-config';
 import { shellMessages } from '../../../components/shell/messages';
 import { ModuleStatusContext } from '../../../components/shell/module-status';
-import { LOCALES } from '../../../i18n/config';
+import { LOCALES, type Locale } from '../../../i18n/config';
 import { DashboardView } from '../../dashboard/dashboard-view';
 import { exerciseMessages } from '../../exercises/messages';
 import { LessonExercises } from '../../exercises/views';
@@ -62,14 +62,14 @@ const clocks = () => [...document.querySelectorAll('[role=timer]')].map((t) => t
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === name || b.getAttribute('aria-label') === name);
 const press = (name: string) => act(async () => button(name)?.click());
 const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-const show = async (page: ReactNode, modules: object = {}) => {
-  const { mainNav, sections, account, unavailableBadge, unread } = shellMessages('en');
+const show = async (page: ReactNode, modules: object = {}, locale: Locale = 'en') => {
+  const { mainNav, sections, account, unavailableBadge, unread } = shellMessages(locale);
   document.body.innerHTML = '<div></div>';
   root = createRoot(document.body.firstElementChild as Element);
   await act(async () =>
     root.render(
       <ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}>
-        <AppNav locale="en" messages={{ mainNav, sections, account, unavailableBadge, unread }} />
+        <AppNav locale={locale} messages={{ mainNav, sections, account, unavailableBadge, unread }} />
         {page}
       </ModuleStatusContext>,
     ),
@@ -174,10 +174,13 @@ describe('the focus timer', () => {
     pathname = '/en/island/progress';
     await reload(null);
     expect(document.querySelector('.qm-dock-clock')).not.toBeNull();
-    pathname = '/en/island';
-    await reload(null);
-    // focus.css keeps the room for the clock only while the corner is there.
-    expect(document.querySelector('.qm-dock')).toBeNull();
+    for (const locale of LOCALES) {
+      pathname = `/${locale}/island`;
+      await leave();
+      await show(null, {}, locale);
+      // focus.css keeps the room for the clock only while the corner is there.
+      expect(document.querySelector('.qm-dock')).toBeNull();
+    }
   });
 
   it('shows the running session when a second one is started', async () => {
