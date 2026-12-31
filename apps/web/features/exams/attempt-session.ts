@@ -224,9 +224,6 @@ export function createAttemptSession(
         const answer = toAnswer(type, unsent.get(questionId));
         // A draft stored without its time may be older than the server's answer, so it is sent as the oldest: it counts only where there is none.
         if (answer !== undefined) pending.set(questionId, { answer, typedAt: unsent.get(questionId)?.typedAt ?? 0 });
-        // Saved before formulas were converted: the page draws it as readable, but the grader would refuse it.
-        const converted = type === 'symbolic' && !unsent.has(questionId) ? toAnswer(type, answers[questionId]) : undefined;
-        if (converted !== undefined && converted !== answers[questionId]?.text) pending.set(questionId, { answer: converted, typedAt: Date.now() });
       }
       set({ loaded, drafts: { ...answers, ...Object.fromEntries(unsent) }, onServer: new Set(Object.keys(answers)), end: endsAt(loaded.body.remainingSec) });
       if (pending.size > 0) void flush();

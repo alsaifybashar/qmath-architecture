@@ -63,31 +63,6 @@ describe('an answer in LaTeX', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('is sent again when the server holds it as typed, from before formulas were converted', async () => {
-    answers = { Q1: 5, Q2: '√2' };
-    const { session } = await open();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(save.mock.calls).toEqual([['A', 'Q2', 'sqrt(2)', 0]]);
-    expect(session.view().drafts['Q2']?.text).toBe('√2');
-    expect(session.stateOf('Q2')).toBe('answered');
-  });
-
-  it.each([['ACTIVE', 'x²+1'], ['ACTIVE', '√2x'], ['SUBMITTED', '√2']] as const)('is not sent again in an exam that is %s and holds %s', async (now, held) => {
-    status = now;
-    answers = { Q2: held };
-    await open();
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(save).not.toHaveBeenCalled();
-  });
-
-  it('gives way to a draft that is still on the device', async () => {
-    answers = { Q2: '√2' };
-    saveLocal(unsentScope('A'), { Q2: { text: '√3', typedAt: Date.now() } }, storage);
-    await open();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(save.mock.calls.map(([, , answer]) => answer)).toEqual(['sqrt(3)']);
-  });
-
   it('above 2 KB is refused by the server, and the student is told', async () => {
     const { session, type } = await open();
     save.mockResolvedValue(fail(400));

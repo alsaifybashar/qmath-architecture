@@ -605,11 +605,14 @@ function fromLatex(source: string): string {
 
   /** `nested`: inside another function without brackets, as in \ln \sin x. */
   function application(name: string, nested = false): Written {
+    if (depth >= MAX_DEPTH) throw new Kept();
+    depth += 1;
     const power = take(LATEX_POWER);
     const raised = power ? exponent(power).text : undefined;
     // \sin^{-1} is arcsin or 1/sin.
     if (raised !== undefined && !(SQUARED.includes(name) && /^[1-9]\d*$/.test(raised))) throw twoWays();
     const inside = take(/^\s*\(/) ? within(/^\s*\)/) : bareArgument(name, nested);
+    depth -= 1;
     const written = `${name}(${inside.text})`;
     return raised === undefined ? { text: written, level: 4 } : { text: `${written}^${raised}`, level: 3 };
   }

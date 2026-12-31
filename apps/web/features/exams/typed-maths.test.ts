@@ -343,7 +343,11 @@ describe('toGraderText', () => {
     for (const typed of ['\\frac{1}{2}+', '√(x+1', 'sin^2(x']) expect(readTyped(toGraderText(typed))).toBeUndefined();
   });
 
+  it('reads a long text that becomes short enough', () => {
+    expect(toGraderText(`${'\\left(x\\right)+'.repeat(200)}1`)).toBe(`${'(x)+'.repeat(200)}1`);
+  });
+
   it('leaves a very deep text as it is', () => {
-    for (const typed of [`${'{'.repeat(2000)}x`, `${'√('.repeat(600)}x${')'.repeat(600)}`, `${'('.repeat(2000)}√2`, `${'√2+'.repeat(3000)}1`]) expect(toGraderText(typed)).toBe(typed);
+    for (const typed of [`${'{'.repeat(2000)}x`, `${'√('.repeat(600)}x${')'.repeat(600)}`, `${'('.repeat(2000)}√2`, `${'√2+'.repeat(3000)}1`, `\\pi+${'ln 1'.repeat(1600)}`, `\\pi+${'\\ln '.repeat(1500)}x`]) expect(toGraderText(typed)).toBe(typed);
   });
 });
