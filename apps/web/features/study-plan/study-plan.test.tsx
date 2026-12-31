@@ -461,7 +461,7 @@ describe('the study plan of an exam date', () => {
     const old = Array.from({ length: 500 }, (_, i) => session(`X${Math.floor(i / 50)}`, { type: 'task', dueAt: new Date(Date.UTC(2026, 0, 1 + Math.floor(i / 50))).toISOString() }));
     let fails: boolean;
     let asked: string[];
-    const partial = () => [...document.querySelectorAll('.qm-planner-panel > [role=status]')].some((p) => p.textContent === pm.partial);
+    const partial = () => [...document.querySelectorAll('[aria-labelledby=qm-items] > [role=status]')].some((p) => p.textContent === pm.partial);
     beforeEach(() => {
       fails = false;
       asked = [];
