@@ -43,6 +43,18 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
   const controller = useRef<AbortController>(undefined);
   const deferredTurns = useDeferredValue(turns);
   const billing = useShown('billing');
+  const log = useRef<HTMLDivElement>(null);
+  /** The last question that was brought into view, and where that left the page. */
+  const shown = useRef({ id: 0, y: 0 });
+
+  // A new question goes to the top of the window. The page can be too short for that until the answer has grown, so every
+  // piece tries again, unless the student has scrolled since.
+  useEffect(() => {
+    const id = deferredTurns.at(-1)?.id;
+    if (id === undefined || (id === shown.current.id && Math.abs(window.scrollY - shown.current.y) > 1)) return;
+    log.current?.lastElementChild?.scrollIntoView();
+    shown.current = { id, y: window.scrollY };
+  }, [deferredTurns]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -133,14 +145,14 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
   return (
     <section className="qm-columns qm-tutor" aria-labelledby="qm-tutor-heading">
       <div className="qm-card qm-tutor-talk">
-        <h2 id="qm-tutor-heading">{m.heading}</h2>
+        <h2 id="qm-tutor-heading">{m.conversation}</h2>
         {deferredTurns.length === 0 ? (
           <div className="qm-pip-card">
             <Pip pose="wave" size={96} />
             <p>{m.empty}</p>
           </div>
         ) : null}
-        <div className="qm-tutor-log" role="log" aria-live="polite" aria-busy={streaming} aria-relevant="additions">
+        <div ref={log} className="qm-tutor-log" role="log" aria-live="polite" aria-busy={streaming} aria-relevant="additions">
           {deferredTurns.map((turn) => (
             <div key={turn.id}>
               <p className="qm-tutor-question">
@@ -151,9 +163,6 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
             </div>
           ))}
         </div>
-        <p role="status" className="qm-tutor-status">
-          {streaming ? m.answering : turns.length > 0 ? m.answered : ''}
-        </p>
       </div>
       <div className="qm-card qm-tutor-ask">
         {degraded ? (
@@ -189,9 +198,12 @@ export function TutorPanel({ locale, context }: { locale: Locale; context: Messa
           <span id="qm-tutor-hint" className="qm-tutor-hint">
             {m.questionHint} {remaining === undefined ? '' : m.remaining(remaining)}
           </span>
-          <button type="submit" disabled={streaming || locked || draft.trim() === ''}>
-            {m.ask}
-          </button>
+          <div className="qm-actions">
+            <button type="submit" disabled={streaming || locked || draft.trim() === ''}>
+              {m.ask}
+            </button>
+            <p role="status">{streaming ? m.answering : turns.length > 0 ? m.answered : ''}</p>
+          </div>
         </form>
       </div>
     </section>

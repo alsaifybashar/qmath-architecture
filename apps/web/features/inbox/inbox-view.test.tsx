@@ -57,6 +57,7 @@ describe('the inbox', () => {
     pages = { '': { items: [{ ...row(1), link: '/planner' }, row(2, true)] } };
     await show();
     const parts = rows().map((r) => [...r.querySelectorAll('h2, h2 + p, time, a, button')].map((e) => (e.localName === 'time' ? 'time' : e.textContent?.trim())));
+    expect(document.getElementById(rows()[0]?.querySelector('a')?.getAttribute('aria-describedby') ?? '')?.textContent).toContain('Title 1');
     expect(parts).toEqual([[`${m.unread} Title 1`, 'Text', 'time', m.open, m.markRead], ['Title 2', 'Text', 'time']]);
   });
 

@@ -40,6 +40,10 @@
   position: absolute;
 }
 
+.qm-tutor-log > * {
+  scroll-margin-top: var(--qm-space-4);
+}
+
 .qm-tutor-log > * + * {
   padding-top: var(--qm-space-4);
   border-top: 2px solid var(--qm-hairline);
@@ -61,6 +65,10 @@
 .qm-tutor-form {
   gap: var(--qm-space-2);
   justify-items: start;
+}
+
+.qm-tutor-form p {
+  margin: 0;
 }
 
 .qm-tutor-form textarea {

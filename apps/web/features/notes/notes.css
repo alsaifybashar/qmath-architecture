@@ -42,6 +42,7 @@
   flex-wrap: wrap;
   gap: var(--qm-space-2);
   align-items: center;
+  justify-content: center;
 }
 
 .qm-bookmark svg {
@@ -63,9 +64,13 @@
 /* An open editor does not stretch the card beside it. */
 .qm-note-list {
   align-items: start;
-  margin: 0;
+  margin: 0 0 var(--qm-space-6);
   padding: 0;
   list-style: none;
+}
+
+.qm-note-list:empty {
+  margin: 0;
 }
 
 /* Without a neighbour: the whole row, with the note on the left and what to do with it on the right. */
@@ -78,8 +83,9 @@
   }
 }
 
-.qm-note-list h2 {
+.qm-note-list :is(h2, .qm-note-text) {
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .qm-note-list h2 a {

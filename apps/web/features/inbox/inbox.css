@@ -93,6 +93,11 @@
   .qm-inbox-meta {
     margin-top: 0;
   }
+
+  /* The buttons stand far from the text that they belong to. */
+  .qm-inbox-list > li:is(:hover, :focus-within) {
+    background: color-mix(in srgb, var(--qm-hairline) 50%, var(--qm-surface));
+  }
 }
 
 /* The list cuts off what is outside of it. */
