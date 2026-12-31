@@ -21,7 +21,20 @@ export const corr = { correlationId: '01JTESTADP07C0RRE1AT10N001' };
 /** A synthetic ULID with no I, L, O or U: `id(n)` is distinct per `n`. */
 export const id = (n: number) => `01JTESTADP07${String(n).padStart(14, '0')}`;
 
-/** The student routes with the real verifier, idempotency store and the module's own maintenance copy; the order of a course only with `content`, the answers only with `exams`. */
+/** One transaction at a time: the handler reads exams side by side, but `rolledBackAdminDb` has one connection for all. */
+function inTurn(db: ModuleDb): ModuleDb {
+  let last: Promise<unknown> = Promise.resolve();
+  return {
+    ...db,
+    run: (actor, fn) => {
+      const next = last.then(() => db.run(actor, fn));
+      last = next.catch(() => undefined);
+      return next;
+    },
+  };
+}
+
+/** The student routes with the real verifier, idempotency store and the module's own maintenance copy; the order of a course only with `content`, the answers and open mistakes only with `exams`. */
 export function adaptiveApi(db: ModuleDb, nowMs: number, maintenance?: MaintenanceChecker, configured = true, content?: ModuleDb, exams?: ModuleDb) {
   return createAdaptiveApi({
     db,
@@ -30,7 +43,7 @@ export function adaptiveApi(db: ModuleDb, nowMs: number, maintenance?: Maintenan
     verifyToken: verify,
     accessToken: async (request) => bearerToken(request.headers.get('authorization')) ?? undefined,
     exerciseOrder: content ? createCoursePlan(content).exerciseOrder : async () => [],
-    answers: exams ? createAnswerHistory(exams).answers : async () => [],
+    ...(exams ? createAnswerHistory(inTurn(exams)) : { answers: async () => [], openMistakes: async () => [] }),
     onError: (error) => {
       throw error;
     },

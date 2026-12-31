@@ -1,7 +1,6 @@
 .qm-inbox {
   display: grid;
   gap: var(--qm-space-4);
-  max-width: 56rem;
   justify-items: start;
 }
 
@@ -49,6 +48,7 @@
 }
 
 .qm-inbox-list h2 {
+  max-width: 70ch;
   margin: 0;
   font-size: 1.125rem;
 }
@@ -77,30 +77,27 @@
 }
 
 .qm-inbox-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--qm-space-2) var(--qm-space-3);
-  align-items: center;
+  margin-top: var(--qm-space-2);
   color: var(--qm-muted);
   font-size: var(--qm-text-sm);
 }
 
-.qm-inbox-meta time {
-  flex-basis: 100%;
-}
+/* One width for the right part, so that the dates and the buttons of all rows line up. */
+@media (min-width: 60rem) {
+  .qm-inbox-list > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: var(--qm-space-6);
+  }
 
-.qm-inbox-list .qm-inbox-meta {
-  margin-top: var(--qm-space-2);
-}
+  .qm-inbox-meta {
+    margin-top: 0;
+  }
 
-.qm-inbox-quiet:not(:active) {
-  border-color: transparent;
-  background: none;
-  box-shadow: none;
-}
-
-.qm-inbox-quiet {
-  padding-inline: var(--qm-space-3);
+  /* The buttons stand far from the text that they belong to. */
+  .qm-inbox-list > li:is(:hover, :focus-within) {
+    background: color-mix(in srgb, var(--qm-hairline) 50%, var(--qm-surface));
+  }
 }
 
 /* The list cuts off what is outside of it. */

@@ -45,7 +45,7 @@ describe('toAnswer', () => {
     ['aiGraded', { text: 'First, x = 1, 2' }, 'First, x = 1, 2'],
     ['aiGraded', { text: 'Because…' }, 'Because…'],
   ])('encodes a %s draft as the module expects', (type, draft, answer) => {
-    expect(toAnswer(type, draft)).toEqual(answer);
+    expect(toAnswer({ type }, draft)).toEqual(answer);
   });
 
   it.each([
@@ -71,7 +71,7 @@ describe('toAnswer', () => {
     ['symbolic', { text: '   ' }],
     ['mc', undefined],
   ])('saves nothing for an unfinished %s draft', (type, draft) => {
-    expect(toAnswer(type, draft)).toBeUndefined();
+    expect(toAnswer({ type }, draft)).toBeUndefined();
   });
 
   it('round-trips saved answers into drafts', () => {
@@ -93,9 +93,13 @@ describe('notSavedReason', () => {
     ['a refused answer', 'symbolic', { text: 'x' }, true, true, 'rejected'],
     ['a readable answer', 'numeric', { text: '0,33' }, true, false, undefined],
     ['a refused answer cleared again', 'symbolic', { text: '' }, false, true, undefined],
+    ['a decimal comma that waits for its digits', 'symbolic', { text: 'sqrt(2)+2, ' }, false, false, 'halfTyped'],
+    ['a second comma in a number', 'symbolic', { text: '1,2,' }, false, false, 'unreadable'],
+    ['a comma after no digit', 'symbolic', { text: 'x,' }, false, false, 'unreadable'],
+    ['a point that waits for its digits, which the grader reads', 'symbolic', { text: '2.' }, false, false, undefined],
     ['a question never answered', 'numeric', undefined, false, false, undefined],
   ])('judges %s', (_, type, draft, saved, rejected, reason) => {
-    expect(notSavedReason(type, draft, saved, rejected)).toBe(reason);
+    expect(notSavedReason({ type }, draft, saved, rejected)).toBe(reason);
   });
 });
 

@@ -118,9 +118,15 @@
 }
 
 .qm-exercise[data-result='wrong'] .qm-exam-option:has(:checked),
-.qm-exercise[data-result='wrong'] .qm-exam-answer :is(input, textarea):not(:placeholder-shown) {
+.qm-exercise[data-result='wrong'] .qm-exam-answer > :is(input, textarea):not(:placeholder-shown) {
   border-color: var(--qm-bad);
   background: color-mix(in srgb, var(--qm-bad) 12%, var(--qm-bg));
+}
+
+/* A matrix is wrong as a whole: most of its boxes can be right. */
+.qm-exercise[data-result='wrong'] .qm-exam-grid:not(:has(:placeholder-shown)) > div::before,
+.qm-exercise[data-result='wrong'] .qm-exam-grid:not(:has(:placeholder-shown)) > div::after {
+  border-color: var(--qm-bad);
 }
 
 .qm-exercise[data-result='wrong'] .qm-exam-option:has(:checked) {

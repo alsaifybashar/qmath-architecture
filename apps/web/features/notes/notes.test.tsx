@@ -379,6 +379,15 @@ describe('the page with all notes', () => {
     expect(button(m.more)).toBeUndefined();
   });
 
+  it('reads row by row: every note is one card, first the note and then what to do with it', async () => {
+    failures = [page([item(1), item(2), item(3)])];
+    await show('A');
+    const list = at.querySelector('ul.qm-columns');
+    expect([...(list?.children ?? [])].map((li) => li.querySelector('h2')?.textContent)).toEqual(['Lesson 1', 'Lesson 2', 'Lesson 3']);
+    const parts = 'h2, .qm-note-text, .qm-bookmark, summary, textarea';
+    expect([...(list?.firstElementChild?.querySelectorAll(parts) ?? [])].map((e) => e.className || e.localName)).toEqual(['h2', 'qm-note-text', 'qm-bookmark', 'summary', 'textarea']);
+  });
+
   it('keeps the list when the next page fails, and tries again', async () => {
     failures = [page([item(1)], 'next')];
     await show('A');

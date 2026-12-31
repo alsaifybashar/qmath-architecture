@@ -1,18 +1,19 @@
 'use client';
 
-import { memo, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
-import { toAnswer, type Draft } from './answers';
+import { notSavedReason, toAnswer, type Draft } from './answers';
 import type { ExamQuestion } from './api';
 import { createAttemptSession, type Question } from './attempt-session';
 import { formatClock, secondsLeft } from './clock';
+import { GridInput } from './grid-input';
 import { MathsKeys, stayInside } from './maths-keys';
 import { confirmText, examMessages, problemText, unreadableText, type ExamMessages } from './messages';
+import { BLANK, MATHS_FIELD, TypedFormula } from './reading';
 import { Markdown } from './stem';
 import { StateScreen } from './state-screen';
-import { hintFor, readTyped } from './typed-maths';
 import { goToQuestion, headingId, QuestionList } from './question-list';
 import { useReloadOnRestore } from './use-reload-on-restore';
 
@@ -20,50 +21,13 @@ import { useReloadOnRestore } from './use-reload-on-restore';
 // its field has none: it would cut a pasted text without a word.
 const MAX_LENGTH: Record<string, number> = { aiGraded: 8000 };
 
-// A phone would turn "x" into "X" or "m" into "M", which is another answer.
-// The blank placeholder lets a stylesheet tell an empty field (`:placeholder-shown`).
-const BLANK = ' ';
-const MATHS_FIELD = { type: 'text', autoComplete: 'off', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, placeholder: BLANK } as const;
-
-type ReadingMessages = Pick<ExamMessages, 'readFormula' | 'cannotRead'>;
-
-// Drawn again only for another text: an exam renders at every key and every second.
-const Reading = memo(function Reading({ text, readFormula, cannotRead }: { text: string } & ReadingMessages) {
-  // An answer that is not sent has its own note.
-  const answer = toAnswer('symbolic', { text });
-  const reading = typeof answer === 'string' ? readTyped(answer) : undefined;
-  if (reading === undefined) return null;
-  if ('latex' in reading) return <Markdown text={readFormula(reading.latex)} inline />;
-  const hint = hintFor(text);
-  return hint === 'halfTyped' ? null : cannotRead(reading.unreadable, hint);
-});
-
-/** How the grader reads a formula: drawn at once, and read aloud when the student pauses instead of at every key. */
-function TypedFormula({ text, label, readFormula, cannotRead }: { text: string; label: string } & ReadingMessages) {
-  const shown = useDeferredValue(text);
-  const [spoken, setSpoken] = useState(text);
-  useEffect(() => {
-    const pause = setTimeout(() => setSpoken(text), 1000);
-    return () => clearTimeout(pause);
-  }, [text]);
-  return (
-    <>
-      {/* Not hidden from a screen reader: a browser makes it a Tab stop when a long formula scrolls. */}
-      <span className="qm-exam-read" role="group" aria-label={label}>
-        <Reading text={shown} readFormula={readFormula} cannotRead={cannotRead} />
-      </span>
-      <span className="qm-exam-spoken" aria-live="polite">
-        <Reading text={spoken} readFormula={readFormula} cannotRead={cannotRead} />
-      </span>
-    </>
-  );
-}
-
 /** `announceNote`: for a note that does not change while the student types. */
 export function AnswerInput({ q, draft, onChange, rejected, note, announceNote = false, m }: { q: ExamQuestion; draft: Draft; onChange: (d: Draft) => void; rejected: boolean; note?: string | undefined; announceNote?: boolean; m: ExamMessages }) {
   const id = `answer-${q.questionId}`;
-  const invalid = rejected || note !== undefined;
-  const error = invalid ? `${id}-error` : undefined;
+  const noted = rejected || note !== undefined;
+  // "2," on the way to "2,5" is no fault in an exam.
+  const invalid = noted && (rejected || announceNote || notSavedReason(q, draft, false, false) !== 'halfTyped');
+  const error = noted ? `${id}-error` : undefined;
   if (q.type === 'mc' || q.type === 'tf') {
     const options = q.type === 'tf' ? [['true', m.trueLabel], ['false', m.falseLabel]] : (q.options ?? []).map((o) => [o, o]);
     if (options.length === 0) return <p className="qm-notice">{m.noOptions}</p>;
@@ -79,9 +43,10 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
       </fieldset>
     );
   }
+  if (q.type === 'symbolic' && q.grid) return <GridInput {...{ id, draft, onChange, rejected, note, m }} exam={!announceNote} grid={q.grid} />;
   const typing = q.type === 'numeric' || q.type === 'symbolic' ? m.typing[q.type] : undefined;
   // "1,000" is 1 here and "1 000" is 1000, so neither is read in silence.
-  const read = q.type === 'numeric' && /[,\s]/.test(draft.text.trim()) ? toAnswer('numeric', { text: draft.text }) : undefined;
+  const read = q.type === 'numeric' && /[,\s]/.test(draft.text.trim()) ? toAnswer(q, { text: draft.text }) : undefined;
   const readAs = typeof read === 'number' ? m.readAs(read) : null;
   const help = typing === undefined ? undefined : `${id}-help`;
   return (
@@ -108,8 +73,8 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
       {q.type === 'symbolic' ? <MathsKeys field={id} /> : null}
       {q.type === 'symbolic' ? <TypedFormula text={draft.text} label={m.readingLabel} readFormula={m.readFormula} cannotRead={m.cannotRead} /> : null}
       {/* In an exam a note alone is no live region: it can change with every key, and the status bar announces it. */}
-      {invalid ? (
-        <span id={error} role={rejected || announceNote ? 'alert' : undefined} className="qm-exam-problem">
+      {noted ? (
+        <span id={error} role={rejected || announceNote ? 'alert' : undefined} className={invalid ? 'qm-exam-problem' : 'qm-exam-help'}>
           {rejected ? m.rejected : null} {note}
         </span>
       ) : null}
@@ -246,13 +211,16 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   }
   const { questions } = loaded.body;
   const practice = loaded.body.mode === 'adaptive';
-  const noteOn = ({ questionId, type }: ExamQuestion) => {
+  const noteOn = (q: ExamQuestion) => {
+    const { questionId } = q;
     const reason = session.reasonFor(questionId);
     if (reason === undefined) return undefined;
     // The rejected text itself comes from AnswerInput.
-    return [reason === 'rejected' ? '' : reason === 'unreadable' ? unreadableText(m, type) : m.empty, onServer.has(questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
+    return [reason === 'rejected' ? '' : reason !== 'empty' ? unreadableText(m, q, drafts[questionId]) : m.empty, onServer.has(questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
   };
-  const status = { saving: m.saving, unsaved: m.unsaved, signedOut: m.signedOut, saved: session.notSaved().length > 0 ? m.notAllSaved : m.saved }[sync];
+  const reasons = session.notSaved().map(session.reasonFor);
+  const savedText = reasons.length === 0 ? m.saved : reasons.every((r) => r === 'unfinished' || r === 'halfTyped') ? m.notYetSaved : m.notAllSaved;
+  const status = { saving: m.saving, unsaved: m.unsaved, signedOut: m.signedOut, saved: savedText }[sync];
   const unconfirmed = session.unconfirmed();
   const states = questions.map((q) => session.stateOf(q.questionId));
   const answered = states.filter((s) => s === 'answered').length;

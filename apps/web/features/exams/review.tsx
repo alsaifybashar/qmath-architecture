@@ -1,8 +1,10 @@
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { catalogPath, isCatalog, loadBundle, practiceHref } from '../lessons/bundles';
-import { toDraft } from './answers';
+import { readingOf, toDraft } from './answers';
 import { examsApi, type ApiResult, type ExamQuestion, type ExamResultItem, type ExamReviewItem, type Problem } from './api';
+import { boxesOf } from './grid';
+import { matrixLatex } from './grid-input';
 import { problemText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
 
@@ -60,23 +62,30 @@ function Mark({ score, maxScore }: { score: number | undefined; maxScore: number
   );
 }
 
+/** The text of an AI goes with its steps, which can give the solution away. */
+const hasSteps = (item: ExamResultItem) => item.steps !== undefined;
+
+/** The outcome, and what went wrong when the author has a text for that error (ADR-0064). */
 export function Grade({ item, m }: { item: ExamResultItem; m: ExamMessages }) {
   return (
-    <p className="qm-exam-grade">
-      <Mark score={item.score} maxScore={item.maxScore} />
-      <span>
-        <strong>{m.status[item.status]}</strong>
-        {item.score !== undefined && item.maxScore !== undefined ? ` · ${m.points(item.score, item.maxScore)}` : null}
-      </span>
-    </p>
+    <>
+      <p className="qm-exam-grade">
+        <Mark score={item.score} maxScore={item.maxScore} />
+        <span>
+          <strong>{m.status[item.status]}</strong>
+          {item.score !== undefined && item.maxScore !== undefined ? ` · ${m.points(item.score, item.maxScore)}` : null}
+        </span>
+      </p>
+      {item.feedback && !hasSteps(item) ? <Markdown text={item.feedback} /> : null}
+    </>
   );
 }
 
-/** The feedback and the points per step, plus the solution once it is loaded. */
+/** The feedback of an AI with the points per step, plus the solution once it is loaded. */
 export function Explanation({ item, reviewed, m }: { item: ExamResultItem; reviewed: ReviewedQuestion | undefined; m: ExamMessages }) {
   return (
     <>
-      {item.feedback ? <Markdown text={item.feedback} /> : null}
+      {item.feedback && hasSteps(item) ? <Markdown text={item.feedback} /> : null}
       {item.steps && item.steps.length > 0 ? (
         <div className="qm-exam-steps" role="group" aria-label={m.steps} tabIndex={0}>
           <table>
@@ -108,6 +117,9 @@ export function Explanation({ item, reviewed, m }: { item: ExamResultItem; revie
 export function StudentAnswer({ reviewed, m }: { reviewed: ReviewedQuestion; m: ExamMessages }) {
   const { answer, question } = reviewed;
   const { text, unit } = toDraft(answer);
+  const boxes = question?.grid && text !== '' ? boxesOf(text, question.grid) : undefined;
+  // Else it is shown as text: nothing of the answer may be missing here.
+  const matrix = boxes?.every((box) => 'latex' in (readingOf(box) ?? {})) ? boxes : undefined;
   const options = Array.isArray(answer) ? answer.map(String) : question?.type === 'mc' && text !== '' ? [text] : [];
   return (
     <>
@@ -120,6 +132,10 @@ export function StudentAnswer({ reviewed, m }: { reviewed: ReviewedQuestion; m: 
             <Markdown text={option} inline />
           </p>
         ))
+      ) : matrix && question?.grid ? (
+        <p className="qm-exam-chosen">
+          <Markdown text={m.formula(matrixLatex(matrix, question.grid.cols))} inline />
+        </p>
       ) : text.trim() === '' ? (
         <p>{m.noAnswer}</p>
       ) : (

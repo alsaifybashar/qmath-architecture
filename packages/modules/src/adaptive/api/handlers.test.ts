@@ -17,7 +17,7 @@ const recRow = { recommendation_id: REC, item_type: 'lesson', item_id: ITEM, rea
 
 type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
 
-function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined; order?: readonly string[] | Error | Promise<string[]>; answers?: AdaptiveApiDeps['answers'] } = {}) {
+function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined; order?: readonly string[] | Error | Promise<string[]>; answers?: AdaptiveApiDeps['answers']; openMistakes?: AdaptiveApiDeps['openMistakes'] } = {}) {
   const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
   const orderReads: string[] = [];
   const errors: unknown[][] = [];
@@ -50,6 +50,7 @@ function setup(respond: Responder = () => [], options: { maintenance?: boolean; 
       return options.order ?? [];
     },
     answers: options.answers ?? (async () => []),
+    openMistakes: options.openMistakes ?? (async () => []),
     onError: (...args) => void errors.push(args),
     configured: () => true,
     version: 'abc123',
@@ -259,18 +260,19 @@ describe('GET /v1/insights', () => {
     return undefined;
   };
   const exercise = (i: number) => `01JF9A00000000000000001${String(i).padStart(3, '0')}`;
-  /** Newest first, as exams gives them; the first of all, an answer to a hard exercise, was wrong. The second exercise is easy and unpublished. */
+  /** Newest first, as exams gives them; the first of all, an answer to a hard exercise, was wrong. The second exercise is easy. */
   const history = (n: number): AnswerRecord[] =>
     Array.from({ length: n }, (_, i) => ({
       exerciseId: exercise(i % 1000), topicIds: [TOPIC], answeredAt: new Date(Date.UTC(2024, 0, 1 + i, 8)).toISOString(), status: 'GRADED' as const,
-      correct: i > 0, durationSec: 60, hintsUsed: i === 1 ? 1 : 0, attemptNo: 1,
+      correct: i > 0, durationSec: 60, hintsUsed: i === 1 ? 1 : 0, attemptNo: 1, canOpen: true,
     })).reverse();
+  const open = [{ exerciseId: exercise(0), topicIds: [TOPIC] }];
   const held = { reviewToday: [{ topicId: TOPIC, courseId: COURSE, exerciseIds: [ITEM] }] };
   const partial = { answersAvailable: false, findings: [], ...held, topics: [{ topicId: TOPIC, mastery: 0.2, reviewOn: '2026-12-09', lastPractisedOn: '2026-12-08' }, { topicId: READ_ABOUT, mastery: 0.3 }] };
 
   it('counts the answers of the user of the token, whoever the request names', async () => {
     const asked: string[] = [];
-    const { api, calls } = setup(state, { answers: async (userId) => (asked.push(userId), history(12)) });
+    const { api, calls } = setup(state, { answers: async (userId) => (asked.push(userId), history(12)), openMistakes: async (userId) => (asked.push(userId), open) });
     const { result } = await call(api.getInsights, undefined, { path: `/api/adaptive/v1/insights?userId=${REC}&qm:uid=${REC}`, headers: { 'x-user-id': REC } });
     expect(result).toMatchObject({ status: 200, headers: { 'cache-control': 'private, no-store' } });
     expect(contractErrors('Insights', result?.body)).toEqual([]);
@@ -291,22 +293,24 @@ describe('GET /v1/insights', () => {
         { topicId: READ_ABOUT, mastery: 0.3, answers: 0, firstTries: 0, right: 0, rightWithHint: 0, mistakes: { open: 0, repaired: 0 }, lastFive: [] },
       ],
     });
-    expect(asked).toEqual([USER]);
+    expect(asked).toEqual([USER, USER]);
     const own = calls.filter((q) => !q.text.includes('topic_items'));
     expect(own.length).toBeGreaterThan(0);
     expect(own.every((q) => q.actor.kind === 'student' && q.values[0] === USER)).toBe(true);
     expect(calls.filter((q) => !own.includes(q)).every((q) => q.actor.kind === 'system' && !JSON.stringify(q.values).includes(USER))).toBe(true);
   });
 
-  it('leaves the mistakes in an unpublished exercise out, but still counts its answers', async () => {
-    const answers = history(12).map((a) => ({ ...a, correct: a.exerciseId !== exercise(1) }));
-    const { result } = await call(setup(state, { answers: async () => answers }).api.getInsights, undefined);
+  it('takes the open mistakes from exams, whatever the topic graph says, and leaves out a repaired one that the student cannot open', async () => {
+    // Exams: exercise 0 went wrong and then right, and is closed to the student; exercise 1 is open though the graph has it unpublished.
+    const repeat: AnswerRecord = { ...(history(1)[0] as AnswerRecord), answeredAt: '2026-01-01T08:00:00Z', correct: true, attemptNo: 2 };
+    const answers = [repeat, ...history(12)].map((a) => ({ ...a, canOpen: a.exerciseId !== exercise(0) }));
+    const openMistakes = async () => [{ exerciseId: exercise(1), topicIds: [TOPIC] }];
+    const { result } = await call(setup(state, { answers: async () => answers, openMistakes }).api.getInsights, undefined);
     expect(result?.body).toMatchObject({
       firstTries: 12,
-      findings: [{ code: 'REVIEW_DUE' }],
-      levels: [{ difficulty: 'easy', firstTries: 1, right: 0 }, {}, {}],
-      mistakes: { open: 0, repaired: 0 },
-      topics: [{ answers: 12, right: 11, mistakes: { open: 0, repaired: 0 } }, {}],
+      findings: [{ code: 'REVIEW_DUE' }, { code: 'OPEN_MISTAKES', open: 1, wrong: 1 }],
+      mistakes: { open: 1, repaired: 0 },
+      topics: [{ answers: 13, mistakes: { open: 1, repaired: 0 } }, {}],
     });
   });
 
@@ -324,9 +328,9 @@ describe('GET /v1/insights', () => {
     expect(result?.body).toMatchObject({ answersAvailable: true, firstTries: 0, findings: [], reviewToday: [], topics: [] });
   });
 
-  it('answers with what adaptive holds when exams fails, and reports the error without the user', async () => {
+  it.each(['answers', 'openMistakes'] as const)('answers with what adaptive holds when the read of %s fails, and reports the error without the user', async (read) => {
     const down = new Error('exams is down');
-    const { api, errors } = setup(state, { answers: async () => Promise.reject(down) });
+    const { api, errors } = setup(state, { answers: async () => history(12), [read]: async () => Promise.reject(down) });
     const { result } = await call(api.getInsights, undefined);
     expect(contractErrors('Insights', result?.body)).toEqual([]);
     expect(result).toMatchObject({ status: 200 });
@@ -334,10 +338,10 @@ describe('GET /v1/insights', () => {
     expect(errors).toEqual([[down, 'corr-0001-test']]);
   });
 
-  it('does the same after 1.5 s without the answers', async () => {
+  it.each(['answers', 'openMistakes'] as const)('does the same after 1.5 s without the %s', async (read) => {
     vi.useFakeTimers();
     try {
-      const { api, errors } = setup(state, { answers: () => new Promise(() => undefined) });
+      const { api, errors } = setup(state, { answers: async () => history(12), [read]: () => new Promise(() => undefined) });
       let settled = false;
       const answer = call(api.getInsights, undefined).finally(() => (settled = true));
       await vi.advanceTimersByTimeAsync(1_400);
