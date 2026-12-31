@@ -262,9 +262,26 @@ describe('the progress page', () => {
     if (first === 'days') {
       expect(shown()).toEqual([m.yearHeading, islandMessages('en').howHeading, m.topicsHeading]);
       await answer(ACHIEVEMENTS);
+      expect(shown()).not.toContain(m.achievementsHeading);
       await answer(MASTERY);
     }
     expect(shown()).toEqual([m.yearHeading, islandMessages('en').howHeading, m.topicsHeading, m.strengthHeading, m.achievementsHeading]);
+  });
+
+  it('keeps the cards below the days while the days are tried again', async () => {
+    const m = progressMessages('en');
+    const good = answers;
+    answers = { ...good, [PROGRESS]: () => new Response(null, { status: 500 }) };
+    await show();
+    const later: (() => void)[] = [];
+    vi.mocked(fetch).mockImplementation((url) =>
+      String(url) === PROGRESS ? Promise.resolve(good[PROGRESS]?.() as Response) : new Promise((resolve) => later.push(() => resolve(new Response(null, { status: 404 })))),
+    );
+    await press(islandMessages('en').retry);
+    expect(later).toHaveLength(1);
+    expect(rows(m.strengthHeading)).toHaveLength(3);
+    expect(rows(m.achievementsHeading)).toHaveLength(2);
+    await act(async () => later[0]?.());
   });
 
   it('asks a signed-out visitor once to sign in', async () => {
