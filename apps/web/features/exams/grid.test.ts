@@ -45,6 +45,7 @@ describe('the answer of a matrix', () => {
     ['an unclear comma', '1;1,2,3|3;4', { index: 1, reason: 'unreadable' }, 'Row 1, column 2. This answer is not saved: the comma'],
     ['an empty box before an unclear comma', ';1,2,3|3;4', { index: 1, reason: 'unreadable' }, 'Row 1, column 2. This answer is not saved: the comma'],
     ['a decimal comma without digits', '1;2,|3;4', { index: 1, reason: 'halfTyped' }, 'Row 1, column 2. Saved when the digits after the comma are there.'],
+    ['an empty place in a formula', '1;1/□|3;4', { index: 1, reason: 'halfTyped' }, 'Row 1, column 2. Saved when the empty place in the formula is filled.'],
     ['an empty box after such a comma', '1;2,|;4', { index: 2, reason: 'unfinished' }, 'Row 2, column 1 is empty.'],
     ['another size', '1;2', { index: 0, reason: 'unfinished' }, 'Row 1, column 1 is empty'],
   ])('is none with %s, and names the box', (_, text, faulty, words) => {

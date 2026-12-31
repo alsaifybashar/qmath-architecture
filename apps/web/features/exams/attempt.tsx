@@ -8,8 +8,9 @@ import { notSavedReason, toAnswer, type Draft } from './answers';
 import type { ExamQuestion } from './api';
 import { createAttemptSession, type Question } from './attempt-session';
 import { formatClock, secondsLeft } from './clock';
+import { FormulaField } from './formula-field';
 import { GridInput } from './grid-input';
-import { MathsKeys, stayInside } from './maths-keys';
+import { stayInside } from './maths-keys';
 import { confirmText, examMessages, problemText, unreadableText, type ExamMessages } from './messages';
 import { BLANK, MATHS_FIELD, TypedFormula } from './reading';
 import { Markdown } from './stem';
@@ -57,7 +58,9 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
           {typing} <span aria-live="polite">{readAs}</span>
         </span>
       )}
-      {q.type === 'symbolic' || q.type === 'numeric' ? (
+      {q.type === 'symbolic' ? (
+        <FormulaField id={id} text={draft.text} onText={(text) => onChange({ ...draft, text })} invalid={invalid} describedBy={[help, error]} m={m} />
+      ) : q.type === 'numeric' ? (
         <input
           id={id}
           // No inputMode: the decimal keypad of an iPhone has no minus key.
@@ -70,7 +73,6 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
       ) : (
         <textarea id={id} rows={6} placeholder={BLANK} maxLength={MAX_LENGTH[q.type]} aria-invalid={invalid} aria-describedby={error} value={draft.text} onChange={(e) => onChange({ ...draft, text: e.target.value })} />
       )}
-      {q.type === 'symbolic' ? <MathsKeys field={id} /> : null}
       {q.type === 'symbolic' ? <TypedFormula text={draft.text} label={m.readingLabel} readFormula={m.readFormula} cannotRead={m.cannotRead} /> : null}
       {/* In an exam a note alone is no live region: it can change with every key, and the status bar announces it. */}
       {noted ? (
@@ -194,7 +196,9 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
   const lock = useRef<HTMLFieldSetElement>(null);
   const statusLine = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
-    if (closed && lock.current?.querySelector('input:focus, textarea:focus, button:focus')) statusLine.current?.focus({ preventScroll: true });
+    if (closed && lock.current?.querySelector('input:focus, textarea:focus, button:focus, math-field:focus-within')) statusLine.current?.focus({ preventScroll: true });
+    // The fieldset does not lock the visual editor.
+    lock.current?.querySelectorAll('math-field').forEach((field) => field.toggleAttribute('disabled', closed));
   }, [closed]);
 
   if (loaded === undefined) return <p role="status">{m.loading}</p>;

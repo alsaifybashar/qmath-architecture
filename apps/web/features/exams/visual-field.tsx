@@ -1,0 +1,203 @@
+'use client';
+
+import { MathfieldElement, type VirtualKeyboardKeycap, type VirtualKeyboardLayout } from 'mathlive';
+import { useEffect, useLayoutEffect, useRef, type DetailedHTMLProps, type FocusEventHandler, type HTMLAttributes } from 'react';
+import { flushSync } from 'react-dom';
+import { latexOf, shows, textOf } from './visual-latex';
+import './visual-field.css';
+
+// The formulas take the fonts of katex.min.css, which every page with a formula has. Nothing is asked of another site.
+MathfieldElement.fontsDirectory = null;
+MathfieldElement.soundsDirectory = null;
+MathfieldElement.keypressSound = null;
+MathfieldElement.plonkSound = null;
+MathfieldElement.speakHook = () => undefined;
+
+/** Names that turn into a function while they are typed. MathLive's own list makes "log(" a subscript, "xx" a × and "dx" a differential. */
+const NAMES = ['sin', 'cos', 'tan', 'cot', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'ln', 'lg', 'log', 'exp', 'pi'];
+const SHORTCUTS = { ...Object.fromEntries(NAMES.map((name) => [name, `\\${name}`])), sqrt: '\\sqrt{#?}', abs: '\\left|#?\\right|' };
+
+const key = (latex: string, label?: string) => ({ latex, class: 'hide-shift', ...(label !== undefined && { label }) });
+const call = (name: string) => ({ ...key(`\\${name}\\left(#0\\right)`, name), width: 1.5 as const });
+/** Not MathLive's own keys: a long press on those opens signs that the grader cannot read. */
+const press = (sign: string) => ({ key: sign, label: sign, class: 'hide-shift' });
+
+const WORDS = {
+  en: { comma: '.', toggle: 'Show or hide the keyboard', fraction: 'Fraction', power: 'To the power of', root: 'Square root', size: 'Absolute value |x|', left: 'Left', right: 'Right', back: 'Delete' },
+  sv: { comma: ',', toggle: 'Visa eller dölj tangentbordet', fraction: 'Bråk', power: 'Upphöjt till', root: 'Kvadratroten ur', size: 'Absolutbelopp |x|', left: 'Vänster', right: 'Höger', back: 'Radera' },
+};
+
+/** Only what the grader reads. The arrows are on each page: they lead out of a fraction or a power. A tooltip is only the name for a screen reader. */
+function layouts(w: (typeof WORDS)['en']): VirtualKeyboardLayout[] {
+  const [left, right, back] = [{ label: '[left]', tooltip: w.left }, { label: '[right]', tooltip: w.right }, { label: '[backspace]', tooltip: w.back }];
+  const page = (label: string, rows: (string | Partial<VirtualKeyboardKeycap>)[][]) => ({ label, displayEditToolbar: false, rows });
+  return [
+    page('123', [
+      [key('x'), key('y'), key('7'), key('8'), key('9'), { ...key('\\frac{#@}{#0}', '÷'), tooltip: w.fraction }, back],
+      [key('e'), key('\\pi', 'π'), key('4'), key('5'), key('6'), key('\\cdot', '×'), { ...key('#@^{#0}'), tooltip: w.power }],
+      [press('('), press(')'), key('1'), key('2'), key('3'), key('-', '−'), { ...key('\\sqrt{#0}', '√'), tooltip: w.root }],
+      [left, right, key('0'), press(w.comma), key('C'), key('+'), { ...key('\\left|#0\\right|', '|x|'), tooltip: w.size }],
+    ]),
+    page('sin', [['sin', 'cos', 'tan', 'cot'].map(call), ['arcsin', 'arccos', 'arctan', 'ln'].map(call), ['sinh', 'cosh', 'tanh', 'lg'].map(call), [left, right, key('x'), back]]),
+    page('abc', [...['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].map((row) => [...row].map((letter) => key(letter))), [left, right, ...[...'ABCDK'].map((letter) => key(letter)), back]]),
+  ];
+}
+
+const keyboard = window.mathVirtualKeyboard;
+const locale = () => (document.documentElement.lang === 'sv' ? 'sv' : 'en');
+
+/** What MathLive says itself, in the language of the page. */
+function speakAsPage() {
+  if (keyboard.layouts.length === 3 && MathfieldElement.locale === locale()) return;
+  const w = WORDS[locale()];
+  MathfieldElement.strings = { [locale()]: { 'tooltip.toggle virtual keyboard': w.toggle } };
+  MathfieldElement.locale = locale();
+  MathfieldElement.decimalSeparator = w.comma as ',' | '.';
+  keyboard.layouts = layouts(w);
+}
+
+/** Scrolls the field in use clear of the keyboard, with "Check answer" and the preview where there is room. */
+function reveal() {
+  const field = document.activeElement;
+  if (!(field instanceof MathfieldElement) || !keyboard.visible) return;
+  field.closest('.qm-exercise form, .qm-exam-questions section')?.scrollIntoView({ block: 'nearest' });
+  field.scrollIntoView({ block: 'nearest' });
+}
+
+keyboard.addEventListener('geometrychange', () => {
+  // A name needs a role.
+  document.querySelectorAll('.ML__keyboard :is(.MLK__keycap, .action)').forEach((each) => each.setAttribute('role', 'button'));
+  const { height } = keyboard.boundingRect;
+  document.documentElement.style.scrollPaddingBottom = height > 0 ? `${height + 16}px` : '';
+  reveal();
+});
+
+/** What the editor showed for a draft when it was left, to show it again: also a formula that is not finished, or that cannot be read. */
+const left = new Map<string, string>();
+
+type Arrow = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
+const ARROWS: Record<string, Arrow> = { backward: 'ArrowLeft', forward: 'ArrowRight', upward: 'ArrowUp', downward: 'ArrowDown' };
+
+interface Props {
+  id: string;
+  /** Its name for a screen reader. */
+  label: string;
+  /** The draft: the same text as in the text field. */
+  text: string;
+  onText: (text: string) => void;
+  invalid: boolean;
+  /** It cannot show the draft. */
+  onRefuse: () => void;
+  onPasted: (read: boolean) => void;
+  onFocus: FocusEventHandler<HTMLElement>;
+  /** Enter, or an arrow key at the edge of the formula. When it is false, Enter does what it does in a text field. */
+  onLeave?: (key: 'Enter' | Arrow) => boolean;
+}
+
+/** One formula in MathLive. What it shows goes out as the text that a student would have typed. */
+export function VisualField({ id, label, text, onText, invalid, onRefuse, onPasted, onFocus, onLeave }: Props) {
+  const host = useRef<MathfieldElement>(null);
+  /** The draft that is on screen. Any other one comes from outside: a stored answer, or an emptied field. */
+  const own = useRef<string>(undefined);
+  /** And its LaTeX. While that is the same, the student has typed nothing, and the draft stays as it was written. */
+  const drawn = useRef<string>(undefined);
+
+  // The listeners stay, and what they call is of the last render.
+  const calls = useRef({ onText, onPasted, onLeave });
+  useLayoutEffect(() => void (calls.current = { onText, onPasted, onLeave }));
+
+  useLayoutEffect(() => {
+    const field = host.current as MathfieldElement;
+    speakAsPage();
+    field.inlineShortcuts = SHORTCUTS;
+    // Tab is the browser's, and there is no LaTeX mode, which would keep it.
+    field.keybindings = field.keybindings.filter(({ key, ifMode }) => !/\[(?:Tab|Escape)\]/.test(key) && ifMode !== 'latex');
+    field.menuItems = [];
+    // MathLive's own waits 60 ms, and what is typed meanwhile is lost.
+    field.focus = () => HTMLElement.prototype.focus.call(field);
+    // Copied as the text of the draft, which both fields read.
+    field.onExport = (_, latex) => textOf(latex);
+    field.popoverPolicy = 'off';
+    field.environmentPopoverPolicy = 'off';
+    // Its own name is in English.
+    field.shadowRoot?.querySelector('[part=virtual-keyboard-toggle]')?.setAttribute('aria-label', WORDS[locale()].toggle);
+    const listening = new AbortController();
+    const { signal } = listening;
+    const tell = () => {
+      if (field.value === drawn.current) return;
+      drawn.current = field.value;
+      own.current = textOf(field.value);
+      calls.current.onPasted(true);
+      calls.current.onText(own.current);
+    };
+    const leave = (to: 'Enter' | Arrow) => {
+      flushSync(tell);
+      // As the browser does for Enter in a text field.
+      if (!calls.current.onLeave?.(to) && to === 'Enter') field.closest('form')?.querySelector<HTMLButtonElement>('button[type=submit]')?.click();
+    };
+    field.addEventListener('mode-change', (e) => e.preventDefault(), { signal });
+    field.addEventListener('input', tell, { signal });
+    // MathLive's event comes a moment after the key, which is too late when the student has left by then.
+    field.addEventListener('focusout', tell, { signal });
+    field.addEventListener('focus', reveal, { signal });
+    // Else MathLive goes to the next field of the page.
+    field.addEventListener('move-out', (e) => (e.preventDefault(), leave(ARROWS[e.detail.direction] as Arrow)), { signal });
+    // Before MathLive sees them.
+    field.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) leave('Enter');
+      },
+      { signal, capture: true },
+    );
+    // MathLive reads ln(x)/x as ln(x/x).
+    field.addEventListener(
+      'paste',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const latex = latexOf(e.clipboardData?.getData('text/plain') ?? '');
+        if (latex) field.insert(latex, { format: 'latex', focus: true });
+        else if (latex === undefined) calls.current.onPasted(false);
+      },
+      { signal, capture: true },
+    );
+    return () => {
+      listening.abort();
+      if (own.current) left.set(own.current, field.value);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const field = host.current as MathfieldElement;
+    if (text === own.current) return;
+    const latex = left.get(text) ?? latexOf(text);
+    if (latex !== undefined) field.setValue(latex, { silenceNotifications: true });
+    drawn.current = field.value;
+    if (latex === undefined || !shows(field.value, text)) return onRefuse();
+    own.current = text;
+    field.resetUndo();
+  }, [text]);
+
+  useEffect(
+    () => () => {
+      // Another box of the matrix can have the focus by now.
+      if (!(document.activeElement instanceof MathfieldElement)) keyboard.hide();
+    },
+    [],
+  );
+
+  return <math-field ref={host} onFocus={onFocus} id={id} aria-label={label} data-filled={text !== '' || undefined} data-invalid={invalid || undefined} />;
+}
+
+declare module 'react' {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace JSX {
+    interface IntrinsicElements {
+      'math-field': DetailedHTMLProps<HTMLAttributes<MathfieldElement>, MathfieldElement> & { [data: `data-${string}`]: unknown };
+    }
+  }
+}

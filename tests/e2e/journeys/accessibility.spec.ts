@@ -6,7 +6,7 @@ import { COURSE, LESSON, LIMITS_TOPIC, NEXT_LESSON, EXAM_TITLE, publishExam, see
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
-const PAGE_NAMES = ['dashboard', 'lesson', 'exercise', 'practice set', 'exam list', 'exam attempt', 'exam result', 'planner', 'island', 'island, all open', 'account'];
+const PAGE_NAMES = ['dashboard', 'lesson', 'exercise', 'visual editor', 'practice set', 'exam list', 'exam attempt', 'exam result', 'planner', 'island', 'island, all open', 'account'];
 
 /**
  * Faults axe finds today, per page: `<page>: <rule id>` and a short reason. The list only shrinks: a fault that is fixed
@@ -80,6 +80,20 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
       await audit(name);
     });
   }
+
+  test('visual editor', async () => {
+    await page.goto(`/sv/courses/${COURSE}/lessons/${NEXT_LESSON}`);
+    await page.getByRole('button', { name: 'Öppna den visuella redigeraren' }).first().click();
+    const editor = page.locator('math-field').first();
+    await expect(editor).toBeFocused();
+    await page.keyboard.type('1/sqrt2');
+    // A phone opens the keyboard by itself.
+    await editor.getByRole('button', { name: 'Visa eller dölj tangentbordet' }).click();
+    await see(page.locator('.ML__keyboard')).toBeVisible();
+    await audit('visual editor');
+    await page.getByRole('button', { name: 'Skriv som text' }).first().click();
+    await expect(page.locator('.ML__keyboard')).toHaveCount(0);
+  });
 
   test('island, all open', async () => {
     // A new student has no numbers yet, so the browser gets the answers of the routes instead (ADR-0063).
