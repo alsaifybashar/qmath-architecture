@@ -36,7 +36,7 @@ describe('the subscription page', () => {
     ['premium', premium, [`${m.plan}${m.premium}`, `${m.renews}February 8, 2027`], [m.manage]],
     ['cancelled at the end', { ...premium, cancelAtPeriodEnd: true }, [`${m.plan}${m.premium}`, `${m.ends}February 8, 2027`], [m.manage]],
     ['trial', { ...premium, status: 'trialing' }, [`${m.plan}${m.premium}`, `${m.renews}February 8, 2027`], [m.manage]],
-    ['complimentary', { ...premium, complimentaryUntil: premium.currentPeriodEnd }, [`${m.plan}${m.premium}`, `${m.renews}February 8, 2027`], [m.manage]],
+    ['complimentary', { ...premium, cancelAtPeriodEnd: true, complimentaryUntil: premium.currentPeriodEnd }, [`${m.plan}${m.premium}`, `${m.ends}February 8, 2027`], [m.manage]],
     ['overdue', { ...premium, status: 'past_due' }, [`${m.plan}${m.premium}`], [m.manage]],
     ['overdue and cancelled', { ...premium, status: 'past_due', cancelAtPeriodEnd: true }, [`${m.plan}${m.premium}`, `${m.ends}February 8, 2027`], [m.manage]],
     ['ended', { ...premium, tier: 'free', status: 'canceled' }, [`${m.plan}${m.free}`], [m.seePlans, m.manage]],
@@ -93,7 +93,7 @@ describe('the subscription page', () => {
     });
 
     it('offers the plans to a complimentary grant, which Stripe does not know', async () => {
-      await (await press({ ...premium, complimentaryUntil: premium.currentPeriodEnd }))(new Response(null, { status: 404 }));
+      await (await press({ ...premium, cancelAtPeriodEnd: true, complimentaryUntil: premium.currentPeriodEnd }))(new Response(null, { status: 404 }));
       expect(said()?.querySelector('a')?.getAttribute('href')).toBe('/en/pricing');
       ready();
     });
