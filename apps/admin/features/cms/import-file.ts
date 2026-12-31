@@ -14,7 +14,7 @@ export interface ImportVersion {
   widgets?: Record<string, unknown>[];
 }
 /** `questionSchema` of content's CMS routes, with topic names for `topicIds`. */
-export type ImportQuestion = Pick<ExamQuestionInput, 'type' | 'stem' | 'answerKey' | 'tolerance' | 'units' | 'options' | 'variables' | 'hints'> & { solution: Names; topics: Names[] };
+export type ImportQuestion = Pick<ExamQuestionInput, 'type' | 'stem' | 'answerKey' | 'tolerance' | 'units' | 'options' | 'variables' | 'hints' | 'answerRule' | 'typicalErrors'> & { solution: Names; topics: Names[] };
 /** Only an exercise has a level (LRN-57). */
 export type ImportExercise = ImportQuestion & Pick<ExerciseInput, 'difficulty'>;
 /** `CmsExamTemplateInput`, with topic names for `selection`. */
@@ -49,6 +49,8 @@ const en = {
   misspeltField: 'Did you mean the field "{name}:"? Write it exactly so, with a colon. If the line is part of a text, reword it.',
   hintNumber: 'A question has at most three hints: "Hint 1", "Hint 2" and "Hint 3". Remove this one, or reword the line if it is part of a text.',
   hintPlaceholder: 'A hint cannot hold {{...}}, because it is shown before the random numbers are drawn. Write it without them.',
+  typicalPlaceholder: 'The text of a typical error cannot hold {{...}}, because random numbers do not work with typical errors yet. Write it without them.',
+  typicalNumber: 'A question has at most five typical errors, "Typical error 1" to "Typical error 5". Remove this one, or reword the line if it is part of a text.',
   afterSolution: '"{name}:" comes after a solution. Move it above the solutions, or reword the line if it is part of the text.',
   needsLanguage: 'Write "{name} (sv):" or "{name} (en):". If the line is part of a text, reword it.',
   missingField: 'Add "{name}:" with a value.',
@@ -75,9 +77,9 @@ const en = {
   notNegative: '"{name}" cannot be negative.',
   range: '"{name}" must be a whole number from {min} to {max}, not "{value}".',
   passMark: 'The pass mark must be a percentage from 1 to 100, without the % sign, not "{value}".',
-  symbolicKey: 'The grader cannot read "{part}" in this answer key. Use one-letter variables with * between them, ^ for powers, ( ) in pairs, a decimal point and these functions: {functions}.',
+  symbolicKey: 'The grader cannot read "{part}". Use one-letter variables with * between them, ^ for powers, ( ) in pairs, a decimal point and these functions: {functions}.',
   spacedNumber: 'The grader reads "{part}" as two numbers to multiply. Write a number without spaces, such as 10000, or put * between two numbers.',
-  ambiguousKey: 'The grader can misread "{part}" in this answer key. Add brackets or * to show what belongs together, for example e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 or sin(x)^2.',
+  ambiguousKey: 'The grader can misread "{part}". Add brackets or * to show what belongs together, for example e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 or sin(x)^2.',
   unclearComma: 'The comma in "{part}" can be read in two ways. Write a decimal with a point, such as 2.5, and a large number without a comma, such as 10000. A logarithm with another base has a comma and a space: log(8, 2).',
   plainMaths: 'Students would see "{source}" as plain text. Write maths as $...$ or $$...$$, with no space just inside single dollar signs and no digit right after the closing one. Write a dollar sign as \\$.',
   maths: 'The formula "{source}" is not valid. Correct the LaTeX.',
@@ -105,6 +107,8 @@ const sv: Record<ImportErrorKey, string> = {
   misspeltField: 'Menade du fältet "{name}:"? Skriv det exakt så, med kolon. Formulera om raden om den hör till en text.',
   hintNumber: 'En fråga har högst tre ledtrådar: "Hint 1", "Hint 2" och "Hint 3". Ta bort den här, eller formulera om raden om den hör till en text.',
   hintPlaceholder: 'En ledtråd kan inte innehålla {{...}}, eftersom den visas innan slumptalen dras. Skriv den utan dem.',
+  typicalPlaceholder: 'Texten till ett typiskt fel kan inte innehålla {{...}}, eftersom slumptal inte fungerar med typiska fel än. Skriv den utan dem.',
+  typicalNumber: 'En fråga har högst fem typiska fel, "Typical error 1" till "Typical error 5". Ta bort det här, eller formulera om raden om den hör till en text.',
   afterSolution: '"{name}:" står efter en lösning. Flytta det till före lösningarna, eller formulera om raden om den hör till texten.',
   needsLanguage: 'Skriv "{name} (sv):" eller "{name} (en):". Formulera om raden om den hör till en text.',
   missingField: 'Lägg till "{name}:" med ett värde.',
@@ -131,9 +135,9 @@ const sv: Record<ImportErrorKey, string> = {
   notNegative: '"{name}" får inte vara negativt.',
   range: '"{name}" måste vara ett heltal från {min} till {max}, inte "{value}".',
   passMark: 'Godkäntgränsen måste vara en procentsats från 1 till 100, utan %-tecken, inte "{value}".',
-  symbolicKey: 'Rättaren kan inte läsa "{part}" i facit. Använd variabler med en bokstav och * mellan dem, ^ för potenser, ( ) i par, decimalpunkt och de här funktionerna: {functions}.',
+  symbolicKey: 'Rättaren kan inte läsa "{part}". Använd variabler med en bokstav och * mellan dem, ^ för potenser, ( ) i par, decimalpunkt och de här funktionerna: {functions}.',
   spacedNumber: 'Rättaren läser "{part}" som två tal som ska multipliceras. Skriv ett tal utan mellanslag, till exempel 10000, eller sätt * mellan två tal.',
-  ambiguousKey: 'Rättaren kan missförstå "{part}" i facit. Lägg till parenteser eller * som visar vad som hör ihop, till exempel e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 eller sin(x)^2.',
+  ambiguousKey: 'Rättaren kan missförstå "{part}". Lägg till parenteser eller * som visar vad som hör ihop, till exempel e^(2*x), 1/(2*x), x^(1/2), (x^3)/2 eller sin(x)^2.',
   unclearComma: 'Kommat i "{part}" kan läsas på två sätt. Skriv ett decimaltal med punkt, till exempel 2.5, och ett stort tal utan komma, till exempel 10000. En logaritm med en annan bas har ett komma och ett mellanslag: log(8, 2).',
   plainMaths: 'Elever skulle se "{source}" som vanlig text. Skriv matematik som $...$ eller $$...$$, utan mellanslag direkt innanför enkla dollartecken och utan siffra direkt efter det avslutande. Skriv ett dollartecken som \\$.',
   maths: 'Formeln "{source}" är inte giltig. Rätta LaTeX-koden.',
@@ -166,8 +170,11 @@ const SECTIONS: Record<string, Kind> = {
 const RANDOM = 'Random numbers';
 const HINTS = [1, 2, 3].map((n) => `Hint ${n}`);
 const HINT_FIELDS = HINTS.flatMap((name) => [`${name} (sv)`, `${name} (en)`]);
+const RULE = 'Answer rule';
+const TYPICAL = [1, 2, 3, 4, 5].map((n) => `Typical error ${n}`);
+const TYPICAL_FIELDS = TYPICAL.flatMap((name) => [name, `${name} (sv)`, `${name} (en)`]);
 const DIFFICULTY = 'Difficulty';
-const QUESTION = ['Type', 'Topics', 'Question (sv)', 'Question (en)', RANDOM, 'Options', 'Answer key', 'Tolerance', 'Units', ...HINT_FIELDS, 'Solution (sv)', 'Solution (en)'];
+const QUESTION = ['Type', 'Topics', 'Question (sv)', 'Question (en)', RANDOM, 'Options', RULE, 'Answer key', 'Tolerance', 'Units', ...TYPICAL_FIELDS, ...HINT_FIELDS, 'Solution (sv)', 'Solution (en)'];
 const FIELDS: Record<Kind, readonly string[]> = {
   topic: ['Topic', 'Builds on'],
   lesson: ['Title (sv)', 'Title (en)', 'Chapter (sv)', 'Chapter (en)'],
@@ -218,15 +225,18 @@ function distance(a: string, b: string): number {
 }
 
 /** Optional, so a file without them is complete, and a line that is wrongly read as one or not read as one goes unseen. */
-const OPTIONAL = [RANDOM, 'Options', 'Tolerance', 'Units', DIFFICULTY];
+const OPTIONAL = [RANDOM, 'Options', RULE, 'Tolerance', 'Units', DIFFICULTY];
 
 /** The number in `Hint 1: ...`, `**Hint 1 (sv):**` or `Hint 1 sv:`. A solution may say "Hint: ...". */
 const hintNumber = (line: string) => /^[\s*_]*hints?\s*(\d+)/iu.exec(line)?.[1];
+const typicalNumber = (line: string) => /^[\s*_]*typical\s*errors?\s*(\d+)/iu.exec(line)?.[1];
 
 /** The optional field that a line such as `Tolerence: 0.1`, `**Unit:** m` or `Tolerance = 0.1` probably means. */
 function almostField(line: string): string | undefined {
   const hint = hintNumber(line);
   if (hint !== undefined) return `Hint ${hint} (sv)`;
+  const typical = typicalNumber(line);
+  if (typical !== undefined) return `Typical error ${typical}`;
   const [, word, sign] = /^[\s*_]*(\p{L}[\p{L}\s]*?)\s*(?:\([^)]*\))?[\s*_]*([:=：]|(?=\.?\d))/u.exec(line) ?? [];
   if (word === undefined) return undefined;
   const name = OPTIONAL.find((f) => distance(plain(word).toLowerCase(), f.toLowerCase()) <= (f === 'Tolerance' ? 2 : 1));
@@ -287,10 +297,13 @@ function split(text: string, report: Report): Section[] {
       if (name === undefined) report(line, 'needsLanguage', { name: (bilingual ?? '').replace(' (sv)', '') });
       else if (section.fields.has(name)) report(line, 'duplicateField', { name });
       // There the line is more likely a sentence of the solution, and it would change how answers are graded.
-      else if ((OPTIONAL.includes(name) || HINT_FIELDS.includes(name)) && (section.fields.has('Solution (sv)') || section.fields.has('Solution (en)'))) report(line, 'afterSolution', { name });
+      else if ((OPTIONAL.includes(name) || HINT_FIELDS.includes(name) || TYPICAL_FIELDS.includes(name)) && (section.fields.has('Solution (sv)') || section.fields.has('Solution (en)'))) report(line, 'afterSolution', { name });
       else section.fields.set(name, field);
     } else if (isQuestion && hintNumber(visible(raw)) !== undefined && !HINTS.includes(`Hint ${hintNumber(visible(raw))}`)) {
       report(line, 'hintNumber');
+      field = { line, lines: [] };
+    } else if (isQuestion && typicalNumber(visible(raw)) !== undefined && !TYPICAL.includes(`Typical error ${typicalNumber(visible(raw))}`)) {
+      report(line, 'typicalNumber');
       field = { line, lines: [] };
     } else if (label !== undefined && (field === undefined || label.endsWith(')'))) {
       report(line, 'unknownField', { name: label });
@@ -471,6 +484,17 @@ export function ambiguousKeyError(key: string, variables: NonNullable<ImportQues
   return part === undefined ? undefined : { key: 'ambiguousKey', values: { part } };
 }
 
+/** `antiderivative x`, `matrix` or `basis`, as a course file has it. What is wrong with another text, `ruleErrors` says. */
+export function readRule(text: string): ImportQuestion['answerRule'] {
+  const [kind = '', ...rest] = text.trim().split(/\s+/);
+  if (kind === '') return undefined;
+  return { kind: kind.toLowerCase() as 'matrix', ...(rest.length === 0 ? {} : { variable: rest.join(' ') }) };
+}
+/** Its key has cells, so it is not one formula. */
+export const isGrid = (rule: { kind: string } | undefined): boolean => rule?.kind === 'matrix' || rule?.kind === 'basis';
+/** A typical error as the contract has it: a number for a numeric question. `ruleErrors` refuses other text there. */
+export const readTypical = (type: string | undefined, text: string): string | number => (type === 'numeric' && NUMBER.test(text) ? Number(text) : text);
+
 const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&#39;': "'", '&amp;': '&' };
 /** KaTeX marks a formula it cannot parse with a class, and an unknown command with its error colour. */
 const MATHS_ERROR = /class="(?:katex-error|qm-math-error)"[^>]*>([^<]*)<|mathcolor="#cc0000"><mtext>(\\[^<]+)</g;
@@ -650,13 +674,16 @@ function questionOf(section: Section, report: Report): ImportExercise {
   };
   // Up to the last one with a text: a hint in between, or a language, cannot be left out.
   const written = HINTS.findLastIndex((name) => [`${name} (sv)`, `${name} (en)`].some((f) => section.fields.get(f)?.lines.some((l) => !isBlank(l))));
-  const hints = HINTS.slice(0, written + 1).map((hint) =>
-    both((name) => {
-      const text = markdown(name, 2000);
-      if (text.includes('{{')) report(lineOf(name), 'hintPlaceholder');
-      return text;
-    }, hint),
-  );
+  const undrawn = (max: number, error: 'hintPlaceholder' | 'typicalPlaceholder') => (name: string) => {
+    const text = markdown(name, max);
+    if (text.includes('{{')) report(lineOf(name), error);
+    return text;
+  };
+  const hints = HINTS.slice(0, written + 1).map((hint) => both(undrawn(2000, 'hintPlaceholder'), hint));
+  // As for the hints: the answer and both languages, up to the last one with a text.
+  const filled = TYPICAL.findLastIndex((name) => [name, `${name} (sv)`, `${name} (en)`].some((f) => section.fields.get(f)?.lines.some((l) => !isBlank(l))));
+  const typicalErrors = TYPICAL.slice(0, filled + 1).map((name) => ({ answer: readTypical(type, one(name) ?? ''), feedback: both(undrawn(500, 'typicalPlaceholder'), name) }));
+  const answerRule = readRule(one(RULE, false) ?? '');
   const typedLevel = one(DIFFICULTY, false);
   const difficulty = DIFFICULTY_LEVELS.find((l) => same(l, typedLevel ?? ''));
   if (typedLevel !== undefined && difficulty === undefined) report(lineOf(DIFFICULTY), 'difficulty', { value: typedLevel });
@@ -681,7 +708,8 @@ function questionOf(section: Section, report: Report): ImportExercise {
     answerKey = numberOf(value, 'Answer key', line, report);
   } else if (value !== '' && (type === 'symbolic' || type === 'numeric')) {
     if (value.length > 500) report(line, 'tooLong', { name: 'Answer key', max: 500 });
-    const error = random ? ambiguousKeyError(value, variables) : symbolicKeyError(value);
+    // A key with cells is checked with its rule (answer-rules.ts).
+    const error = random ? ambiguousKeyError(value, variables) : isGrid(answerRule) ? undefined : symbolicKeyError(value);
     if (error !== undefined) report(line, error.key, error.values);
   }
   return {
@@ -693,6 +721,8 @@ function questionOf(section: Section, report: Report): ImportExercise {
     ...(units === undefined ? {} : { units }),
     ...(variables === undefined ? {} : { variables }),
     ...(hints.length === 0 ? {} : { hints }),
+    ...(answerRule === undefined ? {} : { answerRule }),
+    ...(typicalErrors.length === 0 ? {} : { typicalErrors }),
     ...(difficulty === undefined ? {} : { difficulty }),
   };
 }
@@ -746,7 +776,7 @@ function templateOf(section: Section, report: Report): ImportExamTemplate {
 /**
  * One import file as the import route's body, or every problem in it, in file order.
  * The route still has to check what needs the database or content's own rules: raw HTML and unsafe links
- * (`assertSafeContent`), the lesson length (`lessonOverflow`), and names that already exist in the course.
+ * (`assertSafeContent`), the answer rule and the typical errors (`ruleErrors`), the lesson length (`lessonOverflow`), and names that already exist in the course.
  */
 export function parseImportFile(text: string): ImportResult {
   const errors: ImportError[] = [];

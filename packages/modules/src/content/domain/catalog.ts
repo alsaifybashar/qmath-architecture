@@ -96,12 +96,13 @@ export function toLesson(row: LessonRow): Lesson {
   };
 }
 
-/** Whitelist projection: only fields that can never hold the answer key, tolerance, rubric or solution. */
+/** Whitelist projection: only fields that can never hold the answer key, answer rule, typical errors, tolerance, rubric or solution. */
 export function toExercise(row: ExerciseRow): Exercise {
   const body = record(row.body);
   const options = Array.isArray(body['options']) && body['options'].every((o) => typeof o === 'string') ? (body['options'] as string[]) : undefined;
   const hints = Array.isArray(body['hints']) ? body['hints'].filter((h): h is string => typeof h === 'string') : [];
   const maxScore = body['maxScore'];
+  const { rows, cols } = record(body['grid']);
   const randomNumbers = body['randomNumbers'] === true;
   return {
     exerciseId: row.exercise_id,
@@ -111,5 +112,6 @@ export function toExercise(row: ExerciseRow): Exercise {
     ...(typeof maxScore === 'number' && maxScore >= 0 ? { maxScore } : {}),
     ...(options ? { options } : {}),
     ...(hints.length > 0 ? { hints } : {}),
+    ...(typeof rows === 'number' && typeof cols === 'number' ? { grid: { rows, cols } } : {}),
   };
 }

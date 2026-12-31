@@ -112,18 +112,25 @@ $2x\cos(x^2)$
 $-2x\cos(x^2)$
 Answer key: $2x\cos(x^2)$
 Difficulty: easy
+Typical error 1: $\cos(x^2)$
+Typical error 1 (sv): Du har deriverat den yttre funktionen. Enligt kedjeregeln ska du också multiplicera med derivatan av den inre funktionen.
+Typical error 1 (en): You have differentiated the outer function. By the chain rule you must also multiply by the derivative of the inner function.
+Typical error 2: $\cos(2x)$
+Typical error 2 (sv): Du har deriverat den inre funktionen inuti cosinus. Den inre funktionen ska stå kvar där, och dess derivata blir en egen faktor.
+Typical error 2 (en): You have differentiated the inner function inside the cosine. The inner function stays as it is there, and its derivative becomes a factor of its own.
 Solution (sv): Kedjeregeln: den yttre funktionen $\sin u$ har derivatan $\cos u$, och den inre funktionen $u = x^2$ har derivatan $2x$. Svaret är $2x\cos(x^2)$.
 Solution (en): Chain rule: the outer function $\sin u$ has the derivative $\cos u$, and the inner function $u = x^2$ has the derivative $2x$. The answer is $2x\cos(x^2)$.
 
 === Exercise ===
-Type: tf
+Type: symbolic
 Topics: Deriveringsregler / Differentiation rules
-Question (sv): Sant eller falskt: för $x > 0$ är derivatan av $\ln(5x)$ lika med $\frac{1}{x}$.
-Question (en): True or false: for $x > 0$, the derivative of $\ln(5x)$ is $\frac{1}{x}$.
-Answer key: true
-Difficulty: easy
-Solution (sv): Sant. Kedjeregeln ger $\frac{1}{5x} \cdot 5 = \frac{1}{x}$. Det syns också direkt, eftersom $\ln(5x) = \ln 5+\ln x$ och $\ln 5$ är en konstant.
-Solution (en): True. The chain rule gives $\frac{1}{5x} \cdot 5 = \frac{1}{x}$. You can also see it directly, because $\ln(5x) = \ln 5+\ln x$ and $\ln 5$ is a constant.
+Question (sv): Vilka funktioner har derivatan $2x+\cos x$? Skriv alla i ett svar i variabeln $x$, med $C$ för en godtycklig konstant, till exempel `x^3-cos(x)+C`.
+Question (en): Which functions have the derivative $2x+\cos x$? Write all of them as one answer in the variable $x$, with $C$ for an arbitrary constant, for example `x^3-cos(x)+C`.
+Answer key: x^2+sin(x)+C
+Answer rule: antiderivative x
+Difficulty: medium
+Solution (sv): $x^2$ har derivatan $2x$ och $\sin x$ har derivatan $\cos x$. En konstant har derivatan $0$, så $x^2+\sin x+C$ har derivatan $2x+\cos x$ för varje värde på $C$. Två funktioner med samma derivata skiljer sig bara med en konstant, så det finns inga fler.
+Solution (en): $x^2$ has the derivative $2x$ and $\sin x$ has the derivative $\cos x$. A constant has the derivative $0$, so $x^2+\sin x+C$ has the derivative $2x+\cos x$ for every value of $C$. Two functions with the same derivative differ only by a constant, so there are no others.
 
 === Exercise ===
 Type: numeric

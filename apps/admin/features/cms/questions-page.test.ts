@@ -57,6 +57,27 @@ describe('questions page', () => {
     expect(html).toMatch(/aria-label="Live preview: Hint 1 \(English\)"[^>]*>.*?<strong>them<\/strong>/);
   });
 
+  it('opens the saved rule and typical errors, and offers them only for the types that have them', async () => {
+    const question = { questionId: ID, version: 3, stem: { en: 'a', sv: 'a' }, items: [] };
+    found = { ok: true, body: { ...question, type: 'symbolic', answerKey: 'x^2 + C', answerRule: { kind: 'antiderivative', variable: 't' }, typicalErrors: [{ answer: 'x', feedback: { en: 'Not **this**', sv: 'Inte så' } }] } };
+    const html = await render({ edit: ID });
+    expect(html).toMatch(/<select name="rule"[^>]*>.*<option value="antiderivative" selected="">/);
+    expect(html).toMatch(/name="ruleVariable"[^>]*value="t"/);
+    expect(html).toContain('<details open=""><summary>Typical errors (optional)</summary>');
+    expect(html).toMatch(/name="typical1"[^>]*value="x"/);
+    expect(html).toMatch(/name="typicalSv1"[^>]*>Inte så<\/textarea>/);
+    expect(html).toMatch(/aria-label="Live preview: Typical error 1 \(English\)"[^>]*>.*?<strong>this<\/strong>/);
+    expect(html).toContain('name="ruleShown"');
+    found = { ok: true, body: { ...question, type: 'numeric', answerKey: 4 } };
+    const numeric = await render({ edit: ID });
+    expect(numeric).not.toContain('name="rule"');
+    expect(numeric).toContain('<details><summary>Typical errors (optional)</summary>');
+    found = { ok: true, body: { ...question, type: 'tf', answerKey: true } };
+    const tf = await render({ edit: ID });
+    expect(tf).not.toMatch(/name="rule"|name="typical1"/);
+    expect(tf).toContain('name="ruleShown"');
+  });
+
   it('offers a level only for an exercise, with the saved one chosen', async () => {
     const question = { questionId: ID, version: 3, type: 'numeric', stem: { en: 'a', sv: 'a' }, answerKey: 4, difficulty: 'hard' };
     found = { ok: true, body: { ...question, items: [{ itemId: ID, itemType: 'exercise' }] } };
