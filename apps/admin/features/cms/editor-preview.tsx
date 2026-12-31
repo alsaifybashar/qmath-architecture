@@ -2,8 +2,10 @@
 
 import { useState, type ReactNode } from 'react';
 import { StatusBadge } from '../../components/ui/ui';
+import { matrixMarkdown } from './answer-rules';
 import type { EditorMessages } from './editor-messages';
 import { StudentText } from './examples';
+import { isGrid } from './import-file';
 
 /** A question as the preview needs it; the strings are what the form holds, so a draft and a saved question look the same. */
 export interface PreviewQuestion {
@@ -11,6 +13,9 @@ export interface PreviewQuestion {
   stemEn: string;
   stemSv: string;
   answerKey: string;
+  /** As a course file has it, such as `antiderivative x`; blank without one. */
+  rule: string;
+  typicalErrors: { answer: string; en: string; sv: string }[];
   options: string;
   tolerance: string;
   units: string;
@@ -76,7 +81,29 @@ function OneLanguage({ q, l, em }: { q: PreviewQuestion; l: 'en' | 'sv'; em: Edi
   );
 }
 
-/** Stem, options, hints and solution in both languages in the student look; the answer key sits apart, marked admin-only. */
+/** An answer key or a typical error: a matrix as maths, the rest as typed. */
+export const AnswerText = ({ answer, rule }: { answer: string; rule: string }) => (isGrid({ kind: rule }) ? <StudentText text={matrixMarkdown(answer)} /> : <code>{answer}</code>);
+
+/** Each typical error with the text that a student gets for it, in both languages. */
+export function TypicalErrors({ errors, rule }: { errors: PreviewQuestion['typicalErrors']; rule: string }) {
+  return (
+    <ol>
+      {errors.map((e, i) => (
+        <li key={i}>
+          <AnswerText answer={e.answer} rule={rule} />
+          <div lang="en">
+            <StudentText text={e.en} />
+          </div>
+          <div lang="sv">
+            <StudentText text={e.sv} />
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Stem, options, hints and solution in both languages in the student look; the key, its rule and the typical errors sit apart, marked admin-only. */
 export function QuestionPreview({ q, em, title }: { q: PreviewQuestion; em: EditorMessages; title: string }) {
   return (
     <section className="qe-qpreview" aria-label={title}>
@@ -90,11 +117,21 @@ export function QuestionPreview({ q, em, title }: { q: PreviewQuestion; em: Edit
         </p>
         <dl>
           <dt>{em.answerKey}</dt>
-          <dd>{q.answerKey.trim() === '' ? <span className="qe-missing">{em.empty}</span> : <code>{q.answerKey}</code>}</dd>
+          <dd>{q.answerKey.trim() === '' ? <span className="qe-missing">{em.empty}</span> : <AnswerText answer={q.answerKey} rule={q.rule} />}</dd>
+          <dt>{em.answerRule}</dt>
+          <dd>{q.rule === '' ? em.noRule : <code>{q.rule}</code>}</dd>
           <dt>{em.tolerance}</dt>
           <dd>{q.tolerance === '' ? em.noneSet : <code>{q.tolerance}</code>}</dd>
           <dt>{em.units}</dt>
           <dd>{q.units === '' ? em.noneSet : <code>{q.units}</code>}</dd>
+          {q.typicalErrors.length === 0 ? null : (
+            <>
+              <dt>{em.typicalErrors}</dt>
+              <dd>
+                <TypicalErrors errors={q.typicalErrors} rule={q.rule} />
+              </dd>
+            </>
+          )}
         </dl>
       </aside>
     </section>

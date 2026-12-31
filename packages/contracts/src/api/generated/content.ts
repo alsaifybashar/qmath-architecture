@@ -289,6 +289,11 @@ export interface components {
         };
         Exercise: {
             exerciseId: components["schemas"]["Id"];
+            /** @description Only when the answer is a matrix, a vector (one column) or a basis (a vector per column): its size. The answer is one string, with ; between cells and | between rows: 1;2|3;4 (ADR-0064). */
+            grid?: {
+                cols: number;
+                rows: number;
+            };
             /** @description Hints of the author in Markdown with LaTeX, to open one at a time before the answer. Absent when there are none. */
             hints?: string[];
             maxScore?: number;

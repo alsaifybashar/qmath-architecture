@@ -7,6 +7,12 @@ describe('toExercise', () => {
     const exercise = toExercise({ exercise_id: 'e', body: { type: 'MC', stem: 's', options: [{ text: 'a', correct: true }] } });
     expect(exercise).toEqual({ exerciseId: 'e', type: 'MC', stem: 's' });
   });
+
+  it('tells the size of a matrix, and never the rule or the typical errors', () => {
+    const body = { type: 'symbolic', stem: 's', answerRule: { kind: 'basis' }, typicalErrors: [{ answer: '1|2' }] };
+    expect(toExercise({ exercise_id: 'e', body: { ...body, grid: { rows: 2, cols: 1, kind: 'basis' } } })).toEqual({ exerciseId: 'e', type: 'symbolic', stem: 's', grid: { rows: 2, cols: 1 } });
+    expect(toExercise({ exercise_id: 'e', body: { ...body, grid: { rows: 2 } } })).not.toHaveProperty('grid');
+  });
 });
 
 describe('toLesson', () => {
