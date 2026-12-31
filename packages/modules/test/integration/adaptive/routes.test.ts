@@ -450,6 +450,7 @@ describe.skipIf(url === undefined)('adaptive routes against Postgres', () => {
       });
       // Unpublished: no mistake to repair any more, but the answer and its level still count.
       await owner.query('update adaptive.topic_items set unpublished_at = now() where item_id = $1', [E1]);
+      await owner.query('update exams.question_bank set unpublished_at = now() where item_id = $1', [E1]);
       expect((await call(api.getInsights, '/insights', { token: a.token() })).body).toMatchObject({
         firstTries: 2,
         levels: [{}, { firstTries: 1 }, { difficulty: 'hard', firstTries: 1, right: 0 }],
