@@ -48,6 +48,7 @@ Only these elements: `p div section h2 h3 h4 ul ol li dl dt dd em strong code pr
 | `<details class="bk-more">` | What the author's page shows folded: a hint, an answer, the description of a figure. |
 | `<div class="bk-row">` | Items side by side; the reader stacks them on a phone. |
 | `<pre class="bk-code">` | Code, among it the former Sage cells. |
+| `<p class="bk-cell"><a href="https://…" rel="noreferrer">` | An empty Sage cell of the author: a link to the place on the author's page where it works. Our words, so it is not a block and cannot be marked. |
 | `<div class="bk-scroll">` | Around every table. |
 | `<ol type start>` | `type` is `1`, `a`, `A`, `i` or `I`. |
 | `<a href="/library/{bookId}/{sectionId}#{id}">` | A link inside the book. The reader puts the language in front. |
