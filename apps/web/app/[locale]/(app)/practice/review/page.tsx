@@ -5,11 +5,10 @@ import '../../../../../features/exams/exams.css';
 import '../../../../../features/exercises/exercises.css';
 import '../../../../../features/lessons/lessons.css';
 import '../../../../../features/practice/practice.css';
-import { PageTop } from '../../../../../components/shell/page-top';
 import { shellMessages } from '../../../../../components/shell/messages';
 import { ModuleGate } from '../../../../../components/shell/module-gate';
 import { practiceMessages } from '../../../../../features/practice/messages';
-import { ReviewView } from '../../../../../features/practice/review-view';
+import { ReviewTop, ReviewView } from '../../../../../features/practice/review-view';
 import { studentId } from '../../../../../features/practice/student-id';
 import { isLocale } from '../../../../../i18n/config';
 
@@ -24,10 +23,9 @@ export default async function ReviewPage({ params }: Params) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const { maintenanceHeading, maintenanceBody } = shellMessages(locale);
-  const m = practiceMessages(locale);
   return (
     <>
-      <PageTop heading={m.reviewTitle} back={{ href: `/${locale}/island`, label: m.backToIsland }} />
+      <ReviewTop locale={locale} />
       <ModuleGate module="adaptive" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
         <ReviewView locale={locale} owner={await studentId()} />
       </ModuleGate>

@@ -13,6 +13,9 @@ export interface PracticeMessages {
   /** The links at the top of practice and of the review. */
   backToCourse: string;
   backToIsland: string;
+  /** Instead, for a course that is no longer listed, and while the island is down. */
+  backToCourses: string;
+  backToDashboard: string;
   toLesson: string;
   readAbout: string;
   toWholeCourse: string;
@@ -21,6 +24,7 @@ export interface PracticeMessages {
   reviewIntro: string;
   nothingDue: string;
   toIsland: string;
+  toDashboard: string;
   moreReview: string;
   practiseMore: string;
   resultHeading: string;
@@ -51,6 +55,8 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     toCourse: 'Go to the lessons',
     backToCourse: 'Back to the course',
     backToIsland: 'Back to your island',
+    backToCourses: 'Back to the courses',
+    backToDashboard: 'Back to the dashboard',
     toLesson: 'Go to the lesson',
     readAbout: 'Read about it:',
     toWholeCourse: 'Practise the whole course',
@@ -59,6 +65,7 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     reviewIntro: 'Mixed exercises on the topics that are due for review. After each answer you can open the solution. Repeating an exercise does not change your mastery, but it counts as review of its topic.',
     nothingDue: 'There is nothing to review right now.',
     toIsland: 'Go to your island',
+    toDashboard: 'Go to the dashboard',
     moreReview: 'Look for more to review',
     practiseMore: 'Practise more:',
     resultHeading: 'Your result',
@@ -86,6 +93,8 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     toCourse: 'Till lektionerna',
     backToCourse: 'Tillbaka till kursen',
     backToIsland: 'Tillbaka till din ö',
+    backToCourses: 'Tillbaka till kurserna',
+    backToDashboard: 'Tillbaka till översikten',
     toLesson: 'Till lektionen',
     readAbout: 'Läs om det:',
     toWholeCourse: 'Öva på hela kursen',
@@ -94,6 +103,7 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     reviewIntro: 'Blandade övningar på de ämnen som det är dags att repetera. Efter varje svar kan du öppna lösningen. Att göra om en övning ändrar inte hur mycket du behärskar, men det räknas som repetition av ämnet.',
     nothingDue: 'Det finns inget att repetera just nu.',
     toIsland: 'Till din ö',
+    toDashboard: 'Till översikten',
     moreReview: 'Leta efter mer att repetera',
     practiseMore: 'Öva mer:',
     resultHeading: 'Ditt resultat',

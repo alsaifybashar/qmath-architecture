@@ -68,8 +68,13 @@
   font-weight: 700;
 }
 
-/* On a phone the question and "Check answer" fit on one screen more often. */
-@media (max-width: 39.99rem) {
+/* A notice stands clear of the heading above it. */
+.qm-set > h2 + .qm-notice {
+  margin-top: var(--qm-space-2);
+}
+
+/* On a phone and a low screen the question and "Check answer" fit on one screen more often. */
+@media (max-width: 39.99rem), (max-height: 50rem) {
   .qm-main:has(.qm-set) {
     padding-top: 0;
   }

@@ -8,11 +8,11 @@ test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev 
 /** The seeded exercises on limits: the numeric one of `lessonWithExercise`, and a multiple-choice one (answer 0). */
 const EXERCISES = ['01JDEVSEEDEXERC1SE10000000', '01JDEVSEEDEXERC1SE20000000'];
 
-// The clock is never faked: the student's practice moves back in time instead. A topic answered right waits at least a
-// day, and here 5 days or more, so a run over midnight gives the same result.
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 720 };
 
+// The clock is never faked: the student's practice moves back in time instead. A topic answered right waits at least a
+// day, and here 5 days or more, so a run over midnight gives the same result.
 test.describe('review today: a practised topic returns when it is due', () => {
   test.describe.configure({ mode: 'serial' });
   let stack: Stack;
@@ -155,7 +155,12 @@ test.describe('review today: a practised topic returns when it is due', () => {
     if (!left || !right) throw new Error('two exercises');
     expect(right.y).toBe(left.y);
     expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
-    await cards.nth(0).getByRole('button', { name: 'Check answer' }).focus();
+    // "Check answer" takes the focus only once there is something to check. The order of the two is not fixed.
+    const top = cards.nth(0);
+    if ((await top.getByRole('radio').count()) > 0) await top.getByRole('radio', { name: '1', exact: true }).check();
+    else await top.getByLabel('Your answer').fill('1');
+    await top.getByRole('button', { name: 'Check answer' }).focus();
+    await see(top.getByRole('button', { name: 'Check answer' })).toBeFocused();
     await page.keyboard.press('Tab');
     await see(cards.nth(1).locator(':focus')).toHaveCount(1);
 

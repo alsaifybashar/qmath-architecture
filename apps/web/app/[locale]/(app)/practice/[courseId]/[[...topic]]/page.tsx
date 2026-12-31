@@ -5,12 +5,10 @@ import '../../../../../../features/exams/exams.css';
 import '../../../../../../features/exercises/exercises.css';
 import '../../../../../../features/lessons/lessons.css';
 import '../../../../../../features/practice/practice.css';
-import { PageTop } from '../../../../../../components/shell/page-top';
 import { shellMessages } from '../../../../../../components/shell/messages';
 import { ModuleGate } from '../../../../../../components/shell/module-gate';
-import { courseHref } from '../../../../../../features/lessons/bundles';
 import { practiceMessages } from '../../../../../../features/practice/messages';
-import { PracticeView } from '../../../../../../features/practice/practice-view';
+import { PracticeTop, PracticeView } from '../../../../../../features/practice/practice-view';
 import { studentId } from '../../../../../../features/practice/student-id';
 import { isLocale } from '../../../../../../i18n/config';
 
@@ -26,10 +24,9 @@ export default async function PracticePage({ params }: Params) {
   const { locale, courseId, topic = [] } = await params;
   if (!isLocale(locale) || topic.length > 1) notFound();
   const { maintenanceHeading, maintenanceBody } = shellMessages(locale);
-  const m = practiceMessages(locale);
   return (
     <>
-      <PageTop heading={m.title} back={{ href: courseHref(locale, courseId), label: m.backToCourse }} />
+      <PracticeTop locale={locale} courseId={courseId} />
       <ModuleGate module="adaptive" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
         <PracticeView locale={locale} owner={await studentId()} courseId={courseId} topicId={topic[0]} />
       </ModuleGate>

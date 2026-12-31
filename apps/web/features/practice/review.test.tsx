@@ -15,7 +15,7 @@ import { practiceMessages } from './messages';
 import { loadSaved, save, withAnswer } from './practice-set';
 import { PracticeView } from './practice-view';
 import { REVIEW, reviewedToday, startReview, tidy, type SavedReview } from './review-set';
-import { ReviewView } from './review-view';
+import { ReviewTop, ReviewView } from './review-view';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/practice/review' }));
 vi.mock('./student-id', () => ({ studentId: async () => 'V' }));
@@ -671,6 +671,21 @@ describe('a review that cannot start', () => {
     api.down = { '/adaptive/v1/dashboard': 401 };
     await open();
     expect(document.querySelector('a')?.getAttribute('href')).toBe('/en/sign-in?next=%2Fen%2Fpractice%2Freview');
+  });
+
+  it('leads to the dashboard while the island is in maintenance', async () => {
+    const statuses = parseClientConfig({ modules: { gamification: { maintenance: true } } });
+    api.due = [];
+    await open(
+      <ModuleStatusContext value={{ statuses, settled: true }}>
+        <ReviewTop locale="en" />
+        <ReviewView locale="en" owner="U" />
+      </ModuleStatusContext>,
+    );
+    expect([...document.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      [m.backToDashboard, '/en/dashboard'],
+      [m.toDashboard, '/en/dashboard'],
+    ]);
   });
 
   it('has a title in both languages, and gives way to the maintenance notice', async () => {

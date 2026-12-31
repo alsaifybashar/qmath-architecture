@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Pip } from '../../components/mascot/pip';
+import { isAvailable } from '../../components/shell/client-config';
+import { useModuleStatuses } from '../../components/shell/module-status';
+import { PageTop } from '../../components/shell/page-top';
 import type { Locale } from '../../i18n/config';
 import { topicsById } from '../dashboard/api';
 import { dashboardMessages } from '../dashboard/messages';
@@ -14,6 +17,16 @@ import { SetProblem } from './practice-view';
 import { REVIEW, openReview, tidy, type ReviewSet } from './review-set';
 import { SetExercises } from './set-exercises';
 
+/** The island is gamification's page: while that is off or in maintenance, the ways there lead to the dashboard. */
+const useIsland = () => isAvailable(useModuleStatuses(), 'gamification');
+
+/** The heading of the page, outside the gate of the module, with the way back. */
+export function ReviewTop({ locale }: { locale: Locale }) {
+  const m = practiceMessages(locale);
+  const island = useIsland();
+  return <PageTop heading={m.reviewTitle} back={{ href: `/${locale}/${island ? 'island' : 'dashboard'}`, label: island ? m.backToIsland : m.backToDashboard }} />;
+}
+
 /** The topics due for review today, as one short mixed set (ADR-0055). */
 export function ReviewView({ locale, owner }: { locale: Locale; owner: string | undefined }) {
   const m = practiceMessages(locale);
@@ -22,6 +35,7 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
   // A new object loads again; `fresh` skips the saved set.
   const [load, setLoad] = useState({ fresh: false });
   const heading = useRef<HTMLHeadingElement>(null);
+  const island = useIsland();
   const catalog = useBundle(catalogPath(locale), isCatalog);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
 
@@ -45,9 +59,9 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
     heading.current?.focus();
   }
 
-  const toIsland = (
-    <a className="qm-button" href={`/${locale}/island`}>
-      {m.toIsland}
+  const onward = (
+    <a className="qm-button" href={`/${locale}/${island ? 'island' : 'dashboard'}`}>
+      {island ? m.toIsland : m.toDashboard}
     </a>
   );
   return (
@@ -63,7 +77,7 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
         <div role="status" className="qm-exam-state">
           <Pip pose="sleeping" size={96} />
           <p>{m.nothingDue}</p>
-          {toIsland}
+          {onward}
         </div>
       ) : (
         <SetExercises
@@ -81,7 +95,7 @@ export function ReviewView({ locale, owner }: { locale: Locale; owner: string | 
           {(finished) => (
             <div className="qm-set-foot">
               <p className="qm-actions" hidden={!finished}>
-                {toIsland}
+                {onward}
                 <button type="button" onClick={() => reload(true)}>
                   {m.moreReview}
                 </button>
