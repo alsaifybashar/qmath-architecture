@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import '../../../../features/billing/billing.css';
 import { ModuleGate } from '../../../../components/shell/module-gate';
 import { pageMetadata } from '../../../../components/shell/page-metadata';
+import { PageTop } from '../../../../components/shell/page-top';
 import { shellMessages } from '../../../../components/shell/messages';
 import { billingMessages } from '../../../../features/billing/messages';
 import { BillingView } from '../../../../features/billing/views';
@@ -15,7 +16,7 @@ export default async function BillingPage({ params }: { params: Promise<{ locale
   const { maintenanceHeading, maintenanceBody } = shellMessages(locale);
   return (
     <>
-      <h1>{billingMessages(locale).billingHeading}</h1>
+      <PageTop heading={billingMessages(locale).billingHeading} />
       <ModuleGate module="billing" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
         <BillingView locale={locale} />
       </ModuleGate>

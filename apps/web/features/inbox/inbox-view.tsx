@@ -104,26 +104,33 @@ export function InboxView({ locale }: { locale: Locale }) {
       <ul className="qm-inbox-list" ref={list}>
         {items.map((n) => {
           const href = inboxHref(n.link, locale);
+          const heading = `qm-inbox-${n.notificationId}`;
           return (
             <li key={n.notificationId} tabIndex={-1} data-read={n.read}>
-              <h2>
-                {n.read ? null : <span className="qm-inbox-unread">{m.unread}</span>}{' '}
-                {n.title[locale]}
-              </h2>
-              <p>{n.body[locale]}</p>
-              <p className="qm-inbox-meta">
+              <div>
+                <h2 id={heading}>
+                  {n.read ? null : <span className="qm-inbox-unread">{m.unread}</span>}{' '}
+                  {n.title[locale]}
+                </h2>
+                <p>{n.body[locale]}</p>
+              </div>
+              <div className="qm-inbox-meta">
                 <time dateTime={n.createdAt}>{when.format(new Date(n.createdAt))}</time>
-                {href ? (
-                  <a className="qm-button qm-button-secondary" href={href} onClick={() => void (n.read || markRead(n.notificationId))}>
-                    {m.open}
-                  </a>
+                {href || !n.read ? (
+                  <p className="qm-actions">
+                    {href ? (
+                      <a className="qm-button qm-button-secondary" href={href} aria-describedby={heading} onClick={() => void (n.read || markRead(n.notificationId))}>
+                        {m.open}
+                      </a>
+                    ) : null}
+                    {n.read ? null : (
+                      <button type="button" className="qm-button-quiet" onClick={(e) => void markRead(n.notificationId, e.currentTarget)}>
+                        {m.markRead}
+                      </button>
+                    )}
+                  </p>
                 ) : null}
-                {n.read ? null : (
-                  <button type="button" className="qm-inbox-quiet" onClick={(e) => void markRead(n.notificationId, e.currentTarget)}>
-                    {m.markRead}
-                  </button>
-                )}
-              </p>
+              </div>
             </li>
           );
         })}

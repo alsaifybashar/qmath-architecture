@@ -20,7 +20,7 @@ interface BodyProps {
 export function CalendarFeedBody({ m, locale, panel: { feed, url, busy }, onLoad, onCreate, onCopy, onHide, onRemove }: BodyProps) {
   if (feed === undefined) return null;
   const remove = (
-    <button type="button" aria-disabled={busy} onClick={onRemove}>
+    <button type="button" className="qm-button-quiet" aria-disabled={busy} onClick={onRemove}>
       {m.feedRemove}
     </button>
   );
@@ -38,7 +38,7 @@ export function CalendarFeedBody({ m, locale, panel: { feed, url, busy }, onLoad
           <button type="button" className="qm-button" onClick={onCopy}>
             {m.feedCopy}
           </button>
-          <button type="button" onClick={onHide}>
+          <button type="button" className="qm-button-quiet" onClick={onHide}>
             {m.feedHide}
           </button>
           {remove}
@@ -85,7 +85,7 @@ export function CalendarFeed({ m, locale }: { m: PlannerMessages; locale: Locale
   const focusAfter = (action: Promise<void>) => void action.then(() => heading.current?.focus());
 
   return (
-    <section aria-labelledby="qm-calendar-feed" className="qm-panel qm-planner-panel">
+    <section aria-labelledby="qm-calendar-feed" className="qm-card">
       <h2 id="qm-calendar-feed" ref={heading} tabIndex={-1}>
         {m.feedHeading}
       </h2>

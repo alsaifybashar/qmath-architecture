@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Pip } from '../../components/mascot/pip';
+import '../../components/shell/pip-card.css';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import type { Problem } from '../exams/api';
@@ -24,16 +26,20 @@ function Item({ locale, owner, item }: { locale: Locale; owner: string; item: Li
   const mayRemoveLast = () => item.lessonTitle !== null || window.confirm(m.confirmLast);
   return (
     <li className="qm-card">
-      <h2 id={heading} tabIndex={-1}>
-        {item.lessonTitle === null ? m.noLesson : <a href={lessonHref(locale, item.courseId, item.lessonId)}>{item.lessonTitle}</a>}
-      </h2>
-      {item.courseTitle === null ? null : <p>{item.courseTitle}</p>}
-      {note.text === '' ? null : <p className="qm-note-text">{note.text}</p>}
-      <BookmarkButton locale={locale} owner={owner} note={note} setNote={setNote} mayRemoveLast={mayRemoveLast} describedBy={heading} />
-      <details open={open}>
-        <summary aria-describedby={heading}>{note.text === '' ? m.write : m.edit}</summary>
-        <NoteEditor locale={locale} owner={owner} note={note} setNote={setNote} mayRemoveLast={mayRemoveLast} />
-      </details>
+      <div>
+        <h2 id={heading} tabIndex={-1}>
+          {item.lessonTitle === null ? m.noLesson : <a href={lessonHref(locale, item.courseId, item.lessonId)}>{item.lessonTitle}</a>}
+        </h2>
+        {item.courseTitle === null ? null : <p>{item.courseTitle}</p>}
+        {note.text === '' ? null : <p className="qm-note-text">{note.text}</p>}
+      </div>
+      <div>
+        <BookmarkButton locale={locale} owner={owner} note={note} setNote={setNote} mayRemoveLast={mayRemoveLast} describedBy={heading} />
+        <details open={open}>
+          <summary aria-describedby={heading}>{note.text === '' ? m.write : m.edit}</summary>
+          <NoteEditor locale={locale} owner={owner} note={note} setNote={setNote} mayRemoveLast={mayRemoveLast} />
+        </details>
+      </div>
     </li>
   );
 }
@@ -80,19 +86,18 @@ function List({ locale, owner }: { locale: Locale; owner: string }) {
   const signedOut = typeof state === 'object' && state.status === 401;
   return (
     <>
-      <ul className="qm-note-list">
+      <ul className="qm-columns qm-note-list">
         {items.map((item) => (
           <Item key={item.lessonId} locale={locale} owner={owner} item={item} />
         ))}
       </ul>
       {state === 'idle' && items.length === 0 && cursor === null ? (
-        <div className="qm-card">
+        <div className="qm-card qm-pip-card">
+          <Pip pose="sleeping" size={96} />
           <p>{m.empty}</p>
-          <p>
-            <a className="qm-button" href={coursesHref(locale)}>
-              {m.toCourses}
-            </a>
-          </p>
+          <a className="qm-button" href={coursesHref(locale)}>
+            {m.toCourses}
+          </a>
         </div>
       ) : null}
       {signedOut ? <SignInPrompt locale={locale} page={items.length === 0} /> : null}
