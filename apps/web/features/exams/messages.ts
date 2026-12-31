@@ -1,6 +1,8 @@
 import type { Locale } from '../../i18n/config';
+import { faultyBox, notSavedReason, type AnswerShape, type Draft } from './answers';
 import type { ItemStatus } from './api';
 import type { AnswerState, Question } from './attempt-session';
+import { boxName } from './grid';
 
 export interface ExamMessages {
   heading: string;
@@ -53,9 +55,17 @@ export interface ExamMessages {
   unitLabel: string;
   /** How to type an answer, by question type. */
   typing: Record<'numeric' | 'symbolic', string>;
+  /** The same for each box of a matrix. */
+  typingGrid: string;
+  /** Names a box of a matrix. */
+  box: (row: number, column: number) => string;
+  /** An answer kept from before the question asked for a matrix of this size. */
+  otherSize: (text: string) => string;
   readAs: (value: number) => string;
   /** Names the box with the formula, which takes the focus when it scrolls. Without `answerLabel` in it: that names the field. */
   readingLabel: string;
+  /** A formula as Markdown. */
+  formula: (latex: string) => string;
   /** How a typed formula is read, as Markdown. */
   readFormula: (latex: string) => string;
   /** The part of a typed formula that the grader cannot read, or what to write instead (`hintFor`). */
@@ -68,12 +78,18 @@ export interface ExamMessages {
   unreadable: string;
   /** A symbolic answer with a comma that is no clear decimal comma. */
   unclearComma: string;
+  /** A matrix with an empty box, by its name. */
+  emptyBox: (box: string) => string;
+  /** While a decimal comma waits for its digits, as in "2,". */
+  halfTyped: string;
   empty: string;
   /** Follows rejected, unreadable or empty when the server holds an earlier answer. */
   earlierCounts: string;
   /** The draft gave way to a newer saved answer. */
   replaced: string;
   notAllSaved: string;
+  /** Instead of `notAllSaved` when nothing is wrong: a matrix still has an empty box. */
+  notYetSaved: string;
   signedOut: string;
   saved: string;
   saving: string;
@@ -132,6 +148,9 @@ export interface ExamMessages {
 
 const withComma = (n: number) => String(n).replace('.', ',');
 
+const englishFormula = (latex: string) => `$\\displaystyle ${latex}$`;
+const swedishFormula = (latex: string) => englishFormula(latex.replace(/(\d)\.(?=\d)/g, '$1{,}'));
+
 const MESSAGES: Record<Locale, ExamMessages> = {
   en: {
     heading: 'Exams',
@@ -174,9 +193,13 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     answerLabel: 'Your answer',
     unitLabel: 'Unit (if any)',
     typing: { numeric: 'A decimal number, such as 2.5 or 2,5. No fractions.', symbolic: 'Type maths like this: x^2, sqrt(2), pi, 1/2, 2*x' },
+    typingGrid: 'One number or expression in each box, such as 1/2, -3 or sqrt(2).',
+    box: (row, column) => `Row ${row}, column ${column}`,
+    otherSize: (text) => `Your earlier answer does not fit these boxes: ${text}`,
     readAs: (value) => `Read as ${value}`,
     readingLabel: 'How the formula is read',
-    readFormula: (latex) => `Read as $\\displaystyle ${latex}$`,
+    formula: englishFormula,
+    readFormula: (latex) => `Read as ${englishFormula(latex)}`,
     cannotRead: (part, hint) =>
       hint === undefined
         ? `“${part}” cannot be read. Write an expression, such as x*y or sin(x)^2.`
@@ -187,9 +210,12 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     falseLabel: 'False',
     noOptions: 'The options for this question could not be loaded.',
     notAllSaved: 'Some answers could not be saved',
+    notYetSaved: 'Some answers are not saved yet',
     rejected: 'This answer could not be saved: it is too long or not in a form this question accepts.',
     unreadable: 'This answer is not saved: write a number such as 0.25, not a fraction or text.',
     unclearComma: 'This answer is not saved: the comma is unclear. Write 2.5 with a point for a decimal, and log(8, 2) with a space for a logarithm with base 2.',
+    emptyBox: (box) => `Saved when every box is filled. ${box} is empty.`,
+    halfTyped: 'Saved when the digits after the comma are there.',
     empty: 'The empty field is not saved.',
     earlierCounts: 'Your earlier saved answer counts until a new one is saved.',
     replaced: 'A newer answer was saved in another tab or on another device, and it is now shown here. Change it if you want to answer something else.',
@@ -289,9 +315,13 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     answerLabel: 'Ditt svar',
     unitLabel: 'Enhet (om det finns)',
     typing: { numeric: 'Ett decimaltal, till exempel 2,5 eller 2.5. Inga bråk.', symbolic: 'Skriv matematik så här: x^2, sqrt(2), pi, 1/2, 2*x' },
+    typingGrid: 'Ett tal eller uttryck i varje ruta, till exempel 1/2, -3 eller sqrt(2).',
+    box: (row, column) => `Rad ${row}, kolumn ${column}`,
+    otherSize: (text) => `Ditt tidigare svar passar inte i rutorna: ${text}`,
     readAs: (value) => `Läses som ${withComma(value)}`,
     readingLabel: 'Så läses formeln',
-    readFormula: (latex) => `Läses som $\\displaystyle ${latex.replace(/(\d)\.(?=\d)/g, '$1{,}')}$`,
+    formula: swedishFormula,
+    readFormula: (latex) => `Läses som ${swedishFormula(latex)}`,
     cannotRead: (part, hint) =>
       hint === undefined
         ? `”${part}” går inte att läsa. Skriv ett uttryck, till exempel x*y eller sin(x)^2.`
@@ -302,9 +332,12 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     falseLabel: 'Falskt',
     noOptions: 'Svarsalternativen kunde inte laddas.',
     notAllSaved: 'Vissa svar kunde inte sparas',
+    notYetSaved: 'Vissa svar är inte sparade än',
     rejected: 'Svaret kunde inte sparas: det är för långt eller i en form som frågan inte tar emot.',
     unreadable: 'Svaret är inte sparat: skriv ett tal, till exempel 0,25, inte ett bråk eller text.',
     unclearComma: 'Svaret är inte sparat: kommat är otydligt. Skriv 2.5 med punkt för ett decimaltal och log(8, 2) med mellanslag för en logaritm med basen 2.',
+    emptyBox: (box) => `Sparas när alla rutor är ifyllda. ${box} är tom.`,
+    halfTyped: 'Sparas när siffrorna efter kommat är på plats.',
     empty: 'Det tomma fältet är inte sparat.',
     earlierCounts: 'Ditt tidigare sparade svar räknas tills ett nytt har sparats.',
     replaced: 'Ett nyare svar sparades i en annan flik eller på en annan enhet och visas nu här. Ändra det om du vill svara något annat.',
@@ -369,8 +402,15 @@ export function examMessages(locale: Locale): ExamMessages {
   return MESSAGES[locale];
 }
 
-/** Why an answer cannot be sent as typed (`toAnswer`), in the words of an exam or an exercise. */
-export const unreadableText = (m: Pick<ExamMessages, 'unreadable' | 'unclearComma'>, type: string): string => (type === 'symbolic' ? m.unclearComma : m.unreadable);
+/** Why an answer cannot be sent as typed (`toAnswer`), in the words of an exam or an exercise. In a matrix it names the box. */
+export function unreadableText(m: Pick<ExamMessages, 'unreadable' | 'unclearComma' | 'emptyBox' | 'box'> & { halfTyped?: string }, q: AnswerShape, draft: Draft | undefined): string {
+  if (q.type !== 'symbolic') return m.unreadable;
+  const why = (notSavedReason(q, draft, false, false) === 'halfTyped' && m.halfTyped) || m.unclearComma;
+  const faulty = q.grid && faultyBox(draft?.text ?? '', q.grid);
+  if (!q.grid || !faulty) return why;
+  const name = boxName(m, faulty.index, q.grid);
+  return faulty.reason === 'unfinished' ? m.emptyBox(name) : `${name}. ${why}`;
+}
 
 /** What the student confirms before the exam is submitted. */
 export function confirmText(m: ExamMessages, question: Question, unanswered: number): string {

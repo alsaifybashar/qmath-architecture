@@ -280,7 +280,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     if (askAgain > 0 && check.shown?.attemptId && isGrading(check.shown.status)) follow(check.shown.attemptId);
   }, [askAgain]);
 
-  const unreadable = (d: Draft) => notSavedReason(exercise.type, d, false, false) === 'unreadable';
+  /** Why the answer cannot be checked yet. Nothing while nothing is typed. */
+  const faultIn = (d: Draft) => notSavedReason(exercise, d, false, false);
 
   function change(d: Draft) {
     asking?.ask.current();
@@ -290,7 +291,7 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
     typed.current = { ...d, draw, typedAt: Date.now() };
     setDraft(typed.current);
     keep.current(typed.current, false);
-    if (!unreadable(d)) setExplain(false);
+    if ([undefined, 'halfTyped'].includes(faultIn(d))) setExplain(false);
   }
 
   // "Check answer" has gone. A phone closes its keyboard, which would hide the result. Safari gives a pressed button no focus.
@@ -311,8 +312,8 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (check.busy) return;
-    const answer = toAnswer(exercise.type, draft);
-    if (answer === undefined) return setExplain(unreadable(draft));
+    const answer = toAnswer(exercise, draft);
+    if (answer === undefined) return setExplain(faultIn(draft) !== undefined);
     answered.current = true;
     const typedBefore = typed.current;
     setAgain(false);
@@ -423,17 +424,17 @@ export function ExerciseItem({ student, asking, exercise, n, locale, m, latest, 
         ) : null}
         {waiting ? null : <Hints hints={hints} opened={opened} newest={newest} onOpen={() => setOpened((n) => n + 1)} m={m} />}
         {waiting ? null : (
-        <form ref={form} onSubmit={(event) => void submit(event)} onBlur={() => setExplain(unreadable(draft))}>
+        <form ref={form} onSubmit={(event) => void submit(event)} onBlur={() => ['unreadable', 'halfTyped'].includes(faultIn(draft) ?? '') && setExplain(true)}>
           <AnswerInput
             q={{ ...exercise, questionId: exercise.exerciseId }}
             draft={draft}
             onChange={change}
             rejected={fieldRejected && !explain}
-            note={explain ? unreadableText(m, exercise.type) : undefined}
+            note={explain ? unreadableText({ ...m, box: e.box }, exercise, draft) : undefined}
             announceNote
             m={{ ...e, rejected: m.rejected }}
           />
-          <button type="submit" hidden={settled} aria-disabled={check.busy} disabled={!check.busy && (toAnswer(exercise.type, draft) === undefined && !unreadable(draft))}>
+          <button type="submit" hidden={settled} aria-disabled={check.busy} disabled={!check.busy && (toAnswer(exercise, draft) === undefined && !faultIn(draft))}>
             {m.check}
           </button>
         </form>
