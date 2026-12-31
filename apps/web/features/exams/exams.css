@@ -495,7 +495,28 @@
   width: 5.5rem;
   min-height: 3rem;
   padding-inline: var(--qm-space-2);
+  /* The box and its focus ring, when the browser scrolls to it. */
+  scroll-margin-inline: var(--qm-space-4);
   text-align: center;
+}
+
+/* Dashed, so that the colour is not alone. The words are below. */
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-answer .qm-exam-grid input[aria-invalid='true'] {
+  border: 2px dashed var(--qm-bad);
+}
+
+/* Where the maths buttons write, while the focus is on them. */
+.qm-exam-answer:has(.qm-maths-keys :focus-visible) .qm-exam-grid input[data-used] {
+  border-color: var(--qm-primary);
+  background: color-mix(in srgb, var(--qm-primary) 12%, var(--qm-bg));
+}
+
+/* On a phone the last box in view is cut, which shows that there are more. */
+@media (max-width: 39.99rem) {
+  :is(.qm-exam-questions, .qm-exercise) .qm-exam-answer .qm-exam-grid input {
+    width: 4rem;
+    padding-inline: var(--qm-space-1);
+  }
 }
 
 /* The room for a fraction or two lines of text is kept, so that the page does not jump at the first key. */

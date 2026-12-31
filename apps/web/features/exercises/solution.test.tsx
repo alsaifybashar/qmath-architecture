@@ -423,9 +423,16 @@ describe('an exercise with a grid', () => {
     await checkIt();
     expect(section().querySelector('[role=alert]')?.textContent).toContain('Row 2, column 1 is empty.');
     expect(section().querySelector('.qm-exercise-result')).toBeNull();
+    // The note and the mark stay while the student goes from the button to the box.
+    await act(async () => (button(m.check)?.focus(), boxes()[1]?.focus()));
+    expect(section().querySelector('[role=alert]')).not.toBeNull();
+    expect(boxes().map((b) => b.getAttribute('aria-invalid'))).toEqual(['false', 'true']);
     await unmount();
     await mount();
     expect(boxes().map((b) => b.value)).toEqual(['1', '']);
+    // Leaving a matrix that is not finished is no fault.
+    await act(async () => (boxes()[0]?.focus(), boxes()[0]?.blur()));
+    expect(section().querySelector('[role=alert]')).toBeNull();
 
     await fill(1, '2');
     await checkIt();

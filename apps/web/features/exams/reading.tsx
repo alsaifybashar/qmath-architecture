@@ -13,14 +13,22 @@ export const MATHS_FIELD = { type: 'text', autoComplete: 'off', autoCapitalize: 
 
 type ReadingMessages = Pick<ExamMessages, 'readFormula' | 'cannotRead'>;
 
+/** The part of a text that cannot be read, and what to write instead. Undefined while it is half-typed. */
+export function unreadablePart(text: string) {
+  const reading = readingOf(text);
+  if (reading === undefined || 'latex' in reading) return undefined;
+  const hint = hintFor(text);
+  return hint === 'halfTyped' ? undefined : { part: reading.unreadable, hint };
+}
+
 /** Drawn again only for another text: an exam renders at every key and every second. `box`: the name of the box it stands in. */
 export const Reading = memo(function Reading({ text, box, readFormula, cannotRead }: { text: string; box?: string } & ReadingMessages) {
   const reading = readingOf(text);
   if (reading === undefined) return null;
   const from = box === undefined ? '' : `${box}: `;
   if ('latex' in reading) return <Markdown text={from + readFormula(reading.latex)} inline />;
-  const hint = hintFor(text);
-  return hint === 'halfTyped' ? null : from + cannotRead(reading.unreadable, hint);
+  const unreadable = unreadablePart(text);
+  return unreadable ? from + cannotRead(unreadable.part, unreadable.hint) : null;
 });
 
 /** What a screen reader hears: the value when the student pauses, not at every key. */

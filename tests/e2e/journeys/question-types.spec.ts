@@ -102,12 +102,12 @@ test.describe('question types: exercises and a mixed exam', () => {
 const WORDS = {
   en: {
     vector: 'Write the vector', matrix: 'Write the transpose', box: (row: number, column: number) => `Row ${row}, column ${column}`, check: 'Check answer',
-    missing: 'Fill in every box. Row 3, column 1 is empty.', notSaved: 'This answer is not saved: fill in every box. Row 3, column 1 is empty.', typical: 'This vector points the other way.',
+    missing: 'Fill in every box. Row 3, column 1 is empty.', notSaved: 'Saved when every box is filled. Row 3, column 1 is empty.', notYet: 'Some answers are not saved yet', typical: 'This vector points the other way.',
     right: 'Correct · 1 / 1 points', solution: 'Solution', start: 'Start exam', saved: 'All answers saved', submit: 'Submit exam', score: 'Score: 1 of 2', solutions: 'Show solutions',
   },
   sv: {
     vector: 'Skriv vektorn', matrix: 'Skriv transponatet', box: (row: number, column: number) => `Rad ${row}, kolumn ${column}`, check: 'Kontrollera svaret',
-    missing: 'Fyll i alla rutor. Rad 3, kolumn 1 är tom.', notSaved: 'Svaret är inte sparat: fyll i alla rutor. Rad 3, kolumn 1 är tom.', typical: 'Den här vektorn pekar åt andra hållet.',
+    missing: 'Fyll i alla rutor. Rad 3, kolumn 1 är tom.', notSaved: 'Sparas när alla rutor är ifyllda. Rad 3, kolumn 1 är tom.', notYet: 'Vissa svar är inte sparade än', typical: 'Den här vektorn pekar åt andra hållet.',
     right: 'Rätt · 1 / 1 poäng', solution: 'Lösning', start: 'Starta provet', saved: 'Alla svar sparade', submit: 'Lämna in provet', score: 'Poäng: 1 av 2', solutions: 'Visa lösningar',
   },
 };
@@ -175,7 +175,13 @@ test.describe('vectors and matrices, box by box', () => {
       const vector = exercise(w.vector);
       const checkIt = async (question: Locator) => {
         if (touch) await question.getByRole('button', { name: w.check }).tap();
-        else await on.keyboard.press('Enter');
+        else {
+          // In every box but the last, Enter goes on to the next.
+          await boxes(question).nth((await boxes(question).count()) - 2).focus();
+          await on.keyboard.press('Enter');
+          await expect(boxes(question).last()).toBeFocused();
+          await on.keyboard.press('Enter');
+        }
       };
       await see(vector.getByRole('textbox', { name: w.box(3, 1), exact: true })).toBeVisible();
 
@@ -188,7 +194,6 @@ test.describe('vectors and matrices, box by box', () => {
       await on.reload();
       await expectBoxes(vector, ['-1', '-2', '1']);
 
-      await boxes(vector).last().focus();
       await checkIt(vector);
       await see(vector.getByText(w.typical)).toHaveCount(1);
       await expect(vector.getByRole('heading', { name: w.solution })).toHaveCount(0);
@@ -225,6 +230,11 @@ test.describe('vectors and matrices, box by box', () => {
 
       await fill(on, question(w.vector), ['-1', '-2'], touch);
       await see(question(w.vector)).toContainText(w.notSaved);
+      await see(on.getByText(w.notYet)).toBeVisible();
+      // In an exam Enter never asks to hand it in: the dialog would be accepted, and the exam closed.
+      await boxes(question(w.vector)).last().focus();
+      await on.keyboard.press('Enter');
+      await expect(boxes(question(w.vector)).last()).toBeFocused();
       await fill(on, question(w.vector), ['-1', '-2', '1'], touch);
       await fill(on, question(w.matrix), ['1/2', '2', '3', '4'], touch);
       if (touch) await noFaults(on);

@@ -1,11 +1,11 @@
 'use client';
 
-import { memo, useDeferredValue, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { memo, useDeferredValue, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { faultyBox, readingOf, type Draft } from './answers';
 import { boxesOf, boxName, emptyBoxes, joinBoxes, type Grid } from './grid';
 import { MathsKeys, stayInside } from './maths-keys';
 import type { ExamMessages } from './messages';
-import { MATHS_FIELD, Reading, usePaused } from './reading';
+import { MATHS_FIELD, Reading, unreadablePart, usePaused } from './reading';
 import { Markdown } from './stem';
 
 /** A matrix as LaTeX. A box without a formula stays open: □ while it is empty, … while its text is not read. */
@@ -21,20 +21,19 @@ export function matrixLatex(boxes: readonly string[], cols: number): string {
 type ReadingMessages = Pick<ExamMessages, 'readFormula' | 'cannotRead' | 'box'>;
 
 /** The whole matrix as the grader reads it, and below it each box that cannot be read. Drawn again only for another text. */
-const MatrixReading = memo(function MatrixReading({ text, rows, cols, box, readFormula, cannotRead }: { text: string } & Grid & ReadingMessages) {
+const MatrixReading = memo(function MatrixReading({ id, text, rows, cols, box, readFormula, cannotRead }: { id: string; text: string } & Grid & ReadingMessages) {
   const boxes = text === '' ? undefined : boxesOf(text, { rows, cols });
   if (boxes === undefined) return null;
   return (
     <>
       <Markdown text={readFormula(matrixLatex(boxes, cols))} />
-      {boxes.map((typed, i) => {
-        const reading = readingOf(typed);
-        return reading && 'unreadable' in reading ? (
-          <div key={i}>
+      {boxes.map((typed, i) =>
+        unreadablePart(typed) ? (
+          <div key={i} id={`${id}-${i}-why`}>
             <Reading text={typed} box={boxName({ box }, i, { cols })} readFormula={readFormula} cannotRead={cannotRead} />
           </div>
-        ) : null;
-      })}
+        ) : null,
+      )}
     </>
   );
 });
@@ -46,44 +45,64 @@ interface Props {
   onChange: (d: Draft) => void;
   rejected: boolean;
   note: string | undefined;
-  announceNote: boolean;
+  /** In an exam an empty box is no fault yet, and Enter does not hand the exam in. */
+  exam: boolean;
   m: ExamMessages;
 }
 
 /** The answer to a question with a `grid`: a box for each number of a vector or matrix, which together are one text. */
-export function GridInput({ id, grid, draft, onChange, rejected, note, announceNote, m }: Props) {
+export function GridInput({ id, grid, draft, onChange, rejected, note, exam, m }: Props) {
   const { rows, cols } = grid;
   const fitting = boxesOf(draft.text, grid);
   const boxes = fitting ?? emptyBoxes(grid);
   // The buttons write into the box used last.
   const [used, setUsed] = useState(0);
-  // Only the box that changed is read aloud: the whole matrix after each number would be too much.
-  const [changed, setChanged] = useState<number>();
   const shown = useDeferredValue(draft.text);
-  const paused = { text: usePaused(draft.text), box: usePaused(changed) };
-  const spoken = paused.box === undefined ? undefined : boxesOf(paused.text, grid)?.[paused.box];
-  const faulty = note === undefined ? undefined : faultyBox(draft.text, grid)?.index;
+  // What the student typed since the last pause. Read aloud then: the last box, and each that cannot be read. Never the whole matrix.
+  const [changed, setChanged] = useState<readonly { index: number; text: string }[]>([]);
+  const paused = usePaused(changed);
+  const spoken = paused.filter(({ index, text }, i) => boxes[index] === text && (i === paused.length - 1 || unreadablePart(text)));
+  const unreadable = useMemo(() => boxes.map((box) => unreadablePart(box) !== undefined), [draft.text, rows, cols]);
+  const fault = note === undefined ? undefined : faultyBox(draft.text, grid);
+  const waits = exam && !rejected && fault?.empty === true;
   const error = `${id}-error`;
 
   function type(index: number, text: string) {
-    setChanged(index);
+    setChanged([...(changed === paused ? [] : changed.filter((box) => box.index !== index)), { index, text }]);
     onChange({ ...draft, text: joinBoxes(boxes.map((box, i) => (i === index ? text : box)), grid) });
   }
 
-  /** From the edge of the text an arrow key goes to the next box. Inside the text it moves the cursor, as in any field. */
+  const field = (index: number) => document.getElementById(`${id}-${index}`) as HTMLInputElement | null;
+  const last = boxes.length - 1;
+
+  /**
+   * Enter goes to the next box, and in the last one of an exercise it checks the answer. From the edge of the text an arrow key goes
+   * to the box beside it. Inside the text it moves the cursor, as in any field.
+   */
   function move(e: KeyboardEvent<HTMLInputElement>, index: number) {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Enter') {
+      if (index === last && !exam) return;
+      e.preventDefault();
+      // A held Enter does not run through the boxes.
+      if (index === last || e.repeat) return;
+      // Selected, as after Tab.
+      field(index + 1)?.focus();
+      field(index + 1)?.select();
+      return;
+    }
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const { selectionStart: at, selectionEnd, value } = e.currentTarget;
     if (at !== selectionEnd) return;
-    const [first, last] = [at === 0, at === value.length];
+    const [atStart, atEnd] = [at === 0, at === value.length];
     const column = index % cols;
     const to = {
-      ArrowLeft: first && column > 0 ? index - 1 : undefined,
-      ArrowRight: last && column < cols - 1 ? index + 1 : undefined,
-      ArrowUp: first || last ? index - cols : undefined,
-      ArrowDown: first || last ? index + cols : undefined,
+      ArrowLeft: atStart && column > 0 ? index - 1 : undefined,
+      ArrowRight: atEnd && column < cols - 1 ? index + 1 : undefined,
+      ArrowUp: atStart || atEnd ? index - cols : undefined,
+      ArrowDown: atStart || atEnd ? index + cols : undefined,
     }[e.key];
-    const next = to === undefined ? null : (document.getElementById(`${id}-${to}`) as HTMLInputElement | null);
+    const next = to === undefined ? null : field(to);
     if (!next) return;
     e.preventDefault();
     next.focus();
@@ -106,15 +125,17 @@ export function GridInput({ id, grid, draft, onChange, rejected, note, announceN
             <div key={row}>
               {boxes.slice(row * cols, (row + 1) * cols).map((text, column) => {
                 const index = row * cols + column;
-                const invalid = rejected || index === faulty;
+                const noted = rejected || (index === fault?.index && !waits);
                 return (
                   <input
                     key={column}
                     id={`${id}-${index}`}
                     {...MATHS_FIELD}
                     aria-label={boxName(m, index, grid)}
-                    aria-invalid={invalid}
-                    aria-describedby={invalid ? error : undefined}
+                    enterKeyHint={index < last ? 'next' : undefined}
+                    data-used={index === used || undefined}
+                    aria-invalid={noted || unreadable[index]}
+                    aria-describedby={noted ? error : unreadable[index] ? `${id}-${index}-why` : undefined}
                     value={text}
                     onFocus={() => setUsed(index)}
                     onKeyDown={(e) => move(e, index)}
@@ -126,15 +147,19 @@ export function GridInput({ id, grid, draft, onChange, rejected, note, announceN
           ))}
         </div>
       </div>
-      <MathsKeys field={`${id}-${used}`} />
+      <MathsKeys field={`${id}-${used}`} box={boxName(m, used, grid)} />
       <div className="qm-exam-read" role="group" aria-label={m.readingLabel} style={{ '--qm-rows': rows } as CSSProperties}>
-        <MatrixReading text={shown} rows={rows} cols={cols} box={m.box} readFormula={m.readFormula} cannotRead={m.cannotRead} />
+        <MatrixReading id={id} text={shown} rows={rows} cols={cols} box={m.box} readFormula={m.readFormula} cannotRead={m.cannotRead} />
       </div>
       <span className="qm-exam-spoken" aria-live="polite">
-        {spoken === undefined || paused.box === undefined ? null : <Reading text={spoken} box={boxName(m, paused.box, grid)} readFormula={m.readFormula} cannotRead={m.cannotRead} />}
+        {spoken.map(({ index, text }) => (
+          <span key={index}>
+            <Reading text={text} box={boxName(m, index, grid)} readFormula={m.readFormula} cannotRead={m.cannotRead} />{' '}
+          </span>
+        ))}
       </span>
       {rejected || note !== undefined ? (
-        <span id={error} role={rejected || announceNote ? 'alert' : undefined} className="qm-exam-problem">
+        <span id={error} role={rejected || !exam ? 'alert' : undefined} className={waits ? 'qm-exam-help' : 'qm-exam-problem'}>
           {rejected ? m.rejected : null} {note}
         </span>
       ) : null}

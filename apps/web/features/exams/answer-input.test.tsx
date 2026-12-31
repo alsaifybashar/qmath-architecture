@@ -149,3 +149,46 @@ describe('the maths buttons in an exam', () => {
     Reflect.deleteProperty(document, 'execCommand');
   });
 });
+
+describe('a matrix in an exam', () => {
+  it('is not saved yet while a box is empty, without a word of failure, and is asked about at the submit', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    localStorage.clear();
+    vi.stubGlobal('fetch', async (url: string) =>
+      url.includes('/answers/')
+        ? new Response(null, { status: 204 })
+        : Response.json({ attemptId: 'A', status: 'ACTIVE', remainingSec: 600, questions: [{ questionId: 'Q', type: 'symbolic', stem: 'Stem', maxScore: 1, grid: { rows: 2, cols: 1 } }], answers: {} }),
+    );
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    const box = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(box);
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const type = async (i: number, text: string) => {
+      const field = box.querySelector(`#answer-Q-${i}`) as HTMLInputElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await wait(1_000);
+    };
+    const bar = () => box.querySelector('.qm-exam-bar [role=status]')?.textContent;
+    await act(async () => root.render(<ExamAttempt locale="en" attemptId="A" />));
+    await wait(0);
+    expect(bar()).toBe(m.saved);
+    await type(0, '1');
+    expect(bar()).toBe(m.notYetSaved);
+    expect(box.querySelector('.qm-exam-problem')).toBeNull();
+    expect(box.textContent).toContain('Saved when every box is filled. Row 2, column 1 is empty.');
+    await act(async () => box.querySelector<HTMLButtonElement>('button[type=submit]')?.click());
+    expect(ask).toHaveBeenCalledWith(m.confirmNotSaved);
+    await type(1, '1,2,3');
+    expect(bar()).toBe(m.notAllSaved);
+    expect(box.querySelector('.qm-exam-problem')).not.toBeNull();
+    await type(1, '2');
+    expect(bar()).toBe(m.saved);
+    await act(async () => root.unmount());
+    box.remove();
+  });
+});

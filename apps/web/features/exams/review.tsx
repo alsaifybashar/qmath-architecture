@@ -63,7 +63,7 @@ function Mark({ score, maxScore }: { score: number | undefined; maxScore: number
 }
 
 /** The text of an AI goes with its steps, which can give the solution away. */
-const hasSteps = (item: ExamResultItem) => (item.steps?.length ?? 0) > 0;
+const hasSteps = (item: ExamResultItem) => item.steps !== undefined;
 
 /** The outcome, and what went wrong when the author has a text for that error (ADR-0064). */
 export function Grade({ item, m }: { item: ExamResultItem; m: ExamMessages }) {

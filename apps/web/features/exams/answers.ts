@@ -48,11 +48,13 @@ export function readingOf(text: string): Reading {
   return answer === undefined ? undefined : readTyped(answer);
 }
 
-/** The first box that keeps a matrix from being an answer. */
+/** The box that keeps a matrix from being an answer: the first with a text that is not sent, else the first empty one. */
 export function faultyBox(text: string, grid: Grid): { index: number; empty: boolean } | undefined {
   const boxes = boxesOf(text, grid) ?? emptyBoxes(grid);
-  const index = boxes.findIndex((box) => formulaAnswer(box) === undefined);
-  return index < 0 ? undefined : { index, empty: boxes[index]?.trim() === '' };
+  const unclear = boxes.findIndex((box) => box.trim() !== '' && formulaAnswer(box) === undefined);
+  if (unclear >= 0) return { index: unclear, empty: false };
+  const index = boxes.findIndex((box) => box.trim() === '');
+  return index < 0 ? undefined : { index, empty: true };
 }
 
 /** What decides how an answer is written. */
@@ -90,10 +92,11 @@ export function toAnswer({ type, grid }: AnswerShape, draft: Draft | undefined):
 /**
  * Why what the student sees is not what will be graded, or undefined when it is (or is on its way to the server). An
  * empty field counts only when the server holds an earlier answer, which stays there: the API cannot clear an answer.
+ * `unfinished`: a matrix that only waits for its empty boxes.
  */
-export function notSavedReason(q: AnswerShape, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'empty' | undefined {
+export function notSavedReason(q: AnswerShape, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'unfinished' | 'empty' | undefined {
   if (toAnswer(q, draft) !== undefined) return rejected ? 'rejected' : undefined;
-  if (draft?.text.trim() || draft?.unit?.trim()) return 'unreadable';
+  if (draft?.text.trim() || draft?.unit?.trim()) return q.type === 'symbolic' && q.grid && faultyBox(draft.text, q.grid)?.empty ? 'unfinished' : 'unreadable';
   return saved ? 'empty' : undefined;
 }
 

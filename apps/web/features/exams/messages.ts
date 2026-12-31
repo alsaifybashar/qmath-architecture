@@ -86,6 +86,8 @@ export interface ExamMessages {
   /** The draft gave way to a newer saved answer. */
   replaced: string;
   notAllSaved: string;
+  /** Instead of `notAllSaved` when nothing is wrong: a matrix still has an empty box. */
+  notYetSaved: string;
   signedOut: string;
   saved: string;
   saving: string;
@@ -206,10 +208,11 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     falseLabel: 'False',
     noOptions: 'The options for this question could not be loaded.',
     notAllSaved: 'Some answers could not be saved',
+    notYetSaved: 'Some answers are not saved yet',
     rejected: 'This answer could not be saved: it is too long or not in a form this question accepts.',
     unreadable: 'This answer is not saved: write a number such as 0.25, not a fraction or text.',
     unclearComma: 'This answer is not saved: the comma is unclear. Write 2.5 with a point for a decimal, and log(8, 2) with a space for a logarithm with base 2.',
-    emptyBox: (box) => `This answer is not saved: fill in every box. ${box} is empty.`,
+    emptyBox: (box) => `Saved when every box is filled. ${box} is empty.`,
     empty: 'The empty field is not saved.',
     earlierCounts: 'Your earlier saved answer counts until a new one is saved.',
     replaced: 'A newer answer was saved in another tab or on another device, and it is now shown here. Change it if you want to answer something else.',
@@ -326,10 +329,11 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     falseLabel: 'Falskt',
     noOptions: 'Svarsalternativen kunde inte laddas.',
     notAllSaved: 'Vissa svar kunde inte sparas',
+    notYetSaved: 'Vissa svar är inte sparade än',
     rejected: 'Svaret kunde inte sparas: det är för långt eller i en form som frågan inte tar emot.',
     unreadable: 'Svaret är inte sparat: skriv ett tal, till exempel 0,25, inte ett bråk eller text.',
     unclearComma: 'Svaret är inte sparat: kommat är otydligt. Skriv 2.5 med punkt för ett decimaltal och log(8, 2) med mellanslag för en logaritm med basen 2.',
-    emptyBox: (box) => `Svaret är inte sparat: fyll i alla rutor. ${box} är tom.`,
+    emptyBox: (box) => `Sparas när alla rutor är ifyllda. ${box} är tom.`,
     empty: 'Det tomma fältet är inte sparat.',
     earlierCounts: 'Ditt tidigare sparade svar räknas tills ett nytt har sparats.',
     replaced: 'Ett nyare svar sparades i en annan flik eller på en annan enhet och visas nu här. Ändra det om du vill svara något annat.',
@@ -394,7 +398,7 @@ export function examMessages(locale: Locale): ExamMessages {
   return MESSAGES[locale];
 }
 
-/** Why an answer cannot be sent as typed (`toAnswer`), in the words of an exam or an exercise. In a matrix it names the first box. */
+/** Why an answer cannot be sent as typed (`toAnswer`), in the words of an exam or an exercise. In a matrix it names the box. */
 export function unreadableText(m: Pick<ExamMessages, 'unreadable' | 'unclearComma' | 'emptyBox' | 'box'>, { type, grid }: AnswerShape, draft: Draft | undefined): string {
   if (type !== 'symbolic') return m.unreadable;
   const faulty = grid && faultyBox(draft?.text ?? '', grid);

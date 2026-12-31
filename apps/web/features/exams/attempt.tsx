@@ -41,7 +41,7 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
       </fieldset>
     );
   }
-  if (q.type === 'symbolic' && q.grid) return <GridInput {...{ id, draft, onChange, rejected, note, announceNote, m }} grid={q.grid} />;
+  if (q.type === 'symbolic' && q.grid) return <GridInput {...{ id, draft, onChange, rejected, note, m }} exam={!announceNote} grid={q.grid} />;
   const typing = q.type === 'numeric' || q.type === 'symbolic' ? m.typing[q.type] : undefined;
   // "1,000" is 1 here and "1 000" is 1000, so neither is read in silence.
   const read = q.type === 'numeric' && /[,\s]/.test(draft.text.trim()) ? toAnswer(q, { text: draft.text }) : undefined;
@@ -214,9 +214,11 @@ export function ExamAttempt({ locale, attemptId }: { locale: Locale; attemptId: 
     const reason = session.reasonFor(questionId);
     if (reason === undefined) return undefined;
     // The rejected text itself comes from AnswerInput.
-    return [reason === 'rejected' ? '' : reason === 'unreadable' ? unreadableText(m, q, drafts[questionId]) : m.empty, onServer.has(questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
+    return [reason === 'rejected' ? '' : reason !== 'empty' ? unreadableText(m, q, drafts[questionId]) : m.empty, onServer.has(questionId) ? m.earlierCounts : ''].join(' ').trim() || undefined;
   };
-  const status = { saving: m.saving, unsaved: m.unsaved, signedOut: m.signedOut, saved: session.notSaved().length > 0 ? m.notAllSaved : m.saved }[sync];
+  const reasons = new Set(session.notSaved().map(session.reasonFor));
+  const savedText = reasons.size === 0 ? m.saved : reasons.size === 1 && reasons.has('unfinished') ? m.notYetSaved : m.notAllSaved;
+  const status = { saving: m.saving, unsaved: m.unsaved, signedOut: m.signedOut, saved: savedText }[sync];
   const unconfirmed = session.unconfirmed();
   const states = questions.map((q) => session.stateOf(q.questionId));
   const answered = states.filter((s) => s === 'answered').length;
