@@ -11,8 +11,5 @@
   "features/lessons/lessons.css": {
     "hex": 1,
     "off-scale": 2
-  },
-  "features/notes/notes.css": {
-    "off-scale": 1
   }
 }

@@ -4,6 +4,8 @@ import type { Problem } from './api';
 export interface TutorMessages {
   heading: string;
   noContext: string;
+  conversation: string;
+  empty: string;
   questionLabel: string;
   questionHint: string;
   ask: string;
@@ -30,6 +32,8 @@ const MESSAGES: Record<Locale, TutorMessages> = {
   en: {
     heading: 'Tutor',
     noContext: 'Open the tutor from a lesson or an exercise to ask about it.',
+    conversation: 'Conversation',
+    empty: 'Your questions and the answers show up here.',
     questionLabel: 'Your question',
     questionHint: 'Enter sends, Shift+Enter adds a new line.',
     ask: 'Ask',
@@ -54,6 +58,8 @@ const MESSAGES: Record<Locale, TutorMessages> = {
   sv: {
     heading: 'Handledare',
     noContext: 'Öppna handledaren från en lektion eller en övning för att fråga om den.',
+    conversation: 'Konversation',
+    empty: 'Dina frågor och svaren visas här.',
     questionLabel: 'Din fråga',
     questionHint: 'Enter skickar, Skift+Enter ger en ny rad.',
     ask: 'Fråga',
