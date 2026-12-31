@@ -36,6 +36,13 @@ math-field::part(virtual-keyboard-toggle) {
   color: var(--qm-link);
 }
 
+/* Its hidden tooltip is 200 px wide and scrolls a narrow page sideways. The button keeps its aria-label. */
+@media (max-width: 39.99rem) {
+  math-field::part(virtual-keyboard-toggle)::after {
+    display: none;
+  }
+}
+
 .qm-exercise .qm-exam-answer > math-field {
   min-height: 4rem;
 }

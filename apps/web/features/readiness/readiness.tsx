@@ -128,10 +128,12 @@ export function ReadinessCard({ locale, catalog, exam, learner, now, saving, hea
           </p>
         </>
       ) : (
-        <>
-          <Countdown exam={exam} now={now} locale={locale} m={m} />
-          {catalog.state === 'loading' ? <p>{m.loading}</p> : <Course {...{ locale, exam, learner, saving, onChoose, lessonsOf, onNoExercise, m }} courses={catalog.state === 'ok' ? catalog.data.courses : []} />}
-        </>
+        <div className="qm-columns">
+          <div>
+            <Countdown exam={exam} now={now} locale={locale} m={m} />
+          </div>
+          <div>{catalog.state === 'loading' ? <p>{m.loading}</p> : <Course {...{ locale, exam, learner, saving, onChoose, lessonsOf, onNoExercise, m }} courses={catalog.state === 'ok' ? catalog.data.courses : []} />}</div>
+        </div>
       )}
     </section>
   );

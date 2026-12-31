@@ -45,15 +45,21 @@
   color: var(--qm-muted);
 }
 
-/* No wider than a line of text, so that the word stays near its topic. */
+/* The whole row. From 60rem the countdown and the topics stand side by side, so that the word stays near its topic. */
 .qm-ready {
   box-sizing: border-box;
-  max-width: 48rem;
   min-height: 18rem;
   margin-bottom: var(--qm-space-6);
 }
 
-.qm-ready > p {
+/* Side by side, the two parts need less height. */
+@media (min-width: 60rem) {
+  .qm-ready {
+    min-height: 15rem;
+  }
+}
+
+.qm-ready p {
   margin-block: var(--qm-space-1);
 }
 
@@ -61,13 +67,17 @@
   font-size: 2.25rem;
 }
 
-.qm-ready > p > a {
+.qm-ready p > a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
 }
 
-.qm-ready > .qm-dash-topics {
+.qm-ready .qm-columns {
+  gap: var(--qm-space-1) var(--qm-space-6);
+}
+
+.qm-ready .qm-dash-topics {
   margin-block: var(--qm-space-1);
 }
 
@@ -105,6 +115,8 @@
   gap: 0 var(--qm-space-6);
 }
 
+/* Its select would else make it wider than a narrow phone. */
 .qm-ready-folds details[open] {
   flex-basis: 100%;
+  min-width: 0;
 }

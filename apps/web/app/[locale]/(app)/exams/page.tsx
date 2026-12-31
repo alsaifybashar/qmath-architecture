@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { ModuleGate } from '../../../../components/shell/module-gate';
 import { pageMetadata } from '../../../../components/shell/page-metadata';
+import { PageTop } from '../../../../components/shell/page-top';
 import { shellMessages } from '../../../../components/shell/messages';
 import { examMessages } from '../../../../features/exams/messages';
 import { ExamTemplates } from '../../../../features/exams/templates';
@@ -17,7 +18,7 @@ export default async function ExamsPage({ params }: { params: Promise<{ locale: 
   const { maintenanceHeading, maintenanceBody } = shellMessages(locale);
   return (
     <>
-      <h1>{examMessages(locale).heading}</h1>
+      <PageTop heading={examMessages(locale).heading} />
       {/* Filled by the exams below while an attempt runs. */}
       <div id="qm-exam-running" />
       {/* Neither needs exams, so both stay while it is in maintenance. */}

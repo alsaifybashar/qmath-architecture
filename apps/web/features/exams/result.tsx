@@ -222,11 +222,6 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
     };
   }, [attemptId, run]);
 
-  const back = (
-    <p className="qm-exam-back">
-      <a href={`/${locale}/exams`}>{m.backToExams}</a>
-    </p>
-  );
   // One region from the first load on, so that a screen reader hears the score when it comes.
   if (result === undefined) return <div className="qm-exam-result"><div key="outcome" aria-live="polite">{m.loading}</div></div>;
   if (!result.ok && result.problem.status === 401) return <SignInPrompt locale={locale} page />;
@@ -234,7 +229,6 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
     const notSubmitted = result.problem.status === 409;
     return (
       <div className="qm-exam-result">
-        {back}
         <StateScreen role="alert" pose={notSubmitted ? 'idle' : 'sad'} text={notSubmitted ? m.notSubmitted : problemText(m, locale, result.problem)}>
           {notSubmitted ? <a className="qm-button" href={`/${locale}/exams/${encodeURIComponent(attemptId)}`}>{m.backToExam}</a> : null}
           {gaveUp ? (
@@ -253,7 +247,6 @@ export function ExamResultView({ locale, attemptId }: { locale: Locale; attemptI
   const grading = r.gradingStatus !== 'COMPLETE';
   return (
     <div className="qm-exam-result">
-      {back}
       {r.mode === 'adaptive' ? (
         <div className="qm-exam-practice-note">
           <h2>{m.practiceResultHeading}</h2>
