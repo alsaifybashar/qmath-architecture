@@ -61,7 +61,7 @@ tasks:
       - packages/contracts/**
       - supabase/migrations/20270106010000_content_book_marks.sql
       - supabase/tests/content/**
-      - "apps/web/app/api/content/[[...path]]/**"
+      - apps/web/app/api/content/v1/**
       - docs/architecture/contracts/api.md
       - docs/architecture/contracts/events.md
       - docs/architecture/README.md
@@ -190,6 +190,7 @@ tasks:
     depends_on: [LIB-01, LIB-02, LIB-04]
     owns_paths:
       - apps/web/features/library/figures/**
+      - apps/web/features/library/extras.tsx
       - apps/web/public/content/books/austin-linear-algebra/**/interactive.json
     inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/prototype.html, packages/render/src/widgets/registry.ts]
     srs: [FR-LRN-02]
