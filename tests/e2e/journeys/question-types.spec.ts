@@ -565,6 +565,10 @@ test.describe('the visual editor, as a choice beside the text field', () => {
       await on.reload();
       await question.getByRole('button', { name: w.open }).tap();
       await expect(editor(question)).toBeFocused();
+      // The draft of the test or the round before is still there. A longer formula and its note need more room.
+      await on.keyboard.press('ControlOrMeta+A');
+      await on.keyboard.press('Backspace');
+      await expect(editor(question)).toHaveJSProperty('value', '');
       await build(on, question, true);
       await expectClear(on, editor(question));
       if (check) await expectClear(on, question.getByRole('button', { name: w.check }));
