@@ -2436,14 +2436,15 @@ tasks:
     description: >
       Waits for LRN-75, so that the columns are measured with the visual editor in them. All three pages still write a plain `h1`: they get `PageTop`, and the `h1` stays a direct child of `#qm-content`, because practice.css centres it there.
       Mistakes: no back link, it is a page of its own. The exercises of a topic stand in two columns from 80rem, where each column still has room for a grid of 5 by 5 boxes or the visual editor; below that one column. An exercise without a neighbour takes the whole row. One that opens its solution does not stretch the one beside it, Tab goes through one exercise after the other, and "Show older mistakes" puts the focus on the first new one as today.
-      Practice and review stay 40rem wide and centred on purpose: one question at a time. The back link leads from practice to its course and from the review to the island, and stands in line with that column. By the rule in design/README.md no second link back stays further down, so "To the course" under a finished set goes; the ways on from an empty or failed set stay, also the one to the course list for a course that is no longer listed.
-      "New exercises" borrows `.qm-link-button` from the consent notice while a set is open: it becomes `.qm-button-quiet`, and stays the filled button when the set is finished. The link at the top takes about 3.5rem: measure at 390 by 844 px before and after, and where "Check answer" was on the first screen it stays there; make the space elsewhere on the page.
+      Practice and review stay 40rem wide and centred on purpose: one question at a time. The back link leads from practice to its course and from the review to the island, and stands in line with that column. By the rule in design/README.md no second link back stays further down, so `toCourse` ("Go to the lessons") under a finished set goes; the ways on from an empty or failed set stay, also the one to the course list for a course that is no longer listed.
+      The review is reached from the island since LRN-69, but its button after the last question and on "nothing due" still leads to the dashboard (`toDashboard`). It stays, as the next step of a finished review, and leads to the island, with words that say so.
+      `newSet` ("New set", "Nya övningar") borrows `.qm-link-button` from the consent notice while a set is open: it becomes `.qm-button-quiet`, and stays the filled button when the set is finished. The link at the top takes about 3.5rem: measure at 390 by 844 px before and after, and where "Check answer" was on the first screen it stays there; make the space elsewhere on the page.
       Change nothing in features/exercises: when a style there stands in the way, say so in the PR. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, for the review.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
       - pnpm turbo run lint typecheck --filter=@qmath/e2e
       - pnpm --filter @qmath/web design:check
-    done_when: "At 1440 px a student sees two mistakes side by side and answers each by keyboard in reading order, at 390 px one below the other without sideways scroll, practice and review lead back with one link at the top and do not push the check button off the first screen of a phone, and unit tests and the review journey cover it."
+    done_when: "At 1440 px a student sees two mistakes side by side and answers each by keyboard in reading order, at 390 px one below the other without sideways scroll, practice leads back to its course and the review to the island from the top, a finished review leads to the island too, neither pushes the check button off the first screen of a phone, and unit tests and the review journey cover it."
     deploys_dev: true
 
   - id: LRN-82
@@ -2463,14 +2464,15 @@ tasks:
     adrs: [ADR-0060, ADR-0063]
     description: >
       `/exams`: `PageTop` without a back link, and readiness, running exams, the list and "Your exams" as cards with 1.5rem between them and no empty right half at any number of exams. "Start exam" keeps its place while the page loads and stays the only filled button: tests/e2e/journeys/first-screen.spec.ts checks both and is not changed.
-      The result has the back link at the top through `PageTop`, in place of `.qm-exam-back` at the bottom, also when the result cannot be shown; it stays out of the print. The region that reads the score aloud stays the same element from the first load on. A running exam gets no back link, and its questions and the result stay narrow and centred on purpose. Do not change saving, the clock, the submit or the print.
-      The axe run already has the dashboard, lesson, exercise, practice, exam, planner, island and account pages. Add `/island/progress`, `/mistakes`, `/notes`, `/inbox`, `/practice/review` and `/courses`, with made-up data where a new student has none, in both themes. A fault on a page outside the owned paths is reported in the PR with its rule and element, and that page is left out of the run with a note, never the rule switched off.
+      The page ends with `WorkLinks` from features/practice, which stays as it is.
+      The result has its back link at the top already, but under the `h1` and centred (`.qm-exam-back` in result.tsx). It moves above the `h1` through `PageTop`, for the result and for the page that says why there is none, and `.qm-exam-back` goes. The print stays as it is, the link included. The region that reads the score aloud stays the same element from the first load on. A running exam gets no back link, and its questions and the result stay narrow and centred on purpose. Do not change saving, the clock or the submit.
+      The axe run already has the dashboard, lesson, exercise, practice, exam, planner, island and account pages. Add six: `/island/progress`, `/mistakes`, `/notes`, `/inbox`, `/practice/review` and `/courses`, with made-up data where a new student has none, in both themes. A fault on a page outside the owned paths goes into the list `KNOWN` of the spec with its reason, and into the PR with its rule and element; no page is left out and no rule is switched off.
       Screenshots at 390, 1024, 1440 and 1920 px, light and dark, for the review.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
       - pnpm turbo run lint typecheck --filter=@qmath/e2e
       - pnpm --filter @qmath/web design:check
-    done_when: "The exam list has the shared look with one and with many exams, a result leads back from the top and prints as before, an exam in progress works as before, the first-screen journey passes unchanged, and axe finds no serious fault on the pages in the run."
+    done_when: "The exam list has the shared look with one and with many exams, a result leads back from above its h1 and prints as before, an exam in progress works as before, the first-screen journey passes unchanged, and the axe run covers `/island/progress`, `/mistakes`, `/notes`, `/inbox`, `/practice/review` and `/courses`, with every fault it finds fixed or in `KNOWN` with a reason."
     deploys_dev: true
 
   - id: LRN-92
@@ -2486,29 +2488,31 @@ tasks:
       - "apps/web/app/[locale]/(app)/courses/**"
       - apps/web/design/README.md
       - apps/web/design/tokens.css
+      - apps/web/design/check-baseline.json
       - tests/e2e/journeys/lesson-progress.spec.ts
     inputs: [apps/web/design/README.md, apps/web/components/shell/page-top.tsx, docs/architecture/adr/ADR-0060-student-app-design-v2.md, apps/web/features/lessons/views.tsx, apps/web/features/lessons/lessons.css, apps/web/features/formulas/views.tsx, apps/web/features/notes/note.tsx, apps/web/features/notes/notes.css, tests/e2e/smoke/prod.spec.ts]
     srs: [FR-LRN-01]
     adrs: [ADR-0060]
     description: >
-      Do not start before the owner or the driver has confirmed that the other session's work on the courses and lesson pages is on `main`: it was not committed on 2026-12-30. Without that, stop and ask.
-      One top: the back links of the course, lesson and formula pages are `.qm-back` written by hand, in grey. They become `PageTop`, violet and bold as on the other pages, also while the page loads and when nothing is found. The two links to the notes, on the course list and under a lesson's note, borrow `.qm-back`: they become ordinary links. Then the copy of `.qm-back` in lessons.css goes, and with it the double class in tokens.css and the sentence about lesson and formula pages in design/README.md.
+      Waits for another session: on 2026-12-31 features/lessons/views.tsx and the pages of the courses had uncommitted work of it. Do not start before the owner or the driver has confirmed that this work is on `main`. Without that, stop and ask.
+      One top: the back links of the course, lesson and formula pages are `.qm-back` written by hand, in grey. They become `PageTop`, violet and bold as on the other pages, also while the page loads and when nothing is found. The links to the notes borrow `.qm-back` in three places, on the course list, on the course page (both `NotesLink`) and under a lesson's note: they become ordinary links. Then the copy of `.qm-back` in lessons.css goes, and with it the double class in tokens.css and the sentence about lesson and formula pages in design/README.md.
       In a lesson and on the formula sheet the top stands inside `<article>`, with the words "Back to" and "Tillbaka": the smoke test after a production release looks for the lesson's link and `h1` there (tests/e2e/smoke/prod.spec.ts, "a free lesson renders from its static bundle"). Write this exception to "direct child of `#qm-content`" into design/README.md. The print of the formula sheet leaves the link out as today.
-      Lesson: the card has no empty right side on a wide screen, while its text stays at 70 characters: widgets, tables, long formulas and exercises may use the whole card, and the text stands in line with them. The list of the course stays beside it. Courses and course get the shared cards, gaps and quiet button where they differ.
+      Courses and course get the shared cards, gaps and quiet button where they differ. When a colour or a step off the grid goes from lessons.css or formulas.css, lower its number in design/check-baseline.json, never raise one.
+      Not in this task: how wide the text and the blocks of a lesson are. That changes the look of the page students use most, so the owner chooses from a mockup first.
       Two known faults with 200 % text: at 390 px the button "Next: ..." at the end of a lesson does not wrap and the page scrolls 175 px sideways; at 320 px the word on the bookmark button (features/notes) leaves the button by 45 px. Both wrap inside their button, with the longest word broken when it must be.
       A lesson must still render with every backend down, and nothing may move while the student reads. Screenshots at 390, 1024, 1440 and 1920 px, light and dark, for the review.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
       - pnpm turbo run lint typecheck --filter=@qmath/e2e
       - pnpm --filter @qmath/web design:check
-    done_when: "Course, lesson and formula pages have the shared top and no page writes `.qm-back` itself; a lesson at 1440 and 1920 px has no empty half and no line of text over 70 characters; with 200 % text it does not scroll sideways at 390 and 320 px and every word stays inside its button; it renders with every API blocked, its back link and h1 are inside the article as the production smoke test expects, and the unit tests and the lesson journey pass."
+    done_when: "Course, lesson and formula pages have the shared top and no page writes `.qm-back` itself; with 200 % text a lesson does not scroll sideways at 390 and 320 px and every word stays inside its button; it renders with every API blocked, its back link and h1 are inside the article as the production smoke test expects, and the unit tests and the lesson journey pass."
     deploys_dev: true
 
   - id: LRN-93
     title: "Account and legal pages in the shared look"
     wave: 17
     role: frontend
-    depends_on: [LRN-82, LRN-83]
+    depends_on: [LRN-83]
     owns_paths:
       - apps/web/features/account/**
       - apps/web/features/legal/**
@@ -2517,7 +2521,7 @@ tasks:
     srs: [FR-LRN-01, PRV-05]
     adrs: [ADR-0060]
     description: >
-      Do not start before the owner or the driver has confirmed that the other session's work on the account and legal pages is on `main`: it was not committed on 2026-12-30. Without that, stop and ask.
+      Waits for another session: on 2026-12-31 features/account, features/consent, features/legal/documents.ts and the pages for the account and for signing up had uncommitted work of it. Do not start before the owner or the driver has confirmed that this work is on `main`. Without that, stop and ask.
       Account: `PageTop` without a back link, above the wrapper `.qm-account` and not inside it. The settings are `.qm-panel` in a wrapping row today; they become `.qm-card` in `.qm-columns`, with 1.5rem between them, and a setting without a neighbour takes the whole row. The button for deleting the account does not come closer to a harmless one. The link `/account#password` from the password mail still lands on its form. The pages for signing in and up share account.css and keep their look.
       Legal pages: layout only, not one word of the text. They already have the panel and lines of about 70 characters, and they are public and keep their width. When nothing differs from design/README.md, change nothing and say so in the PR.
       Screenshots at 390, 1024, 1440 and 1920 px, light and dark, for the review.
@@ -2529,7 +2533,7 @@ tasks:
 
   - id: LRN-95
     title: "Before billing: the subscription page names an overdue payment"
-    wave: 15
+    wave: 17
     role: frontend
     depends_on: [LRN-80]
     owns_paths:
@@ -2539,34 +2543,35 @@ tasks:
     srs: [PRV-06]
     adrs: [ADR-0060]
     description: >
-      Needed before billing is switched on, not for the free launch. Billing stays off: change no flag, no route and nothing in the billing module.
+      Needed before billing is switched on, not for the free launch: page tasks that are ready go first. Billing stays off: change no flag, no route and nothing in the billing module.
       Overdue: with the status `past_due` the page says "Renews on" and a date, as if all were well. It says instead that the last payment did not go through and that the card can be changed on Stripe's page, with "Manage subscription" as the one filled button. The date with "Renews on" goes in this state; "Ends on" stays for a subscription that is cancelled. Name no day on which Premium ends and make no promise that it stays: the page does not know. Calm words, no blame, not red alone.
-      Portal: `POST /v1/portal-session` answers 404 when there is no Stripe customer for the student. With a running subscription the page then offers the plans; with an ended one it says "That did not work. Try again.", which cannot help. It says that there is nothing to manage and that a new subscription starts under "See plans", which is on the card already, so no second link. The test "shows the plans only once for an ended subscription" expects the old words and changes with them.
+      Portal: `POST /v1/portal-session` answers 404 when there is no Stripe customer for the student. With a running subscription the page then shows the link "See plans", and that stays: a complimentary grant is such a subscription (`active`, with `complimentaryUntil`), has no Stripe customer, and its card has no other way to the plans.
+      Only the words for an ended subscription change. "That did not work. Try again." cannot help there: the page says that there is nothing to manage and that a new subscription starts under "See plans", which is on the card already, so no second link. The test "shows the plans only once for an ended subscription" expects the old words and changes with them.
       English and Swedish. Show the state for each status with made-up answers in the unit tests; Stripe is not called.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
       - pnpm --filter @qmath/web design:check
-    done_when: "With an overdue payment the subscription page says so in both languages, shows no renewal date and leads to Stripe with one button; a cancelled one still shows its end; a 404 of the portal gets words that fit a running and an ended subscription; unit tests cover each, and billing is still off."
+    done_when: "With an overdue payment the subscription page says so in both languages, shows no renewal date and leads to Stripe with one button; a cancelled one still shows its end; a 404 of the portal still gives a running subscription the link to the plans and gives an ended one words that fit; unit tests cover each, with a complimentary grant as a case of its own, and billing is still off."
     deploys_dev: true
 
   - id: LRN-96
-    title: "Before the tutor: form and errors stay in sight on a phone"
-    wave: 15
+    title: "Before the tutor: an error after a long answer comes into view"
+    wave: 17
     role: frontend
     depends_on: [LRN-79]
     owns_paths:
       - apps/web/features/tutor/**
       - "apps/web/app/[locale]/(app)/tutor/**"
-    inputs: [apps/web/design/README.md, apps/web/features/tutor/views.tsx, apps/web/features/tutor/tutor.css, apps/web/features/exercises/exercises.css, apps/web/components/shell/shell.css]
+    inputs: [apps/web/design/README.md, apps/web/features/tutor/views.tsx, apps/web/features/tutor/tutor.css, apps/web/features/island/focus/focus.css, apps/web/components/shell/shell.css]
     srs: [FR-AI-01]
     adrs: [ADR-0060]
     description: >
-      Needed before the tutor is switched on, not for the free launch. The tutor stays off: change no flag, no route, no prompt and no limit.
-      Form: at 390 px it can stand half behind the tab bar after a long answer. Below 72rem, where the tab bar is, the page needs `scroll-padding-bottom` as exercises.css has it for an exercise: in tutor.css, for pages with the tutor, and not while the consent notice or the focus clock is open, because they leave more room of their own.
+      Needed before the tutor is switched on, not for the free launch: page tasks that are ready go first. The tutor stays off: change no flag, no route, no prompt and no limit.
+      Form, only when there is a good fix: at 390 px it can stand half behind the tab bar after a long answer, with 54 of its 92 px in sight and "Ask" hidden, until the student types. `scroll-padding-bottom` is not missing: features/island/focus/focus.css sets it on every signed-in page. The likely cause is the tutor's own jump to the new question (`scrollIntoView` in views.tsx): it leaves the page where the form ends up there, and nothing scrolls it afterwards. Measure that first. When no fix works without moving the page under a student who reads, leave the form as it is and say so in the PR with the numbers.
       Errors: the message stands above the form, below the conversation. When a long answer breaks off, or the limit is reached, the student reads the answer and does not see it. Bring the message into view when it comes, but not when the student has scrolled since the question: the page already knows this for a new question (`shown` in views.tsx). It never takes the focus, and it is read aloud once as today. The question that is given back for another try stays in the field.
-      Try it in Chromium at 390 by 844 px with a made-up answer that arrives in pieces: long, broken off, and over the limit; light and dark, both languages, 200 % text. A browser without a real on-screen keyboard cannot show what the keyboard covers: write in the PR that the owner tries this on a phone before the tutor is switched on. The merge does not wait for it.
+      Try both in Chromium at 390 by 844 px with a made-up answer that arrives in pieces: long, broken off, and over the limit; light and dark, both languages, 200 % text. A browser without a real on-screen keyboard cannot show what the keyboard covers: write in the PR that the owner tries this on a phone before the tutor is switched on. The merge does not wait for it.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
       - pnpm --filter @qmath/web design:check
-    done_when: "At 390 px the whole form can be reached above the tab bar after a long answer, also by Tab, an error after a long answer comes into view unless the student has scrolled, unit tests cover the error with and without scrolling, the PR names the owner's test with a real keyboard, and the tutor is still off."
+    done_when: "At 390 px an error after a long answer comes into view unless the student has scrolled, unit tests cover the error with and without scrolling, the PR says what was measured on the form, what became of it, and names the owner's test with a real keyboard, and the tutor is still off."
     deploys_dev: true
