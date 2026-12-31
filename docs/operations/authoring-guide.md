@@ -245,8 +245,8 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 | Works | Does not work |
 |---|---|
 | `2x`, `2*x`, `2·x`, `2×x`, `x(x+1)`, `x*y` | `xy` (write `x*y`) |
-| `x^2`, `x²`, `x³`, `sin(x)^2` | `x2`, `sin^2(x)`, `sin²(x)`, `x⁴` (write `x^4`) |
-| `sqrt(2)`, `1/2`, `0.5`, `0,5` | `√2`, `\frac{1}{2}`, `1//2` |
+| `x^2`, `x²`, `x³`, `sin(x)^2` | `x2`. In a key also `sin^2(x)`, `sin²(x)` and `x⁴` (write `x^4`) |
+| `sqrt(2)`, `1/2`, `0.5`, `0,5` | `1//2`. In a key also `√2` and `\frac{1}{2}` |
 | `pi`, `π`, `2πr`, `e^x`, `exp(x)` | `pir` (write `pi*r`) |
 | `x-1`, also with the long minus `−` | |
 | `ln(x)`, `ln x`; `log(x)` is **also** the natural logarithm | `sinx`, `ln x^2` (write `ln(x^2)`) |
@@ -269,7 +269,7 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 - Without an answer rule, avoid keys with `ln` of a square, another power or a product of variables: the grader also tests negative $x$, so `ln(x^2)` and `2*ln(x)` do not count as equal.
 - Leave out **Tolerance** and **Units**: with either of them, also a tolerance of 0, the grader cannot read any variable. The import and the form refuse them. An older question that still has them cannot be published again: open it in the question bank, empty both fields, save, and publish the new version.
 - Leave **Symbolic form** empty in the form. If you fill it in, the grader compares with it instead of the answer key.
-- While the student types, the page draws the formula as the grader reads it, or names the part that cannot be read. Buttons under the field write powers, roots, fractions, brackets and π. They write `^`, `sqrt()`, `/` and `pi`, as in the left column above; what the student types on the keyboard must follow the table too. The page does not say how to write a formula, so show the format in the question: "Write for example `3*x^2`".
+- While the student types, the page draws the formula as the grader reads it, or names the part that cannot be read. Buttons under the field write powers, roots, fractions, brackets and π. They write `^`, `sqrt()`, `/` and `pi`, as in the left column above; what the student types on the keyboard must follow the table too. Only a student can also type `√2`, `√(x+1)`, `sin^2(x)` and `x⁴`, or paste LaTeX such as `\frac{x^{2}}{2}`: the page turns it into the left column. What can be read in two ways, such as `√2x`, it refuses, and it asks for brackets. The page does not say how to write a formula, so show the format in the question: "Write for example `3*x^2`".
 
 ### Answer rules
 
