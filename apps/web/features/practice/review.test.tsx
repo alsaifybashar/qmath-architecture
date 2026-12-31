@@ -15,7 +15,7 @@ import { practiceMessages } from './messages';
 import { loadSaved, save, withAnswer } from './practice-set';
 import { PracticeView } from './practice-view';
 import { REVIEW, reviewedToday, startReview, tidy, type SavedReview } from './review-set';
-import { ReviewView } from './review-view';
+import { ReviewTop, ReviewView } from './review-view';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/practice/review' }));
 vi.mock('./student-id', () => ({ studentId: async () => 'V' }));
@@ -151,7 +151,8 @@ describe('the exercises of a review', () => {
     localStorage.clear();
     await reload();
     expect(text()).toContain(m.nothingDue);
-    expect(document.querySelector('.qm-exam-state a')?.getAttribute('href')).toBe('/en/dashboard');
+    const onward = document.querySelector('.qm-exam-state a');
+    expect([onward?.getAttribute('href'), onward?.textContent]).toEqual(['/en/island', m.toIsland]);
   });
 
   it('keeps the set and its results over a reload in the middle, and takes the exercises of yesterday last', async () => {
@@ -672,6 +673,21 @@ describe('a review that cannot start', () => {
     expect(document.querySelector('a')?.getAttribute('href')).toBe('/en/sign-in?next=%2Fen%2Fpractice%2Freview');
   });
 
+  it('leads to the dashboard while the island is in maintenance', async () => {
+    const statuses = parseClientConfig({ modules: { gamification: { maintenance: true } } });
+    api.due = [];
+    await open(
+      <ModuleStatusContext value={{ statuses, settled: true }}>
+        <ReviewTop locale="en" />
+        <ReviewView locale="en" owner="U" />
+      </ModuleStatusContext>,
+    );
+    expect([...document.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      [m.backToDashboard, '/en/dashboard'],
+      [m.toDashboard, '/en/dashboard'],
+    ]);
+  });
+
   it('has a title in both languages, and gives way to the maintenance notice', async () => {
     for (const locale of LOCALES) {
       const params = Promise.resolve({ locale });
@@ -680,7 +696,7 @@ describe('a review that cannot start', () => {
       const page = renderToStaticMarkup(
         <ModuleStatusContext value={{ statuses: parseClientConfig({ modules: { adaptive: { maintenance: true } } }), settled: true }}>{await Page({ params })}</ModuleStatusContext>,
       );
-      expect(page).toContain(`<h1>${reviewTitle}</h1>`);
+      expect(page).toContain(`<a href="/${locale}/island">${practiceMessages(locale).backToIsland}</a></p><h1>${reviewTitle}</h1>`);
       expect(page).toContain(shellMessages(locale).maintenanceHeading);
       expect(page).not.toContain(exerciseMessages(locale).heading);
     }

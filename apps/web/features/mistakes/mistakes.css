@@ -10,3 +10,22 @@
 .qm-mistakes .qm-exercise {
   border-width: 2px;
 }
+
+/* Two beside each other where each has room for a matrix of 5 by 5 boxes, or the visual editor. */
+@media (min-width: 80rem) {
+  .qm-mistakes .qm-exercises {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* One that opens its solution does not stretch the one beside it. */
+    align-items: start;
+    column-gap: var(--qm-space-4);
+  }
+
+  /* Narrow, so that the matrix also fits at 80rem beside a scrollbar. */
+  .qm-mistakes .qm-exercise {
+    padding: var(--qm-space-3);
+  }
+
+  .qm-mistakes .qm-exercises > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}

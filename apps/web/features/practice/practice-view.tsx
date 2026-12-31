@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useSaleMessages } from '../../components/shell/module-status';
+import { PageTop } from '../../components/shell/page-top';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import { Pip } from '../../components/mascot/pip';
 import type { Locale } from '../../i18n/config';
@@ -24,6 +25,15 @@ interface Props {
   owner: string | undefined;
   courseId: string;
   topicId: string | undefined;
+}
+
+/** The heading of the page, outside the gate of the module, with the way back to the course. */
+export function PracticeTop({ locale, courseId }: Pick<Props, 'locale' | 'courseId'>) {
+  const m = practiceMessages(locale);
+  const catalog = useBundle(catalogPath(locale), isCatalog);
+  // A course without a lesson in this language has no page.
+  const unlisted = catalog.state === 'ok' && !catalog.data.courses.some((c) => c.courseId === courseId);
+  return <PageTop heading={m.title} back={unlisted ? { href: coursesHref(locale), label: m.backToCourses } : { href: courseHref(locale, courseId), label: m.backToCourse }} />;
 }
 
 /** Targeted practice (ADR-0055): a few single exercises on a topic or a course, each with a solution to open after an answer. */
@@ -124,10 +134,9 @@ export function PracticeBody({ locale, owner, courseId, topicId, unlisted = fals
             <div className="qm-set-foot">
               {saved.repeats || finished ? null : <p>{m.intro}</p>}
               <p className="qm-actions">
-                <button type="button" className={finished ? 'qm-button' : 'qm-link-button'} onClick={onNew}>
+                <button type="button" className={finished ? 'qm-button' : 'qm-button-quiet'} onClick={onNew}>
                   {m.newSet}
                 </button>
-                {finished ? <a href={toCourse}>{m.toCourse}</a> : null}
               </p>
               {/* Below everything to press, because the links arrive after the exercises. */}
               {saved.repeats || lessons.length === 0 ? null : (

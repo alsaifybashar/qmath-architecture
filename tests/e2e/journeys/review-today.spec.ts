@@ -8,6 +8,9 @@ test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev 
 /** The seeded exercises on limits: the numeric one of `lessonWithExercise`, and a multiple-choice one (answer 0). */
 const EXERCISES = ['01JDEVSEEDEXERC1SE10000000', '01JDEVSEEDEXERC1SE20000000'];
 
+const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1280, height: 720 };
+
 // The clock is never faked: the student's practice moves back in time instead. A topic answered right waits at least a
 // day, and here 5 days or more, so a run over midnight gives the same result.
 test.describe('review today: a practised topic returns when it is due', () => {
@@ -74,8 +77,11 @@ test.describe('review today: a practised topic returns when it is due', () => {
   test('30 days later the topic is due, and practice on it is open', async () => {
     await stack.sql('update adaptive.practice_days set day = day - 30 where user_id = $1', [userId]);
     await seeReview();
+    await page.setViewportSize(PHONE);
     await page.goto(`/en/practice/${COURSE}/${LIMITS_TOPIC}`);
     await see(page.getByRole('heading', { name: `${COURSE_TITLE}: Limits` })).toBeVisible();
+    await see(page.getByRole('link', { name: 'Back to the course' })).toHaveAttribute('href', `/en/courses/${COURSE}`);
+    await see(page.getByRole('button', { name: 'Check answer' })).toBeInViewport({ ratio: 1 });
   });
 
   test('a right answer in practice takes the topic off the island page', async () => {
@@ -84,6 +90,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
     await exercise.getByRole('button', { name: 'Check answer' }).click();
     await see(exercise.getByText('Correct · 1 / 1 points', { exact: true })).toBeVisible();
     await practised(2);
+    await page.setViewportSize(DESKTOP);
     await seeNoReview();
   });
 
@@ -93,6 +100,9 @@ test.describe('review today: a practised topic returns when it is due', () => {
     await seeReview();
     await start().click();
     await see(page).toHaveURL(/\/en\/practice\/review$/);
+    await page.setViewportSize(PHONE);
+    await see(page.getByRole('link', { name: 'Back to your island' })).toHaveAttribute('href', '/en/island');
+    await see(page.getByRole('button', { name: 'Check answer' })).toBeInViewport({ ratio: 1 });
 
     await see(page.getByText(`0 of ${EXERCISES.length} answered`, { exact: true })).toBeVisible();
     // The order is random, and no topic is named before the answer.
@@ -116,6 +126,49 @@ test.describe('review today: a practised topic returns when it is due', () => {
     }).toPass(SETTLE);
     await page.getByRole('button', { name: 'Look for more to review' }).click();
     await see(page.getByText('There is nothing to review right now.')).toBeVisible();
+    await see(page.getByRole('link', { name: 'Go to your island' })).toHaveAttribute('href', '/en/island');
+    await page.setViewportSize(DESKTOP);
     await seeNoReview();
+  });
+
+  test('my mistakes stand side by side on a wide screen and one below the other on a phone, in the order of Tab', async () => {
+    await page.goto(`/en/practice/${COURSE}/${LIMITS_TOPIC}`);
+    await page.getByRole('button', { name: 'New set' }).click();
+    const choice = await exerciseInSet(page, 'What is');
+    await choice.getByRole('radio', { name: '1', exact: true }).check();
+    await choice.getByRole('button', { name: 'Check answer' }).click();
+    await see(choice.getByText('Not correct · 0 / 1 points', { exact: true })).toBeVisible();
+    const number = await exerciseInSet(page, 'Compute');
+    await number.getByLabel('Your answer').fill('1');
+    await number.getByRole('button', { name: 'Check answer' }).click();
+    await see(number.getByText('Not correct · 0 / 1 points', { exact: true })).toBeVisible();
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/en/mistakes');
+    const cards = page.locator('#qm-content section.qm-exercise');
+    await see(cards).toHaveCount(EXERCISES.length);
+    const boxes = () =>
+      Promise.all(
+        [0, 1].map(async (i) => (await cards.nth(i).boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }),
+      );
+    const [left, right] = await boxes();
+    if (!left || !right) throw new Error('two exercises');
+    expect(right.y).toBe(left.y);
+    expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+    // "Check answer" takes the focus only once there is something to check. The order of the two is not fixed.
+    const top = cards.nth(0);
+    if ((await top.getByRole('radio').count()) > 0) await top.getByRole('radio', { name: '1', exact: true }).check();
+    else await top.getByLabel('Your answer').fill('1');
+    await top.getByRole('button', { name: 'Check answer' }).focus();
+    await see(top.getByRole('button', { name: 'Check answer' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await see(cards.nth(1).locator(':focus')).toHaveCount(1);
+
+    await page.setViewportSize(PHONE);
+    const [first, second] = await boxes();
+    if (!first || !second) throw new Error('two exercises');
+    expect(second.x).toBe(first.x);
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
   });
 });

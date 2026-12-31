@@ -220,6 +220,7 @@ describe('My mistakes (LRN-06)', () => {
     await open(await Page({ params: Promise.resolve({ locale }) }));
     expect(document.querySelector('h1')?.textContent).toBe(mistakesMessages(locale).title);
     expect(text()).toContain(mistakesMessages(locale).none);
+    expect(document.querySelector('.qm-back')).toBeNull();
     expect(document.querySelector('a.qm-button')?.getAttribute('href')).toBe(`/${locale}/courses`);
   });
 });

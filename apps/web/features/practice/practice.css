@@ -13,6 +13,12 @@
   text-align: center;
 }
 
+/* The link back stands in line with the column. */
+#qm-content:has(.qm-set) > .qm-page-back {
+  max-width: 40rem;
+  margin-inline: auto;
+}
+
 .qm-set > h2 {
   margin: 0 0 var(--qm-space-6);
   color: var(--qm-muted);
@@ -62,18 +68,37 @@
   font-weight: 700;
 }
 
-/* On a phone the question and "Check answer" fit on one screen more often. */
-@media (max-width: 39.99rem) {
+/* A notice stands clear of the heading above it. */
+.qm-set > h2 + .qm-notice {
+  margin-top: var(--qm-space-2);
+}
+
+/* On a phone and a low screen the question and "Check answer" fit on one screen more often. */
+@media (max-width: 39.99rem), (max-height: 50rem) {
   .qm-main:has(.qm-set) {
     padding-top: 0;
   }
 
+  /* Room for the link back, so that "Check answer" stays on the first screen. */
+  #qm-content:has(.qm-set) > :is(h1, .qm-page-back) {
+    margin-bottom: 0;
+  }
+
   .qm-set > h2 {
-    margin-bottom: var(--qm-space-2);
+    margin-bottom: 0;
   }
 
   .qm-set-top {
+    min-height: 3rem;
     margin-bottom: var(--qm-space-2);
+  }
+
+  #qm-content:has(.qm-set) > h1 {
+    font-size: 1.25rem;
+  }
+
+  .qm-set .qm-exercise h3 {
+    margin-bottom: 0;
   }
 
   .qm-set .qm-exercise-text > * > :first-child {
@@ -81,7 +106,8 @@
   }
 
   .qm-set .qm-exercise form {
-    margin-top: var(--qm-space-4);
+    row-gap: var(--qm-space-4);
+    margin-top: var(--qm-space-2);
   }
 }
 

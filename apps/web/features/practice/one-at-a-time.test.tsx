@@ -111,15 +111,15 @@ describe('a set, one exercise at a time', () => {
     expect(document.querySelector('.qm-set-pip .qm-confetti')).not.toBeNull();
   });
 
-  it('has a quiet button for a new set, and on the result a main one beside the way back to the lessons', async () => {
+  it('has a quiet button for a new set, and on the result a main one, with no second way back to the course', async () => {
     const back = () => [...document.querySelectorAll('a')].find((a) => a.textContent === m.toCourse)?.getAttribute('href');
-    expect([button(m.newSet)?.className, back()]).toEqual(['qm-link-button', undefined]);
+    expect([button(m.newSet)?.className, back()]).toEqual(['qm-button-quiet', undefined]);
     expect(document.body.textContent).toContain(m.intro);
     for (const on of [m.next, m.next, m.seeResult]) {
       await answer();
       await press(on);
     }
-    expect([button(m.newSet)?.className, back()]).toEqual(['qm-button', '/en/courses']);
+    expect([button(m.newSet)?.className, back()]).toEqual(['qm-button', undefined]);
     expect(document.body.textContent).not.toContain(m.intro);
   });
 

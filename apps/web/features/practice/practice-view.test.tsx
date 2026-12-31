@@ -2,10 +2,14 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import Page from '../../app/[locale]/(app)/practice/[courseId]/[[...topic]]/page';
+import { LOCALES } from '../../i18n/config';
 import { practiceMessages } from './messages';
-import { PracticeView } from './practice-view';
+import { PracticeTop, PracticeView } from './practice-view';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/en/practice/C/T' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/en/practice/C/T', notFound: vi.fn() }));
+vi.mock('./student-id', () => ({ studentId: async () => 'U' }));
 
 const m = practiceMessages('en');
 let root: Root;
@@ -106,4 +110,17 @@ it.each([
   ['cannot be loaded', () => new Response(null, { status: 503 }), ['/en/courses/C', '/en/practice/C']],
 ])('an empty practice page leads somewhere when the catalogue %s', async (_, catalog, expected) => {
   expect(await hrefs(catalog)).toEqual(expected);
+});
+
+it.each(LOCALES)('leads back to its course from above the heading (%s)', async (locale) => {
+  const { title, backToCourse } = practiceMessages(locale);
+  const page = renderToStaticMarkup(await Page({ params: Promise.resolve({ locale, courseId: 'C' }) }));
+  expect(page).toContain(`<a href="/${locale}/courses/C">${backToCourse}</a></p><h1>${title}</h1>`);
+});
+
+it('leads back to the course list from a course that is not listed', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ courses: [{ courseId: 'OTHER', title: 'Other' }] }));
+  await act(async () => root.render(<PracticeTop locale="en" courseId="C" />));
+  await vi.waitFor(() => expect(document.querySelector('.qm-back a')?.getAttribute('href')).toBe('/en/courses'));
+  expect(document.querySelector('.qm-back a')?.textContent).toBe(m.backToCourses);
 });

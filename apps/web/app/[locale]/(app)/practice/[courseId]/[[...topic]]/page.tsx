@@ -8,7 +8,7 @@ import '../../../../../../features/practice/practice.css';
 import { shellMessages } from '../../../../../../components/shell/messages';
 import { ModuleGate } from '../../../../../../components/shell/module-gate';
 import { practiceMessages } from '../../../../../../features/practice/messages';
-import { PracticeView } from '../../../../../../features/practice/practice-view';
+import { PracticeTop, PracticeView } from '../../../../../../features/practice/practice-view';
 import { studentId } from '../../../../../../features/practice/student-id';
 import { isLocale } from '../../../../../../i18n/config';
 
@@ -26,7 +26,7 @@ export default async function PracticePage({ params }: Params) {
   const { maintenanceHeading, maintenanceBody } = shellMessages(locale);
   return (
     <>
-      <h1>{practiceMessages(locale).title}</h1>
+      <PracticeTop locale={locale} courseId={courseId} />
       <ModuleGate module="adaptive" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
         <PracticeView locale={locale} owner={await studentId()} courseId={courseId} topicId={topic[0]} />
       </ModuleGate>

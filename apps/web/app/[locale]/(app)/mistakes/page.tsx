@@ -5,6 +5,7 @@ import '../../../../features/exams/exams.css';
 import '../../../../features/exercises/exercises.css';
 import '../../../../features/lessons/lessons.css';
 import '../../../../features/practice/practice.css';
+import { PageTop } from '../../../../components/shell/page-top';
 import { shellMessages } from '../../../../components/shell/messages';
 import { ModuleGate } from '../../../../components/shell/module-gate';
 import { mistakesMessages } from '../../../../features/mistakes/messages';
@@ -25,7 +26,7 @@ export default async function MistakesPage({ params }: Params) {
   const { maintenanceHeading, maintenanceBody } = shellMessages(locale);
   return (
     <>
-      <h1>{mistakesMessages(locale).title}</h1>
+      <PageTop heading={mistakesMessages(locale).title} />
       <ModuleGate module="exams" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
         <MistakesView locale={locale} owner={await studentId()} />
       </ModuleGate>

@@ -8,7 +8,7 @@ import '../../../../../features/practice/practice.css';
 import { shellMessages } from '../../../../../components/shell/messages';
 import { ModuleGate } from '../../../../../components/shell/module-gate';
 import { practiceMessages } from '../../../../../features/practice/messages';
-import { ReviewView } from '../../../../../features/practice/review-view';
+import { ReviewTop, ReviewView } from '../../../../../features/practice/review-view';
 import { studentId } from '../../../../../features/practice/student-id';
 import { isLocale } from '../../../../../i18n/config';
 
@@ -25,7 +25,7 @@ export default async function ReviewPage({ params }: Params) {
   const { maintenanceHeading, maintenanceBody } = shellMessages(locale);
   return (
     <>
-      <h1>{practiceMessages(locale).reviewTitle}</h1>
+      <ReviewTop locale={locale} />
       <ModuleGate module="adaptive" locale={locale} messages={{ maintenanceHeading, maintenanceBody }}>
         <ReviewView locale={locale} owner={await studentId()} />
       </ModuleGate>
