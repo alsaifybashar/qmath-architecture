@@ -196,7 +196,7 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
       name: 'review',
       path: '/sv/practice/review',
       shows: 'main .qm-exercise',
-      answers: [[/\/api\/adaptive\/v1\/dashboard$/, { reviewToday: [{ topicId: LIMITS_TOPIC, exerciseIds: [numeric, choice] }] }]],
+      answers: [[/\/api\/adaptive\/v1\/dashboard$/, { reviewToday: [{ topicId: LIMITS_TOPIC, courseId: COURSE, exerciseIds: [numeric, choice] }] }]],
     },
     { name: 'courses', path: '/sv/courses', shows: `main a[href="/sv/courses/${COURSE}"]`, answers: [] },
   ];

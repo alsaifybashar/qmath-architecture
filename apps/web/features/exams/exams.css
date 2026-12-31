@@ -49,6 +49,13 @@
   flex: 1 1 auto;
 }
 
+/* Always stacked on a phone: the shorter "Starting…" would else put both on one row, and the page would jump. */
+@media (max-width: 39.99rem) {
+  .qm-exam-list .qm-actions > .qm-button {
+    flex-basis: 100%;
+  }
+}
+
 .qm-exam-practice {
   display: inline-block;
   padding: 0 var(--qm-space-2);
@@ -61,11 +68,6 @@
 
 .qm-exam-history {
   margin-top: var(--qm-space-6);
-}
-
-/* The status line stays in the page to be heard, but takes no room while it says nothing. */
-.qm-exam-history [role='status']:empty {
-  margin: 0;
 }
 
 .qm-notice:has(+ .qm-exam-list) {

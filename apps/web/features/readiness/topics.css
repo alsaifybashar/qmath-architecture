@@ -115,6 +115,8 @@
   gap: 0 var(--qm-space-6);
 }
 
+/* Its select would else make it wider than a narrow phone. */
 .qm-ready-folds details[open] {
   flex-basis: 100%;
+  min-width: 0;
 }
