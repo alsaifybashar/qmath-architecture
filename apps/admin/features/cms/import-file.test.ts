@@ -78,8 +78,8 @@ describe('the sample course', () => {
     expect(file.lesson?.versions.sv.body).toContain('| $\\sin x$ | $\\cos x$ |\n| $\\cos x$ | $-\\sin x$ |\n\n## Räkneregler');
     expect(file.lesson?.versions.en.widgets).toHaveLength(1);
     expect(facts(file.exercises)).toEqual([
-      { type: 'mc', topics: [RULES], difficulty: 'easy', answerKey: ['$2x\\cos(x^2)$'], options: ['$\\cos(x^2)$', '$\\cos(2x)$', '$2x\\cos(x^2)$', '$-2x\\cos(x^2)$'] },
-      { type: 'tf', topics: [RULES], difficulty: 'easy', answerKey: true },
+      { type: 'mc', topics: [RULES], difficulty: 'easy', answerKey: ['$2x\\cos(x^2)$'], options: ['$\\cos(x^2)$', '$\\cos(2x)$', '$2x\\cos(x^2)$', '$-2x\\cos(x^2)$'], typicalErrors: [expect.objectContaining({ answer: '$\\cos(x^2)$' }), expect.objectContaining({ answer: '$\\cos(2x)$' })] },
+      { type: 'symbolic', topics: [RULES], difficulty: 'medium', answerKey: 'x^2+sin(x)+C', answerRule: { kind: 'antiderivative', variable: 'x' } },
       { type: 'numeric', topics: [RULES, APPLICATIONS], difficulty: 'medium', answerKey: 14.7, tolerance: 0.06, units: 'm/s' },
       { type: 'symbolic', topics: [RULES], difficulty: 'hard', answerKey: '(1-x^2)/(x^2+1)^2' },
     ]);
@@ -355,6 +355,42 @@ describe('hints', () => {
   it('refuses one after a solution, and leaves a solution that says "Hint:" alone', () => {
     expect(errors(`${question('numeric', KEY)}\nHint 1 (sv): Tips`)).toEqual(['9 afterSolution']);
     expect(errors(`${question('numeric', KEY)}\nHint: look at the sign.`)).toEqual([]);
+  });
+});
+
+describe('answer rule and typical errors', () => {
+  const KEY = 'Answer key: 2';
+  const typical = (n: number, answer = '3', sv = 'Se', en = 'See') => [`Typical error ${n}: ${answer}`, `Typical error ${n} (sv): ${sv}`, `Typical error ${n} (en): ${en}`];
+  const read = (type: string, ...fields: string[]) => parsed(question(type, ...fields)).examQuestions?.[0];
+
+  it('reads each rule, with a key in cells', () => {
+    expect(read('symbolic', 'Answer rule: antiderivative x', 'Answer key: x^2 + C')).toMatchObject({ answerRule: { kind: 'antiderivative', variable: 'x' }, answerKey: 'x^2 + C' });
+    expect(read('symbolic', 'Answer key: 1;2|3;4', 'answer rule: Matrix')).toMatchObject({ answerRule: { kind: 'matrix' }, answerKey: '1;2|3;4' });
+    expect(read('symbolic', 'Answer rule: basis', 'Answer key: 1|2')).toMatchObject({ answerRule: { kind: 'basis' } });
+    expect(read('symbolic', 'Answer rule:', 'Answer key: x')).not.toHaveProperty('answerRule');
+  });
+
+  it('reads up to five typical errors, a number as a number, and none when they are empty', () => {
+    expect(read('numeric', KEY, ...typical(1, '-2.5', 'Rad 1\n\n$x$'))?.typicalErrors).toEqual([{ answer: -2.5, feedback: { sv: 'Rad 1\n\n$x$', en: 'See' } }]);
+    expect(read('symbolic', 'Answer key: x', ...[1, 2, 3, 4, 5].flatMap((n) => typical(n)))?.typicalErrors?.map((e) => e.answer)).toEqual(['3', '3', '3', '3', '3']);
+    expect(read('numeric', KEY, 'Typical error 1:', 'Typical error 1 (sv):')).not.toHaveProperty('typicalErrors');
+  });
+
+  it.each([
+    ['one language', [KEY, ...typical(1).slice(0, 2)], ['1 missingField']],
+    ['no wrong answer', [KEY, ...typical(1).slice(1)], ['1 missingField']],
+    ['a sixth', [KEY, ...typical(6)], ['7 typicalNumber', '8 typicalNumber', '9 typicalNumber']],
+    ['bold', [KEY, '**Typical error 1:** 3'], ['7 misspeltField']],
+    ['a random number in a text', [KEY, ...typical(1, '3', 'Se', 'Not ${{a}}$')], ['9 typicalPlaceholder']],
+    ['broken maths', [KEY, ...typical(1, '3', '$\\frac{1$')], ['8 maths']],
+    ['a text that is too long', [KEY, ...typical(1, '3', 'x'.repeat(501))], ['8 tooLong']],
+  ])('refuses %s', (_what, fields, expected) => {
+    expect(errors(question('numeric', ...fields))).toEqual(expected);
+  });
+
+  it('refuses one after a solution, and leaves a solution that says "Typical error:" alone', () => {
+    expect(errors(`${question('numeric', KEY)}\nTypical error 1: 3`)).toEqual(['9 afterSolution']);
+    expect(errors(`${question('numeric', KEY)}\nTypical error: a lost sign.`)).toEqual([]);
   });
 });
 
