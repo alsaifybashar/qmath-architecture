@@ -74,6 +74,16 @@ describe('the reading of a formula', () => {
     expect(render('symbolic', 'x^')).not.toMatch(/Read as|cannot be read/);
   });
 
+  it('says what to write instead, in both languages, and nothing about half a formula', () => {
+    const shown = (locale: 'en' | 'sv', text: string) =>
+      renderToStaticMarkup(<AnswerInput q={{ questionId: 'Q', type: 'symbolic', stem: '', maxScore: 1 }} draft={{ text }} onChange={() => undefined} rejected={false} m={examMessages(locale)} />).split('qm-exam-read')[1];
+    expect(shown('en', '√2x')).toContain('Use brackets to show what belongs together, such as √(2x) or √(2)x.');
+    expect(shown('sv', '√2x')).toContain('Sätt parenteser som visar vad som hör ihop, till exempel √(2x) eller √(2)x.');
+    expect(shown('en', '\\sin^{-1} x')).toContain('Write arcsin(x) or 1/sin(x) instead of sin^-1(x).');
+    expect(shown('sv', '\\sin^{-1} x')).toContain('Skriv arcsin(x) eller 1/sin(x) i stället för sin^-1(x).');
+    for (const text of ['\\frac{x', '√', '\\frac{1}']) expect(shown('en', text)).toBe(shown('en', ''));
+  });
+
   it('leaves an answer that is not sent to its note, and other types without a preview', () => {
     expect(render('symbolic', 'log(8,2)')).not.toMatch(/Read as|cannot be read/);
     expect(render('symbolic', 'log(8, 2)')).toContain('Read as');

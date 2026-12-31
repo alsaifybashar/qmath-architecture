@@ -243,22 +243,58 @@ const SQUARED = Object.keys(FUNCTIONS).filter((name) => !['exp', 'sqrt', 'abs'].
 /** The names that LaTeX has as commands, such as \sin. */
 const COMMANDS = Object.keys(FUNCTIONS).filter((name) => !['asin', 'acos', 'atan', 'sqrt', 'abs'].includes(name));
 
+// Far above the 2 KB of the server, which counts the converted text and refuses more.
+const MAX_CONVERTED = 8000;
+
+/** Why a text is kept as it is typed. */
+class Kept extends Error {
+  constructor(readonly hint?: 'twoWays' | 'halfTyped') {
+    super();
+  }
+}
+const twoWays = () => new Kept('twoWays');
+
 /**
  * What the grader gets for a typed answer: its own language, where the student wrote LaTeX, √2, sin^2(x) or x⁴. A text without
  * these is unchanged. So is one that can be read in two ways, such as √2x, and the grader and `readTyped` then refuse it: a wrong
  * reading is worse than none. An unknown part such as \alpha stays in the result, so that `readTyped` names it.
  */
 export function toGraderText(text: string): string {
-  const inDollars = /^\s*(\$\$?)([^$]+)\1\s*$/.exec(text)?.[2];
   try {
-    return inDollars === undefined && !/[\\{}]/.test(text) ? fromPlain(text) : fromLatex(inDollars ?? text);
+    return converted(text);
   } catch (error) {
-    if (error instanceof Stop) return text;
+    if (error instanceof Kept) return text;
     throw error;
   }
 }
 
-const twoWays = () => new Stop(undefined);
+/** What to tell a student about a text that cannot be read: use brackets, write arcsin for \sin^{-1}, or nothing yet. */
+export function hintFor(text: string): 'twoWays' | 'halfTyped' | 'sin' | 'cos' | 'tan' | undefined {
+  const braces = text.replace(/\\[{}]/g, '');
+  if (braces.split('{').length > braces.split('}').length || /√\s*$/.test(text)) return 'halfTyped';
+  const inverse = /(?:^|[^A-Za-z])(sin|cos|tan)\s*(?:\^\s*[{(]?\s*[-−]\s*1(?!\d)|⁻¹)/.exec(text)?.[1];
+  if (inverse) return inverse as 'sin' | 'cos' | 'tan';
+  try {
+    converted(text);
+  } catch (error) {
+    if (error instanceof Kept) return error.hint;
+    throw error;
+  }
+  return undefined;
+}
+
+function converted(text: string): string {
+  if (text.length > MAX_CONVERTED) throw new Kept();
+  const once = convert(text);
+  // An exam shows the converted text after a reload, and it must not become another answer then.
+  if (once !== text && convert(once) !== once) throw new Kept();
+  return once;
+}
+
+function convert(text: string): string {
+  const inDollars = /^\s*(\$\$?)([^$]+)\1\s*$/.exec(text)?.[2];
+  return inDollars === undefined && !/[\\{}]/.test(text) ? fromPlain(text) : fromLatex(inDollars ?? text);
+}
 
 const PLAIN_POWER = new RegExp(`^(${SQUARED.join('|')})\\s*(?:\\^\\s*([1-9]\\d*)|([${SUPERSCRIPTS}]+))\\s*\\(`);
 const PLAIN_ROOT = /^√\s*(?:\(|(\d+(?:[.,]\d+)?|π|pi|[A-Za-z])(?=\s*(?:$|[-−+·×/),;|]|\*(?!\*))))/;
@@ -279,7 +315,7 @@ function closing(text: string, open: number): number {
 
 function fromPlain(text: string, depth = 0): string {
   if (!/[√⁰¹⁴-⁹]|[\^²³]\s*\d*\s*\(/.test(text)) return text;
-  if (depth > MAX_DEPTH) throw twoWays();
+  if (depth > MAX_DEPTH) throw new Kept();
   let out = '';
   let at = 0;
   // Since the last + or -: whether something was rewritten, and whether the grader reads the rest in one of two ways, as 1/2x and sin x cos x.
@@ -339,7 +375,7 @@ function fromPlain(text: string, depth = 0): string {
         at += root.length;
       }
     } else if (raised !== undefined && /[^²³]/.test(raised)) {
-      if (!started || /[⁺⁻]/.test(raised)) throw twoWays();
+      if (!started || /[⁺⁻]/.test(raised)) throw new Kept();
       rewritten = true;
       check();
       at += raised.length;
@@ -350,6 +386,8 @@ function fromPlain(text: string, depth = 0): string {
       const inside = group(at);
       rewritten ||= inside !== text.slice(from, at);
       if (before === undefined || !(before in FUNCTIONS)) factor();
+      // The bracket ends the exponent of e^(2x)√x.
+      if (/(?:\^|\*\*)\s*$/.test(text.slice(0, from))) exponent = false;
       check();
       out += inside;
     } else {
@@ -395,15 +433,18 @@ const LATEX_FUNCTION = new RegExp(`^\\s*(?:\\\\(${COMMANDS.join('|')})|(${Object
 const LATEX_POWER = new RegExp(`^\\s*(?:\\^|([${SUPERSCRIPTS}]+))`);
 const LATEX_SHORT = /^\s*(?:\d|[A-Za-z])/;
 /** The last argument without braces, as in \frac12 and \sqrt2: only where nobody can have meant a longer one. */
-const LATEX_LAST = /^\s*(?:\d|[A-Za-z])(?=\s*(?:$|[-−+*·×/)}|]|\\(?:cdot|times)(?![A-Za-z])))/;
+const LATEX_LAST = /^\s*(?:\d|[A-Za-z])(?=\s*(?:$|[-−+*·×/)}|]|\\(?:cdot|times|right)(?![A-Za-z])))/;
+const LATEX_RADICAND = /^\s*(?:\d+(?:\.\d+)?|\\?pi|π|[A-Za-z])(?=\s*(?:$|[-−+*·×/)}|]|\\(?:cdot|times|right)(?![A-Za-z])))/;
 /** Letters that are hardly a product: a function without its backslash, a differential such as dx, and words. */
-const NO_PRODUCT = /pi|sin|cos|tan|cot|exp|log|abs|ln|lg|sec|csc|tg|lim|max|min|det|arg|mod|d[tuxyz]$|^(?:or|om|if|and|och)$|.{4}/;
+const NO_PRODUCT = /pi|sin|cos|tan|cot|exp|log|abs|ln|lg|sec|csc|tg|lim|max|min|det|arg|mod|sgn|erf|arc|gcd|dim|ker|inf|sup|var|cov|cis|div|rot|d[tuxyz]$|^(?:or|om|if|and|och)$|.{4}/i;
+/** The real and the imaginary part. "re" is r*e. */
+const PARTS = /^(?:Re|Im)$/;
 
 function fromLatex(source: string): string {
   // "10{,}000" is ten thousand in English texts and ten with three decimals in Swedish ones.
-  if (/(?:^|\D)[1-9]\d{0,2}(?:,|\{,\})\d{3}(?!\d)/.test(source)) throw twoWays();
+  if (/(?:^|\D)[1-9]\d{0,2}(?:,|\{,\})\d{3}(?!\d)/.test(source)) throw new Kept();
   const text = source
-    .replace(/\\(?:left|right)(?![A-Za-z])/g, '')
+    .replace(/\\(?:left|right)(?![A-Za-z]|\s*\|)/g, '')
     .replace(/(\d)\{,\}(?=\d)/g, '$1.')
     .replace(/(\\\\)|\\[,;:! ]/g, (_, lineBreak?: string) => lineBreak ?? ' ');
   let at = 0;
@@ -418,15 +459,17 @@ function fromLatex(source: string): string {
     return found;
   };
   /** Whether a factor follows without a sign for "times". */
-  const followed = () => !next(LATEX_TIMES) && !next(LATEX_POWER) && !next(bars ? /^\s*(?:$|[-−+*/)}|])/ : /^\s*(?:$|[-−+*/)}])/);
+  const followed = () => !next(LATEX_TIMES) && !next(LATEX_POWER) && !next(bars ? /^\s*(?:$|[-−+*/)}|]|\\right\s*\|)/ : /^\s*(?:$|[-−+*/)}]|\\right\s*\|)/);
+  /** `unclear`: what stands here when brackets would help. */
+  const stuck = (unclear: RegExp) => new Kept(next(/^\s*$/) ? 'halfTyped' : next(unclear) ? 'twoWays' : undefined);
 
   function within(close: RegExp, inBars = false): Written {
-    if (depth >= MAX_DEPTH) throw twoWays();
+    if (depth >= MAX_DEPTH) throw new Kept();
     const outer = bars;
     depth += 1;
     bars = inBars;
     const inside = sum();
-    if (inside.text === '' || !take(close)) throw twoWays();
+    if (inside.text === '' || !take(close)) throw new Kept();
     bars = outer;
     depth -= 1;
     return inside;
@@ -449,8 +492,9 @@ function fromLatex(source: string): string {
   /** `right` stands directly after `last`. */
   function beside(last: Written, right: Written) {
     // "x 2", "1 000", and 2\frac{1}{2}, which is 2.5 or 1.
-    const mixed = /^[\d.,]+$/.test(last.text) && /^\d+\/\d+$/.test(right.text);
-    if (mixed || (!last.unknown && right.level !== 2 && /^[\d.]/.test(right.text))) throw twoWays();
+    const afterNumber = /^[\d.,]+$/.test(last.text);
+    if (afterNumber && /^\d+\/\d+$/.test(right.text)) throw twoWays();
+    if (!last.unknown && right.level !== 2 && /^[\d.]/.test(right.text)) throw new Kept(afterNumber ? undefined : 'twoWays');
   }
 
   function term(): Written {
@@ -466,7 +510,7 @@ function fromLatex(source: string): string {
         // "1/2x" is x/2 or 1/(2x).
         if (followed()) throw twoWays();
       } else if (followed()) {
-        const right = factor();
+        const right = factor(true);
         beside(last, right);
         left = times(left, last, right);
         last = right;
@@ -483,12 +527,13 @@ function fromLatex(source: string): string {
     const short = take(/^\s*(?:\d(?![\d.,])|[A-Za-z](?![A-Za-z\d]))/)?.[0].trim();
     if (short !== undefined) return { text: short, level: 4 };
     const inside = braces() ?? (take(/^\s*\(/) ? within(/^\s*\)/) : undefined);
-    if (inside === undefined) throw twoWays();
+    if (inside === undefined) throw stuck(/^\s*[\w\-−\\]/);
     return inside;
   }
 
-  function factor(): Written {
-    const base = atom();
+  /** `implicit`: directly after another factor. */
+  function factor(implicit = false): Written {
+    const base = atom(implicit);
     const power = take(LATEX_POWER);
     if (!power) return base;
     const { text: raised } = exponent(power);
@@ -496,13 +541,18 @@ function fromLatex(source: string): string {
     return { text: `${base.text}^${/^\w+$/.test(raised) ? raised : `(${raised})`}`, level: 3, ...(base.unknown && { unknown: true }) };
   }
 
-  function atom(): Written {
+  function atom(implicit = false): Written {
     // Half-typed: "x+" is still to go on.
     if (next(/^\s*$/)) return { text: '', level: 4 };
     const number = take(/^\s*(\d+(?:[.,]\d+)?|\.\d+)/)?.[1];
-    if (number !== undefined) return { text: number, level: 4 };
+    if (number !== undefined) {
+      // "1.5e-3" is 0.0015 or 1.5e - 3.
+      if (next(/^[eE][-−+]?\d/)) throw twoWays();
+      return { text: number, level: 4 };
+    }
     if (take(/^\s*\(/)) return inBrackets(within(/^\s*\)/));
-    if (take(/^\s*\|/)) return absolute();
+    const bar = take(/^\s*(\\left\s*)?\|/);
+    if (bar) return absolute(bar[1] !== undefined, implicit);
     const inside = braces();
     if (inside !== undefined) {
       // The braces in {x+1}y are not seen.
@@ -516,31 +566,40 @@ function fromLatex(source: string): string {
       const [above, below] = [argument(LATEX_SHORT), argument(LATEX_LAST)];
       return { text: `${atLeast(2, above)}/${atLeast(3, below)}`, level: 2 };
     }
-    if (take(/^\s*\\sqrt(?![A-Za-z])/)) return root();
+    if (next(/^\s*√/) && /(?:[⁰¹²³⁴-⁹]|\^\s*[\dA-Za-z])\s*$/.test(text.slice(0, at))) throw twoWays();
+    const sign = take(/^\s*(\\sqrt(?![A-Za-z])|√)/)?.[1];
+    if (sign !== undefined) return root(sign === '√' ? LATEX_RADICAND : LATEX_LAST);
     return letter() ?? unknown();
   }
 
   function argument(withoutBraces: RegExp): Written {
     const short = take(withoutBraces)?.[0].trim();
-    const found = short === undefined ? braces() : ({ text: short, level: 4 } as const);
-    if (found === undefined) throw twoWays();
-    return found;
+    if (short !== undefined) return { text: short.replace('\\', ''), level: 4 };
+    const inside = braces();
+    if (inside === undefined) throw stuck(/^\s*\w/);
+    return inside;
   }
 
-  function absolute(): Written {
-    const before = /[^\s\-−+*·×/({|]\s*\|$/.test(text.slice(0, at));
-    const { text: inside } = within(/^\s*\|/, true);
-    // "a|b|c" is a column of a matrix too, and "|x|y|z|" has two readings.
-    if (followed() && (before || text.slice(at).includes('|'))) throw twoWays();
+  /** `paired`: \left|x\right|, where it is clear which bars belong together. */
+  function absolute(paired: boolean, implicit: boolean): Written {
+    const { text: inside } = within(paired ? /^\s*\\right\s*\|/ : /^\s*\|/, !paired);
+    // "|x|y|z|" has two readings, and "a|b|c" and "a|b|-c" are columns of a matrix too.
+    if (!paired && ((followed() && (implicit || text.slice(at).includes('|'))) || (implicit && next(/^\s*[-−+]/)))) throw twoWays();
     return { text: `abs(${inside})`, level: 4 };
   }
 
-  function root(): Written {
+  function root(withoutBraces: RegExp): Written {
     const index = take(/^\s*\[\s*([1-9]\d*)\s*\]/)?.[1];
-    const inside = argument(LATEX_LAST);
+    const bracket = take(/^\s*\(/) !== null;
+    const inside = bracket ? within(/^\s*\)/) : argument(withoutBraces);
+    // "√(x+1)^2" is (√(x+1))^2 or √((x+1)^2).
+    if (bracket && next(LATEX_POWER)) throw twoWays();
     if (index === undefined) return { text: `sqrt(${inside.text})`, level: 4 };
-    // The cube root of -8 is -2, but the grader's (-8)^(1/3) is a complex number.
-    if (/^[-−]|^[^A-Za-z]*[-−][^A-Za-z]*$/.test(inside.text)) throw twoWays();
+    // The cube root of -8 is -2, but the grader's (-8)^(1/3) is a complex number. So is that of any other negative constant.
+    const names: string[] = inside.text.match(/[A-Za-z]+/g) ?? [];
+    const constant = names.every((name) => name.length > 1 || name === 'e');
+    const positive = !/[-−]/.test(inside.text) && names.every((name) => ['pi', 'e', 'sqrt'].includes(name));
+    if (constant ? !positive : /^\(*[-−]/.test(inside.text)) throw new Kept();
     return { text: `${atLeast(4, inside)}^(1/${index})`, level: 3 };
   }
 
@@ -550,16 +609,16 @@ function fromLatex(source: string): string {
     const raised = power ? exponent(power).text : undefined;
     // \sin^{-1} is arcsin or 1/sin.
     if (raised !== undefined && !(SQUARED.includes(name) && /^[1-9]\d*$/.test(raised))) throw twoWays();
-    const inside = take(/^\s*\(/) ? within(/^\s*\)/) : bareArgument(nested);
+    const inside = take(/^\s*\(/) ? within(/^\s*\)/) : bareArgument(name, nested);
     const written = `${name}(${inside.text})`;
     return raised === undefined ? { text: written, level: 4 } : { text: `${written}^${raised}`, level: 3 };
   }
 
-  function bareArgument(nested: boolean): Written {
+  function bareArgument(name: string, nested: boolean): Written {
     let inside = braces();
     if (inside === undefined) {
       const called = take(LATEX_FUNCTION);
-      inside = called ? application(called[1] ?? called[2] ?? '', true) : simpleArgument();
+      inside = called ? application(called[1] ?? called[2] ?? '', true) : simpleArgument(name);
       nested ||= called !== null;
     }
     if (inside.level === 1 || inside.text === '') throw twoWays();
@@ -571,16 +630,16 @@ function fromLatex(source: string): string {
     return /^\(/.test(inside.text) && inside.level === 4 ? { text: inside.text.slice(1, -1), level: 1 } : inside;
   }
 
-  /** The 2\pi x of \sin 2\pi x: a number, π and letters without a space, or one other part. \ln 2 x and \ln 2\sqrt{x} have two readings. */
-  function simpleArgument(): Written {
+  /** The 2\pi x of \sin 2\pi x: a number, π and letters without a space, or one other part. \ln 2 x, \ln\pi x and \ln 2\sqrt{x} have two readings. */
+  function simpleArgument(name: string): Written {
     const parts: Written[] = [];
     if (next(/^\s*[\d.]/)) parts.push(atom());
-    const between = parts.length === 0 ? '\\s*' : '';
-    if (next(new RegExp(`^${between}(?:\\\\pi(?![A-Za-z])|π)`))) parts.push(atom());
-    if (next(parts.at(-1)?.text === 'pi' ? /^\s*[A-Za-z]/ : new RegExp(`^${between}[A-Za-z]`))) do parts.push(atom()); while (next(/^[A-Za-z]/));
-    else if (parts.length === 0 && next(/^\s*[\\|]/) && !next(LATEX_TIMES) && !(bars && next(/^\s*\|/))) parts.push(atom());
+    if (next(parts.length === 0 ? /^\s*(?:\\pi(?![A-Za-z])|π)/ : /^(?:\\pi(?![A-Za-z])|π)/)) parts.push(atom());
+    const spaced = parts.length === 0 || (parts.at(-1)?.text === 'pi' && !['ln', 'log', 'lg'].includes(name));
+    if (next(spaced ? /^\s*[A-Za-z]/ : /^[A-Za-z]/)) do parts.push(atom()); while (next(/^[A-Za-z]/));
+    else if (parts.length === 0 && next(/^\s*[\\|√]/) && followed()) parts.push(atom());
     const [first, ...others] = parts;
-    if (first === undefined) throw twoWays();
+    if (first === undefined) throw stuck(/^\s*[-−\\]/);
     return others.reduce((left, right, i) => times(left, parts[i] ?? left, right), first);
   }
 
@@ -588,7 +647,7 @@ function fromLatex(source: string): string {
     const run = /^\s*([A-Za-z]+)(\d*)/.exec(text.slice(at));
     if (!run) return undefined;
     const [all, letters = '', digits = ''] = run;
-    if (digits !== '' || (letters.length > 1 && (NO_PRODUCT.test(letters) || UNITS.includes(letters)))) {
+    if (digits !== '' || (letters.length > 1 && (NO_PRODUCT.test(letters) || PARTS.test(letters) || UNITS.includes(letters)))) {
       at += all.length;
       return { text: letters + digits, level: 4, unknown: true };
     }
@@ -597,13 +656,13 @@ function fromLatex(source: string): string {
   }
 
   function unknown(): Written {
-    const part = take(/^\s*(\\(?:[A-Za-z]+|[^])|[^])/)?.[1] ?? '';
+    const part = take(/^\s*(\\(?:[A-Za-z]+|[^])|[^])/u)?.[1] ?? '';
     // The grader reads these somewhere: only a part that it refuses everywhere may stay in the result.
-    if (/^[-−+*·×/^(){}.,;|]$/.test(part) || part.trim() === '') throw twoWays();
+    if (/^[-−+*·×/^(){}.,;|]$/.test(part) || part.trim() === '') throw new Kept();
     return { text: part, level: 4, unknown: true };
   }
 
   const { text: result } = sum();
-  if (result === '' || !next(/^\s*$/)) throw twoWays();
+  if (result === '' || !next(/^\s*$/)) throw new Kept();
   return result;
 }
