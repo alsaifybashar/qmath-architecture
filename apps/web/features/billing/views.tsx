@@ -119,6 +119,8 @@ export function BillingView({ locale }: { locale: Locale }) {
     );
   }
   const subscribed = isSubscribed(sub);
+  // An overdue payment has no renewal date to promise; the end of a cancelled subscription still holds.
+  const overdue = sub.status === 'past_due';
   const date = sub.currentPeriodEnd ? new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(sub.currentPeriodEnd)) : undefined;
   const seePlans = (
     <a className="qm-button qm-button-secondary" href={pricingPath(locale)}>
@@ -132,7 +134,7 @@ export function BillingView({ locale }: { locale: Locale }) {
           <dt>{m.plan}</dt>
           <dd>{sub.tier === 'premium' ? m.premium : m.free}</dd>
         </div>
-        {date && subscribed ? (
+        {date && subscribed && (sub.cancelAtPeriodEnd || !overdue) ? (
           <div>
             <dt>{sub.cancelAtPeriodEnd ? m.ends : m.renews}</dt>
             <dd>
@@ -141,15 +143,16 @@ export function BillingView({ locale }: { locale: Locale }) {
           </div>
         ) : null}
       </dl>
+      {overdue ? <p>{m.overdue}</p> : null}
       <div className="qm-actions">
         {subscribed ? null : seePlans}
         {sub.status === 'none' ? null : (
           // aria-disabled, not disabled: the button keeps the keyboard focus while Stripe answers.
           <button
             type="button"
-            className={subscribed ? undefined : 'qm-button-quiet'}
+            className={overdue ? 'qm-button' : subscribed ? undefined : 'qm-button-quiet'}
             aria-disabled={busy}
-            onClick={() => void (busy || go(billingApi.portal, (status) => (status === 404 && subscribed ? seePlans : failure(status, m))))}
+            onClick={() => void (busy || go(billingApi.portal, (status) => (status !== 404 ? failure(status, m) : subscribed ? seePlans : m.nothingToManage)))}
           >
             {m.manage}
           </button>

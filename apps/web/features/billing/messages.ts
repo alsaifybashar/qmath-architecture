@@ -15,6 +15,8 @@ export interface BillingMessages {
   ends: string;
   manage: string;
   seePlans: string;
+  overdue: string;
+  nothingToManage: string;
   loading: string;
   redirecting: string;
   signInFirst: string;
@@ -40,6 +42,8 @@ const MESSAGES: Record<Locale, BillingMessages> = {
     ends: 'Ends on',
     manage: 'Manage subscription',
     seePlans: 'See plans',
+    overdue: 'The last payment did not go through. You can change your card on Stripe’s page, under “Manage subscription”.',
+    nothingToManage: 'There is nothing to manage. You can start a new subscription under “See plans”.',
     loading: 'Loading…',
     redirecting: 'Taking you to Stripe…',
     signInFirst: 'Sign in to upgrade.',
@@ -63,6 +67,8 @@ const MESSAGES: Record<Locale, BillingMessages> = {
     ends: 'Upphör den',
     manage: 'Hantera prenumeration',
     seePlans: 'Se abonnemang',
+    overdue: 'Den senaste betalningen gick inte igenom. Du kan byta kort på Stripes sida, under ”Hantera prenumeration”.',
+    nothingToManage: 'Det finns inget att hantera. Du kan starta en ny prenumeration under ”Se abonnemang”.',
     loading: 'Laddar…',
     redirecting: 'Skickar dig till Stripe…',
     signInFirst: 'Logga in för att uppgradera.',
