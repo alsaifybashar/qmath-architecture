@@ -67,11 +67,13 @@ export function ExamTemplates({ locale }: { locale: Locale }) {
       <ul className="qm-exam-list">
         {items.map((t) => (
           <li key={t.templateId} className="qm-card">
-            <h2>{t.title}</h2>
-            <p>
-              {[m.minutes(Math.round(t.durationSec / 60)), m.questions(t.questionCount), ...(t.passRatio === undefined ? [] : [m.passMark(Math.round(t.passRatio * 100))])].join(' · ')}
-              {t.premium && billing ? <span className="qm-badge"> {m.premium}</span> : null}
-            </p>
+            <div>
+              <h2>{t.title}</h2>
+              <p>
+                {[m.minutes(Math.round(t.durationSec / 60)), m.questions(t.questionCount), ...(t.passRatio === undefined ? [] : [m.passMark(Math.round(t.passRatio * 100))])].join(' · ')}
+                {t.premium && billing ? <span className="qm-badge"> {m.premium}</span> : null}
+              </p>
+            </div>
             <div className="qm-actions">
               <button type="button" className="qm-button" onClick={() => void start(t)} aria-disabled={starting !== undefined}>
                 {starting === `timed:${t.templateId}` ? m.starting : m.start}

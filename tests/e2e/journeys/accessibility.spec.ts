@@ -2,11 +2,11 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { hasLocalStack, localStack, WEB_URL, webIsUp, type Stack } from '../support/stack.js';
 import { test } from '../support/test.js';
-import { COURSE, LESSON, LIMITS_TOPIC, NEXT_LESSON, EXAM_TITLE, publishExam, see, signUp } from './journey.js';
+import { COURSE, COURSE_TITLE, LESSON, LIMITS_TOPIC, NEXT_LESSON, EXAM_TITLE, publishExam, see, signUp } from './journey.js';
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
-const PAGE_NAMES = ['dashboard', 'lesson', 'exercise', 'visual editor', 'practice set', 'exam list', 'exam attempt', 'exam result', 'planner', 'island', 'island, all open', 'account'];
+const PAGE_NAMES = ['dashboard', 'lesson', 'exercise', 'visual editor', 'practice set', 'exam list', 'exam attempt', 'exam result', 'planner', 'island', 'island, all open', 'account', 'progress', 'mistakes', 'notes', 'inbox', 'review', 'courses'];
 
 /**
  * Faults axe finds today, per page: `<page>: <rule id>` and a short reason. The list only shrinks: a fault that is fixed
@@ -137,6 +137,84 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
     await audit('island, all open');
     for (const url of Object.keys(answers)) await page.unroute(url);
   });
+
+  // A new student has nothing on most of these, so the browser gets the answers of the routes instead, as for the island.
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  const at = (ago: number) => `${day(ago)}T12:00:00Z`;
+  const id = (n: number) => `01JE2EA11Y000000000000000${n}`;
+  /** The seeded numeric and multiple-choice exercises on limits: content and exams serve them for real. */
+  const [numeric, choice] = ['01JDEVSEEDEXERC1SE10000000', '01JDEVSEEDEXERC1SE20000000'];
+  const filled: { name: string; path: string; shows: string; answers: [RegExp, object][] }[] = [
+    {
+      name: 'progress',
+      path: '/sv/island/progress',
+      shows: 'main li:has-text("Tio dagar")',
+      answers: [
+        [/\/api\/gamification\/v1\/progress$/, { days: [{ date: day(40), xp: 60, focusMin: 90 }, { date: day(8), xp: 20, focusMin: 50 }, { date: day(0), xp: 10, focusMin: 25 }], topics: [{ topicId: LIMITS_TOPIC, xp: 90, focusMin: 165 }] }],
+        [/\/api\/gamification\/v1\/achievements$/, { items: [{ achievementId: id(1), title: { sv: 'Första provet', en: 'First exam' }, unlockedAt: at(3), progress: { current: 1, target: 1 } }, { achievementId: id(2), title: { sv: 'Tio dagar', en: 'Ten days' }, progress: { current: 3, target: 10 } }] }],
+        [/\/api\/adaptive\/v1\/mastery$/, { items: [{ topicId: LIMITS_TOPIC, mastery: 0.8 }, { topicId: id(3), mastery: 0.3 }] }],
+      ],
+    },
+    {
+      name: 'mistakes',
+      path: '/sv/mistakes',
+      shows: 'main .qm-exercise',
+      answers: [[/\/api\/exams\/v1\/mistakes$/, { items: [numeric, choice].map((exerciseId, i) => ({ attemptId: id(i), exerciseId, topicIds: [LIMITS_TOPIC], status: 'GRADED', correct: false, score: 0, maxScore: 1, submittedAt: at(2) })), nextCursor: null }]],
+    },
+    {
+      name: 'notes',
+      path: '/sv/notes',
+      shows: 'main .qm-note-text',
+      answers: [
+        [
+          /\/api\/content\/v1\/notes$/,
+          {
+            items: [
+              { lessonId: LESSON, courseId: COURSE, courseTitle: COURSE_TITLE, lessonTitle: 'Gränsvärden', text: 'Kom ihåg att prova insättning först.', version: '1', bookmarked: true },
+              { lessonId: NEXT_LESSON, courseId: COURSE, courseTitle: null, lessonTitle: null, text: '', version: null, bookmarked: true },
+            ],
+            nextCursor: 'more',
+          },
+        ],
+      ],
+    },
+    {
+      name: 'inbox',
+      path: '/sv/inbox',
+      shows: 'main li:has-text("Dags att repetera")',
+      answers: [
+        [
+          /\/api\/notifications\/v1\/inbox\?/,
+          {
+            items: [false, true].map((read, i) => ({ notificationId: id(i), kind: 'reminder', title: { sv: 'Dags att repetera', en: 'Time to review' }, body: { sv: 'Gränsvärden väntar på dig.', en: 'Limits are waiting for you.' }, link: '/planner', read, createdAt: at(i) })),
+            nextCursor: 'more',
+          },
+        ],
+      ],
+    },
+    {
+      name: 'review',
+      path: '/sv/practice/review',
+      shows: 'main .qm-exercise',
+      answers: [[/\/api\/adaptive\/v1\/dashboard$/, { reviewToday: [{ topicId: LIMITS_TOPIC, exerciseIds: [numeric, choice] }] }]],
+    },
+    { name: 'courses', path: '/sv/courses', shows: `main a[href="/sv/courses/${COURSE}"]`, answers: [] },
+  ];
+  for (const { name, path, shows, answers } of filled) {
+    test(name, async () => {
+      for (const [url, json] of answers) await page.route(url, (route) => route.fulfill({ json }));
+      for (const theme of ['dark', 'light']) {
+        await context.addCookies([{ name: 'qm-theme', value: theme, url: WEB_URL }]);
+        await page.goto(path);
+        await see(page.locator(shows).first()).toBeVisible();
+        // What stands folded away is read too.
+        for (const line of await page.locator('main summary').locator('visible=true').all()) await line.click();
+        await audit(name);
+      }
+      await context.clearCookies({ name: 'qm-theme' });
+      for (const [url] of answers) await page.unroute(url);
+    });
+  }
 
   test('exam attempt and result', async () => {
     await page.goto('/en/exams');
