@@ -164,6 +164,8 @@
 /* A line of its own, outside the other buttons: among them it would push them out of line with the other rows. */
 .qm-planner-plan {
   flex: 0 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .qm-planner-form {
