@@ -9,7 +9,7 @@ vi.mock('./actions', () => ({ saveDraft: vi.fn(), saveQuestion: vi.fn(), saveTem
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const em = editorMessagesFor('en');
-const q: PreviewQuestion = { type: 'mc', stemEn: 'Pick $x$', stemSv: '', answerKey: 'B', options: 'A\nB', tolerance: '', units: '', hints: [{ en: 'Think', sv: '' }], solutionEn: 'Because', solutionSv: '' };
+const q: PreviewQuestion = { type: 'mc', stemEn: 'Pick $x$', stemSv: '', answerKey: 'B', rule: '', typicalErrors: [], options: 'A\nB', tolerance: '', units: '', hints: [{ en: 'Think', sv: '' }], solutionEn: 'Because', solutionSv: '' };
 
 describe('PathPanel', () => {
   it('marks the current step and says when students see it', () => {
@@ -41,6 +41,16 @@ describe('QuestionPreview', () => {
     expect(html.indexOf('qe-admin')).toBeGreaterThan(html.lastIndexOf('lang="sv"'));
     expect(html).toContain('Think');
     expect(html.match(/qe-missing/g)?.length).toBe(2);
+  });
+  it('shows the rule, a matrix key as maths and each typical error with its texts, all in the admin-only box', () => {
+    const html = renderToStaticMarkup(
+      <QuestionPreview q={{ ...q, type: 'symbolic', answerKey: '1;2|3;4', rule: 'matrix', typicalErrors: [{ answer: '7;2|3;4', en: 'Look at $x$', sv: 'Se på $x$' }] }} em={em} title="P" />,
+    );
+    const [student = '', admin = ''] = html.split('qe-admin"');
+    expect(admin).toContain('<code>matrix</code>');
+    expect(admin.match(/<mtable/g)).toHaveLength(2);
+    expect(admin).toMatch(/lang="en">[\s\S]*Look at[\s\S]*lang="sv">[\s\S]*Se på/);
+    expect(student).not.toMatch(/Look at|mtable|Answer rule/);
   });
   it('shows an empty answer key as missing', () => {
     expect(renderToStaticMarkup(<QuestionPreview q={{ ...q, answerKey: '' }} em={em} title="P" />)).toMatch(/qe-admin[\s\S]*qe-missing/);

@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { StatusBadge, type BadgeTone } from '../../components/ui/ui';
 import { importFile, type ImportState } from './actions';
+import { writeRule } from './answer-rules';
+import { AnswerText, TypicalErrors } from './editor-preview';
 import type { ImportQuestion } from './import-file';
 import { importText, type ImportText } from './import-messages';
 import { bothNames, planImport, refusalProblems, type ChosenFile, type CourseNames, type PlannedFile, type Problem } from './import-plan';
@@ -79,6 +81,14 @@ function Questions({ title, questions, t }: { title: string; questions: ImportQu
                 <td className="qi-stem">
                   <span lang="sv">{q.stem.sv}</span>
                   <span lang="en">{q.stem.en}</span>
+                  {q.typicalErrors === undefined ? null : (
+                    <details>
+                      <summary>
+                        {t.typicalErrors}: {q.typicalErrors.length}
+                      </summary>
+                      <TypicalErrors errors={q.typicalErrors.map((e) => ({ answer: String(e.answer), ...e.feedback }))} rule={q.answerRule?.kind ?? ''} />
+                    </details>
+                  )}
                   {q.variables === undefined ? null : (
                     <span className="qi-src">
                       {t.random}: {writeVariables(q.variables)}
@@ -87,7 +97,15 @@ function Questions({ title, questions, t }: { title: string; questions: ImportQu
                 </td>
                 <td>{t.typeNames[q.type] ?? q.type}</td>
                 <td className="qi-src qi-options">{q.options?.join('\n') ?? '–'}</td>
-                <td className="qi-src">{String(q.answerKey)}</td>
+                <td className="qi-src">
+                  <AnswerText answer={String(q.answerKey)} rule={q.answerRule?.kind ?? ''} />
+                  {q.answerRule === undefined ? null : (
+                    <>
+                      <br />
+                      {t.answerRule}: {writeRule(q.answerRule)}
+                    </>
+                  )}
+                </td>
                 <td>{q.tolerance ?? '–'}</td>
                 <td>{q.units ?? '–'}</td>
               </tr>
@@ -113,13 +131,14 @@ function ProblemList({ problems, m, t }: { problems: Problem[]; m: CmsMessages; 
   );
 }
 
-function FilePlan({ planned, refusal, verdict, m, t }: { planned: PlannedFile; refusal: Problem[]; verdict: Verdict; m: CmsMessages; t: ImportText }) {
+export function FilePlan({ planned, refusal, verdict, m, t }: { planned: PlannedFile; refusal: Problem[]; verdict: Verdict; m: CmsMessages; t: ImportText }) {
   const { name, file, newChapter, newTopics } = planned;
   const problems = [...refusal, ...planned.problems];
+  const warnings = planned.warnings ?? [];
   const questions = (file?.exercises?.length ?? 0) + (file?.examQuestions?.length ?? 0);
   const fresh = (n: { sv: string; en: string }) => newTopics.some((x) => x.sv === n.sv && x.en === n.en);
   return (
-    <details open={problems.length > 0} role="region" aria-label={name}>
+    <details open={problems.length + warnings.length > 0} role="region" aria-label={name}>
       <summary>
         <span>{name}</span>
         <Verdicted verdict={verdict} t={t} />
@@ -159,6 +178,14 @@ function FilePlan({ planned, refusal, verdict, m, t }: { planned: PlannedFile; r
                 </li>
               )}
             </ul>
+            {warnings.length === 0 ? null : (
+              <div className="qi-callout">
+                <p>
+                  <StatusBadge tone="warn">{t.lookAt}</StatusBadge> {t.lookAtNote}
+                </p>
+                <ProblemList problems={warnings} m={m} t={t} />
+              </div>
+            )}
             {newTopics.length === 0 ? null : (
               <div className="qi-callout">
                 <p><strong>{t.newTopicsTitle}</strong></p>

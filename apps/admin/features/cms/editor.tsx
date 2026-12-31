@@ -6,7 +6,8 @@ import type { QuestionExample } from '@qmath/modules/content/admin';
 import Link from 'next/link';
 import { startTransition, useActionState, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { saveDraft, saveQuestion, saveTemplate, type QuestionState, type SaveState } from './actions';
-import { errorText, fieldName, formField, HINT_FIELDS, placeholderText, type HintField } from './error-text';
+import { writeRule } from './answer-rules';
+import { errorText, fieldName, formField, HINT_FIELDS, placeholderText, TYPICAL_FIELDS, type HintField, type TypicalField } from './error-text';
 import { lessonChecks, questionChecks, templateChecks } from './editor-checks';
 import type { EditorMessages } from './editor-messages';
 import { ChecksPanel, ItemHead } from './editor-panels';
@@ -208,11 +209,14 @@ function TopicPicker({ topics, selected, legend, m }: { topics: Topic[]; selecte
 }
 
 /** What the question editor starts from: a saved question, or a blank one to create under a course. */
-export interface QuestionDraft extends Record<HintField, string> {
+export interface QuestionDraft extends Record<HintField | TypicalField, string> {
   type: string;
   stemEn: string;
   stemSv: string;
   answerKey: string;
+  /** The kind of answer rule, blank without one, and the variable of an antiderivative. */
+  rule: string;
+  ruleVariable: string;
   /** One random number per line (variables-text.ts). */
   variables: string;
   /** One mc option per line. */
@@ -267,6 +271,7 @@ export function QuestionEditor({
     if (state !== first) (refusal.current ?? examples.current)?.focus();
   }, [state, first]);
   const random = ['numeric', 'symbolic'].includes(draft.type);
+  const hasTypical = random || draft.type === 'mc';
   /** Ties a field to its refusals, and to its `hint`. */
   const describe = (name: keyof QuestionDraft | 'lessonId' | 'position', hint?: string) => {
     const refusals = (state.errors ?? []).flatMap((e, i) => (formField(e) === name ? [`qc-refusal-${i}`] : []));
@@ -298,7 +303,9 @@ export function QuestionEditor({
     type: draft.type,
     stemEn: shown.stemEn,
     stemSv: shown.stemSv,
-    answerKey: draft.answerKey,
+    answerKey: shown.answerKey,
+    rule: draft.type !== 'symbolic' || draft.rule === '' ? '' : writeRule({ kind: draft.rule as 'matrix', ...(draft.rule === 'antiderivative' ? { variable: draft.ruleVariable } : {}) }),
+    typicalErrors: !hasTypical ? [] : TYPICAL_FIELDS.map((f) => ({ answer: shown[f.answer], en: shown[f.en], sv: shown[f.sv] })).filter((e) => Object.values(e).some((s) => s.trim() !== '')),
     options: shown.options,
     tolerance: draft.tolerance,
     units: draft.units,
@@ -334,6 +341,25 @@ export function QuestionEditor({
         {m.answerKey}
         <input name="answerKey" value={draft.answerKey} onChange={set('answerKey')} required spellCheck={false} {...describe('answerKey')} />
       </label>
+      <input type="hidden" name="ruleShown" value="1" />
+      {draft.type !== 'symbolic' ? null : (
+        <>
+          <label>
+            {m.answerRule}
+            <select name="rule" value={draft.rule} onChange={set('rule')} {...describe('rule', 'qc-rule-hint')}>
+              {Object.entries(m.answerRules).map(([kind, label]) => (
+                <option key={kind} value={kind}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p id="qc-rule-hint" className="qa-muted">
+            {m.answerRuleHint}
+          </p>
+          {draft.rule === 'antiderivative' ? text('ruleVariable', m.ruleVariable, 1) : null}
+        </>
+      )}
       {!random ? null : (
         <>
           <label>
@@ -399,6 +425,18 @@ export function QuestionEditor({
         <p className="qa-muted">{m.hintsHint}</p>
         {HINT_FIELDS.flatMap((h) => (['en', 'sv'] as const).map((l) => editor(h[l], `${m.hint} ${h.n} (${m.locales[l]})`, l, 3, 2000)))}
       </details>
+      {!hasTypical ? null : (
+        <details open={TYPICAL_FIELDS.some((f) => initial[f.answer] !== '' || initial[f.en] !== '' || initial[f.sv] !== '')}>
+          <summary>{m.typicalErrors}</summary>
+          <p className="qa-muted">{m.typicalErrorsHint}</p>
+          {TYPICAL_FIELDS.map((f) => (
+            <div key={f.n} role="group" aria-label={`${m.typicalError} ${f.n}`} className="qc-fields">
+              {text(f.answer, `${m.typicalError} ${f.n}: ${m.typicalWrong}`, 500)}
+              {(['en', 'sv'] as const).map((l) => editor(f[l], `${m.typicalError} ${f.n} (${m.locales[l]})`, l, 2, 500))}
+            </div>
+          ))}
+        </details>
+      )}
       <p className="qa-muted">{m.solutionHint}</p>
       {editor('solutionEn', m.solutionEn, 'en', 12, 20_000)}
       {editor('solutionSv', m.solutionSv, 'sv', 12, 20_000)}

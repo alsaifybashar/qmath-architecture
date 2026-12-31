@@ -204,6 +204,8 @@ Both have the same fields.
 | Topics | 1 to 20. Required for exercises too |
 | Lesson ID, position | Only in the form, for exercises. In a file, exercises belong to the file's lesson and keep the order of the file |
 | Hints (Swedish, English) | Optional, at most 3. Markdown and maths, no widgets and no `{{...}}`, at most 2,000 characters each. Every hint needs both languages |
+| Answer rule | Optional, for symbolic only: `antiderivative`, `matrix` or `basis`. It says when an answer is right ([Answer rules](#answer-rules)) |
+| Typical errors | Optional, at most 5, for multiple choice, numeric and symbolic: a wrong answer with a text in both languages ([Typical errors](#typical-errors)) |
 
 **Hints** help a student who is stuck. The student opens them one at a time, before or after answering, and it costs no points. Start with a small push, such as which rule to use, and never give the answer away. They appear in exercises, practice and reviews. An exam never shows them, also when the same question is used in both.
 
@@ -216,7 +218,7 @@ Every type below gives 1 point or 0 points. There are no part marks.
 | `mc` multiple choice | Yes | Picks **one** option | The correct option, exactly as written: `$2x$` |
 | `tf` true/false | Yes | Picks true or false | `true` or `false` |
 | `numeric` | Yes | Types a number | A number with a decimal point: `2.5` |
-| `symbolic` | Yes | Types an expression | An expression as plain text: `x^2/2 + C` |
+| `symbolic` | Yes | Types an expression | An expression as plain text: `3*x^2`. With an [answer rule](#answer-rules) also `x^2/2 + C`, or a matrix: `1;2\|3;4` |
 | `aiGraded` | **No** | Writes free text | – |
 
 `aiGraded` needs the AI tutor, which is off at launch, so do not use it for exercises or for exams ([launch checklist](launch-checklist.md) row 2.16). Rewrite "show that …" as a question with a final answer that the other types can check.
@@ -243,8 +245,8 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 | Works | Does not work |
 |---|---|
 | `2x`, `2*x`, `2·x`, `2×x`, `x(x+1)`, `x*y` | `xy` (write `x*y`) |
-| `x^2`, `x²`, `x³`, `sin(x)^2` | `x2`, `sin^2(x)`, `sin²(x)`, `x⁴` (write `x^4`) |
-| `sqrt(2)`, `1/2`, `0.5`, `0,5` | `√2`, `\frac{1}{2}`, `1//2` |
+| `x^2`, `x²`, `x³`, `sin(x)^2` | `x2`. In a key also `sin^2(x)`, `sin²(x)` and `x⁴` (write `x^4`) |
+| `sqrt(2)`, `1/2`, `0.5`, `0,5` | `1//2`. In a key also `√2` and `\frac{1}{2}` |
 | `pi`, `π`, `2πr`, `e^x`, `exp(x)` | `pir` (write `pi*r`) |
 | `x-1`, also with the long minus `−` | |
 | `ln(x)`, `ln x`; `log(x)` is **also** the natural logarithm | `sinx`, `ln x^2` (write `ln(x^2)`) |
@@ -260,14 +262,66 @@ The grader compares values, so every equivalent form is right: `(x+1)^2` and `x^
 
 - Functions: `sin cos tan cot arcsin arccos arctan sinh cosh tanh exp ln log lg sqrt abs`. `asin acos atan` mean the same as `arcsin arccos arctan`.
 - A variable is one letter. Capitals matter: `C` is not `c`. Tell the student which letters to use, for example "use $C$ for the constant".
-- A key holds one answer. Ask one question for each value.
-- The grader has no rule for constants: `arctan(x)+C` is not equal to `arctan(x)`, and `arcsin(x)+C` is not equal to `-arccos(x)+C`.
+- A key holds one answer. Ask one question for each value, or ask for a vector or a matrix with the [answer rule](#answer-rules) `matrix`.
+- Without an answer rule, a constant is a letter like any other: `arctan(x)+K` is not equal to the key `arctan(x)+C`, and `arcsin(x)+C` is not equal to `-arccos(x)+C`. For an antiderivative, set the rule `antiderivative`. The console warns about a key with `+ C` and no rule.
 - An unreadable **key** makes every student's answer count as unreadable. The import and the form in the console refuse most of them, and keys that can be read in two ways, and say which part to correct. They do not find all (`x+` passes). After publishing, type the key as a student and check that it is marked right.
 - Rounded decimals are wrong: `1.4142` is not `sqrt(2)`.
-- Avoid keys with `ln` of a square, another power or a product of variables: the grader also tests negative $x$, so `ln(x^2)` and `2*ln(x)` do not count as equal.
+- Without an answer rule, avoid keys with `ln` of a square, another power or a product of variables: the grader also tests negative $x$, so `ln(x^2)` and `2*ln(x)` do not count as equal.
 - Leave out **Tolerance** and **Units**: with either of them, also a tolerance of 0, the grader cannot read any variable. The import and the form refuse them. An older question that still has them cannot be published again: open it in the question bank, empty both fields, save, and publish the new version.
 - Leave **Symbolic form** empty in the form. If you fill it in, the grader compares with it instead of the answer key.
-- While the student types, the page draws the formula as the grader reads it, or names the part that cannot be read. Buttons under the field write powers, roots, fractions, brackets and π. They write `^`, `sqrt()`, `/` and `pi`, as in the left column above; what the student types on the keyboard must follow the table too. The page does not say how to write a formula, so show the format in the question: "Write for example `3*x^2`".
+- While the student types, the page draws the formula as the grader reads it, or names the part that cannot be read. Buttons under the field write powers, roots, fractions, brackets and π. They write `^`, `sqrt()`, `/` and `pi`, as in the left column above; what the student types on the keyboard must follow the table too. Only a student can also type `√2`, `√(x+1)`, `sin^2(x)` and `x⁴`, or paste LaTeX such as `\frac{x^{2}}{2}`: the page turns it into the left column. What can be read in two ways, such as `√2x`, it refuses, and it asks for brackets. The page does not say how to write a formula, so show the format in the question: "Write for example `3*x^2`".
+
+### Answer rules
+
+Without a rule, a symbolic answer is right when it has the same value as the key. Three kinds of question need another rule. In a file, write the line `Answer rule:`; in the form, choose it in the list **Answer rule**.
+
+| Rule | Use it when you ask for | Key | An answer is right when |
+|---|---|---|---|
+| `antiderivative x` | An indefinite integral in $x$, or all functions with a given derivative | `x^2/2 + C` | Its derivative is the same, and it has a constant. Any letter will do, and `arcsin(x)+C` is as right as `-arccos(x)+C`. Without a constant it is wrong, and the student is told so |
+| `matrix` | A matrix, a vector or a point | `1;2\|3;4` | It has the same size, and every cell has the same value |
+| `basis` | A basis of a plane, a null space or an eigenspace | `1;0\|0;1\|1;1` | It has as many vectors, and they span the same space |
+
+- Leave out `Tolerance` and `Units`, and leave **Symbolic form** empty. A cell with rounded decimals is wrong, so ask for exact values.
+- With [random numbers](authoring-random-numbers.md), only `antiderivative` works so far.
+
+**Antiderivative**
+
+- Write the variable of the integral as one letter after the rule: `antiderivative t` for $\int \cos t\,dt$. The key must hold that letter. `e` cannot be the variable.
+- Say in the question that the constant is needed: "Write $C$ for the constant". A number is no constant: `x^2+5` is wrong.
+- **Write logarithms in the key without `abs`:** `ln(x) + C`, `x*ln(x) - x + C`. Then answers with and without absolute value are right, also `ln(3x) + C`. The key `x*ln(abs(x)) - x + C` makes `x*ln(x) - x + C` wrong, because the grader then also compares them for negative $x$. The grader cannot require an absolute value: if it matters, ask about it in a multiple-choice question.
+
+**Matrix, vector and basis**
+
+- `;` stands between the cells of a row, and `|` between rows. The matrix with the rows 1 2 and 3 4 is `1;2|3;4`. The column vector $(1, 2, 3)$ is `1|2|3`, and the row vector is `1;2;3`. At most 5 rows and 5 columns, as many cells in every row, and no cell empty.
+- In a basis, each vector is a **column**: `1;0|0;1|1;1` holds the vectors $(1, 0, 1)$ and $(0, 1, 1)$.
+- The student is told the size of the answer. So a matrix question gives away the number of rows and columns, and **a basis question gives away how many vectors the basis has**. If the dimension is what you want to test, ask for it in a question of its own, before the basis.
+- Each cell of a matrix follows the table for symbolic keys above, also with letters: `2*x;1|0;x^2`.
+- Each cell of a **basis** is a number, and the console reads it more strictly than the grader reads an answer. This goes for the key and for the typical errors:
+
+  | Write | Not |
+  |---|---|
+  | `2*sqrt(3)`, `2*pi` | `2sqrt(3)`, `2pi` |
+  | `pi` | `π` |
+  | `0.5` or `0,5` | `.5` |
+  | `2^2` | `2²` |
+  | `-1`, with an ordinary minus sign | `−1`, with the long one |
+  | `ln(8)/ln(2)` | `log(8,2)`, where the comma is read as a decimal comma |
+
+- The vectors of a basis key cannot be zero or depend on each other.
+
+### Typical errors
+
+A typical error is a wrong answer that you expect, with a text. A student who gives that answer reads your text instead of "Not correct.". It gives no points, and nothing tells the student that the error was expected. In an exam, the text is shown with the result.
+
+- **Say what went wrong, not the answer.** Good: "You have differentiated the outer function. What does the chain rule say about the inner one?" Not good: "Wrong, it is $2x\cos(x^2)$." An exercise can be tried again.
+- Write the text in Swedish and English, at most 500 characters each. Markdown and maths, no widgets and no `{{...}}`.
+- Write the wrong answer as you would write the key: for multiple choice one of the wrong options, exactly as written; for numeric a number with a decimal point; for symbolic an expression, and with `matrix` or `basis` one with cells. A matrix of the wrong size works too, such as the transpose.
+- **Numeric:** the number is in the unit of the question, and written without it. For the key `9.81` in `m`, the error `981` is the answer 981 m. An answer of 981 cm has the wrong unit, and is not this error.
+- **The first match counts.** Answers are compared in the order you write them: with the same rule as the key, and for numbers with the same tolerance. If two errors lie so close that their tolerances overlap, a student between them gets the text of the first one. Put the more specific error first.
+- A typical error that has the same value as the key never shows, because the answer is right. The console refuses one that is written as the key is, but it cannot see that `x+x` equals `2*x`.
+- With the rule `antiderivative`, the constant does not count in a typical error: `2*x` also matches the answer `2*x+C`. You need no error for a forgotten constant, because the student is told about it anyway.
+- A question with random numbers cannot have typical errors yet.
+- Typical errors are as secret as the key until a student gives that answer.
 
 ### Question file
 
@@ -298,13 +352,28 @@ $\frac{1}{8}$
 Answer key: $\frac{1}{2}$
 Solution (sv): $\frac{2}{4} = \frac{1}{2}$.
 Solution (en): $\frac{2}{4} = \frac{1}{2}$.
+
+=== Exercise ===
+Type: symbolic
+Topics: Integraler / Integrals
+Question (sv): Beräkna $\int \cos(2x)\,dx$. Skriv $C$ för konstanten, till exempel `x^2+C`.
+Question (en): Calculate $\int \cos(2x)\,dx$. Write $C$ for the constant, for example `x^2+C`.
+Answer key: sin(2x)/2 + C
+Answer rule: antiderivative x
+Typical error 1: 2*sin(2x) + C
+Typical error 1 (sv): Du har multiplicerat med den inre derivatan. Derivera ditt svar och jämför.
+Typical error 1 (en): You have multiplied by the inner derivative. Differentiate your answer and compare.
+Solution (sv): $\sin(2x)$ har derivatan $2\cos(2x)$, så en primitiv funktion är $\frac{\sin(2x)}{2}$.
+Solution (en): $\sin(2x)$ has the derivative $2\cos(2x)$, so an antiderivative is $\frac{\sin(2x)}{2}$.
 ````
 
 - `Options` is for mc only. `Tolerance` and `Units` are for numeric only, and optional.
 - `Random numbers` is optional, for a numeric or symbolic question. Write one number on each line, such as `a = 2 to 9`, before the solutions. Then `{{a}}` in the texts shows the number, and the answer key is an expression such as `3*a^2`. The rules are in [Random numbers in questions](authoring-random-numbers.md). A file can have at most 10 such questions, exercises and exam questions together.
 - `Difficulty` is optional, for an exercise only (an exam question refuses it): `easy`, `medium` or `hard`, in one language for both. It comes before the solutions. Without it an exercise counts as `medium`. Students never see it. [How to choose](#difficulty-of-an-exercise).
 - `Hint 1`, `Hint 2` and `Hint 3` are optional, and come before the solutions. Each needs `(sv)` and `(en)`, and Hint 2 needs Hint 1.
-- Questions, options, hints and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Random numbers`, `Options`, `Tolerance`, `Units`, `Difficulty` or a hint comes after a solution. Otherwise only the list on the import page shows it.
+- `Answer rule` is optional, for symbolic only: `antiderivative x`, `matrix` or `basis`, in English for both languages. It comes before the solutions.
+- `Typical error 1` to `Typical error 5` are optional, and come before the solutions. `Typical error 1:` holds the wrong answer, and `Typical error 1 (sv):` and `Typical error 1 (en):` the text. All three are needed, and error 2 needs error 1.
+- Questions, options, hints and solutions can continue on the next lines. A line that starts with a field name and a colon, such as `Units:`, is read as that field, also in the middle of a text: reword it. The import reports it when the field is already there, or when `Random numbers`, `Options`, `Tolerance`, `Units`, `Answer rule`, `Difficulty`, a hint or a typical error comes after a solution. Otherwise only the list on the import page shows it.
 - The same question text cannot be used twice in a course, in either language.
 
 #### Difficulty of an exercise
@@ -367,7 +436,8 @@ While there is only **one active admin account**, that person can approve their 
 
 1. **Course.** Content → **New course**, with both titles. The files do not hold the course title.
 2. Press **Import files** under the course and choose the `.txt` files, several at a time if you like.
-3. **Read the list.** For each file it shows the lesson, every question with its type, options, answer key, tolerance and unit, the exam's settings, every chapter and topic that is **new**, and what each topic of a `Topic` section builds on. Compare the keys and tolerances with what you wrote. A new topic that you did not expect is a misspelt name: correct the file and choose it again. Topics cannot be deleted later.
+3. **Read the list.** For each file it shows the lesson, every question with its type, options, answer key with its rule, typical errors, tolerance and unit, the exam's settings, every chapter and topic that is **new**, and what each topic of a `Topic` section builds on. Compare the keys and tolerances with what you wrote. A new topic that you did not expect is a misspelt name: correct the file and choose it again. Topics cannot be deleted later.
+   A file can also have a yellow box **Look at this**, for a key with `+ C` and no answer rule. The file can be imported anyway.
 4. **Correct the errors.** Each one names its line. The import stops before the first file with errors, so that the lessons keep their order. Correct that file, or choose only the others.
 5. Press **Import files**. Each file is imported whole or not at all, in name order. The import stops at the first file that is refused and says which files remain. What is already imported stays.
 6. **Look at the lessons.** Open both previews of each lesson. The import reports maths that students would see as plain text, such as `$ x $`, but it cannot see whether a formula is the right one.
@@ -385,7 +455,7 @@ While there is only **one active admin account**, that person can approve their 
 4. **An exercise.** On the Content page, press **New exercise** next to the lesson and fill in the form.
 5. **An exam question or exam template.** Press **New exam question** or **Exam templates** under the course.
 
-If a save is refused, the console names each field that is wrong, and what you typed stays in the form. The reason is in English, except for the key, tolerance and units of a symbolic question. The "go wrong" lists above explain the most common ones.
+If a save is refused, the console names each field that is wrong, and what you typed stays in the form. The reason is in English, except for the key, tolerance and units of a symbolic question, the answer rule and the wrong answers of typical errors. The "go wrong" lists above explain the most common ones.
 
 ### Publish one item
 
@@ -404,7 +474,7 @@ Draft → **Submit for review** → In review → **Approve** → Approved → *
 On the Content page, press **Review and publish the course** under the course. The page lists the newest version of everything that still needs a step, in publish order: lessons, exercises, exam questions, exam templates.
 
 1. Choose the next step at the top: **Submit for review**, **Approve** or **Publish**.
-2. Tick the versions, or tick the box in the table head for the whole page (40 at a time). Before you approve, open the link under **Check** on each row: a lesson's preview, a question with its answer key, hints and solutions in both languages, or an exam's settings. Approving means that you have checked the content (section 5).
+2. Tick the versions, or tick the box in the table head for the whole page (40 at a time). Before you approve, open the link under **Check** on each row: a lesson's preview, a question with its answer key and rule, hints, typical errors and solutions in both languages, or an exam's settings. Approving means that you have checked the content (section 5).
 3. Enter one code and press the button. Submit needs no code. One code covers every ticked version.
 4. Read the result. One refused version does not stop the others, and each refusal says why. What was not reached stays ticked: press again with a new code.
 
@@ -423,6 +493,8 @@ On the Content page, press **Review and publish the course** under the course. T
 - [ ] The type is not `aiGraded`, and **Premium** is empty.
 - [ ] The answer key is right, and the solution reaches the same answer in both languages.
 - [ ] No hint contains the answer key or the last step to it, and the hints say the same in both languages.
+- [ ] The answer rule fits the question: `antiderivative` when any constant is right, `matrix` for cells, `basis` when several bases are right.
+- [ ] Each typical error is wrong, and its text says what went wrong without giving the answer, the same in both languages.
 - [ ] Multiple choice: exactly one correct option, and the key matches it exactly.
 - [ ] Numeric: tolerance, decimals and unit are set and stated in the question.
 - [ ] Symbolic: the key uses only the "works" column, and the question shows how to type the answer.
@@ -466,6 +538,8 @@ A correction does not change results that students already have. Nothing can be 
 | Solution | 20,000 characters per language |
 | Multiple-choice options | 2 to 10, at most 64 characters each |
 | Symbolic answer key | 500 characters |
+| Matrix or basis | 5 rows and 5 columns |
+| Typical errors | 5 per question, 500 characters per language |
 | Topics | 1 to 20 per question. A topic builds on at most 10 others |
 | Change note | 1 to 500 characters |
 | Exam | 1 to 240 minutes, 1 to 100 questions |

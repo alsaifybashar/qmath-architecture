@@ -112,7 +112,7 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
     // Leaving the field ends the composition, so the browser keeps a waiting ^ and does not write over the insertion later.
     if (composing.current) button.focus({ preventScroll: true });
     field.focus({ preventScroll: true });
-    const { value, selectionStart, selectionEnd, maxLength } = field;
+    const { value, selectionStart, selectionEnd } = field;
     let from = selectionStart ?? value.length;
     let to = selectionEnd ?? from;
     if (from !== to && !own.current) {
@@ -120,15 +120,13 @@ export const MathsKeys = memo(function MathsKeys({ field: id }: { field: string 
       field.setSelectionRange(from, to);
     }
     const { text, behind } = insertion(types, value.slice(0, from), value.slice(from, to), value.slice(to));
-    if (value.length - (to - from) + text.length <= maxLength) {
-      // Deprecated, but the only way to write that the browser's undo knows. Without it everything works except undo.
-      if (text !== '' && !document.execCommand?.('insertText', false, text)) {
-        field.setRangeText(text, from, to, 'end');
-        field.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      const cursor = from + text.length - behind;
-      field.setSelectionRange(cursor, cursor);
+    // Deprecated, but the only way to write that the browser's undo knows. Without it everything works except undo.
+    if (text !== '' && !document.execCommand?.('insertText', false, text)) {
+      field.setRangeText(text, from, to, 'end');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    const cursor = from + text.length - behind;
+    field.setSelectionRange(cursor, cursor);
     if (byKeyboard) button.focus({ preventScroll: true });
   }
 

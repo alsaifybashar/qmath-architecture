@@ -26,7 +26,7 @@ Every signed-in page view also reads `GET /api/notifications/v1/inbox/unread-cou
 
 **The run in §3 used older steps and shares.** Its dashboard journey had 15 % and read `GET /api/profile/v1/me`, `/api/adaptive/v1/dashboard` and `/api/adaptive/v1/recommendations`. It had no island journey, so the insights are not measured yet.
 
-Every page also reads the consent, but only the dashboard and island journeys make that call. Both are modelled for a site with one course. Left out are `client.json`, which every page reads from the CDN, and what the island page reads only for some students or after a click: the exercises that are due for review, the search file, and the numbers under "Show more about my studies".
+Every page also reads the consent, but only the dashboard and island journeys make that call. Both are modelled for a site with one course. Left out are `client.json`, which every page reads from the CDN, and what the island page reads only for some students or after a click: the check that a recommended exercise can be opened, the exercises that are due for review, the search file, and the numbers under "Show more about my studies".
 
 Every user is synthetic: a random `load-<uuid>@qmath.test` address made through the Auth admin API, then signed in once so the access-token hook assigns a `qm:uid` (`tests/load/users.mjs`). Each k6 VU keeps one student, and there are never more VUs than students, so no student runs two exams at once.
 
@@ -36,7 +36,7 @@ Every user is synthetic: a random `load-<uuid>@qmath.test` address made through 
 
 - 2.5M a month is about 83k a day. If the peak hour carries 15 % of a day, that is about 12.5k an hour, or 3.5 a second.
 - That rate is about **1 student session a second**, at the 2–4 API calls a session that the run measured.
-- The exam-deadline spike is **10× that peak** (ADR-0040), and all of it is exam journeys: 10 exam sessions a second, about 50 requests a second.
+- The exam-deadline spike is **10× that peak** (ADR-0040), and all of it is exam journeys: 10 exam sessions a second, about 80 requests a second.
 
 The 2.5M figure also counts page renders and scheduled jobs. Driving all of it as API calls makes the test stricter than real traffic.
 
@@ -112,12 +112,12 @@ The steady samples are small, from 20 to 78 requests per module, so their p95 va
 
 Do not start it before the maintainer approves it. It writes synthetic users and rows to `qmath-dev`, and it counts against the Vercel plan's limits.
 
-**Run size:**
+**Run size**, counted from the steps in §1 (5.7 requests a session on average, of which 4.3 reach a function; 8 an exam journey):
 
 - 150 synthetic students, `PROFILE=dev`.
-- 15 min at 1 session a second, about 900 sessions and 3.2k requests.
-- Then 3 min of exam spike at 10 sessions a second, about 1,800 exam journeys and 9k requests.
-- In total about **12k function invocations and 150 sign-ins**, well within the Hobby plan's monthly invocation allowance.
+- 15 min at 1 session a second, about 900 sessions and 5.1k requests, of which 1.2k are static files.
+- Then 3 min of exam spike at 10 sessions a second, about 1,800 exam journeys and 14.4k requests.
+- In total about **18k function invocations and 150 sign-ins**, well within the Hobby plan's monthly invocation allowance.
 
 **Preconditions:**
 

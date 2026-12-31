@@ -58,8 +58,8 @@ export interface ExamMessages {
   readingLabel: string;
   /** How a typed formula is read, as Markdown. */
   readFormula: (latex: string) => string;
-  /** The part of a typed formula that the grader cannot read. */
-  cannotRead: (part: string) => string;
+  /** The part of a typed formula that the grader cannot read, or what to write instead (`hintFor`). */
+  cannotRead: (part: string, hint?: 'twoWays' | 'sin' | 'cos' | 'tan') => string;
   trueLabel: string;
   falseLabel: string;
   noOptions: string;
@@ -177,7 +177,12 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     readAs: (value) => `Read as ${value}`,
     readingLabel: 'How the formula is read',
     readFormula: (latex) => `Read as $\\displaystyle ${latex}$`,
-    cannotRead: (part) => `“${part}” cannot be read. Write an expression, such as x*y or sin(x)^2.`,
+    cannotRead: (part, hint) =>
+      hint === undefined
+        ? `“${part}” cannot be read. Write an expression, such as x*y or sin(x)^2.`
+        : hint === 'twoWays'
+          ? 'Use brackets to show what belongs together, such as √(2x) or √(2)x.'
+          : `Write arc${hint}(x) or 1/${hint}(x) instead of ${hint}^-1(x).`,
     trueLabel: 'True',
     falseLabel: 'False',
     noOptions: 'The options for this question could not be loaded.',
@@ -287,7 +292,12 @@ const MESSAGES: Record<Locale, ExamMessages> = {
     readAs: (value) => `Läses som ${withComma(value)}`,
     readingLabel: 'Så läses formeln',
     readFormula: (latex) => `Läses som $\\displaystyle ${latex.replace(/(\d)\.(?=\d)/g, '$1{,}')}$`,
-    cannotRead: (part) => `”${part}” går inte att läsa. Skriv ett uttryck, till exempel x*y eller sin(x)^2.`,
+    cannotRead: (part, hint) =>
+      hint === undefined
+        ? `”${part}” går inte att läsa. Skriv ett uttryck, till exempel x*y eller sin(x)^2.`
+        : hint === 'twoWays'
+          ? 'Sätt parenteser som visar vad som hör ihop, till exempel √(2x) eller √(2)x.'
+          : `Skriv arc${hint}(x) eller 1/${hint}(x) i stället för ${hint}^-1(x).`,
     trueLabel: 'Sant',
     falseLabel: 'Falskt',
     noOptions: 'Svarsalternativen kunde inte laddas.',

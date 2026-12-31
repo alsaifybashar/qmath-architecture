@@ -54,6 +54,12 @@ describe('the reading of a formula', () => {
     expect(below).toContain('<mfrac><mn>1</mn><mn>2</mn></mfrac><mo>⋅</mo><mi>x</mi>');
   });
 
+  it.each([['\\frac{x^{2}}{2}+C', '<mfrac>'], ['√2', '<msqrt>'], ['sin^2(x)', '<mi>sin</mi>'], ['x⁴', '<msup>']])('draws %s as the text that is sent, and keeps it in the field', (text, drawn) => {
+    const [, below = ''] = render('symbolic', text).split('<input');
+    expect(below).toContain(drawn);
+    expect(below).toContain(`value="${text}"`);
+  });
+
   it('names the box that a long formula makes a Tab stop, and does not hide it', () => {
     expect(render('symbolic', 'x')).toContain('class="qm-exam-read" role="group" aria-label="How the formula is read"');
     expect(render('symbolic', 'x')).not.toMatch(/qm-exam-read"[^>]*aria-hidden/);
@@ -66,6 +72,16 @@ describe('the reading of a formula', () => {
     expect(html).toContain('aria-invalid="false"');
     expect(html).not.toContain('role="alert"');
     expect(render('symbolic', 'x^')).not.toMatch(/Read as|cannot be read/);
+  });
+
+  it('says what to write instead, in both languages, and nothing about half a formula', () => {
+    const shown = (locale: 'en' | 'sv', text: string) =>
+      renderToStaticMarkup(<AnswerInput q={{ questionId: 'Q', type: 'symbolic', stem: '', maxScore: 1 }} draft={{ text }} onChange={() => undefined} rejected={false} m={examMessages(locale)} />).split('qm-exam-read')[1];
+    expect(shown('en', '√2x')).toContain('Use brackets to show what belongs together, such as √(2x) or √(2)x.');
+    expect(shown('sv', '√2x')).toContain('Sätt parenteser som visar vad som hör ihop, till exempel √(2x) eller √(2)x.');
+    expect(shown('en', '\\sin^{-1} x')).toContain('Write arcsin(x) or 1/sin(x) instead of sin^-1(x).');
+    expect(shown('sv', '\\sin^{-1} x')).toContain('Skriv arcsin(x) eller 1/sin(x) i stället för sin^-1(x).');
+    for (const text of ['\\frac{x', '√', '\\frac{1}']) expect(shown('en', text)).toBe(shown('en', ''));
   });
 
   it('leaves an answer that is not sent to its note, and other types without a preview', () => {
