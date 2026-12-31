@@ -39,6 +39,7 @@ describe('contentExportHandler', () => {
     const { tx, calls } = recorder((text) =>
       text.includes('content.progress') ? [{ lesson_id: '01JF9C0000000000000000000A', status: 'completed' }]
       : text.includes('content.lesson_notes') ? [{ lesson_id: '01JF9C0000000000000000000A', note: 'Remember <b>this</b>' }]
+      : text.includes('content.book_') ? []
       : [{ tier: 'premium', status: 'active' }],
     );
     const { objects, write } = storage();
@@ -49,6 +50,8 @@ describe('contentExportHandler', () => {
       module: 'content',
       progress: [{ lesson_id: '01JF9C0000000000000000000A', status: 'completed' }],
       notes: [{ lesson_id: '01JF9C0000000000000000000A', note: 'Remember <b>this</b>' }],
+      bookAnnotations: [],
+      bookPositions: [],
       entitlement: { tier: 'premium', status: 'active' },
     });
     const reads = calls.filter((c) => c.text.trimStart().startsWith('select'));
@@ -64,7 +67,7 @@ describe('contentExportHandler', () => {
     const { tx, calls } = recorder();
     const { objects, write } = storage();
     await contentExportHandler(write)(event, ctx(tx));
-    expect(JSON.parse(objects.get(KEY) ?? '')).toEqual({ module: 'content', progress: [], notes: [], entitlement: null });
+    expect(JSON.parse(objects.get(KEY) ?? '')).toEqual({ module: 'content', progress: [], notes: [], bookAnnotations: [], bookPositions: [], entitlement: null });
     expect(outboxEnvelopes(calls)).toHaveLength(1);
   });
 

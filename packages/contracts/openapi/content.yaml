@@ -205,6 +205,97 @@ paths:
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
         '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/annotations:
+    get:
+      operationId: listAnnotations
+      summary: The caller's marks in the books of the library, last changed first
+      description: Without a filter all marks in all books. The server does not know the books, so an unknown ID gives an empty list. A mark that is changed during paging can be missing until the next load, so a mark that is not in the list is not therefore deleted.
+      x-qmath-auth: student
+      parameters:
+        - { name: bookId, in: query, schema: { $ref: '#/components/schemas/BookId' } }
+        - { name: sectionId, in: query, description: Only together with `bookId`., schema: { $ref: '#/components/schemas/BookId' } }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/AnnotationKind' } }
+        - { $ref: 'shared.yaml#/components/parameters/Cursor' }
+        - { $ref: 'shared.yaml#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/PageOwner' }
+      responses:
+        '200': { description: Marks, content: { application/json: { schema: { $ref: '#/components/schemas/AnnotationPage' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/annotations/{annotationId}:
+    put:
+      operationId: putAnnotation
+      summary: Make one of the caller's marks, change its colour, or save its comment
+      description: |
+        One request does one of the three; the shape of the body says which. The response is the whole mark as stored.
+        Create: a repeat with the same place changes nothing and gives the mark as it is now. A second bookmark in a section gives the
+        bookmark that is there, with its own `annotationId`. Colour: the last one wins, and the comment stays. Comment: `version` is the
+        version the text was written on; an empty text removes the comment, and the colour stays.
+        `404` when a colour or comment is sent for a mark the caller does not have. `409 CONFLICT` with `extra.reason`: `COMMENT_CHANGED`
+        (the stored comment has another version and another text), `ID_USED` (the caller has another mark with this ID) or `MARK_LIMIT`
+        (2,000 marks in this book or 20,000 in all books, `extra.limit`; `message` can be shown). A page shows these at once and does not retry
+        them by itself. `400` also for a colour or a comment on a bookmark. No answer but the `200` ever holds a comment or a quote.
+        An `Idempotency-Key` is ignored. A page sends the requests for one mark one after another: an old copy that arrives after a later
+        change can bring back a deleted mark, a cleared comment or an older colour.
+      x-qmath-auth: student
+      parameters: [{ $ref: '#/components/parameters/AnnotationId' }, { $ref: '#/components/parameters/PageOwner' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AnnotationUpdate' } } }
+      responses:
+        '200': { description: The stored mark, content: { application/json: { schema: { $ref: '#/components/schemas/Annotation' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    delete:
+      operationId: deleteAnnotation
+      summary: Delete one of the caller's marks with its comment
+      description: |
+        `204` also when there is no such mark. `409 CONFLICT` with `extra.reason` `COMMENT_CHANGED` when the mark has a comment and
+        `version` is missing or is not its version, so a comment that the student has not seen is not deleted.
+      x-qmath-auth: student
+      parameters:
+        - { $ref: '#/components/parameters/AnnotationId' }
+        - { name: version, in: query, description: The `version` of the mark as the page shows it. Left out when it is null., schema: { type: string } }
+        - { $ref: '#/components/parameters/PageOwner' }
+      responses:
+        '204':
+          description: The mark is gone
+          headers: { x-correlation-id: { $ref: 'shared.yaml#/components/headers/CorrelationId' } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/reading-positions/{bookId}:
+    get:
+      operationId: getReadingPosition
+      summary: The section the caller read last in a book
+      x-qmath-auth: student
+      parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/PageOwner' }]
+      responses:
+        '200': { description: Reading position, content: { application/json: { schema: { $ref: '#/components/schemas/ReadingPosition' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+    put:
+      operationId: putReadingPosition
+      summary: Save the section the caller reads now. The last one wins
+      description: '`409 CONFLICT` with `extra.reason` `POSITION_LIMIT` for a new book when the caller has a position in 200 books (`extra.limit`; `message` can be shown). A position that exists can always move.'
+      x-qmath-auth: student
+      parameters: [{ $ref: '#/components/parameters/BookId' }, { $ref: '#/components/parameters/PageOwner' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReadingPositionUpdate' } } }
+      responses:
+        '200': { description: Stored reading position, content: { application/json: { schema: { $ref: '#/components/schemas/ReadingPosition' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'shared.yaml#/components/responses/Conflict' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/health:
     get:
       operationId: getHealth
@@ -221,6 +312,8 @@ components:
   parameters:
     CourseId: { name: courseId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
     LessonId: { name: lessonId, in: path, required: true, schema: { $ref: 'shared.yaml#/components/schemas/Id' } }
+    AnnotationId: { name: annotationId, in: path, required: true, description: A ULID in capital letters that the page makes for a new mark. Another form is 404., schema: { $ref: '#/components/schemas/AnnotationId' } }
+    BookId: { name: bookId, in: path, required: true, description: Another form is 404., schema: { $ref: '#/components/schemas/BookId' } }
     PageOwner:
       name: x-qmath-page-owner
       in: header
@@ -387,3 +480,91 @@ components:
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/LessonNoteListItem' } }
         nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    BookId:
+      type: string
+      pattern: '^[A-Za-z][A-Za-z0-9_.-]{0,127}$'
+      description: The ID of a book, section or block of the library (docs/plans/library/format.md). Its form is checked, not that it exists.
+    AnnotationId: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{26}$' }
+    AnnotationKind: { type: string, enum: [highlight, bookmark] }
+    AnnotationColour: { type: string, enum: [important, unsure, learned] }
+    Annotation:
+      type: object
+      description: A mark. The place, the quote and the colour of a bookmark are null and its comment is empty.
+      required: [annotationId, kind, bookId, edition, sectionId, startBlock, startOffset, endBlock, endOffset, quote, colour, comment, version]
+      properties:
+        annotationId: { $ref: '#/components/schemas/AnnotationId' }
+        kind: { $ref: '#/components/schemas/AnnotationKind' }
+        bookId: { $ref: '#/components/schemas/BookId' }
+        edition: { type: string }
+        sectionId: { $ref: '#/components/schemas/BookId' }
+        startBlock: { type: [string, 'null'] }
+        startOffset: { type: [integer, 'null'] }
+        endBlock: { type: [string, 'null'] }
+        endOffset: { type: [integer, 'null'] }
+        quote: { type: [string, 'null'], description: 'Plain text, never HTML.' }
+        colour: { type: [string, 'null'], enum: [important, unsure, learned, null] }
+        comment: { type: string, maxLength: 4000, description: 'Plain text of the student, never Markdown or HTML. Empty when there is none.' }
+        version: { type: [string, 'null'], description: 'Of the comment only. Opaque, new for each saved text. Null when there is no comment.' }
+    AnnotationUpdate:
+      oneOf:
+        - { $ref: '#/components/schemas/NewHighlight' }
+        - { $ref: '#/components/schemas/NewBookmark' }
+        - { $ref: '#/components/schemas/AnnotationColourUpdate' }
+        - { $ref: '#/components/schemas/AnnotationCommentUpdate' }
+    NewHighlight:
+      type: object
+      description: A passage of the section. It can end in another block than it starts in. The page makes sure that the end comes after the start; the server checks that only within one block.
+      required: [kind, bookId, edition, sectionId, startBlock, startOffset, endBlock, endOffset, quote, colour]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [highlight] }
+        bookId: { $ref: '#/components/schemas/BookId' }
+        edition: { type: string, pattern: '^[a-z0-9.-]{1,64}$' }
+        sectionId: { $ref: '#/components/schemas/BookId' }
+        startBlock: { $ref: '#/components/schemas/BookId' }
+        startOffset: { type: integer, minimum: 0, maximum: 1000000, description: 'Characters (Unicode code points) of the block before the mark. A formula counts as one.' }
+        endBlock: { $ref: '#/components/schemas/BookId' }
+        endOffset: { type: integer, minimum: 0, maximum: 1000000, description: Characters (Unicode code points) of the end block up to the end of the mark. }
+        quote: { type: string, minLength: 1, maxLength: 500, description: 'The marked text, cut to its first 500 characters (Unicode code points). A formula is the one character U+FFFC.' }
+        colour: { $ref: '#/components/schemas/AnnotationColour' }
+    NewBookmark:
+      type: object
+      description: One per student and section.
+      required: [kind, bookId, edition, sectionId]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [bookmark] }
+        bookId: { $ref: '#/components/schemas/BookId' }
+        edition: { type: string, pattern: '^[a-z0-9.-]{1,64}$' }
+        sectionId: { $ref: '#/components/schemas/BookId' }
+    AnnotationColourUpdate:
+      type: object
+      required: [colour]
+      additionalProperties: false
+      properties:
+        colour: { $ref: '#/components/schemas/AnnotationColour' }
+    AnnotationCommentUpdate:
+      type: object
+      required: [comment, version]
+      additionalProperties: false
+      properties:
+        comment: { type: string, maxLength: 4000, description: Counted in Unicode code points. }
+        version: { type: [string, 'null'], description: The version of the comment that the text was written on. Null when there was none. }
+    AnnotationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Annotation' } }
+        nextCursor: { $ref: 'shared.yaml#/components/schemas/NextCursor' }
+    ReadingPosition:
+      type: object
+      required: [bookId, sectionId]
+      properties:
+        bookId: { $ref: '#/components/schemas/BookId' }
+        sectionId: { type: [string, 'null'], description: Null when the student has not read in the book. }
+    ReadingPositionUpdate:
+      type: object
+      required: [sectionId]
+      additionalProperties: false
+      properties:
+        sectionId: { $ref: '#/components/schemas/BookId' }
