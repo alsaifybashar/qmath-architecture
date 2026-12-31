@@ -79,6 +79,14 @@ let hidden = false;
 keyboard.addEventListener('before-virtual-keyboard-toggle', (e) => {
   if (hidden && (e as CustomEvent<{ visible: boolean }>).detail.visible) e.preventDefault();
 });
+// A box of a matrix is a plain input until it has the focus.
+document.addEventListener(
+  'pointerdown',
+  ({ pointerType, target }) => {
+    if (pointerType !== 'mouse' && (target as Element).closest('.qm-exam-grid input')) hidden = false;
+  },
+  { capture: true },
+);
 const inField = () => document.activeElement instanceof MathfieldElement;
 
 /** What the editor showed for a draft when it was left, to show it again: also a formula that is not finished, or that cannot be read. */

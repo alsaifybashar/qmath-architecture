@@ -464,6 +464,12 @@ test.describe('the visual editor, as a choice beside the text field', () => {
     await on.evaluate(() => localStorage.removeItem('qm:visual-editor'));
     await on.reload();
     await question.getByRole('button', { name: w.open }).tap();
+    // Room to scroll away, however short the lesson is.
+    await question.evaluate((section) => {
+      const room = document.createElement('div');
+      room.style.height = '1500px';
+      section.before(room);
+    });
     const field = editor(question);
     const toggle = field.getByRole('button');
     const plate = keyboard(on).locator('.MLK__plate');
@@ -497,6 +503,12 @@ test.describe('the visual editor, as a choice beside the text field', () => {
     });
     await expect(field).not.toBeInViewport();
     expect((await grow())[0]).toBe(away);
+
+    // A box of a matrix opens it again too: it is a plain field until the tap.
+    await toggle.tap();
+    await expect(plate).toHaveCount(0);
+    await on.locator('.qm-exercise').filter({ hasText: WORDS.sv.vector }).getByRole('textbox', { name: WORDS.sv.box(2, 1), exact: true }).tap();
+    await expect(plate).toBeVisible();
     await on.close();
   });
 
