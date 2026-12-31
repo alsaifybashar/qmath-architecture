@@ -1,0 +1,130 @@
+/* MathLive draws in a shadow tree and a keyboard of its own: both take our colours through its variables, in both themes. */
+math-field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 40rem;
+  min-height: 3.25rem;
+  padding: var(--qm-space-1) var(--qm-space-2) var(--qm-space-1) var(--qm-space-4);
+  border: 2px solid var(--qm-border);
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
+  color: var(--qm-text);
+  font-size: var(--qm-text-lg);
+  --caret-color: var(--qm-text);
+  --placeholder-color: var(--qm-link);
+  --placeholder-opacity: 1;
+  --selection-color: var(--qm-text);
+  --selection-background-color: color-mix(in srgb, var(--qm-primary) 30%, var(--qm-bg));
+  --contains-highlight-background-color: color-mix(in srgb, var(--qm-primary) 12%, var(--qm-bg));
+}
+
+math-field:focus-within {
+  border-color: var(--qm-primary);
+  outline: 3px solid var(--qm-focus);
+  outline-offset: 2px;
+}
+
+math-field::part(menu-toggle),
+.qm-exam-grid math-field::part(virtual-keyboard-toggle) {
+  display: none;
+}
+
+math-field::part(virtual-keyboard-toggle) {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+}
+
+.qm-exercise .qm-exam-answer > math-field {
+  min-height: 4rem;
+}
+
+/* The box in use of a matrix is as large as the others, and its formula scrolls. */
+:is(.qm-exam-questions, .qm-exercise) .qm-exam-grid math-field {
+  width: 5.5rem;
+  min-height: 3rem;
+  padding-inline: var(--qm-space-2);
+  scroll-margin-inline: var(--qm-space-4);
+}
+
+.qm-exam-grid math-field[data-invalid] {
+  border: 2px dashed var(--qm-bad);
+}
+
+@media (max-width: 39.99rem) {
+  :is(.qm-exam-questions, .qm-exercise) .qm-exam-grid math-field {
+    width: 4rem;
+    padding-inline: 0;
+    font-size: 1.125rem;
+  }
+}
+
+.qm-exercise[data-result='right'] math-field[data-filled] {
+  border-color: var(--qm-good);
+  background: color-mix(in srgb, var(--qm-good) 12%, var(--qm-bg));
+}
+
+.qm-exercise[data-result='wrong'] .qm-exam-answer > math-field[data-filled] {
+  border-color: var(--qm-bad);
+  background: color-mix(in srgb, var(--qm-bad) 12%, var(--qm-bg));
+}
+
+body > .ML__keyboard {
+  --keyboard-accent-color: var(--qm-primary);
+  --keyboard-background: var(--qm-surface);
+  --keyboard-border: var(--qm-border);
+  --keyboard-toolbar-text: var(--qm-text);
+  --keyboard-toolbar-text-active: var(--qm-link);
+  --keyboard-toolbar-background-hover: var(--qm-bg);
+  --keycap-height: 2.75rem;
+  --keycap-background: var(--qm-bg);
+  --keycap-background-hover: var(--qm-bg);
+  --keycap-text: var(--qm-text);
+  --keycap-text-active: var(--qm-primary-text);
+  --keycap-text-pressed: var(--qm-primary-text);
+  --keycap-secondary-background: var(--qm-hairline);
+  --keycap-secondary-background-hover: var(--qm-hairline);
+  --keycap-secondary-text: var(--qm-text);
+  --box-placeholder-color: var(--qm-link);
+}
+
+/* It is there at once. While it fades in, its text has too little contrast. */
+body > .ML__keyboard.is-visible.animate > .MLK__backdrop.MLK__backdrop {
+  transition: none;
+}
+
+/* A small or turned phone keeps room for the field and "Check answer". */
+@media (max-height: 42rem) {
+  body > .ML__keyboard {
+    --keycap-height: 2.25rem;
+  }
+}
+
+@media (max-height: 30rem) {
+  body > .ML__keyboard {
+    --keycap-height: 1.75rem;
+  }
+
+  .ML__keyboard .MLK__toolbar > .left > div {
+    min-height: 1.75rem;
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+}
+
+/* A page of at most seven keys in a row fills a phone. */
+.ML__keyboard .MLK__rows:not(:has(> .MLK__row > :nth-child(8))) {
+  --keycap-width: min(13.3cqw, 4.5rem);
+}
+
+.ML__keyboard .MLK__rows > .MLK__row .action {
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+/* The names of the keys are for a screen reader. After a touch they would stay over the keys. */
+.ML__keyboard [data-tooltip]::after {
+  display: none;
+}
