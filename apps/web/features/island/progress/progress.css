@@ -1,6 +1,6 @@
 /* The page, and the cards that the island page can show. */
-/* A part without a neighbour takes the row: also the first and the last while they load or fail, and a card whose repeat is hidden. The last of only two parts has a neighbour. */
-.qm-progress > :is(.qm-progress-wide, p[role='status']:first-child, :is(p[role='status'], .qm-notice):last-child:not(:nth-child(2)), :has(+ [hidden])) {
+/* A part without a neighbour takes the row: also the first and the last while they load or fail, what follows the loading row of the month, and a card whose repeat is hidden. The last of only two parts has a neighbour, and so has the part after the topics. */
+.qm-progress > :is(.qm-progress-wide, p[role='status']:first-child, :is(p[role='status'], .qm-notice):last-child:not(:nth-child(2), [aria-labelledby='qm-progress-topics'] + *), p.qm-progress-wide + *, :has(+ [hidden])) {
   grid-column: 1 / -1;
 }
 
@@ -8,9 +8,10 @@
 .qm-progress > p[role='status'] {
   max-width: none;
   display: grid;
-  place-content: center;
+  place-content: start center;
   min-height: 12rem;
   margin: 0;
+  padding-top: var(--qm-space-6);
   border: 2px solid var(--qm-hairline);
   border-radius: var(--qm-radius-lg);
   background: var(--qm-surface);

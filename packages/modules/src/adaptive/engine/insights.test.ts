@@ -7,9 +7,10 @@ import { reviewDate } from './review.js';
 
 const answer = (i: number, over: Partial<Answer> = {}): Answer => ({
   exerciseId: `e${i}`, topicIds: ['t'], difficulty: 'medium', answeredAt: new Date(Date.UTC(2026, 0, 1 + i, 12)).toISOString(),
-  status: 'GRADED', correct: true, durationSec: 60, hintsUsed: 0, attemptNo: 1, published: true, ...over,
+  status: 'GRADED', correct: true, durationSec: 60, hintsUsed: 0, attemptNo: 1, canOpen: true, ...over,
 });
 const many = (n: number, over: (i: number) => Partial<Answer>) => Array.from({ length: n }, (_, i) => answer(i, over(i)));
+const mistake = (exerciseId: string, topicIds = ['t']) => ({ exerciseId, topicIds });
 const claimsOf = (answers: readonly Answer[]) => claims(measure(toRows(answers)));
 
 const PROFILES = ['steady', 'improving', 'forgetting', 'rushing', 'hintReliant'] as const;
@@ -100,7 +101,7 @@ function simulate(profile: Profile, n: number, seed: number): Answer[] {
       const next = `T${String(Math.min(TOPICS - 1, Number(t.id.slice(1)) + 1)).padStart(2, '0')}`;
       answers.push({
         exerciseId: id, topicIds: id.endsWith('-0') ? [t.id, next] : [t.id], difficulty: id.endsWith('-1') ? null : level, answeredAt: new Date(clock).toISOString(),
-        status, correct, durationSec: r.u() < 0.15 ? 0 : Math.min(3600, Math.max(1, Math.round(sec))), hintsUsed, attemptNo: item.attempts, published: true,
+        status, correct, durationSec: r.u() < 0.15 ? 0 : Math.min(3600, Math.max(1, Math.round(sec))), hintsUsed, attemptNo: item.attempts, canOpen: true,
       });
       clock += sec * 1000 + 20_000;
       seenToday.set(t.id, warm + 1);
@@ -147,7 +148,7 @@ describe('patterns', () => {
         forgetting: [47, 91, -0.309152, -3.13428],
         forgettingByLevel: [69, 370, -0.148174, -2.40346],
         tooFast: [33, 393, 0.006208, 0.067622],
-        fastWrong: 12, hints: { right: 50, withHint: 15, topicId: 'T30' }, mistakes: { wrong: 218, repaired: 95 },
+        fastWrong: 12, hints: { right: 50, withHint: 15, topicId: 'T30' },
       },
       rushing: {
         firstTries: 542,
@@ -155,7 +156,7 @@ describe('patterns', () => {
         forgetting: [70, 103, -0.115034, -1.50996],
         forgettingByLevel: [95, 357, -0.028407, -0.527861],
         tooFast: [97, 361, -0.205144, -3.73737],
-        fastWrong: 49, hints: { right: 50, withHint: 8, topicId: 'T39' }, mistakes: { wrong: 206, repaired: 148 },
+        fastWrong: 49, hints: { right: 50, withHint: 8, topicId: 'T39' },
       },
     });
   });
@@ -218,7 +219,7 @@ describe('patterns', () => {
 describe('insights', () => {
   it('has nothing to say to a student without answers', () => {
     const none = { firstTries: 0, right: 0, groups: [] };
-    expect(insights([], [])).toEqual({
+    expect(insights([], [], [])).toEqual({
       firstTries: 0, findings: [], mistakes: { open: 0, repaired: 0 }, topics: new Map(),
       levels: [{ difficulty: 'easy', ...none }, { difficulty: 'medium', ...none }, { difficulty: 'hard', ...none }],
     });
@@ -226,14 +227,14 @@ describe('insights', () => {
 
   it('gives at most three findings, the good news first and facts last', () => {
     for (let s = 0; s < 40; s++) {
-      const { findings } = insights(simulate('improving', 300, s), ['T00', 'T01']);
+      const { findings } = insights(simulate('improving', 300, s), [], ['T00', 'T01']);
       expect(findings.length).toBeLessThanOrEqual(3);
       expect(findings.findIndex((f) => f.code === 'IMPROVING')).toBeLessThanOrEqual(0);
       expect(findings.map((f) => f.kind)).toEqual(findings.map((f) => f.kind).sort());
     }
     // Three patterns hold here, so the topic to review and the open mistakes give way.
     const all = many(80, (i) => ({ hintsUsed: 1, ...(i < 40 && i % 4 !== 0 ? { correct: false, durationSec: 5 } : {}) }));
-    expect(insights(all, ['t']).findings).toMatchObject([
+    expect(insights(all, [], ['t']).findings).toMatchObject([
       { code: 'IMPROVING', kind: 'claim', now: 1, other: 0.25, answers: 80 },
       { code: 'TOO_FAST', kind: 'claim', now: 0, other: 1, answers: 80, exerciseIds: expect.arrayContaining(['e1', 'e39']) },
       { code: 'HINTS', kind: 'claim', withHint: 50, right: 50, topicId: 't' },
@@ -241,7 +242,7 @@ describe('insights', () => {
   });
 
   it('gives the facts from 10 first tries on', () => {
-    const wrongOnce = (n: number) => insights(many(n, (i) => ({ correct: i > 0 })), ['t', 'u']);
+    const wrongOnce = (n: number) => insights(many(n, (i) => ({ correct: i > 0 })), [mistake('e0')], ['t', 'u']);
     expect(wrongOnce(9)).toMatchObject({ firstTries: 9, findings: [], mistakes: { open: 1, repaired: 0 } });
     expect(wrongOnce(10).findings).toEqual([
       { code: 'REVIEW_DUE', kind: 'fact', topicId: 't', count: 2 },
@@ -252,13 +253,13 @@ describe('insights', () => {
   it('leaves out an unreadable answer, which is not wrong, but counts it as practice and as the first try', () => {
     const answers = [answer(0, { status: 'UNDETERMINED', correct: false }), answer(20, { exerciseId: 'e0', attemptNo: 2 })];
     expect(toRows(answers).map((r) => [r.first, r.daysSince])).toEqual([[false, 20]]);
-    const { firstTries, mistakes, topics } = insights(answers, []);
+    const { firstTries, mistakes, topics } = insights(answers, [], []);
     expect({ firstTries, mistakes }).toEqual({ firstTries: 0, mistakes: { open: 0, repaired: 0 } });
     expect(topics.get('t')).toEqual({ answers: 1, firstTries: 0, right: 0, rightWithHint: 0, mistakes: { open: 0, repaired: 0 }, lastFive: [true] });
   });
 
   it('counts a repeat as no first try when the history is cut before the first one', () => {
-    expect(insights([answer(0, { attemptNo: 3 }), answer(1)], []).firstTries).toBe(1);
+    expect(insights([answer(0, { attemptNo: 3 }), answer(1)], [], []).firstTries).toBe(1);
   });
 
   it('counts per topic, whatever the order of the answers: a repeat repairs a mistake and is among the last five', () => {
@@ -270,7 +271,7 @@ describe('insights', () => {
       answer(4),
       answer(5, { exerciseId: 'e0', attemptNo: 2, hintsUsed: 3 }),
     ];
-    const { topics, mistakes } = insights(answers.toReversed(), []);
+    const { topics, mistakes } = insights(answers.toReversed(), [mistake('e3')], []);
     expect(topics).toEqual(new Map([
       ['t', { answers: 6, firstTries: 5, right: 3, rightWithHint: 1, mistakes: { open: 1, repaired: 1 }, lastFive: [true, true, false, true, true] }],
       ['u', { answers: 1, firstTries: 1, right: 1, rightWithHint: 1, mistakes: { open: 0, repaired: 0 }, lastFive: [true] }],
@@ -278,16 +279,31 @@ describe('insights', () => {
     expect(mistakes).toEqual({ open: 1, repaired: 1 });
   });
 
-  it('counts no mistake in an unpublished exercise, but keeps its answers in the counts', () => {
-    const { firstTries, mistakes, findings, topics } = insights(many(12, (i) => ({ correct: i > 1, published: i !== 0 })), []);
-    expect({ firstTries, mistakes }).toEqual({ firstTries: 12, mistakes: { open: 1, repaired: 0 } });
-    expect(findings).toEqual([{ code: 'OPEN_MISTAKES', kind: 'fact', open: 1, wrong: 1 }]);
-    expect(topics.get('t')).toMatchObject({ answers: 12, right: 10, mistakes: { open: 1, repaired: 0 } });
+  it('counts as repaired only what the student can open and exams does not call open, but keeps every answer in the counts', () => {
+    const repeat = (exerciseId: string, over: Partial<Answer> = {}) => [answer(0, { exerciseId, correct: false }), answer(20, { exerciseId, attemptNo: 2, ...over })];
+    const answers = [
+      ...many(10, (i) => ({ exerciseId: `r${i}` })),
+      ...repeat('repaired'),
+      ...repeat('closed').map((a) => ({ ...a, canOpen: false })),
+      ...repeat('unread'), answer(30, { exerciseId: 'unread', attemptNo: 3, status: 'UNDETERMINED', correct: false }),
+    ];
+    const { mistakes, findings, topics } = insights(answers, [mistake('unread')], []);
+    expect(mistakes).toEqual({ open: 1, repaired: 1 });
+    expect(findings).toEqual([{ code: 'OPEN_MISTAKES', kind: 'fact', open: 1, wrong: 2 }]);
+    expect(topics.get('t')).toMatchObject({ answers: 16, mistakes: { open: 1, repaired: 1 } });
+    expect(insights(answers, [], [])).toMatchObject({ mistakes: { open: 0, repaired: 2 }, findings: [] });
+  });
+
+  it('counts an open mistake whose answers are not among the readable ones, in each of its topics', () => {
+    const { mistakes, topics } = insights([answer(0)], [mistake('old', ['t', 'u'])], []);
+    expect(mistakes).toEqual({ open: 1, repaired: 0 });
+    expect(topics.get('t')).toMatchObject({ answers: 1, mistakes: { open: 1, repaired: 0 } });
+    expect(topics.get('u')).toEqual({ answers: 0, firstTries: 0, right: 0, rightWithHint: 0, mistakes: { open: 1, repaired: 0 }, lastFive: [] });
   });
 
   it('gives the right first tries of each level in groups of 20 up to the newest, by Stockholm date; no level is medium', () => {
     const answers = many(45, (i) => ({ difficulty: i % 2 ? null : 'medium', correct: i >= 25, answeredAt: new Date(Date.UTC(2026, 0, 1 + i, 23, 30)).toISOString() }));
-    expect(insights([...answers, answer(50, { difficulty: 'hard' })], []).levels).toEqual([
+    expect(insights([...answers, answer(50, { difficulty: 'hard' })], [], []).levels).toEqual([
       { difficulty: 'easy', firstTries: 0, right: 0, groups: [] },
       // The 5 oldest fill no group. 23:30 in UTC is the next day in Stockholm.
       { difficulty: 'medium', firstTries: 45, right: 20, groups: [{ until: '2026-01-26', right: 0 }, { until: '2026-02-15', right: 20 }] },
@@ -298,7 +314,7 @@ describe('insights', () => {
   it('takes well under a second for 1,000 answers', () => {
     const answers = simulate('steady', 1000, 1);
     const start = performance.now();
-    insights(answers, []);
+    insights(answers, [], []);
     expect(performance.now() - start).toBeLessThan(500);
   });
 });

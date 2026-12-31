@@ -72,6 +72,7 @@
 .qm-week .qm-island-list strong {
   min-width: 0;
   hyphens: auto;
+  hyphenate-limit-chars: 16;
   overflow-wrap: anywhere;
 }
 

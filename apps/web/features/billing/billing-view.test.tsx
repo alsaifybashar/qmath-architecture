@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Locale } from '../../i18n/config';
 import type { Subscription } from './api';
 import { billingMessages } from './messages';
 import { BillingView } from './views';
@@ -12,9 +13,9 @@ const m = billingMessages('en');
 
 describe('the subscription page', () => {
   let root: Root;
-  const show = async (answer: Subscription | number) => {
+  const show = async (answer: Subscription | number, locale: Locale = 'en') => {
     vi.stubGlobal('fetch', async () => (typeof answer === 'number' ? new Response(null, { status: answer }) : Response.json(answer)));
-    await act(async () => root.render(<BillingView locale="en" />));
+    await act(async () => root.render(<BillingView locale={locale} />));
   };
   const facts = () => [...document.querySelectorAll('.qm-card dl > div')].map((d) => d.textContent);
   const steps = () => [...document.querySelectorAll('.qm-actions > *')].map((e) => e.textContent);
@@ -34,12 +35,26 @@ describe('the subscription page', () => {
     ['free', { ...premium, tier: 'free', status: 'none', currentPeriodEnd: null }, [`${m.plan}${m.free}`], [m.seePlans]],
     ['premium', premium, [`${m.plan}${m.premium}`, `${m.renews}February 8, 2027`], [m.manage]],
     ['cancelled at the end', { ...premium, cancelAtPeriodEnd: true }, [`${m.plan}${m.premium}`, `${m.ends}February 8, 2027`], [m.manage]],
+    ['trial', { ...premium, status: 'trialing' }, [`${m.plan}${m.premium}`, `${m.renews}February 8, 2027`], [m.manage]],
+    ['complimentary', { ...premium, cancelAtPeriodEnd: true, complimentaryUntil: premium.currentPeriodEnd }, [`${m.plan}${m.premium}`, `${m.ends}February 8, 2027`], [m.manage]],
+    ['overdue', { ...premium, status: 'past_due' }, [`${m.plan}${m.premium}`], [m.manage]],
+    ['overdue and cancelled', { ...premium, status: 'past_due', cancelAtPeriodEnd: true }, [`${m.plan}${m.premium}`, `${m.ends}February 8, 2027`], [m.manage]],
     ['ended', { ...premium, tier: 'free', status: 'canceled' }, [`${m.plan}${m.free}`], [m.seePlans, m.manage]],
   ])('%s: the plan and the next step in one card', async (_name, sub, plan, next) => {
     await show(sub);
     expect(document.querySelectorAll('.qm-card')).toHaveLength(1);
     expect(facts()).toEqual(plan);
     expect(steps()).toEqual(next);
+    expect(document.body.textContent?.includes(m.overdue)).toBe(sub.status === 'past_due');
+  });
+
+  it.each<Locale>(['en', 'sv'])('names an overdue payment with one filled button (%s)', async (locale) => {
+    const words = billingMessages(locale);
+    await show({ ...premium, status: 'past_due' }, locale);
+    expect(document.querySelector('.qm-card > p:not([role])')?.textContent).toBe(words.overdue);
+    expect(document.body.textContent).not.toContain(words.renews);
+    const filled = [...document.querySelectorAll('.qm-button:not(.qm-button-secondary)')];
+    expect(filled.map((e) => e.textContent)).toEqual([words.manage]);
   });
 
   describe('Manage subscription', () => {
@@ -77,10 +92,16 @@ describe('the subscription page', () => {
       ready();
     });
 
+    it('offers the plans to a complimentary grant, which Stripe does not know', async () => {
+      await (await press({ ...premium, cancelAtPeriodEnd: true, complimentaryUntil: premium.currentPeriodEnd }))(new Response(null, { status: 404 }));
+      expect(said()?.querySelector('a')?.getAttribute('href')).toBe('/en/pricing');
+      ready();
+    });
+
     it('shows the plans only once for an ended subscription', async () => {
       await (await press({ ...premium, tier: 'free', status: 'canceled' }))(new Response(null, { status: 404 }));
       expect(document.querySelectorAll('a')).toHaveLength(1);
-      expect(said()?.textContent).toBe(m.failed);
+      expect(said()?.textContent).toBe(m.nothingToManage);
       ready();
     });
 
