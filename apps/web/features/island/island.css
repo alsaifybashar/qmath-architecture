@@ -268,8 +268,7 @@
   font-size: var(--qm-text-sm);
 }
 
-.qm-island-list a,
-.qm-review .qm-card a:not(.qm-button) {
+.qm-island-list a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
