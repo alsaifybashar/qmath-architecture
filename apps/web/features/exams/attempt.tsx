@@ -12,12 +12,13 @@ import { MathsKeys, stayInside } from './maths-keys';
 import { confirmText, examMessages, problemText, unreadableText, type ExamMessages } from './messages';
 import { Markdown } from './stem';
 import { StateScreen } from './state-screen';
-import { readTyped } from './typed-maths';
+import { hintFor, readTyped } from './typed-maths';
 import { goToQuestion, headingId, QuestionList } from './question-list';
 import { useReloadOnRestore } from './use-reload-on-restore';
 
-// The exams module's limits (grading.ts): longer answers are refused with 400.
-const MAX_LENGTH: Record<string, number> = { symbolic: 2048, aiGraded: 8000 };
+// The exams module's limit (grading.ts): longer answers are refused with 400. That of a formula counts the converted text, so
+// its field has none: it would cut a pasted text without a word.
+const MAX_LENGTH: Record<string, number> = { aiGraded: 8000 };
 
 // A phone would turn "x" into "X" or "m" into "M", which is another answer.
 // The blank placeholder lets a stylesheet tell an empty field (`:placeholder-shown`).
@@ -29,9 +30,12 @@ type ReadingMessages = Pick<ExamMessages, 'readFormula' | 'cannotRead'>;
 // Drawn again only for another text: an exam renders at every key and every second.
 const Reading = memo(function Reading({ text, readFormula, cannotRead }: { text: string } & ReadingMessages) {
   // An answer that is not sent has its own note.
-  const reading = toAnswer('symbolic', { text }) === undefined ? undefined : readTyped(text);
+  const answer = toAnswer('symbolic', { text });
+  const reading = typeof answer === 'string' ? readTyped(answer) : undefined;
   if (reading === undefined) return null;
-  return 'latex' in reading ? <Markdown text={readFormula(reading.latex)} inline /> : cannotRead(reading.unreadable);
+  if ('latex' in reading) return <Markdown text={readFormula(reading.latex)} inline />;
+  const hint = hintFor(text);
+  return hint === 'halfTyped' ? null : cannotRead(reading.unreadable, hint);
 });
 
 /** How the grader reads a formula: drawn at once, and read aloud when the student pauses instead of at every key. */
@@ -93,7 +97,6 @@ export function AnswerInput({ q, draft, onChange, rejected, note, announceNote =
           id={id}
           // No inputMode: the decimal keypad of an iPhone has no minus key.
           {...MATHS_FIELD}
-          maxLength={MAX_LENGTH[q.type]}
           aria-invalid={invalid}
           aria-describedby={[help, error].filter(Boolean).join(' ') || undefined}
           value={draft.text}

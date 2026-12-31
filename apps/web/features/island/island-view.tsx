@@ -81,8 +81,11 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const d = dashboardMessages(locale);
   const a = archiveMessages(locale);
   const i = insightMessages(locale);
-  const { island, failure, returns } = useStudy();
+  const { island, session, failure, returns } = useStudy();
   const { biome, weekStart: week, topics: studied } = island ?? {};
+  // Whether a session ran when the island came. Not the present state: the card must not jump when the student starts or ends one.
+  const cameRunning = useRef<boolean>(undefined);
+  cameRunning.current = island && (cameRunning.current ?? session !== undefined);
   const [shownLevel, setShownLevel] = useState<number>();
   const [chosen, setChosen] = useState<string>();
   const [listOpen, setListOpen] = useState(false);
@@ -260,8 +263,8 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   return (
     <div className="qm-ins-page">
       <p className="qm-island-week">{m.week(weekNumber(weekStart), dates)}</p>
-      {/* In the order in which they are seen, also for the keyboard: on a phone the finding stands before the island. */}
-      <div className="qm-ins-hero">{wide ? [scene, nextCard, goal, timer, finding] : [nextCard, goal, finding, scene, timer]}</div>
+      {/* In the order in which they are seen, also for the keyboard: on a phone the finding stands before the island, and a running clock on the first screen. */}
+      <div className="qm-ins-hero">{wide ? [scene, nextCard, goal, timer, finding] : cameRunning.current ? [nextCard, timer, goal, finding, scene] : [nextCard, goal, finding, scene, timer]}</div>
       <details
         className="qm-ins-more"
         open={moreOpen}

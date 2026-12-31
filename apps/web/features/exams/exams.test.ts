@@ -37,6 +37,11 @@ describe('toAnswer', () => {
     ['symbolic', { text: 'sqrt(2,25)+log((2,5))' }, 'sqrt(2,25)+log((2,5))'],
     ['symbolic', { text: 'log(8, 2)' }, 'log(8, 2)'],
     ['symbolic', { text: 'log(1.5,2)+ln(x,2)' }, 'log(1.5,2)+ln(x,2)'],
+    ['symbolic', { text: '\\frac{x^{2}}{2}+C' }, 'x^2/2+C'],
+    ['symbolic', { text: '√2,5+sin^2(x)+x⁴' }, 'sqrt(2,5)+sin(x)^2+x^4'],
+    ['symbolic', { text: '1;2,5|√2;4' }, '1;2,5|sqrt(2);4'],
+    ['symbolic', { text: '\\sin^{-1} x' }, '\\sin^{-1} x'],
+    ['aiGraded', { text: '\\frac{1}{2} and √2' }, '\\frac{1}{2} and √2'],
     ['aiGraded', { text: 'First, x = 1, 2' }, 'First, x = 1, 2'],
     ['aiGraded', { text: 'Because…' }, 'Because…'],
   ])('encodes a %s draft as the module expects', (type, draft, answer) => {

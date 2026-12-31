@@ -335,15 +335,11 @@ describe('the buttons below a formula', () => {
     expect(shown()).toBe('1/(x+1)|');
   });
 
-  it('does nothing when the insertion does not fit', async () => {
-    const full = 'x'.repeat(2047);
-    await open(`${full}|`);
+  it('writes in a long text too: only the converted text has a limit', async () => {
+    await open(`${'x'.repeat(2048)}|`);
     await press('Squared');
-    expect(shown()).toBe(`${full}|`);
-    await press('To the power of');
-    expect(shown()).toBe(`${full}^|`);
-    await press('Times');
-    expect(field().value).toHaveLength(2048);
+    expect(field().value).toHaveLength(2050);
+    expect(field().maxLength).toBe(-1);
   });
 
   it('is one Tab stop with arrow keys, and keeps the focus on the button', async () => {
