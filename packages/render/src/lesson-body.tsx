@@ -13,6 +13,11 @@ const COMPONENTS: { [T in Widget['type']]: ComponentType<{ widget: Extract<Widge
   tangent: lazy(() => import('./widgets/tangent.js')),
   area: lazy(() => import('./widgets/area.js')),
   matrix: lazy(() => import('./widgets/matrix.js')),
+  eigen: lazy(() => import('./widgets/eigen.js')),
+  combination: lazy(() => import('./widgets/combination.js')),
+  transform: lazy(() => import('./widgets/matrix.js')),
+  projection: lazy(() => import('./widgets/projection.js')),
+  fourier: lazy(() => import('./widgets/fourier.js')),
   steps: lazy(() => import('./widgets/steps.js')),
 };
 

@@ -13,8 +13,8 @@ export const CURVES: readonly SVGAttributes<SVGElement>[] = [
   { className: 'qm-widget-curve-4', strokeDasharray: '14 6 3 6' },
 ];
 
-/** Names each curve beside a piece of its line, in the order of `CURVES`. */
-export function Legend({ names }: { names: readonly string[] }) {
+/** Names each curve beside a piece of its line, in the order of `CURVES`, and then the hollow dots, if there are any. */
+export function Legend({ names, dots }: { names: readonly string[]; dots?: string }) {
   return (
     <ul className="qm-widget-legend">
       {names.map((name, i) => (
@@ -25,6 +25,14 @@ export function Legend({ names }: { names: readonly string[] }) {
           <span>{name}</span>
         </li>
       ))}
+      {dots === undefined ? null : (
+        <li>
+          <svg className="qm-widget-key" aria-hidden="true">
+            <circle cx={24} cy={6} r={4} strokeWidth={2} {...LINE} className={CURVES[1]?.className} />
+          </svg>
+          <span>{dots}</span>
+        </li>
+      )}
     </ul>
   );
 }
@@ -40,9 +48,9 @@ export function Said({ seen, said }: { seen: string; said: string }) {
   );
 }
 
-/** The values under a widget, announced when they change. */
-export const Values = (texts: { seen: string; said: string }) => (
-  <output className="qm-widget-values">
+/** The values under a widget, announced when they change, but not while they run. */
+export const Values = ({ isQuiet = false, ...texts }: { seen: string; said: string; isQuiet?: boolean }) => (
+  <output className="qm-widget-values" aria-live={isQuiet ? 'off' : undefined}>
     <Said {...texts} />
   </output>
 );

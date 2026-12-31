@@ -9,7 +9,11 @@ import { renderMarkdown } from '../src/markdown.js';
 import { formatNumber, sayNumber, type RenderLocale } from '../src/messages.js';
 import Area from '../src/widgets/area.js';
 import Graph from '../src/widgets/graph.js';
+import Combination from '../src/widgets/combination.js';
+import Eigen from '../src/widgets/eigen.js';
+import Fourier from '../src/widgets/fourier.js';
 import Matrix from '../src/widgets/matrix.js';
+import Projection from '../src/widgets/projection.js';
 import Tangent from '../src/widgets/tangent.js';
 import { applyMatrix, arrowPath, axisAt, compileSecant, determinant, markPlaces, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
 import { describeArea, describeMatrix, describeSecant, describeTangent, describeValues } from '../src/widgets/describe.js';
@@ -17,7 +21,7 @@ import { curveNames, parseWidget, widgetKey } from '../src/widgets/registry.js';
 
 // The student app's own renderer, so that this package needs no further dependency.
 const { renderToStaticMarkup } = createRequire(new URL('../../../apps/web/package.json', import.meta.url))('react-dom/server') as { renderToStaticMarkup: (element: ReactElement) => string };
-const COMPONENTS = { area: Area, graph: Graph, matrix: Matrix, tangent: Tangent } as Record<string, ComponentType<{ widget: unknown; locale: RenderLocale }>>;
+const COMPONENTS = { area: Area, graph: Graph, matrix: Matrix, tangent: Tangent, eigen: Eigen, combination: Combination, transform: Matrix, projection: Projection, fourier: Fourier } as Record<string, ComponentType<{ widget: unknown; locale: RenderLocale }>>;
 const show = (raw: { type: string } & Record<string, unknown>, locale: RenderLocale = 'en') => {
   const parsed = parseWidget(raw);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -86,6 +90,21 @@ describe('parseWidget', () => {
     [{ type: 'area', fn: 'x', rectangles: 0 }, 'rectangles'],
     [{ type: 'area', fn: 'x', rectangles: 101 }, 'rectangles'],
     [{ type: 'area', fn: 'x', rectangles: 2.5 }, 'rectangles'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], vector: [6, 0] }, 'vector'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], fixedMatrx: true }, 'widget'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], range: 2.5 }, 'range'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, Infinity]] }, 'matrix.1.1'],
+    [{ type: 'combination', vectors: [[1, 2]] }, 'vectors'],
+    [{ type: 'combination', vectors: [[1, 2], [3, 1]], range: 2 }, 'vectors'],
+    [{ type: 'combination', vectors: [[1, 2], [3, 1]], weights: [1] }, 'weights'],
+    [{ type: 'transform', matrix: [[1, 0], [0, 1]], range: 0 }, 'range'],
+    [{ type: 'transform', matrix: [[1, 0], [0, 1]], vectors: [[1, 7]] }, 'vectors'],
+    [{ type: 'projection', vector: [1, 2] }, 'onto'],
+    [{ type: 'projection', vector: [1, 2], onto: [[1, 2, 3]] }, 'onto'],
+    [{ type: 'projection', vector: [1, 2], onto: [[1, 2], [0, 1]] }, 'onto'],
+    [{ type: 'projection', vector: [1, 2, 8], onto: [[1, 2, 3]] }, 'vector'],
+    [{ type: 'fourier', values: [1] }, 'values'],
+    [{ type: 'fourier', values: [1, 2], terms: 3 }, 'terms'],
     [{ type: 'matrix' }, 'matrix'],
     [{ type: 'matrix', matrix: [[1, 2, 3], [0, 1]] }, 'matrix.0'],
     [{ type: 'matrix', matrix: [[1, '2'], [0, 1]] }, 'matrix.0.1'],
@@ -773,6 +792,55 @@ describe('numbers for a screen reader', () => {
     for (const rule of ['--qm-text: #000', '--qm-border: #6b7280', '--qm-accent: #b45309', '--qm-good: #15803d', 'color-scheme: light', 'background: #fff', '  color: #000']) expect(print?.[2]).toContain(`${rule};`);
     // `.qm-widget` itself, on screen, has the same weight: the later rule wins.
     expect(css.lastIndexOf('\n.qm-widget {')).toBeLessThan(css.indexOf('@media print'));
+  });
+});
+
+describe('the figures for linear algebra as they are drawn', () => {
+  const EIGEN = { type: 'eigen', matrix: [[1, 2], [2, 1]] };
+  const count = (html: string, text: string) => html.split(text).length - 1;
+
+  it('fill defaults', () =>
+    expect(parseWidget(EIGEN)).toEqual({ ok: true, widget: { ...EIGEN, vector: [2, 1], fixedMatrix: false, fixedVectors: false, range: 5 } }));
+
+  it('give each movable vector a handle that says where it is', () => {
+    const { html, values } = show({ ...EIGEN, vector: [2, 0.5] }, 'sv');
+    expect(html).toContain('role="slider" tabindex="0" aria-label="Vektorn v"');
+    expect(values[0]).toBe('v = (2; 0,5)');
+    expect(values).toHaveLength(5);
+    const { html: line } = show({ type: 'projection', vector: [1, 3], onto: [[3, 1]] });
+    expect(count(line, 'qm-widget-handle')).toBe(2);
+  });
+
+  it('leave out what the author fixed', () => {
+    const { html, seen } = show({ ...EIGEN, fixedMatrix: true, fixedVectors: true });
+    expect(html).not.toContain('role="slider"');
+    expect(html).not.toContain('type="range"');
+    expect(seen).not.toContain('Turn v around');
+    expect(show({ type: 'combination', vectors: [[1, 2], [-2, -4]], fixedVectors: true }).values).toEqual(['1', '1']);
+    expect(show({ type: 'projection', vector: [1, 2, 3], onto: [[1, 0, 0]], fixedVectors: true }).values).toEqual(['240°']);
+  });
+
+  it('draw no broken shape in a special case', () => {
+    const zero = [0, 0];
+    for (const widget of [
+      { ...EIGEN, matrix: [zero, zero], vector: zero },
+      { type: 'combination', vectors: [zero, zero] },
+      { type: 'transform', matrix: [[1, 2], [2, 4]], vectors: [zero, [2, -1]] },
+      { type: 'projection', vector: [1, 3], onto: [zero] },
+      { type: 'projection', vector: zero, onto: [[1, 1]] },
+      { type: 'projection', vector: [0, 0, 2], onto: [[1, 0, 0], [2, 0, 0]] },
+      { type: 'projection', vector: [0, 0, 2], onto: [[1, 0, 0], [0, 1, 0]] },
+      { type: 'fourier', values: [0, 0] },
+    ])
+      for (const locale of ['en', 'sv'] as const) expect(show(widget, locale).html).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  it('a transform tells the change of area, and a matrix looks as before', () => {
+    const matrix = [[2, 1], [0, 1]];
+    expect(show({ type: 'transform', matrix }).announced).toMatch(/Determinant: 2\.\nEvery area is multiplied by 2\.$/);
+    const plain = show({ type: 'matrix', matrix });
+    expect(plain.announced).toMatch(/Determinant: 2\.$/);
+    expect(plain.html).not.toContain('qm-widget-hint');
   });
 });
 
