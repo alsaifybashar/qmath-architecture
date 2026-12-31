@@ -163,7 +163,9 @@ function ThisMonth({ progress, locale }: { progress: Progress; locale: Locale })
   const { island, failure } = useStudy();
   useEffect(() => void loadIsland(), []);
   const m = islandMessages(locale);
-  return island || failure ? (
+  // Holds the row of the two cards while the island is read.
+  if (!island && !failure) return <p role="status" className="qm-progress-wide">{progressMessages(locale).loading}</p>;
+  return (
     <>
       {island ? <MonthCard days={progress.days} today={island.today.date} locale={locale} /> : null}
       <section className={island ? 'qm-card' : 'qm-card qm-progress-wide'} aria-labelledby="qm-progress-how">
@@ -175,10 +177,10 @@ function ThisMonth({ progress, locale }: { progress: Progress; locale: Locale })
         </ul>
       </section>
     </>
-  ) : null;
+  );
 }
 
-/** A year of study days and topics from gamification, the strength of each topic from adaptive, and the achievements. Each shows without the others. */
+/** A year of study days and topics from gamification, the strength of each topic from adaptive, and the achievements. Each waits for those above it, at most the 10 s of a request, on purpose, so that nothing shown moves. */
 export function ProgressPage({ locale }: { locale: Locale }) {
   const m = progressMessages(locale);
   const statuses = useModuleStatuses();
@@ -190,6 +192,14 @@ export function ProgressPage({ locale }: { locale: Locale }) {
   // Here, because the days are taken away while they are read again.
   const [metric, setMetric] = useState<Metric>('xp');
   const [progress, mastery] = [days.answer, strength.answer];
+  const { island, failure, returns = 0 } = useStudy();
+  // A card shows once all above it has answered or failed, so that no later answer moves it.
+  const daysDone = !isAvailable(statuses, 'gamification') || (progress !== undefined && (typeof progress !== 'object' || Boolean(island ?? failure)));
+  // Once shown, the cards below stay while the days are read again, but not for another student.
+  const [doneAt, setDoneAt] = useState<number>();
+  if (daysDone && doneAt !== returns) setDoneAt(returns);
+  const belowDays = daysDone || doneAt === returns;
+  const strengthDone = belowDays && (!isAvailable(statuses, 'adaptive') || mastery !== undefined);
   if ([progress, mastery, achieved.answer].includes('signedOut')) return <SignInPrompt locale={locale} page />;
 
   const titles = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
@@ -206,18 +216,20 @@ export function ProgressPage({ locale }: { locale: Locale }) {
             <>
               <StudyDays progress={body} metric={metric} onMetric={setMetric} locale={locale} m={m} />
               <ThisMonth progress={body} locale={locale} />
-              <Topics topics={body.topics} nameOf={nameOf} m={m} />
+              {daysDone ? <Topics topics={body.topics} nameOf={nameOf} m={m} /> : null}
             </>
           )}
         </Loaded>
       </ModuleGate>
-      <ModuleGate module="adaptive" {...gate}>
-        <Loaded {...strength} heading="qm-progress-strength" failed={m.strengthFailed} locale={locale} m={m}>
-          {(body) => <Strength items={body.items} nameOf={nameOf} locale={locale} m={m} />}
-        </Loaded>
-      </ModuleGate>
+      {belowDays ? (
+        <ModuleGate module="adaptive" {...gate}>
+          <Loaded {...strength} heading="qm-progress-strength" failed={m.strengthFailed} locale={locale} m={m}>
+            {(body) => <Strength items={body.items} nameOf={nameOf} locale={locale} m={m} />}
+          </Loaded>
+        </ModuleGate>
+      ) : null}
       {/* In maintenance the notice above speaks for this part too. */}
-      {isAvailable(statuses, 'gamification') ? (
+      {strengthDone && isAvailable(statuses, 'gamification') ? (
         <Loaded {...achieved} heading="qm-progress-achievements" failed={m.achievementsFailed} locale={locale} m={m}>
           {(body) => <Achievements items={body.items} locale={locale} m={m} />}
         </Loaded>

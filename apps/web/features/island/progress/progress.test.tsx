@@ -237,6 +237,53 @@ describe('the progress page', () => {
     for (const url of [PROGRESS, ACHIEVEMENTS]) expect(asked).not.toContain(url);
   });
 
+  it.each(['days', 'strength'])('shows a card only when nothing that comes later can move it (%s first)', async (first) => {
+    const m = progressMessages('en');
+    const good = answers;
+    const waiting = new Map<string, () => void>();
+    const answer = (url: string) => act(async () => waiting.get(url)?.());
+    const ISLAND = '/api/gamification/v1/island';
+    vi.mocked(fetch).mockImplementation((url) => new Promise((resolve) => waiting.set(String(url), () => resolve(good[String(url)]?.() ?? new Response(null, { status: 404 })))));
+    const shown = () => all('h2').map((h) => h.textContent);
+    const loading = () => all('[role="status"]').filter((s) => s.textContent === m.loading);
+    await show();
+    if (first === 'strength') {
+      await answer(MASTERY);
+      await answer(ACHIEVEMENTS);
+      expect(shown()).toEqual([]);
+      expect(loading()).toHaveLength(1);
+      await answer(PROGRESS);
+    } else {
+      await answer(PROGRESS);
+    }
+    expect(shown()).toEqual([m.yearHeading]);
+    expect(loading()).toHaveLength(1);
+    await answer(ISLAND);
+    if (first === 'days') {
+      expect(shown()).toEqual([m.yearHeading, islandMessages('en').howHeading, m.topicsHeading]);
+      await answer(ACHIEVEMENTS);
+      expect(shown()).not.toContain(m.achievementsHeading);
+      await answer(MASTERY);
+    }
+    expect(shown()).toEqual([m.yearHeading, islandMessages('en').howHeading, m.topicsHeading, m.strengthHeading, m.achievementsHeading]);
+  });
+
+  it('keeps the cards below the days while the days are tried again', async () => {
+    const m = progressMessages('en');
+    const good = answers;
+    answers = { ...good, [PROGRESS]: () => new Response(null, { status: 500 }) };
+    await show();
+    const later: (() => void)[] = [];
+    vi.mocked(fetch).mockImplementation((url) =>
+      String(url) === PROGRESS ? Promise.resolve(good[PROGRESS]?.() as Response) : new Promise((resolve) => later.push(() => resolve(new Response(null, { status: 404 })))),
+    );
+    await press(islandMessages('en').retry);
+    expect(later).toHaveLength(1);
+    expect(rows(m.strengthHeading)).toHaveLength(3);
+    expect(rows(m.achievementsHeading)).toHaveLength(2);
+    await act(async () => later[0]?.());
+  });
+
   it('asks a signed-out visitor once to sign in', async () => {
     answers = { [PROGRESS]: () => new Response(null, { status: 401 }), [MASTERY]: () => new Response(null, { status: 401 }), [ACHIEVEMENTS]: () => new Response(null, { status: 401 }) };
     await show();
