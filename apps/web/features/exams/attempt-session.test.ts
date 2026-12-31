@@ -25,12 +25,12 @@ const unsent = () => Object.fromEntries(Object.entries(stored()).map(([id, { typ
 const newer = (answer: unknown): ApiResult<undefined> => ({ ok: false, problem: { status: 409, code: 'CONFLICT', extra: { answer } } });
 const yes = () => vi.fn<(question: Question) => boolean>(() => true);
 
-async function open() {
+async function open(questions = [Q1, Q2]) {
   const onClosed = vi.fn();
   const state = async (): Promise<ApiResult<ExamState>> => ({
     ok: true,
     status: 200,
-    body: { attemptId: 'A', status, deadline: '2026-12-25T12:00:00Z', remainingSec, questions: [Q1, Q2], answers: { ...answers } as ExamState['answers'] },
+    body: { attemptId: 'A', status, deadline: '2026-12-25T12:00:00Z', remainingSec, questions, answers: { ...answers } as ExamState['answers'] },
   });
   const session = createAttemptSession('A', onClosed, { api: { state, save, submit }, storage });
   await session.load();
@@ -367,6 +367,21 @@ describe('the state of a question in the list', () => {
     look();
     expect(seen.map(([first]) => first)).toEqual(['unanswered', 'answered', 'notSaved', 'unanswered', 'answered', 'notSaved']);
     expect(seen.every(([, second]) => second === 'unanswered')).toBe(true);
+  });
+
+  it('calls a matrix with an empty box unanswered, unless an earlier answer counts', async () => {
+    const matrix: ExamQuestion = { ...Q2, grid: { rows: 2, cols: 1 } };
+    const { session, type } = await open([Q1, matrix]);
+    for (const text of ['1|', '1|2,']) {
+      type(matrix, text);
+      expect(states(session)).toEqual(['unanswered', 'unanswered']);
+      expect([session.unanswered(), session.notSaved()]).toEqual([2, ['Q2']]);
+    }
+    type(matrix, '1|2,5');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(states(session)).toEqual(['unanswered', 'answered']);
+    type(matrix, '1|');
+    expect(states(session)).toEqual(['unanswered', 'notSaved']);
   });
 
   it('says that a refused answer is not saved, until it is changed', async () => {

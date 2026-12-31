@@ -71,6 +71,18 @@ describe('exam solutions', () => {
     expect(html([])).toContain(m.noAnswer);
   });
 
+  it.each([
+    ['1/2;2.5|3;4', true],
+    ['1;2|3', false],
+    ['1;=|3;4', false],
+  ])('draws the matrix %s, or shows it as text when it does not fit or cannot be read', (answer, drawn) => {
+    const question = { questionId: 'Q', type: 'symbolic', stem: '', maxScore: 1, grid: { rows: 2, cols: 2 } };
+    const html = renderToStaticMarkup(<StudentAnswer reviewed={{ questionId: 'Q', solution: 's', answer, question }} m={examMessages('sv')} />);
+    expect(html.includes('<mtable')).toBe(drawn);
+    expect(html.includes(`<p class="qm-exam-written">${answer}</p>`)).toBe(!drawn);
+    if (drawn) expect(html).toContain('<mn>2,5</mn>');
+  });
+
   it('retries on the next press after a failed load, then opens and closes without loading again', async () => {
     let now: SolutionsState = { open: false, busy: false };
     const seen: SolutionsState[] = [];

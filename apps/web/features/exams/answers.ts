@@ -1,5 +1,6 @@
 import type { ApiResult, Problem } from './api';
-import { toGraderText } from './typed-maths';
+import { boxesOf, emptyBoxes, joinBoxes, type Grid } from './grid';
+import { readTyped, toGraderText, type Reading } from './typed-maths';
 
 /** What an input holds while the student types; `unit` only for numeric questions. */
 export interface Draft {
@@ -34,12 +35,42 @@ function hasUnclearComma(text: string): boolean {
   return false;
 }
 
+/** What the grader gets for one formula, or for one box of a matrix. */
+function formulaAnswer(text: string): string | undefined {
+  if (text.trim() === '') return undefined;
+  const converted = toGraderText(text);
+  return hasUnclearComma(converted) ? undefined : converted;
+}
+
+/** How the grader reads one formula or box. Undefined too for one that is not sent: that has its own note. */
+export function readingOf(text: string): Reading {
+  const answer = formulaAnswer(text);
+  return answer === undefined ? undefined : readTyped(answer);
+}
+
+/** Why one formula or box is not sent: it is empty (`unfinished`), a decimal comma waits for its digits as in "2,", or its comma is unclear. */
+function faultIn(text: string): 'unreadable' | 'unfinished' | 'halfTyped' | undefined {
+  if (text.trim() === '') return 'unfinished';
+  if (formulaAnswer(text) !== undefined) return undefined;
+  return /\d,\s*$/.test(text) && formulaAnswer(`${text.trimEnd()}0`) !== undefined ? 'halfTyped' : 'unreadable';
+}
+
+/** The box that keeps a matrix from being an answer: the first unclear one, else the first empty one, else the first half-typed one. */
+export function faultyBox(text: string, grid: Grid) {
+  const faults = (boxesOf(text, grid) ?? emptyBoxes(grid)).map(faultIn);
+  const reason = (['unreadable', 'unfinished', 'halfTyped'] as const).find((r) => faults.includes(r));
+  return reason && { index: faults.indexOf(reason), reason };
+}
+
+/** What decides how an answer is written. */
+export type AnswerShape = { type: string; grid?: Grid | undefined };
+
 /**
  * The `Answer` the exams module accepts for a question type (packages/modules/src/exams/domain/grading.ts): an option
- * ID for `mc`, a boolean for `tf`, a number or `{value, unit}` for `numeric`, what the grader reads for `symbolic`, and text otherwise. Undefined while the
+ * ID for `mc`, a boolean for `tf`, a number or `{value, unit}` for `numeric`, what the grader reads for `symbolic` (every box of a `grid`), and text otherwise. Undefined while the
  * draft is not yet an answer, so nothing invalid is saved.
  */
-export function toAnswer(type: string, draft: Draft | undefined): unknown {
+export function toAnswer({ type, grid }: AnswerShape, draft: Draft | undefined): unknown {
   const text = draft?.text.trim() ?? '';
   if (text === '') return undefined;
   switch (type) {
@@ -54,8 +85,9 @@ export function toAnswer(type: string, draft: Draft | undefined): unknown {
     case 'mc':
       return text;
     case 'symbolic': {
-      const converted = toGraderText(draft?.text ?? '');
-      return hasUnclearComma(converted) ? undefined : converted;
+      if (!grid) return formulaAnswer(draft?.text ?? '');
+      const answers = boxesOf(text, grid)?.map(formulaAnswer);
+      return answers?.every((answer) => answer !== undefined) ? joinBoxes(answers, grid) : undefined;
     }
     default:
       return draft?.text;
@@ -65,10 +97,14 @@ export function toAnswer(type: string, draft: Draft | undefined): unknown {
 /**
  * Why what the student sees is not what will be graded, or undefined when it is (or is on its way to the server). An
  * empty field counts only when the server holds an earlier answer, which stays there: the API cannot clear an answer.
+ * `unfinished`: a matrix that only waits for its empty boxes. `halfTyped`: only for the digits after a decimal comma.
  */
-export function notSavedReason(type: string, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'empty' | undefined {
-  if (toAnswer(type, draft) !== undefined) return rejected ? 'rejected' : undefined;
-  if (draft?.text.trim() || draft?.unit?.trim()) return 'unreadable';
+export function notSavedReason(q: AnswerShape, draft: Draft | undefined, saved: boolean, rejected: boolean): 'rejected' | 'unreadable' | 'unfinished' | 'halfTyped' | 'empty' | undefined {
+  if (toAnswer(q, draft) !== undefined) return rejected ? 'rejected' : undefined;
+  if (draft?.text.trim() || draft?.unit?.trim()) {
+    if (q.type !== 'symbolic') return 'unreadable';
+    return (q.grid ? faultyBox(draft.text, q.grid)?.reason : faultIn(draft.text)) ?? 'unreadable';
+  }
   return saved ? 'empty' : undefined;
 }
 
