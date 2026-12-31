@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import { examMessages } from '../exams/messages';
+import { MistakesView } from '../mistakes/mistakes-view';
 import { PracticeView } from '../practice/practice-view';
 import { ReviewView } from '../practice/review-view';
 import type { Attempt, Exercise } from './api';
@@ -93,6 +94,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string) => {
     if (url.endsWith('/profile/v1/me')) return Response.json({ userId: 'A' });
     if (url.endsWith('/adaptive/v1/dashboard')) return Response.json({ reviewToday: [{ topicId: 'T', courseId: 'C', exerciseIds: ['E'] }] });
+    if (url.includes('/exams/v1/mistakes')) return Response.json({ items: [{ ...attempt({}), topicIds: ['T'] }], nextCursor: null });
     if (url.includes('/practice-sets')) return Response.json({ itemIds: ['E'], unattemptedCount: 1 });
     if (url.endsWith('/exercises/E/attempts')) return Response.json(submit.body, { status: submit.status });
     if (url.includes('/exercise-attempts/latest')) return Response.json({ items: latest, nextCursor: null });
@@ -387,5 +389,71 @@ describe.each([
     expect(isOpen()).toBe(true);
     await elsewhere({ correct: false });
     expect(isOpen()).toBe(true);
+  });
+});
+
+describe('an exercise with a grid', () => {
+  const boxes = () => [...section().querySelectorAll<HTMLInputElement>('.qm-exam-grid input')];
+  const fill = (i: number, text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(boxes()[i], text);
+      boxes()[i]?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  const checkIt = async () => {
+    await act(async () => section().querySelector<HTMLButtonElement>('button[type=submit]')?.click());
+    await after(0);
+  };
+
+  it.each<[string, ReactNode]>([
+    ['a lesson', <LessonExercises key="l" locale="en" lessonId="L" />],
+    ['practice', <PracticeView key="p" locale="en" courseId="C" topicId="T" owner="A" />],
+    ['the review', <ReviewView key="r" locale="en" owner="A" />],
+    ['my mistakes', <MistakesView key="m" locale="en" owner="A" />],
+  ])('has its boxes in %s', async (_, view) => {
+    exercise = { exerciseId: 'E', type: 'symbolic', stem: 'Stem', grid: { rows: 3, cols: 1 } };
+    await mount(view);
+    expect(boxes().map((b) => b.getAttribute('aria-label'))).toEqual(['Row 1, column 1', 'Row 2, column 1', 'Row 3, column 1']);
+  });
+
+  it('says which box is missing, keeps the draft, and reads a typical error once, before the solution', async () => {
+    exercise = { exerciseId: 'E', type: 'symbolic', stem: 'Stem', grid: { rows: 2, cols: 1 } };
+    submit = graded({ correct: false, feedback: 'ZQX typical' });
+    await mount();
+    await fill(0, '1');
+    await checkIt();
+    expect(section().querySelector('[role=alert]')?.textContent).toContain('Row 2, column 1 is empty.');
+    expect(section().querySelector('.qm-exercise-result')).toBeNull();
+    // The note and the mark stay while the student goes from the button to the box.
+    await act(async () => (button(m.check)?.focus(), boxes()[1]?.focus()));
+    expect(section().querySelector('[role=alert]')).not.toBeNull();
+    expect(boxes().map((b) => b.getAttribute('aria-invalid'))).toEqual(['false', 'true']);
+    await unmount();
+    await mount();
+    expect(boxes().map((b) => b.value)).toEqual(['1', '']);
+    // Leaving a matrix that is not finished is no fault.
+    await act(async () => (boxes()[0]?.focus(), boxes()[0]?.blur()));
+    expect(section().querySelector('[role=alert]')).toBeNull();
+
+    // "2," on the way to "2,5" is a fault only when it is checked.
+    const alert = () => section().querySelector('[role=alert]')?.textContent;
+    await checkIt();
+    expect(alert()).toContain('is empty');
+    await fill(1, '2,');
+    expect(alert()).toBeUndefined();
+    await checkIt();
+    expect(alert()).toContain('Row 2, column 1. The comma is unclear.');
+    await fill(1, '2,5');
+    expect(alert()).toBeUndefined();
+
+    await fill(1, '2');
+    await checkIt();
+    expect(section().textContent?.split('ZQX typical')).toHaveLength(2);
+    expect(region()?.textContent).toContain('ZQX typical');
+    expect(region()?.contains(button(show) ?? null)).toBe(false);
+    expect(document.activeElement).toBe(button(examMessages('en').retry));
+    const said = region()?.querySelector('.qm-exercise-result + div');
+    await click(button(show));
+    expect(isOpen()).toBe(true);
+    expect(region()?.querySelector('.qm-exercise-result + div')).toBe(said);
   });
 });

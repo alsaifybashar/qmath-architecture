@@ -5,7 +5,7 @@ import { checkMaintenance, hashBody, parseJsonBody, problems, readBody, readIdem
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { z } from 'zod';
 import type { ModuleDb } from '../../db.js';
-import type { AnswerRecord } from '../../exams/answer-history/index.js';
+import type { AnswerRecord, OpenMistake } from '../../exams/answer-history/index.js';
 import {
   ULID,
   dismissSchema,
@@ -45,6 +45,8 @@ export interface AdaptiveApiDeps {
   exerciseOrder: (courseId: string) => Promise<readonly string[]>;
   /** Exams' history of a student's exercise answers. It sees every student: call it only with the user of the token. */
   answers: (userId: string) => Promise<readonly AnswerRecord[]>;
+  /** The exercises on the student's /mistakes page, from exams. Like `answers`: only with the user of the token. */
+  openMistakes: (userId: string) => Promise<readonly OpenMistake[]>;
   /** Gets an error that the route answers without. */
   onError: (error: unknown, correlationId: string) => void;
   /** True when every environment variable the module needs is present. */
@@ -214,7 +216,7 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
       return { mastery, reviewOn: reviewDates(days, new Map(mastery.map((t) => [t.topicId, t.mastery]))), practised };
     });
     const due = await reviewToday(reviewOn);
-    const answers = await inTime(deps.answers(c.uid), 'the answers').catch((error: unknown) => {
+    const read = await inTime(Promise.all([deps.answers(c.uid), deps.openMistakes(c.uid)]), 'the answers').catch((error: unknown) => {
       deps.onError(error, ctx.correlationId);
       return undefined;
     });
@@ -222,11 +224,12 @@ export function createAdaptiveApi(deps: AdaptiveApiDeps) {
       const [on, last] = [reviewOn.get(t.topicId), practised.get(t.topicId)];
       return { ...t, ...(on === undefined || last === undefined ? {} : { reviewOn: on, lastPractisedOn: last }) };
     });
-    if (answers === undefined) return ok({ answersAvailable: false, findings: [], reviewToday: due, topics });
+    if (read === undefined) return ok({ answersAvailable: false, findings: [], reviewToday: due, topics });
+    const [answers, open] = read;
     const states = await deps.db.run(system, (tx) => repo.exerciseStates(tx, [...new Set(answers.map((a) => a.exerciseId))]));
     const { topics: counts, ...found } = insights(
-      // An exercise that has not reached the topic graph yet is published.
-      answers.map((a) => ({ ...a, ...(states.get(a.exerciseId) ?? { difficulty: null, published: true }) })),
+      answers.map((a) => ({ ...a, difficulty: states.get(a.exerciseId)?.difficulty ?? null })),
+      open,
       due.map((t) => t.topicId),
     );
     return ok({ answersAvailable: true, ...found, reviewToday: due, topics: topics.map((t) => ({ ...t, ...(counts.get(t.topicId) ?? NO_ANSWERS) })) });

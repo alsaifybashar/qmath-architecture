@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExamQuestion } from './api';
-import { examMessages } from './messages';
+import { confirmText, examMessages } from './messages';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/exams/A' }));
 const { AnswerInput, ExamAttempt } = await import('./attempt');
@@ -37,6 +37,13 @@ describe('AnswerInput', () => {
     expect(html).toMatch(/aria-invalid="true" aria-describedby="answer-Q-help answer-Q-error"/);
     expect(html).not.toContain('role="alert"');
     expect(render('numeric', '14/2', { note: 'Why', announceNote: true })).toContain('<span id="answer-Q-error" role="alert"');
+  });
+
+  it('marks no fault at "2," on the way to "2,5" in an exam', () => {
+    const waits = render('symbolic', '2,', { note: 'Why' });
+    expect(waits).toContain('aria-invalid="false" aria-describedby="answer-Q-help answer-Q-error"');
+    expect(waits).toContain('<span id="answer-Q-error" class="qm-exam-help">');
+    for (const html of [render('symbolic', '1,2,3', { note: 'Why' }), render('symbolic', '2,', { note: 'Why', announceNote: true })]) expect(html).toMatch(/aria-invalid="true".*qm-exam-problem/);
   });
 });
 
@@ -147,5 +154,52 @@ describe('the maths buttons in an exam', () => {
     await act(async () => root.unmount());
     box.remove();
     Reflect.deleteProperty(document, 'execCommand');
+  });
+});
+
+describe('a matrix in an exam', () => {
+  it('is not saved yet while a box is empty, without a word of failure, and is asked about at the submit', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    localStorage.clear();
+    vi.stubGlobal('fetch', async (url: string) =>
+      url.includes('/answers/')
+        ? new Response(null, { status: 204 })
+        : Response.json({ attemptId: 'A', status: 'ACTIVE', remainingSec: 600, questions: [{ questionId: 'Q', type: 'symbolic', stem: 'Stem', maxScore: 1, grid: { rows: 2, cols: 1 } }], answers: {} }),
+    );
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    const box = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(box);
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const type = async (i: number, text: string) => {
+      const field = box.querySelector(`#answer-Q-${i}`) as HTMLInputElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await wait(1_000);
+    };
+    const bar = () => box.querySelector('.qm-exam-bar [role=status]')?.textContent;
+    await act(async () => root.render(<ExamAttempt locale="en" attemptId="A" />));
+    await wait(0);
+    expect(bar()).toBe(m.saved);
+    await type(0, '1');
+    expect(bar()).toBe(m.notYetSaved);
+    expect(box.querySelector('.qm-exam-problem')).toBeNull();
+    expect(box.textContent).toContain('Saved when every box is filled. Row 2, column 1 is empty.');
+    await act(async () => box.querySelector<HTMLButtonElement>('button[type=submit]')?.click());
+    expect(ask).toHaveBeenCalledWith(confirmText(m, 'notSaved', 1));
+    await type(1, '2,');
+    expect(bar()).toBe(m.notYetSaved);
+    expect(box.querySelector('.qm-exam-problem, [aria-invalid=true]')).toBeNull();
+    expect(box.textContent).toContain(`Row 2, column 1. ${m.halfTyped}`);
+    await type(1, '1,2,3');
+    expect(bar()).toBe(m.notAllSaved);
+    expect(box.querySelector('.qm-exam-problem')).not.toBeNull();
+    await type(1, '2');
+    expect(bar()).toBe(m.saved);
+    await act(async () => root.unmount());
+    box.remove();
   });
 });
