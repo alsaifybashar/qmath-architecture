@@ -52,7 +52,15 @@ describe('a comma', () => {
     ['\\log\\left(\\left(1{,}5\\right)\\right)', 'log((1.5))'],
   ])('in %s is a decimal comma', (latex, text) => expect(toAnswer({ type: 'symbolic' }, { text: textOf(latex) })).toBe(toAnswer({ type: 'symbolic' }, { text })));
 
-  it.each(['2{,}', '2.', '\\frac{2.}{x}', '2.+x'])('or a point in %s waits for its digits', (latex) => {
+  it.each([
+    ['2{,}', '2.□'],
+    ['2.', '2.□'],
+    ['\\ln\\left(2.\\right)', 'ln(2.□)'],
+    ['\\frac{2.}{x}', '2.□/x'],
+    ['2{,}+x', '2.□+x'],
+  ])('or a point in %s waits for its digits', (latex, text) => {
+    expect(textOf(latex)).toBe(text);
+    expect(toAnswer({ type: 'symbolic' }, { text })).toBeUndefined();
     expect(notSavedReason({ type: 'symbolic' }, { text: textOf(latex) }, false, false)).toBe('halfTyped');
   });
   it('or a point before its digits does not', () => expect([textOf('.5'), textOf('\\ln\\left(2.5\\right)')]).toEqual(['.5', 'ln(2.5)']));

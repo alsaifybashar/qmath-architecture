@@ -1,6 +1,9 @@
 import { EMPTY_PLACE, readingOf } from './answers';
 import { toGraderText } from './typed-maths';
 
+/** Stands for the digits that "2." waits for while `toGraderText` reads the formula. Nobody types 30 zeros. */
+const WAITS = `.${'0'.repeat(30)}`;
+
 /**
  * Directly inside log and ln a comma separates the base (`hasUnclearComma` in answers.ts), so there it stays a comma, and log(8,2) is as
  * unclear as in the text field. Elsewhere {,} is the comma of a decimal number, so that 1,125 is not taken for the thousands of an English text.
@@ -9,8 +12,8 @@ function commas(latex: string): string {
   const inLog = [false];
   return latex.replace(/(?:\\(?:log|ln)(?:\^(?:\d|\{\d+\}))?\s*)?(?:\\left\s*)?\(|(?:\\right\s*)?\)|\{,\}|\.(?!\d)|[{}]/g, (token, at: number) => {
     // "2," and "2." wait for their digits.
-    if (token === '.') return `.${EMPTY_PLACE}`;
-    if (token === '{,}') return inLog.at(-1) ? ',' : /^\d/.test(latex.slice(at + 3)) ? '.' : `.${EMPTY_PLACE}`;
+    if (token === '.') return WAITS;
+    if (token === '{,}') return inLog.at(-1) ? ',' : /^\d/.test(latex.slice(at + 3)) ? '.' : WAITS;
     if (/[({]$/.test(token)) inLog.push(/^\\l[on]/.test(token));
     else inLog.pop();
     return token;
@@ -25,7 +28,7 @@ export function textOf(latex: string): string {
     // MathLive leaves the braces around one digit out: \frac12x and x^23 are ½x and x²3.
     .replace(/\\frac(\d)(\d)/g, '\\frac{$1}{$2}')
     .replace(/(\\sqrt|\^)(\d)/g, '$1{$2}');
-  return tidy.trim() === '' ? '' : toGraderText(`$${tidy}$`);
+  return tidy.trim() === '' ? '' : toGraderText(`$${tidy}$`).replaceAll(WAITS, `.${EMPTY_PLACE}`);
 }
 
 /** The LaTeX that shows a draft in the editor. Undefined for a text that is half-typed or cannot be read. */
