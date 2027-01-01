@@ -1,3 +1,4 @@
+import { problems } from '@qmath/server';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +14,7 @@ const auth = {
   mfa: { challengeAndVerify: vi.fn(), listFactors: vi.fn(), enroll: vi.fn(), unenroll: vi.fn(), getAuthenticatorAssuranceLevel: vi.fn() },
 };
 const route = { PATCH: vi.fn(), DELETE: vi.fn(), GET: vi.fn() };
+const accessToken = vi.fn(async () => 'access-token');
 const refreshSession = vi.fn();
 const setCookie = vi.fn();
 const deleteCookie = vi.fn();
@@ -24,7 +26,7 @@ vi.mock('@qmath/authz', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createSessionClient: () => ({ auth }),
   sendAuthLink: (_store: unknown, send: (a: typeof auth) => unknown) => send(auth),
-  sessionAccessToken: async () => 'access-token',
+  sessionAccessToken: () => accessToken(),
   refreshSession: (request: Request) => refreshSession(request),
 }));
 vi.mock('next/headers', () => ({
@@ -43,7 +45,7 @@ vi.mock('../../app/api/profile/v1/me/exports/route', () => exportsRoute);
 
 const actions = await import('./actions');
 const { accountMessages } = await import('./messages');
-const { totpStep } = await import('./session');
+const { requireSignedIn, signInStep, totpStep } = await import('./session');
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData();
@@ -234,10 +236,44 @@ describe('TOTP', () => {
     [{ currentLevel: null, nextLevel: null }, [], 'sign-in'],
     [{ currentLevel: 'aal1', nextLevel: 'aal1' }, [], 'continue'],
     [{ currentLevel: 'aal1', nextLevel: 'aal2' }, [{ status: 'verified' }], 'verify'],
+    [{ currentLevel: 'aal1', nextLevel: 'aal1' }, [{ status: 'verified' }], 'verify'],
     [{ currentLevel: 'aal1', nextLevel: 'aal2' }, [{ status: 'unverified' }], 'continue'],
     [{ currentLevel: 'aal2', nextLevel: 'aal2' }, [{ status: 'verified' }], 'continue'],
   ])('sign-in step for %o with factors %o is %s', (level, factors, step) => {
     expect(totpStep(level, factors)).toBe(step);
+  });
+});
+
+describe('the gate of the account page with Auth down', () => {
+  const unavailable = { code: 'DEPENDENCY_UNAVAILABLE' };
+
+  it('throws and redirects nowhere when the session cannot be renewed', async () => {
+    accessToken.mockRejectedValueOnce(problems.dependencyUnavailable());
+    await expect(requireSignedIn('en')).rejects.toMatchObject(unavailable);
+    expect(auth.mfa.listFactors).not.toHaveBeenCalled();
+  });
+
+  it('stops waiting for the factors', async () => {
+    vi.useFakeTimers();
+    try {
+      auth.mfa.listFactors.mockReturnValue(new Promise(() => {}));
+      const gate = expect(requireSignedIn('en')).rejects.toMatchObject(unavailable);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await gate;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never takes unreadable factors for none, on the sign-in step too', async () => {
+    auth.mfa.listFactors.mockResolvedValue({ data: null, error: { name: 'AuthRetryableFetchError' } });
+    await expect(requireSignedIn('en')).rejects.toMatchObject(unavailable);
+    await expect(signInStep({ auth } as never)).rejects.toMatchObject(unavailable);
+  });
+
+  it.each([{ name: 'AuthSessionMissingError', status: 400 }, { name: 'AuthApiError', status: 401 }, { name: 'AuthApiError', status: 403 }])('asks for a new sign-in when Auth answers %o', async (error) => {
+    auth.mfa.listFactors.mockResolvedValue({ data: null, error });
+    await expect(requireSignedIn('en')).rejects.toThrow('REDIRECT /en/sign-in?next=%2Fen%2Faccount');
   });
 });
 

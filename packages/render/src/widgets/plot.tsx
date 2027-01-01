@@ -80,8 +80,8 @@ export function Verdict({ seen, more, said, isFound }: { seen: string; more: str
 }
 
 /** The part of the plane that the picture shows. */
-export function Range({ x, y, locale }: { x: readonly number[]; y: readonly number[]; locale: RenderLocale }) {
-  const text = (format: typeof formatNumber) => `x ∈ [${formatList(x, locale, format)}], y ∈ [${formatList(y, locale, format)}]`;
+export function Range({ name = 'x', x, y, locale }: { name?: string; x: readonly number[]; y: readonly number[]; locale: RenderLocale }) {
+  const text = (format: typeof formatNumber) => `${name} ∈ [${formatList(x, locale, format)}], y ∈ [${formatList(y, locale, format)}]`;
   return (
     <p className="qm-widget-range">
       <Said seen={text(formatNumber)} said={text(sayNumber)} />
@@ -90,7 +90,7 @@ export function Range({ x, y, locale }: { x: readonly number[]; y: readonly numb
 }
 
 /** The axes and curve of y = f(x), with a small margin so marks at the ends stay whole; `children` draws on top. */
-export function Plot({ plot, xMin, xMax, label, locale, children }: { plot: Plotted; xMin: number; xMax: number; label: string; locale: RenderLocale; children?: ReactNode }) {
+export function Plot({ plot, name = 'x', xMin, xMax, label, locale, children }: { plot: Plotted; name?: string; xMin: number; xMax: number; label: string; locale: RenderLocale; children?: ReactNode }) {
   const xAxis = axisAt(plot.yMin, plot.yMax, PLOT.height, true);
   const yAxis = axisAt(xMin, xMax, PLOT.width, false);
   return (
@@ -101,7 +101,7 @@ export function Plot({ plot, xMin, xMax, label, locale, children }: { plot: Plot
         <path d={plot.d} {...LINE} className="qm-widget-curve" />
         {children}
       </svg>
-      <Range x={[xMin, xMax]} y={[plot.yMin, plot.yMax]} locale={locale} />
+      <Range name={name} x={[xMin, xMax]} y={[plot.yMin, plot.yMax]} locale={locale} />
     </>
   );
 }

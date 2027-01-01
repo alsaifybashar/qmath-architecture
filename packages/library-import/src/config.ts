@@ -20,6 +20,8 @@ export interface Config extends Omit<Book, 'chapters' | 'source'> {
   column: number;
   /** Every picture that is not a drawing of the author, by its path on his site. `convert` stops at one that is not here. */
   pictures: Record<string, Picture>;
+  /** Words of the author's index that he mistyped, and how the search has them, so that a student who spells them right finds them. */
+  indexWords: Record<string, string>;
   /** http addresses in the text that were tried by hand and also answer with https. */
   https: string[];
   /** The author's source, for `verify`. */
@@ -76,6 +78,7 @@ export const CONFIGS: Record<string, Config> = {
         },
       },
     },
+    indexWords: { 'Moore-Penrose psuedoinverse': 'Moore-Penrose pseudoinverse', 'othonormal set': 'orthonormal set' },
     https: ['http://activecalculus.org', 'http://timbaumann.info/', 'http://gvsu.edu/s/', 'http://creativecommons.org/licenses/'],
     xml: { root: 'src/ula.xml', components: ['production'] },
     changes: [
@@ -84,16 +87,16 @@ export const CONFIGS: Record<string, Config> = {
         sv: 'Utseendet, menyerna och sökningen är Formlas.',
       },
       {
-        en: 'Interactive figures are left out. In their place is a link to the author’s page; caption, description and instructions are kept.',
-        sv: 'Interaktiva figurer är utelämnade. I stället finns en länk till författarens sida; bildtext, beskrivning och instruktioner är kvar.',
+        en: 'The author’s interactive figures are links to the author’s page; caption, description and instructions are kept. Formla has added interactive figures of its own, each with a label that says so.',
+        sv: 'Författarens interaktiva figurer är länkar till författarens sida; bildtext, beskrivning och instruktioner är kvar. Formla har lagt till egna interaktiva figurer, var och en med en etikett som säger det.',
       },
       {
         en: 'Sage cells are shown as code that cannot be run here. In the place of a cell that is empty on the author’s page, for the reader’s own code, is a link to that cell.',
         sv: 'Sage-celler visas som kod som inte kan köras här. Där en cell är tom på författarens sida, för läsarens egen kod, finns en länk till den cellen.',
       },
       {
-        en: 'The title page, the lists of contents of the chapters, the note about the authoring tool and the index page are left out. The index terms are in the search.',
-        sv: 'Titelsidan, kapitlens innehållslistor, noten om författarverktyget och registersidan är utelämnade. Registrets ord finns i sökningen.',
+        en: 'The title page, the lists of contents of the chapters, the note about the authoring tool and the index page are left out. The index terms are in the search, where two typing errors are corrected: “orthonormal set” and “Moore-Penrose pseudoinverse”.',
+        sv: 'Titelsidan, kapitlens innehållslistor, noten om författarverktyget och registersidan är utelämnade. Registrets ord finns i sökningen, där två skrivfel är rättade: ”orthonormal set” och ”Moore-Penrose pseudoinverse”.',
       },
       {
         en: 'A paragraph that contains lists or formulas on their own line is divided into several paragraphs, and the footnote stands below its paragraph.',

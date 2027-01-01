@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ApiResult, Problem } from '../../exams/api';
 import { clearDrafts, dropDraft, keepDraft, storedDrafts, type Draft } from '../../notes/drafts';
-import { COLOURS, inTurn, isBusy, marksApi, reasonOf, ulid, type Colour, type Mark } from './api';
+import { COLOURS, TIMEOUT_MS, inTurn, isBusy, marksApi, reasonOf, ulid, type Colour, type Mark } from './api';
 import { quoteOf, type Passage } from './passage';
 
 /** A mark as this page knows it. */
@@ -67,6 +67,8 @@ export function useMarks(owner: string, at: Pick<Mark, 'bookId' | 'edition' | 's
   const { bookId, sectionId } = at;
   const [marks, setMarks] = useState<MyMark[]>([]);
   const [state, setState] = useState<'loading' | 'ok' | Problem>('loading');
+  /** The list has not come within the time limit of one request. It is asked for again. */
+  const [slow, setSlow] = useState(false);
   const now = useRef(marks);
   // Changed or deleted here since the list was asked for: the list can be older.
   const changed = useRef(new Set<string>());
@@ -96,7 +98,10 @@ export function useMarks(owner: string, at: Pick<Mark, 'bookId' | 'edition' | 's
   const load = async () => {
     changed.current.clear();
     setState('loading');
+    const timer = setTimeout(() => setSlow(true), TIMEOUT_MS);
     const got = await marksApi.section(owner, bookId, sectionId);
+    clearTimeout(timer);
+    setSlow(false);
     if (got.ok) {
       const mine = new Map(now.current.map((m) => [m.annotationId, m]));
       for (const mark of got.body) {
@@ -218,5 +223,5 @@ export function useMarks(owner: string, at: Pick<Mark, 'bookId' | 'edition' | 's
       return undefined;
     });
 
-  return { marks: marks.filter((m) => m.kind === 'highlight'), bookmark, state, load, get, put, drop, save, comment, recolour, remove, restore, toggleBookmark };
+  return { marks: marks.filter((m) => m.kind === 'highlight'), bookmark, state, slow, load, get, put, drop, save, comment, recolour, remove, restore, toggleBookmark };
 }

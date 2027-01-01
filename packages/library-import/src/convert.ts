@@ -433,7 +433,7 @@ export function convertPage(html: string, pageId: string, source: PageSource): P
         const text = code(textOf(script));
         if (text !== '') return `<pre class="bk-code" id="${id}" data-block>${escape(text)}</pre>`;
         page.emptyCells.push(id);
-        return `<p class="bk-cell"><a href="${escapeAttr(placeOf(el))}" rel="noreferrer">Empty Sage cell: open it on the author’s page</a></p>`;
+        return `<p class="bk-cell"><a href="${escapeAttr(placeOf(el))}" rel="noreferrer">Calculate this on the author’s page (Sage)</a></p>`;
       }
       case 'figure.figure.figure-like':
       case 'figure.table.table-like':

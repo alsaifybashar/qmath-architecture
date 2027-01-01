@@ -902,7 +902,7 @@ describe('the figures for linear algebra as they are drawn', () => {
     const { html } = show({ type: 'transform', matrix: [[2, 0], [1, 1]], vectors: [[1, 2]] });
     const lines = [...html.matchAll(/<polyline points="([^"]*)"/g)].map((m) => (m[1] ?? '').split(/[ ,]/).map(Number)).map(([x = 0, y = 0, u = 0, v = 0]) => [u - x, y - v] as const);
     const slopes = lines.map(([x, y]) => (Math.abs(x) < 1e-6 ? 'up' : (y / x).toFixed(3)));
-    expect([slopes.filter((s) => s === 'up').length, slopes.filter((s) => s === '0.500').length, slopes.length]).toEqual([41, 41, 82]);
+    expect([slopes.filter((s) => s === 'up').length, slopes.filter((s) => s === '0.500').length, slopes.length]).toEqual([5, 15, 20]);
     expect(arrows(html, '')).toEqual([[0, 0, 2, 1], [0, 0, 0, 1]]);
     expect(arrows(html, 'qm-widget-vector')).toEqual([[0, 0, 1, 2]]);
     expect(arrows(html, 'qm-widget-mark', true)).toEqual([[0, 0, 2, 3]]);
@@ -937,7 +937,7 @@ describe('the figures for linear algebra as they are drawn', () => {
   it('a Fourier sum: the terms asked for, numbered from 0, with room for the curve', () => {
     const { html, seen } = show({ type: 'fourier', values: [1, 2, 6], terms: 2 });
     expect(seen).toContain('Sum of cosine terms: 2 of 3');
-    expect(seen).toContain('F₀ = 3, F₁ = -2.887');
+    expect(seen).toContain('F₀ = 3, F₁ ≈ -2.887');
     expect(seen).not.toContain('F₂');
     expect(html).toContain('\\sum_{j=0}^{1} F_j \\cos\\frac{(2k+1)j\\pi}{6}');
     const heights = (terms: number, values = [1, 2, 6]) => {
@@ -967,7 +967,7 @@ describe('the figures for linear algebra as they are drawn', () => {
   it('a cosine: the components of Fv, on a height that stays', () => {
     const at = (value: number) => show({ type: 'cosine', term: 3, value });
     // cos(3π/16), cos(9π/16), cos(15π/16), …
-    expect(at(1).seen).toContain('x = (0.831, -0.195, -0.981, -0.556, 0.556, 0.981, 0.195, -0.831)');
+    expect(at(1).seen).toContain('x ≈ (0.831, -0.195, -0.981, -0.556, 0.556, 0.981, 0.195, -0.831)');
     expect(at(1).html).toContain('\\cos\\frac{(2k+1) \\cdot 3\\pi}{16}');
     const range = (html: string) => /y ∈ [^<]*/.exec(html)?.[0];
     expect(range(at(2).html)).toBe(range(at(0).html));

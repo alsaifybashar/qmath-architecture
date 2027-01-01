@@ -440,7 +440,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
           ? `${changedOne ? m.commentChanged : failedOne.problem.status === 404 ? m.gone : problemText(failedOne.problem, locale, m.failed(waiting.length))} ${kept}`
           : waiting.length > 0
             ? `${m.waiting(waiting.length)} ${kept}`
-            : loadProblem && problemText(loadProblem, locale, m.loadFailed);
+            : loadProblem ? problemText(loadProblem, locale, m.loadFailed) : my.slow && m.loadSlow;
   const more = flash || elsewhere === 0 ? undefined : m.elsewhere(elsewhere);
   const all = [notice, more].filter(Boolean).join(' ');
   const noticed = all !== '' && (flash || all !== dismissed);
@@ -460,6 +460,9 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
           {m.close}
         </button>
       </header>
+      <a className="qm-book-find" href={`/${locale}/notes`}>
+        {m.allNotes}
+      </a>
       {ordered.length > 0 ? (
         <ul>
           {ordered.map((mark) => (
@@ -481,7 +484,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
           )}
         </>
       ) : ordered.length === 0 ? (
-        <p>{my.state === 'loading' ? m.loading : m.none}</p>
+        <p>{my.slow ? m.loadSlow : my.state === 'loading' ? m.loading : m.none}</p>
       ) : null}
     </>
   );
@@ -620,7 +623,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
                 >
                   {m.undo}
                 </button>
-              ) : flash || signIn || !notice ? null : changedOne ? (
+              ) : flash || signIn || !notice || notice === m.loadSlow ? null : changedOne ? (
                 <button type="button" onClick={() => show(changedOne, marksButton.current)}>
                   {m.open}
                 </button>

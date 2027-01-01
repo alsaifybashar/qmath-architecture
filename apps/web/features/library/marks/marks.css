@@ -488,6 +488,11 @@ a.qm-mark-card:hover {
   }
 }
 
+/* The heading of the list covers its top. */
+.qm-book-marks :is(.qm-book-find, .qm-mark-card) {
+  scroll-margin-top: 4.5rem;
+}
+
 /* Safari 16 has no popover: there the list stands below the text. */
 @supports not selector(:popover-open) {
   @media (max-width: 89.99rem) {

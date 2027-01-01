@@ -1579,7 +1579,7 @@
   },
   {
    "kind": "term",
-   "text": "Moore-Penrose psuedoinverse",
+   "text": "Moore-Penrose pseudoinverse",
    "sectionId": "sec-svd-uses",
    "anchor": "sec-svd-uses-4-10"
   },
@@ -1639,7 +1639,7 @@
   },
   {
    "kind": "term",
-   "text": "othonormal set",
+   "text": "orthonormal set",
    "sectionId": "sec-orthogonal-bases",
    "anchor": "sec-orthogonal-bases-4-15"
   },

@@ -58,8 +58,21 @@ export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale:
 
 type Format = typeof formatNumber;
 
-/** `text`, with "≈" when the number `shown` in it is not n itself, apart from rounding errors. */
-const near = (text: string, shown: number, n: number) => (Math.abs(shown - n) <= 1e-12 * Math.max(1, Math.abs(n)) ? text : `≈ ${text}`);
+/** Whether the number that is shown is n itself, apart from rounding errors. */
+const holds = (shown: number, n: number) => Math.abs(shown - n) <= 1e-12 * Math.max(1, Math.abs(n));
+
+/** "=", or "≈" when the digits that `formatNumber` shows do not hold every one of the numbers. */
+export const equals = (...numbers: readonly number[]) =>
+  numbers.every((n) => {
+    const size = Math.abs(n);
+    const whole = size < 1e-4 || size >= 1e6 ? [n.toPrecision(4)] : [n.toPrecision(3), n.toFixed(3)];
+    return whole.some((shown) => holds(Number(shown), n));
+  })
+    ? '='
+    : '≈';
+
+/** `text`, with "≈" when it does not hold n. */
+const near = (text: string, shown: number, n: number) => (holds(shown, n) ? text : `≈ ${text}`);
 
 /** A number with "≈" when its digits do not hold it exactly, and with as many digits as it takes to read otherwise than `other`. */
 function rounded(n: number, locale: RenderLocale, format: Format, other?: number): string {
@@ -76,16 +89,20 @@ function rounded(n: number, locale: RenderLocale, format: Format, other?: number
 function describeAngle(degrees: number, locale: RenderLocale): string {
   const m = renderMessages(locale);
   if (degrees < 0.1) return m.tinyAngle;
+  if (degrees > 179.9) return m.straightAngle;
   const shown = degrees < 1 || degrees > 179 ? Math.floor(degrees * 10) / 10 : Math.round(degrees);
   return m.angle(near(shown.toLocaleString(locale), shown, degrees));
 }
 
-export function describeEigen(matrix: Matrix, v: Pair, range: number, locale: RenderLocale, format: Format = formatNumber): string {
+/** `comesClose`: v is a step of the power method, which comes ever closer to an eigenvector and never is one. */
+export function describeEigen(matrix: Matrix, v: Pair, range: number, locale: RenderLocale, format: Format = formatNumber, comesClose = false): string {
   const m = renderMessages(locale);
-  const state = eigenState(matrix, v);
-  const points = `v = ${formatPoint(v, locale, format)}, Av = ${seenPoint(range, locale, format)(state.image)}.`;
+  const state = eigenState(matrix, v, comesClose);
+  // Where the computer can no longer tell v from an eigenvector, its digits are not exact either.
+  const same = (point: Pair) => (comesClose && rank(v, state.image) === 1 ? '≈' : equals(...point));
+  const points = `v ${same(v)} ${formatPoint(v, locale, format)}, Av ${same(state.image)} ${seenPoint(range, locale, format)(state.image)}.`;
   if (state.kind === 'zero') return `${m.eigenZero}\n${points}`;
-  if (state.kind === 'off') return `${m.eigenOff}\n${points}\n${describeAngle(state.degrees, locale)}`;
+  if (state.kind === 'off') return `${state.degrees < 0.1 || state.degrees > 179.9 ? m.eigenNear : m.eigenOff}\n${points}\n${describeAngle(state.degrees, locale)}`;
   if (state.value === 0) return `${m.eigenKernel}\n${points}`;
   const { value } = state;
   const [own = value, other] = eigen(matrix).values.sort((a, b) => Math.abs(a - value) - Math.abs(b - value));
@@ -111,7 +128,8 @@ export function describeCombination([v, w]: readonly [Pair, Pair], [a, b]: Pair,
     if (isZero(w)) return m.spanOne('w', 'v');
     return rank(v, w) === 1 ? m.spanLine : m.spanPlane;
   };
-  return `s = ${first}v + ${second}w = ${point(av)} + ${formatPoint(bw, locale, format)} = ${point([av[0] + bw[0], av[1] + bw[1]])}.${hidesSpan ? '' : `\n${span()}`}`;
+  const sum = [av[0] + bw[0], av[1] + bw[1]];
+  return `s = ${first}v + ${second}w ${equals(...av, ...bw)} ${point(av)} + ${point(bw)} ${equals(...av, ...bw, ...sum)} ${point(sum)}.${hidesSpan ? '' : `\n${span()}`}`;
 }
 
 /** The length of Ax for a unit vector x, and whether it is the largest or the smallest there is: a singular value. */
@@ -122,7 +140,7 @@ export function describeSingular(matrix: Matrix, x: Pair, [largest = 0, smallest
   const isAt = (value: number) => Math.abs(length - value) <= 1e-9 * Math.max(1, largest);
   const text = rounded(length, locale, format);
   const verdict = isAt(largest) ? (isAt(smallest) ? m.singularEvery : m.singularFirst) : isAt(smallest) ? m.singularSecond : undefined;
-  return `|Ax| ${text.startsWith('≈') ? '' : '= '}${text}${verdict === undefined ? '' : ` · ${verdict}`}\nx = ${formatPoint(x, locale, format)}, Ax = ${seenPoint(range, locale, format)(image)}.`;
+  return `|Ax| ${text.startsWith('≈') ? '' : '= '}${text}${verdict === undefined ? '' : ` · ${verdict}`}\nx ${equals(...x)} ${formatPoint(x, locale, format)}, Ax ${equals(...image)} ${seenPoint(range, locale, format)(image)}.`;
 }
 
 /** The determinant as the change of area. */
@@ -146,7 +164,7 @@ export function describeProjection(b: readonly number[], onto: readonly (readonl
     return (isZero(p) ? m.perpendicular : m.closest)[kind](names.p);
   };
   return [
-    `b = ${point(b)}, ${names.p} = ${p.length === 2 ? seenPoint(range, locale, format)(p) : point(p)}, b − ${names.p} = ${point(rest)}.`,
+    `b ${equals(...b)} ${point(b)}, ${names.p} ${equals(...p)} ${p.length === 2 ? seenPoint(range, locale, format)(p) : point(p)}, b − ${names.p} ${equals(...rest)} ${point(rest)}.`,
     ...(onto.length === 2 && basis.length === 1 ? [m.onlyLine(names.a)] : []),
     what(),
     ...(basis.length === 0 ? [] : [m.distance[kind](rounded(Math.hypot(...rest), locale, format))]),
@@ -157,5 +175,5 @@ export function describeFourier(values: readonly number[], terms: number, locale
   const m = renderMessages(locale);
   const parts = cosineParts(values);
   const distance = Math.max(...values.map((value, k) => Math.abs(value - cosineSum(parts, terms, k))));
-  return distance <= 1e-9 * Math.max(1, ...values.map(Math.abs)) ? m.meets : m.misses(format(distance, locale));
+  return distance <= 1e-9 * Math.max(1, ...values.map(Math.abs)) ? m.meets : m.misses(rounded(distance, locale, format));
 }

@@ -8,7 +8,7 @@ pnpm -C packages/library-import library convert austin-linear-algebra  # writes 
 pnpm -C packages/library-import library verify austin-linear-algebra   # compares the result with the author's XML
 ```
 
-- A book is described in `src/config.ts`: licence, source commit, the list of changes, the https addresses tried by hand, and what is known about each picture that is not a drawing of the author.
+- A book is described in `src/config.ts`: licence, source commit, the list of changes, the mistyped words of the index that the search has right, the https addresses tried by hand, and what is known about each picture that is not a drawing of the author.
 - `convert` stops at anything it does not know, with the section and the ID. Add a rule only after you have looked at the author's page.
 - `verify` shares no code with the converter. A difference that is right as it is goes into `src/reasons.ts` with its reason.
 - `test/books.test.ts` checks every committed book in CI. The dependency on `@qmath/web` is there so that a change of the book files alone runs it.
@@ -46,9 +46,9 @@ The text is kept as the author wrote it, mistakes included, so that `verify` can
 | 4.1 | `subsec-eigen-use-14.1` | c₁v₂ should be c₁v₁ |
 | 5.1 | `example-LU-2-3` | The last row of E₁ should be 0 0 1 |
 | 5.1 | `subsec-partial-pivot-3-2` | The formula ends with ".," |
-| 6.3 | `sec-orthogonal-bases-4-15`, term in the index | "othonormal set" for "orthonormal set" |
+| 6.3 | `sec-orthogonal-bases-4-15`, term in the index | "othonormal set" for "orthonormal set" (right in the search) |
 | 7.1 | `fig-variance-projection-2.1` | "deameaned" for "demeaned" |
 | 7.3 | `fig-iris.2` | "Documetation" for "Documentation" |
 | 7.4 | `example-svd-nonsquare-1-3-1` | Example 7.4.7 has Av₂ = 3u₁ and u₁ = (1, 0), which should be u₂ in both places |
-| 7.5 | `sec-svd-uses-4-10` | "psuedoinverse" for "pseudoinverse" |
+| 7.5 | `sec-svd-uses-4-10` | "psuedoinverse" for "pseudoinverse" (right in the search) |
 | Appendix A | `app-sage-reference-3-1-1-2` | "cellls" for "cells" |
