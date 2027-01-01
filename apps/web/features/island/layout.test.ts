@@ -157,15 +157,16 @@ describe('nextLevel', () => {
     expect(nextLevel(at(biome, MAX_LEVEL))).toBeUndefined();
   });
 
-  it('keeps the promise of a bigger house and more trees', () => {
-    for (const biome of Object.keys(BIOMES) as Biome[]) {
-      const [before, after] = [2, 3].map((level) => {
-        const { objects } = layoutOf(island(biome), level);
-        return { house: objects.find((o) => o.id === 'house')?.size ?? 0, trees: objects.filter((o) => o.kind === BIOMES[biome].tree).length };
-      });
-      expect(after?.house).toBeGreaterThan(before?.house ?? 0);
-      expect(after?.trees).toBeGreaterThan(before?.trees ?? 0);
-    }
+  it('keeps its promises in every week, whatever the student studies', () => {
+    for (const biome of Object.keys(BIOMES) as Biome[])
+      for (let week = 0; week < 26; week++)
+        for (let n = 1; n <= 8; n++) {
+          const weekStart = new Date(Date.UTC(2026, 11, 28 + week * 14)).toISOString().slice(0, 10);
+          const studied = { ...island(biome, n), weekStart };
+          expect(additions(studied, 2, 3)).toEqual(['bigger']);
+          const [before = 0, after = 0] = [2, 3].map((level) => layoutOf(studied, level).objects.find((o) => o.id === 'house')?.size);
+          expect(after).toBeGreaterThan(before);
+        }
   });
 
   it('has everything that more than one level added', () => {

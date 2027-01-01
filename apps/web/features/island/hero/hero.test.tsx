@@ -177,6 +177,22 @@ describe('IslandHero', () => {
     expect(note()).toBe('');
   });
 
+  it('makes a new scene when it becomes interactive', async () => {
+    await open({ interactive: false });
+    await open({ interactive: true });
+    expect(three.scene.dispose).toHaveBeenCalledTimes(1);
+    expect(three.options?.interactive).toBe(true);
+    expect(shown()[0].level).toBe(4);
+  });
+
+  it('never shows a level that is not reached, and says nothing when the level goes down', async () => {
+    await open({ shownLevel: 6 });
+    expect(shown()[0].level).toBe(4);
+    await draw({ island: at(3) });
+    expect(shown()[0].level).toBe(3);
+    expect(note()).toBe('');
+  });
+
   it('says nothing of another week or while the student looks at an earlier level', async () => {
     await open();
     await draw({ island: at(5, { weekStart: '2027-01-11' }) });

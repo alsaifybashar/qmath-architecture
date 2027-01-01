@@ -26,6 +26,7 @@ const landmark = layout.objects.find((o): o is Landmark => o.kind === 'landmark'
 describe('createScene', () => {
   let frames: FrameRequestCallback[];
   let calm: boolean;
+  let calmed: EventTarget;
   let hidden: boolean;
   let see: (inView: boolean) => void;
   let view: HTMLElement;
@@ -68,7 +69,7 @@ describe('createScene', () => {
     vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
     vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
     vi.stubGlobal('cancelAnimationFrame', () => void frames.splice(0));
-    vi.stubGlobal('matchMedia', () => Object.defineProperty(new EventTarget(), 'matches', { get: () => calm }));
+    vi.stubGlobal('matchMedia', () => (calmed = Object.defineProperty(new EventTarget(), 'matches', { get: () => calm })));
     vi.stubGlobal('ResizeObserver', class {
       constructor(private readonly resized: () => void) {}
       observe() {
@@ -139,7 +140,7 @@ describe('createScene', () => {
     expect(during(30)).toBe(30);
     run(200);
     expect(during(60)).toBe(30);
-    scene.show({ ...layout, objects: layout.objects.map((o) => ({ ...o, id: `new ${o.id}` })) });
+    scene.show(renamed);
     expect(during(30)).toBe(30);
     fire('pointerdown', { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
     run(100);
@@ -194,6 +195,45 @@ describe('createScene', () => {
     expect(drawn() - before).toBe(4);
     scene.pause(false);
     expect(run(50)).toBe(50);
+    scene.dispose();
+  });
+
+  const renamed = { ...layout, objects: layout.objects.map((o) => ({ ...o, id: `new ${o.id}` })) };
+  /** Of what was there, and of what is new: 1 is full height. */
+  const heights = () => {
+    const scene = gl.render.mock.calls.at(-2)?.[0] as Three.Scene;
+    return scene.children.at(-1)?.children.map((part) => part.scale.y);
+  };
+
+  it('lets what is new grow, and has it at full height at once when paused', () => {
+    const scene = open();
+    run(5);
+    scene.show(renamed);
+    run(5);
+    expect(heights()?.[1]).toBeLessThan(1);
+    scene.pause(true);
+    run(1);
+    expect(heights()).toEqual([1, 1]);
+    scene.dispose();
+  });
+
+  it('lets nothing grow when it is told not to', () => {
+    const scene = open();
+    run(5);
+    scene.show(renamed, false);
+    run(5);
+    expect(heights()).toEqual([1, 1]);
+    scene.dispose();
+  });
+
+  it('moves again when the student no longer asks for reduced motion', () => {
+    calm = true;
+    const scene = open();
+    run(5);
+    expect(run(5)).toBe(0);
+    calm = false;
+    calmed.dispatchEvent(new Event('change'));
+    expect(run(5)).toBe(5);
     scene.dispose();
   });
 

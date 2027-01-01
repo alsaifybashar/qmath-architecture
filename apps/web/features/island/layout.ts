@@ -139,7 +139,7 @@ export function layoutOf({ biome, topics, weekStart }: Pick<Island, 'biome' | 't
 }
 
 const BUILDINGS = ['camp', 'cabin', 'dock', 'mill', 'lighthouse'] as const;
-/** `bigger` is a bigger house and more trees, when nothing is built. */
+/** `bigger` is a bigger house, when nothing is built. Not more trees: with many landmarks there is no room for them. */
 export type Addition = (typeof BUILDINGS)[number] | 'bigger';
 
 /** What the island has at level `to` and did not have at `from`, as the scene draws it. */
