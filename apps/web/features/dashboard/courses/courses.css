@@ -92,6 +92,11 @@
   visibility: hidden;
 }
 
+/* One small line and one of text, also while the next lesson is not known. */
+.qm-active-next {
+  min-height: calc(1.5 * (var(--qm-text-sm) + var(--qm-text-md)));
+}
+
 .qm-active-next small {
   display: block;
 }
@@ -108,8 +113,13 @@
   align-self: end;
 }
 
-.qm-active-list details {
+.qm-active-list :is(details, .qm-active-fold) {
   margin-top: var(--qm-space-3);
+}
+
+/* As high as the closed list of lessons that comes here. */
+.qm-active-fold {
+  height: 2.75rem;
 }
 
 .qm-active-list summary {

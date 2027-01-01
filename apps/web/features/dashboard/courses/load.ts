@@ -8,8 +8,10 @@ import { flushQueue } from '../../lessons/save-queue';
 import { after, firstToOpen, PROGRESS_MS, type Courses, type Path } from '../learning';
 
 const MAX_CARDS = 4;
-/** What takes longer counts as failed. */
+/** What takes longer counts as failed, until it comes after all. */
 const GIVE_UP_MS = 10_000;
+/** The lessons that wait to be saved go first, so that the progress has them, but not at any price. */
+const SAVE_MS = 1_000;
 
 interface Load {
   /** The started courses, the last used first; undefined when nobody could say. */
@@ -89,7 +91,7 @@ async function loadActive(courses: Courses, load: Load): Promise<Active> {
 
 /**
  * Shows what is known after 2.5 s, and again each time something late arrives, so that one slow answer holds back nothing else.
- * Each request is sent once. That the student is signed out is shown at once.
+ * Each request is sent once, unless a lesson is saved meanwhile. That the student is signed out is shown at once.
  */
 export async function watchActive(locale: Locale, courses: Courses, show: (active: Active) => void): Promise<void> {
   let signedOut = false;
@@ -104,31 +106,58 @@ export async function watchActive(locale: Locale, courses: Courses, show: (activ
   // One limit for the list and the done lessons; what starts after it has its own.
   let limit: Promise<undefined> | undefined = after(PROGRESS_MS);
   void limit.then(() => (limit = undefined));
-  const asked = new Map<string, { answer: Promise<unknown>; limit: Promise<undefined>; state?: 'there' | 'late' }>();
+  const asked = new Map<string, { request: () => Promise<unknown>; answer: Promise<unknown>; limit: Promise<undefined>; state?: 'there' | 'late' | 'failed' }>();
   /** Undefined when the answer is not there in time. */
   const ask = <T>(key: string, request: () => Promise<T>, failed: T, own = false): Promise<T | undefined> => {
-    const found = asked.get(key) ?? { answer: Promise.race([request(), after(GIVE_UP_MS).then(() => failed)]), limit: (own ? undefined : limit) ?? after(PROGRESS_MS) };
+    const found = asked.get(key) ?? { request, answer: request(), limit: (own ? undefined : limit) ?? after(PROGRESS_MS) };
     if (!asked.has(key)) {
       asked.set(key, found);
       void found.answer.then(() => {
-        if (found.state === 'late') void run();
+        const late = found.state !== undefined;
         found.state = 'there';
+        if (late) void run();
       });
       void found.limit.then(() => (found.state ??= 'late'));
+      void after(GIVE_UP_MS).then(() => {
+        if (found.state === 'there') return;
+        found.state = 'failed';
+        void run();
+      });
     }
-    return Promise.race([found.answer as Promise<T>, found.limit.then(() => undefined)]);
+    return Promise.race([found.answer as Promise<T>, found.limit.then(() => (found.state === 'failed' ? failed : undefined))]);
   };
   // Once for all courses.
-  const flushed = flushQueue(progressApi.complete);
-  const read = async <T>(request: () => Promise<ApiResult<T>>) => {
+  let saved = false;
+  const flushed = flushQueue(async (...lesson) => {
+    const got = await progressApi.complete(...lesson);
+    saved ||= got.ok;
+    return got;
+  });
+  const waited = after(SAVE_MS);
+  void Promise.race([flushed.then(() => true), waited]).then(async (inTime) => {
+    if (inTime) return;
     await flushed;
+    if (!saved) return;
+    // What was read before the save is out of date, but stays until the new answer is there.
+    for (const [key, found] of asked) {
+      if (!key.startsWith('progress')) continue;
+      const fresh = found.request();
+      void fresh.then((answer) => {
+        if (answer === undefined) return;
+        found.answer = fresh;
+        void run();
+      });
+    }
+  });
+  const read = async <T>(request: () => Promise<ApiResult<T>>) => {
+    await Promise.race([flushed, waited]);
     const got = await withRetry(() => noticed(request()));
     return got.ok ? got.body : undefined;
   };
   const load: Load = {
-    started: () => ask('started', async () => listOf((await read(progressApi.courses))?.items), undefined),
+    started: () => ask('progress', async () => listOf((await read(progressApi.courses))?.items), undefined),
     done: (id) =>
-      ask(`done ${id}`, async () => {
+      ask(`progress ${id}`, async () => {
         const lessons = listOf((await read(() => progressApi.lessons(id)))?.lessons);
         return lessons && new Set(lessons.filter((l) => l.status === 'completed').map((l) => l.lessonId));
       }, undefined),

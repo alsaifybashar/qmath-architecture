@@ -214,6 +214,8 @@ function Card({ course: { courseId, title, counts, lastActivityAt, lessons }, st
             </div>
           ) : null}
         </details>
+      ) : lessons === 'loading' && !wide ? (
+        <div className="qm-active-fold" />
       ) : null}
     </li>
   );

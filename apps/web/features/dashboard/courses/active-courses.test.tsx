@@ -266,6 +266,74 @@ describe('ActiveCourses', () => {
     });
   });
 
+  it('shows what comes after it counted as failed', async () => {
+    await show({ '/content/v1/progress': { ...started(['A', 'B']), ms: 11_000 } });
+    await after(10_500);
+    expect(buttons()).toHaveLength(IDS.length);
+    await after(500);
+    expect(titles()).toEqual(['Course A', 'Course B']);
+  });
+
+  it('takes in an outline that had failed by then', async () => {
+    await show({ '/content/v1/progress': started(['A', 'B']), '/courses/A/outline.json': { body: outline('A'), ms: 11_000 } });
+    await after(10_500);
+    expect(card(0).textContent).toContain(pathMessages('en').failed);
+    await after(500);
+    expect(action(0)).toEqual(['Continue', '/en/courses/A/lessons/A2']);
+  });
+
+  it('gives an outline its own time after a slow list', async () => {
+    await show({ '/content/v1/progress': { ...started(['A', 'B']), ms: 2_400 }, '/courses/A/outline.json': { body: outline('A'), ms: 1_000 } });
+    await after(2_400);
+    await after(900);
+    expect(status()).toBe(pathMessages('en').loading);
+    expect(cards()).toHaveLength(0);
+    await after(100);
+    expect(action(0)[0]).toBe('Continue');
+  });
+
+  it('gives the done lessons their own time after a list that came too late', async () => {
+    await show({ '/content/v1/progress': { ...started(['A', 'B']), ms: 3_000 }, '/progress/courses/A': { ...done('A1'), ms: 1_000 } });
+    await after(3_000);
+    await after(900);
+    expect(cards()).toHaveLength(0);
+    await after(100);
+    expect(action(0)[0]).toBe('Continue');
+  });
+
+  it('keeps the place of the list of lessons while it loads', async () => {
+    await show({ '/content/v1/progress': started(['A', 'B']), '/courses/A/outline.json': { hangs: true } });
+    await after(2_500);
+    expect(cards().map((c) => c.querySelectorAll('.qm-active-fold, details').length)).toEqual([1, 1]);
+  });
+
+  describe('with a lesson that waits to be saved', () => {
+    beforeEach(() => {
+      localStorage.setItem('qm:progress', JSON.stringify([{ userId: 'U', lessonId: 'A2', timeSpentSec: 60, at: Date.now() }]));
+      for (const id of ['A', 'B']) Object.assign(answers[`/progress/courses/${id}`] ?? {}, { ms: 100 });
+    });
+    afterEach(() => localStorage.clear());
+
+    it('shows the courses while nobody says who the student is', async () => {
+      await show({ '/content/v1/progress': { ...started(['A', 'B']), ms: 100 }, '/profile/v1/me': { hangs: true } });
+      await after(1_000);
+      await after(200);
+      expect(action(0)).toEqual(['Continue', '/en/courses/A/lessons/A2']);
+    });
+
+    it('reads the progress again after a slow save, and an older answer does not win', async () => {
+      // The check of the premium lesson A2 holds back the first answer until after the one that follows the save.
+      await show({ '/content/v1/progress': started(['A', 'B']), '/courses/A/outline.json': { body: outline('A', true) }, '/premium/A2.json': { hangs: true }, '/profile/v1/me': { body: { userId: 'U' } }, '/progress/lessons/A2': { body: {}, ms: 2_000 } });
+      await after(1_500);
+      expect(cards()).toHaveLength(0);
+      answers['/progress/courses/A'] = done('A1', 'A2');
+      await after(600);
+      expect(action(0)).toEqual(['Continue', '/en/courses/A/lessons/A3']);
+      await after(2_000);
+      expect(action(0)).toEqual(['Continue', '/en/courses/A/lessons/A3']);
+    });
+  });
+
   it('does not count a premium lesson as locked while it is not known, and offers it when it is', async () => {
     await show({ '/content/v1/progress': started(['A', 'B']), '/courses/A/outline.json': { body: outline('A', true) }, '/premium/A2.json': { body: { lessonId: 'A2', title: 'x', body: '' }, ms: 4_000 } });
     await after(2_500);
