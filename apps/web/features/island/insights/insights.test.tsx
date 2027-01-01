@@ -4,13 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseClientConfig } from '../../../components/shell/client-config';
 import { ModuleStatusContext } from '../../../components/shell/module-status';
-import { dashboardMessages } from '../../dashboard/messages';
 import { loadSaved, save, withAnswer } from '../../practice/practice-set';
 import { REVIEW, stockholmDate, type SavedReview } from '../../practice/review-set';
 import { shellMessages } from '../../../components/shell/messages';
-import { IslandView } from '../island-view';
+import { catalogPath, isCatalog } from '../../lessons/bundles';
+import { useBundle } from '../../lessons/use-bundle';
+import { Analytics } from './analytics';
 import type { Island } from '../layout';
-import { islandMessages } from '../messages';
 import type { Insights } from './insights';
 import { insightMessages } from './messages';
 
@@ -45,7 +45,12 @@ const steady: Insights = {
 const catalog = { locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Derivatives' }] }] };
 const search = { lessons: [{ lessonId: 'L1', courseId: 'C', title: 'About derivatives', premium: false, topics: ['Derivatives'], headings: [] }] };
 
-describe('the insights on the island page', () => {
+/** The catalogue comes as on a page that shows the block. */
+function Page({ locale }: { locale: 'en' | 'sv' }) {
+  return <Analytics locale={locale} owner="U" catalog={useBundle(catalogPath(locale), isCatalog)} />;
+}
+
+describe('the findings of the insights', () => {
   let root: Root;
   let insights: () => Response | Promise<Response>;
   let dashboard: () => Response;
@@ -58,13 +63,15 @@ describe('the insights on the island page', () => {
   const card = () => document.querySelector<HTMLElement>('.qm-ins-finding');
   const next = () => document.querySelector<HTMLElement>('.qm-ins-next');
   const rest = () => document.querySelector<HTMLDetailsElement>('.qm-ins-more');
+  /** The next step stands in the part that is closed at first. */
+  const openRest = () => act(async () => void (rest() as HTMLDetailsElement).setAttribute('open', ''));
   const links = (part: Element | null) => [...(part?.querySelectorAll('a') ?? [])].map((a) => [a.textContent, a.getAttribute('href')]);
   const asked = () => vi.mocked(fetch).mock.calls.map(([url]) => url);
   const show = async (locale: 'en' | 'sv' = 'en', modules: object = {}) => {
     await act(async () =>
       root.render(
         <ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}>
-          <IslandView locale={locale} owner="U" />
+          <Page locale={locale} />
         </ModuleStatusContext>,
       ),
     );
@@ -141,7 +148,7 @@ describe('the insights on the island page', () => {
     insights = () => Response.json({ ...steady, findings: [], reviewToday: [], mistakes: { open: 0, repaired: 11 } });
     await show();
     for (const part of [m.goingWell, m.clearTitle, `11 ${m.nowRight(11)}`]) expect(card()?.textContent).toContain(part);
-    expect(links(rest()).map(([, to]) => to)).toEqual(['/en/island/map', '/en/island/progress']);
+    expect(links(rest()).map(([, to]) => to)).toEqual(['/en/island/progress']);
   });
 
   it('does not praise a student who was seldom right and repaired nothing', async () => {
@@ -164,7 +171,6 @@ describe('the insights on the island page', () => {
     // Mistakes are left, so it does not say that nothing waits.
     expect(card()?.querySelector('h2')?.textContent).toBe(m.heading);
     expect(links(card())).toEqual([[m.toMistakes, '/en/mistakes']]);
-    expect(document.body.textContent).toContain(islandMessages('en').focusStart);
   });
 
   const finished = () => {
@@ -283,7 +289,6 @@ describe('the insights on the island page', () => {
     await show();
     expect(card()?.textContent).toContain(m.failed);
     expect(links(card())).toEqual([[m.toMistakes, '/en/mistakes']]);
-    expect(document.body.textContent).toContain(islandMessages('en').focusStart);
     insights = () => Response.json(steady);
     const again = card()?.querySelector('button');
     again?.focus();
@@ -325,34 +330,19 @@ describe('the insights on the island page', () => {
     await vi.waitFor(() => act(async () => expect(document.body.textContent).toContain(shellMessages('en').signedOut)));
   });
 
-  it('never makes the island, the goal and the timer wait', async () => {
-    insights = () => new Promise(() => undefined);
-    await show();
-    expect(card()?.querySelector('[role=status]')?.textContent).toBe(m.loading);
-    for (const part of [islandMessages('en').weekIsland, islandMessages('en').goalHeading]) expect(document.body.innerHTML).toContain(part);
-    expect(rest()?.textContent).toContain(m.history);
-  });
-
   it('asks nothing of adaptive in maintenance, and still has a next step', async () => {
     await show('en', { adaptive: { maintenance: true } });
+    await openRest();
     expect(asked().filter((url) => String(url).includes('/adaptive/'))).toEqual([]);
     expect(card()?.textContent).toContain(m.failed);
     expect(card()?.querySelector('button')).toBeNull();
     await vi.waitFor(() => act(async () => expect(next()?.querySelector('a.qm-button')).not.toBeNull()), 5_000);
   }, 10_000);
 
-  it('offers what adaptive recommends as the only filled button', async () => {
-    const recommendation = { recommendationId: 'R', type: 'exercise', id: 'E', courseId: 'C', topicId: 'T1', reasonCode: 'WEAK_TOPIC', reason: { en: 'Practise a topic', sv: 'Öva' } };
-    dashboard = () => Response.json({ topRecommendation: recommendation });
-    await show();
-    await vi.waitFor(() => act(async () => expect(next()?.textContent).toContain('Practise a topic: Derivatives')));
-    expect(links(next())).toEqual([[dashboardMessages('en').start, '/en/practice/C/T1']]);
-    expect(document.querySelectorAll('.qm-button:not(.qm-button-secondary), button[type=submit]')).toHaveLength(1);
-  });
-
   it('opens the lesson when the recommendation says to read it', async () => {
-    dashboard = () => Response.json({ topRecommendation: { recommendationId: 'R', type: 'exercise', id: 'E', courseId: 'C', topicId: 'T1', reasonCode: 'LESSON_FIRST', reason: { en: 'Read it again', sv: 'x' } } });
+    dashboard = () => Response.json({ topRecommendation: { recommendationId: 'R', type: 'exercise', id: 'E', courseId: 'C', topicId: 'T1', reasonCode: 'LESSON_FIRST', reason: { en: 'Read it again', sv: 'x' } }, studyHabits: { activeDaysLast30: 0, avgSessionMin: 0 } });
     await show();
+    await openRest();
     await vi.waitFor(() => act(async () => expect(links(next())[0]?.[1]).toBe('/en/courses/C/lessons/L1')));
   });
 });

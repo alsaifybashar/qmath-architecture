@@ -9,10 +9,10 @@ import { call } from '../../exercises/api';
 import { catalogPath, coursesHref, isCatalog } from '../../lessons/bundles';
 import { useBundle } from '../../lessons/use-bundle';
 import { useTopicLessons, type TopicLessons } from '../../search/topic-lessons';
+import { IslandHero } from '../hero/hero';
+import { LevelSteps } from '../hero/level-panel';
 import { useKeepFocus } from '../keep-focus';
-import { layoutOf } from '../layout';
 import { islandMessages, type IslandMessages } from '../messages';
-import { Stage } from '../stage';
 import { archiveMessages, type ArchiveMessages } from './messages';
 import { isOver, isWeak, mapHref, toRepeat, weekName, type IslandReview, type TopicMastery } from './weeks';
 
@@ -20,24 +20,28 @@ const LOAD_MS = 10_000;
 
 interface StepProps {
   review: IslandReview;
+  locale: Locale;
   topics: (IslandReview['topics'][number] & { title: string })[];
   m: IslandMessages;
   a: ArchiveMessages;
 }
 
-function Picture({ review: { island, topics: studied }, topics, m, a }: StepProps) {
-  const [shown, setShown] = useState(island.level);
+function Picture({ review: { island, topics: studied }, topics, locale, m, a }: StepProps) {
+  const [shown, setShown] = useState<number>();
   const [chosen, setChosen] = useState<string>();
   const [broken, setBroken] = useState(false);
   const onBroken = useCallback(() => setBroken(true), []);
-  const layout = useMemo(() => layoutOf({ ...island, topics: studied }, shown), [island, studied, shown]);
-  const words = useMemo(() => ({ ...m, scene: a.scene, levelNow: m.level }), [m, a]);
-  return broken ? (
-    <div role="status" className="qm-notice">
-      <p>{a.noScene}</p>
+  const finished = useMemo(() => ({ ...island, topics: studied }), [island, studied]);
+  return (
+    <div className="qm-week-island">
+      {broken ? (
+        <p role="status" className="qm-isle-plain">
+          {a.noScene}
+        </p>
+      ) : null}
+      <IslandHero island={finished} shownLevel={shown} interactive topics={topics} chosen={chosen} onChoose={setChosen} onBroken={onBroken} locale={locale} words={{ section: m.heading, scene: a.scene }} />
+      <LevelSteps level={island.level} shown={shown ?? island.level} onShow={setShown} m={{ ...m, levelNow: m.level }} />
     </div>
-  ) : (
-    <Stage layout={layout} level={island.level} topics={topics} chosen={chosen} onChoose={setChosen} onLevel={setShown} onBroken={onBroken} m={words} />
   );
 }
 
@@ -213,7 +217,7 @@ export function ReviewPage({ locale, weekStart }: { locale: Locale; weekStart: s
   }
 
   const topics = review.topics.map((t, i) => ({ ...t, title: (listed instanceof Map ? listed.get(t.topicId)?.title : undefined) ?? d.topic(i + 1) }));
-  const props = { review, topics, m, a };
+  const props = { review, topics, locale, m, a };
   const names = [a.finishedStep, a.didStep, a.repeatStep];
   return (
     <div className="qm-week">

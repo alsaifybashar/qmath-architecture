@@ -8,10 +8,17 @@ import { dashboardMessages } from '../dashboard/messages';
 import { reopenStudy } from './focus/store';
 import { islandMessages } from './messages';
 import { NextCard } from './next';
-import { IslandView } from './island-view';
+import { Analytics } from './insights/analytics';
+import { catalogPath, isCatalog } from '../lessons/bundles';
+import { useBundle } from '../lessons/use-bundle';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/island' }));
-vi.mock('./stage', () => ({ Stage: () => null }));
+
+/** The card stands in "Show more" of the insights, which is open here. */
+function Insights() {
+  const catalog = useBundle(catalogPath('en'), isCatalog);
+  return <Analytics locale="en" owner="U" catalog={catalog} />;
+}
 
 const m = dashboardMessages('en');
 const lesson = (id: string) => ({ recommendationId: `R-${id}`, type: 'lesson', id, courseId: 'C', reasonCode: 'NEXT_LESSON', reason: { en: `Because ${id}`, sv: 'x' } });
@@ -24,7 +31,7 @@ const outline = (...ids: string[]) => ({ courseId: 'C', title: 'C', chapters: [{
 /** An answer after `ms`, or one that never comes. A path without one is a 404. */
 type Answer = { body?: unknown; status?: number; ms?: number; hangs?: true };
 
-describe('"Study next" on the island page', () => {
+describe('"Study next" in the insights', () => {
   let root: Root;
   let answers: Record<string, Answer>;
   let asked: string[];
@@ -33,11 +40,12 @@ describe('"Study next" on the island page', () => {
   const text = () => card()?.textContent ?? '';
   const href = () => card()?.querySelector('a')?.getAttribute('href');
   const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-  const page = (settled: boolean) => <ModuleStatusContext value={{ statuses: parseClientConfig({}), settled }}><IslandView locale="en" owner="U" /></ModuleStatusContext>;
+  const page = (settled: boolean) => <ModuleStatusContext value={{ statuses: parseClientConfig({}), settled }}><Insights /></ModuleStatusContext>;
   /** `config`: when client.json answers. */
   const show = async (given: Record<string, Answer>, config = 0) => {
     answers = { '/gamification/v1/island': { body: island }, 'catalog.json': { body: catalog(false) }, '/content/v1/progress': { body: { items: [] } }, '/progress/courses/C': { body: { lessons: [] } }, ...given };
     await act(async () => root.render(page(config === 0)));
+    await act(async () => void ((document.querySelector('.qm-ins-more') as HTMLDetailsElement).open = true));
     if (config === 0) return;
     await after(config);
     await act(async () => root.render(page(true)));
