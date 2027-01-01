@@ -35,7 +35,7 @@ Status: **✔** met, **◐** met with a documented compromise.
 ## Functional — Learning & AI tutor (FR-LRN / FR-AI)
 | ID | Requirement | Component(s) | Status |
 |---|---|---|---|
-| FR-LRN-01 | Structured authored courses (not AI-generated) as source of truth | CMS-authored content published as immutable JSON bundles, served from the Vercel CDN (ADR-0012 intent); the student's own notes and bookmarks in `content.lesson_notes` (README §5.2) | ✔ |
+| FR-LRN-01 | Structured authored courses (not AI-generated) as source of truth | CMS-authored content published as immutable JSON bundles, served from the Vercel CDN (ADR-0012 intent); the student's own notes and bookmarks in `content.lesson_notes`, marks in books in `content.book_annotations` and `content.book_positions` (ADR-0067, README §5.2) | ✔ |
 | FR-LRN-02 | Browser-side interactive graphs/3D/animations; no server-side viz compute | Widget bundles (KaTeX, three.js/D3) in the Next.js app; no server-side visualisation compute (README §9) | ✔ |
 | FR-AI-01 | Contextual AI tutor (Claude via Bedrock, EU) using active lesson/exercise; LaTeX output | Streaming route handler (SSE), Bedrock Claude through `eu.` profiles via Vercel OIDC, lesson context packs, pipeline pre-flight → guardrail → reserve → route, golden set in CI, weekly sampled evaluation, `promptVersion`, KaTeX rendering (README §5.4, api.md §5) | ✔ |
 | FR-AI-02 | Daily/monthly AI quotas per tier | `tutor.usage_counters` reserved in one transaction, tier quotas in `tutor.ai_limits`, per-user spend soft caps, tier projection from `subscription.changed` (README §5.4) | ✔ |

@@ -1,6 +1,7 @@
 import { MaintenanceChecker, createIdempotencyRunner, problems } from '@qmath/server';
 import type { HttpResult, IdempotencyRecord, IdempotencyStore } from '@qmath/server';
-import { describe, expect, it } from 'vitest';
+import { route } from '@qmath/server/next';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
 import { contractErrors } from './contract.test-helper.js';
 import { verifyEntitlement } from '../domain/entitlement.js';
@@ -69,7 +70,7 @@ async function call<P>(
   try {
     return { result: await handler(request, ctx, params), error: undefined };
   } catch (error) {
-    return { result: undefined, error: error as { code?: string; status?: number } };
+    return { result: undefined, error: error as { code?: string; status?: number; extra?: unknown } };
   }
 }
 
@@ -526,6 +527,237 @@ describe('notes and bookmarks', () => {
     const answers = [await call(api.listNotes, undefined), await call(api.getLessonNote, params), await save(api, { text: 'a', version: null }), await call(api.putLessonBookmark, params, { method: 'PUT', body: '{"bookmarked":true}' })];
     expect(answers.map((a) => a.error?.code)).toEqual(Array(4).fill('UNAUTHENTICATED'));
     expect(calls).toEqual([]);
+  });
+});
+
+describe('marks and reading positions in books', () => {
+  const MARK = '01JF9A000000000000000000M1';
+  const V1 = '01JF9A000000000000000000V1';
+  const params = { annotationId: MARK };
+  const highlight = {
+    kind: 'highlight', bookId: 'ula', edition: '2026.1', sectionId: 'sec-eigen-intro', startBlock: 'p-1', startOffset: 3, endBlock: 'p-2', endOffset: 1, quote: 'SECRETQUOTE', colour: 'unsure',
+  };
+  const bookmark = { kind: 'bookmark', bookId: 'ula', edition: '2026.1', sectionId: 'sec-eigen-intro' };
+  const stored = {
+    id: MARK, kind: 'highlight', book_id: 'ula', edition: '2026.1', section_id: 'sec-eigen-intro', start_block: 'p-1', start_offset: 3, end_block: 'p-2', end_offset: 1,
+    quote: 'SECRETQUOTE', colour: 'learned', comment: 'OLDCOMMENT', comment_version: V1,
+  };
+  const storedBookmark = {
+    ...stored, id: '01JF9A000000000000000000M2', kind: 'bookmark', start_block: null, start_offset: null, end_block: null, end_offset: null, quote: null, colour: null, comment: '', comment_version: null,
+  };
+  /** `row` is the mark with the ID, `other` a bookmark of the section with another ID. */
+  const server = (row?: object, { erased = false, count = 0, total = 0, position = undefined as string | undefined, positions = 0, other = undefined as object | undefined } = {}) =>
+    setup((text) => {
+      if (text.includes('content.lock_notes')) return [{ erased }];
+      if (text.includes('count(*)')) return text.includes('book_positions') ? [{ n: positions }] : [{ total: Math.max(total, count), in_book: count }];
+      if (text.startsWith('select section_id')) return position === undefined ? [] : [{ section_id: position }];
+      if (text.includes("kind = 'bookmark'")) return other ? [other] : [];
+      return text.startsWith('select id') && row ? [row] : [];
+    });
+  type Api = ReturnType<typeof setup>['api'];
+  const put = (api: Api, body: unknown, headers = {}) => call(api.putAnnotation, params, { method: 'PUT', body: JSON.stringify(body), headers });
+  const remove = (api: Api, query = '', headers = {}) => call(api.deleteAnnotation, params, { method: 'DELETE', path: `/x${query}`, headers });
+  const position = (api: Api, body: unknown, headers = {}) => call(api.putReadingPosition, { bookId: 'ula' }, { method: 'PUT', body: JSON.stringify(body), headers });
+  const writes = (calls: { text: string }[]) => calls.filter((c) => /^(insert|update|delete)/.test(c.text));
+  const said = (error: unknown) => JSON.stringify({ ...(error as object), message: String(error) });
+
+  it('makes a mark as the student it belongs to, under the lock', async () => {
+    const { api, calls } = server();
+    const { result } = await put(api, highlight);
+    expect(contractErrors('Annotation', result?.body)).toEqual([]);
+    expect(result).toMatchObject({ status: 200, headers: { 'cache-control': 'private, no-store' } });
+    expect(result?.body).toEqual({ ...highlight, annotationId: MARK, comment: '', version: null });
+    expect(calls[0]?.text).toContain('content.lock_notes');
+    expect(calls.every((c) => c.actor.kind === 'student')).toBe(true);
+    expect(writes(calls)).toMatchObject([{ values: [USER, MARK, 'b2c', 'highlight', 'ula', '2026.1', 'sec-eigen-intro', 'p-1', 3, 'p-2', 1, 'SECRETQUOTE', 'unsure'] }]);
+  });
+
+  it('answers a repeat with the mark as it is now, so a late one takes back no colour and no comment', async () => {
+    const { api, calls } = server(stored, { count: 2000 });
+    for (const body of [highlight, { colour: 'learned' }, { comment: 'OLDCOMMENT', version: null }]) {
+      expect((await put(api, body, { 'Idempotency-Key': MARK })).result?.body).toMatchObject({ colour: 'learned', comment: 'OLDCOMMENT', version: V1 });
+    }
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it('changes the colour or the comment, and leaves the other as it is', async () => {
+    const colour = server(stored);
+    expect((await put(colour.api, { colour: 'important' })).result?.body).toMatchObject({ colour: 'important', comment: 'OLDCOMMENT', version: V1 });
+    expect(colour.calls[0]?.text).toContain('content.lock_notes');
+    expect(writes(colour.calls)).toMatchObject([{ values: [USER, MARK, 'important', 'OLDCOMMENT', V1] }]);
+    const comment = server(stored);
+    const saved = (await put(comment.api, { comment: 'New <b>one</b>', version: V1 })).result?.body as { version: string };
+    expect(saved).toMatchObject({ colour: 'learned', comment: 'New <b>one</b>' });
+    expect(saved.version).not.toBe(V1);
+    expect(comment.calls[0]?.text).toContain('content.lock_notes');
+    const gone = server(stored);
+    expect((await put(gone.api, { comment: ' \n', version: V1 })).result?.body).toMatchObject({ comment: '', version: null, colour: 'learned' });
+  });
+
+  it('neither overwrites nor deletes a comment that the student has not seen, without a word of either text', async () => {
+    const { api, calls } = server(stored);
+    const answers = [await put(api, { comment: 'MYCOMMENT', version: null }), await put(api, { comment: '', version: MARK }), await remove(api), await remove(api, `?version=${MARK}`)];
+    for (const { error } of answers) {
+      expect(error).toMatchObject({ status: 409, code: 'CONFLICT', extra: { reason: 'COMMENT_CHANGED' } });
+      expect(said(error)).not.toMatch(/MYCOMMENT|OLDCOMMENT|SECRETQUOTE/);
+    }
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it('deletes a mark with the comment that was seen, one without a comment as it is, and answers a repeat', async () => {
+    const seen = server(stored);
+    expect((await remove(seen.api, `?version=${V1}`)).result).toMatchObject({ status: 204 });
+    expect(seen.calls[0]?.text).toContain('content.lock_notes');
+    expect(writes(seen.calls)).toMatchObject([{ values: [USER, MARK] }]);
+    expect((await remove(server({ ...stored, comment: '', comment_version: null }).api)).result?.status).toBe(204);
+    const none = server();
+    expect((await remove(none.api)).result?.status).toBe(204);
+    expect(writes(none.calls)).toEqual([]);
+  });
+
+  it('has no colour and no comment for a mark that is not there, or for a bookmark', async () => {
+    for (const body of [{ colour: 'learned' }, { comment: 'a', version: null }]) {
+      expect((await put(server().api, body)).error?.code).toBe('NOT_FOUND');
+      expect((await put(server(storedBookmark).api, body)).error?.code).toBe('VALIDATION_FAILED');
+    }
+  });
+
+  it('gives the bookmark that the section has already, whatever ID made it', async () => {
+    const { api, calls } = server(undefined, { other: storedBookmark });
+    const { result } = await put(api, bookmark);
+    expect(contractErrors('Annotation', result?.body)).toEqual([]);
+    expect(result?.body).toMatchObject({ annotationId: storedBookmark.id, kind: 'bookmark', startBlock: null, quote: null, comment: '' });
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it('refuses an ID that is in use for another place, and a mark above the limit with a reason to show', async () => {
+    for (const change of [{ endOffset: 2 }, { quote: 'other' }, { edition: '2027' }]) {
+      const { error } = await put(server(stored).api, { ...highlight, ...change });
+      expect(error).toMatchObject({ status: 409, extra: { reason: 'ID_USED' } });
+      expect(said(error)).not.toContain('SECRETQUOTE');
+    }
+    const full = server(undefined, { count: 2000 });
+    for (const body of [highlight, bookmark]) {
+      expect((await put(full.api, body)).error).toMatchObject({ status: 409, extra: { reason: 'MARK_LIMIT', limit: 2000 }, bilingual: { en: expect.stringContaining('2,000'), sv: expect.stringContaining('2 000') } });
+    }
+    expect(writes(full.calls)).toEqual([]);
+    expect((await put(server(undefined, { count: 1999 }).api, highlight)).result?.status).toBe(200);
+  });
+
+  it('stops at 20,000 marks over all books, with its own limit and message', async () => {
+    const full = server(undefined, { count: 5, total: 20_000 });
+    expect((await put(full.api, highlight)).error).toMatchObject({ status: 409, extra: { reason: 'MARK_LIMIT', limit: 20_000 }, bilingual: { en: expect.stringContaining('20,000'), sv: expect.stringContaining('20 000') } });
+    expect(writes(full.calls)).toEqual([]);
+    expect((await put(server(undefined, { count: 5, total: 19_999 }).api, highlight)).result?.status).toBe(200);
+  });
+
+  it('keeps the place in at most 200 books, and still moves one that is kept', async () => {
+    const full = server(undefined, { positions: 200 });
+    expect((await position(full.api, { sectionId: 'sec-2' })).error).toMatchObject({ status: 409, code: 'CONFLICT', extra: { reason: 'POSITION_LIMIT', limit: 200 }, bilingual: { en: expect.stringContaining('200'), sv: expect.stringContaining('200') } });
+    expect(writes(full.calls)).toEqual([]);
+    expect((await position(server(undefined, { positions: 199 }).api, { sectionId: 'sec-2' })).result?.status).toBe(200);
+    const kept = server(undefined, { positions: 200, position: 'sec-1' });
+    expect((await position(kept.api, { sectionId: 'sec-2' })).result?.status).toBe(200);
+    expect(kept.calls[0]?.text).toContain('content.lock_notes');
+    expect(writes(kept.calls)).toHaveLength(1);
+  });
+
+  it('checks the form of every field before the database, and never repeats a value', async () => {
+    const { api, calls } = server();
+    const { quote: _quote, ...noQuote } = highlight;
+    const bad = [
+      {}, [], 'SECRETQUOTE', { ...highlight, kind: 'SECRETQUOTE' }, noQuote, { ...highlight, quote: 'SECRETQUOTE'.repeat(50) }, { ...highlight, quote: '\0' }, { ...highlight, colour: 'SECRETQUOTE' },
+      { ...highlight, bookId: '1 SECRETQUOTE' }, { ...highlight, sectionId: 'a'.repeat(129) }, { ...highlight, edition: 'SECRETQUOTE' }, { ...highlight, startBlock: null },
+      { ...highlight, startOffset: -1 }, { ...highlight, endOffset: 1.5 }, { ...highlight, endOffset: 1_000_001 }, { ...highlight, endBlock: 'p-1', endOffset: 3 },
+      { ...highlight, comment: 'SECRETQUOTE' }, { ...highlight, userId: USER }, { ...bookmark, quote: 'SECRETQUOTE' },
+      { colour: 'learned', comment: 'SECRETQUOTE', version: null }, { comment: 'SECRETQUOTE' }, { comment: 'SECRETQUOTE'.repeat(400), version: null }, { comment: 'SECRETQUOTE', version: 1 },
+    ];
+    for (const body of bad) {
+      const { error } = await put(api, body);
+      expect(error?.code, JSON.stringify(body).slice(0, 80)).toBe('VALIDATION_FAILED');
+      expect(said(error)).not.toContain('SECRETQUOTE');
+    }
+    expect((await call(api.putAnnotation, params, { method: 'PUT', body: '{"comment":"SECRETQUOTE"' })).error).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(said((await call(api.putAnnotation, params, { method: 'PUT', body: '{"comment":"SECRETQUOTE"' })).error)).not.toContain('SECRETQUOTE');
+    for (const body of [{}, { sectionId: '1' }, { sectionId: 'a', extra: 1 }]) expect((await position(api, body)).error?.code).toBe('VALIDATION_FAILED');
+    for (const annotationId of ['x', MARK.toLowerCase()]) expect((await call(api.putAnnotation, { annotationId }, { method: 'PUT', body: '{}' })).error?.code).toBe('NOT_FOUND');
+    expect((await call(api.getReadingPosition, { bookId: '..' })).error?.code).toBe('NOT_FOUND');
+    expect(calls).toEqual([]);
+  });
+
+  it('says nothing of the text when the database refuses it: Postgres puts the whole row into the detail of its error', async () => {
+    const refused = Object.assign(new Error('new row for relation "book_annotations" violates check constraint'), { detail: 'Failing row contains (SECRETQUOTE, MYCOMMENT).' });
+    const { api } = setup((text) => (text.includes('content.lock_notes') ? [{ erased: false }] : /^(insert|update)/.test(text) ? refused : text.startsWith('select id') ? [stored] : []));
+    const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      const put = route((request, ctx) => api.putAnnotation(request, ctx, params));
+      const response = await put(new Request('https://qmath.test/api/content/v1/annotations/x', { method: 'PUT', body: '{"comment":"MYCOMMENT","version":"' + V1 + '"}' }));
+      expect(response.status).toBe(500);
+      expect(log).toHaveBeenCalledOnce();
+      expect((await response.text()) + JSON.stringify([...response.headers]) + JSON.stringify(log.mock.calls)).not.toMatch(/SECRETQUOTE|MYCOMMENT/);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('takes the same half of a surrogate pair again as a repeat, in a quote and in a comment', async () => {
+    const { api, calls } = server({ ...stored, quote: 'cut \ufffd', comment: 'cut \ufffd' });
+    expect((await put(api, { ...highlight, quote: 'cut \ud835' })).result?.status).toBe(200);
+    expect((await put(api, { comment: 'cut \ud835', version: null })).result?.status).toBe(200);
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it('takes the longest quote and comment of 4-byte characters', async () => {
+    expect((await put(server().api, { ...highlight, quote: '𝑥'.repeat(500) })).result?.status).toBe(200);
+    expect((await put(server({ ...stored, comment: '', comment_version: null }).api, { comment: '𝑥'.repeat(4000), version: null })).result?.status).toBe(200);
+  });
+
+  it('lists marks in pages with the filters, and refuses a section without its book', async () => {
+    const row = (n: number) => ({ ...stored, id: `01JF9A000000000000000000N${n}`, at: String(1e15 + n) });
+    const { api, calls } = setup(() => [row(2), row(1)]);
+    const list = (query: string) => call(api.listAnnotations, undefined, { path: `/x?${query}` });
+    const first = await list('bookId=ula&sectionId=sec-1&kind=highlight&limit=1');
+    expect(contractErrors('AnnotationPage', first.result?.body)).toEqual([]);
+    const { items, nextCursor } = first.result?.body as { items: unknown[]; nextCursor: string };
+    expect(items).toHaveLength(1);
+    expect(Object.keys(items[0] as object)).not.toContain('at');
+    await list(`cursor=${nextCursor}`);
+    expect(calls.map((c) => c.values)).toEqual([[USER, 'ula', 'sec-1', 'highlight', null, null, 2], [USER, null, null, null, '1000000000000002', '01JF9A000000000000000000N2', 21]]);
+    for (const query of ['sectionId=sec-1', 'bookId=1', 'bookId=', 'kind=note', 'bookId=ula&sectionId=1', `cursor=${Buffer.from('{"at":"x","id":"L1"}').toString('base64url')}`]) {
+      expect((await list(query)).error?.code, query).toBe('VALIDATION_FAILED');
+    }
+    expect(calls).toHaveLength(2);
+  });
+
+  it('keeps the last section of a book, null before the first', async () => {
+    const { api, calls } = server();
+    expect((await call(api.getReadingPosition, { bookId: 'ula' })).result?.body).toEqual({ bookId: 'ula', sectionId: null });
+    const { result } = await position(api, { sectionId: 'sec-2' });
+    expect(contractErrors('ReadingPosition', result?.body)).toEqual([]);
+    expect(result?.body).toEqual({ bookId: 'ula', sectionId: 'sec-2' });
+    expect(calls[1]?.text).toContain('content.lock_notes');
+    expect(writes(calls)).toMatchObject([{ values: [USER, 'ula', 'b2c', 'sec-2'] }]);
+  });
+
+  it('refuses on every route a page of another student, no session, maintenance, and writes nothing for an erased one', async () => {
+    const all = async (api: Api, headers = {}) => [
+      await call(api.listAnnotations, undefined, { headers }),
+      await call(api.getReadingPosition, { bookId: 'ula' }, { headers }),
+      await put(api, highlight, headers),
+      await put(api, { colour: 'important' }, headers),
+      await remove(api, `?version=${V1}`, headers),
+      await position(api, { sectionId: 'sec-2' }, headers),
+    ];
+    const other = server(stored);
+    expect((await all(other.api, { 'X-Qmath-Page-Owner': '01JF9A00000000000000000THR' })).map((a) => a.error?.status)).toEqual(Array(6).fill(401));
+    const nobody = setup(() => [], { token: undefined });
+    expect((await all(nobody.api)).map((a) => a.error?.code)).toEqual(Array(6).fill('UNAUTHENTICATED'));
+    const down = setup(() => [], { maintenance: true });
+    expect((await all(down.api)).map((a) => a.error?.code)).toEqual(Array(6).fill('MAINTENANCE'));
+    expect([...other.calls, ...nobody.calls, ...down.calls]).toEqual([]);
+    const erased = server(stored, { erased: true });
+    expect((await all(erased.api)).slice(2).map((a) => a.error?.code)).toEqual(Array(4).fill('UNAUTHENTICATED'));
+    expect(writes(erased.calls)).toEqual([]);
   });
 });
 

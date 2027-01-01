@@ -18,6 +18,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/annotations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's marks in the books of the library, last changed first
+         * @description Without a filter all marks in all books. The server does not know the books, so an unknown ID gives an empty list. A mark that is changed during paging can be missing until the next load, so a mark that is not in the list is not therefore deleted.
+         */
+        get: operations["listAnnotations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/annotations/{annotationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Make one of the caller's marks, change its colour, or save its comment
+         * @description One request does one of the three; the shape of the body says which. The response is the whole mark as stored.
+         *     Create: a repeat with the same place changes nothing and gives the mark as it is now. A second bookmark in a section gives the
+         *     bookmark that is there, with its own `annotationId`. Colour: the last one wins, and the comment stays. Comment: `version` is the
+         *     version the text was written on; an empty text removes the comment, and the colour stays.
+         *     `404` when a colour or comment is sent for a mark the caller does not have. `409 CONFLICT` with `extra.reason`: `COMMENT_CHANGED`
+         *     (the stored comment has another version and another text), `ID_USED` (the caller has another mark with this ID) or `MARK_LIMIT`
+         *     (2,000 marks in this book or 20,000 in all books, `extra.limit`; `message` can be shown). A page shows these at once and does not retry
+         *     them by itself. `400` also for a colour or a comment on a bookmark. No answer but the `200` ever holds a comment or a quote.
+         *     An `Idempotency-Key` is ignored. A page sends the requests for one mark one after another: an old copy that arrives after a later
+         *     change can bring back a deleted mark, a cleared comment or an older colour.
+         */
+        put: operations["putAnnotation"];
+        post?: never;
+        /**
+         * Delete one of the caller's marks with its comment
+         * @description `204` also when there is no such mark. `409 CONFLICT` with `extra.reason` `COMMENT_CHANGED` when the mark has a comment and
+         *     `version` is missing or is not its version, so a comment that the student has not seen is not deleted.
+         */
+        delete: operations["deleteAnnotation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/courses": {
         parameters: {
             query?: never;
@@ -239,14 +293,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reading-positions/{bookId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The section the caller read last in a book */
+        get: operations["getReadingPosition"];
+        /**
+         * Save the section the caller reads now. The last one wins
+         * @description `409 CONFLICT` with `extra.reason` `POSITION_LIMIT` for a new book when the caller has a position in 200 books (`extra.limit`; `message` can be shown). A position that exists can always move.
+         */
+        put: operations["putReadingPosition"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A mark. The place, the quote and the colour of a bookmark are null and its comment is empty. */
+        Annotation: {
+            annotationId: components["schemas"]["AnnotationId"];
+            bookId: components["schemas"]["BookId"];
+            /** @enum {string|null} */
+            colour: "important" | "unsure" | "learned" | null;
+            /** @description Plain text of the student, never Markdown or HTML. Empty when there is none. */
+            comment: string;
+            edition: string;
+            endBlock: string | null;
+            endOffset: number | null;
+            kind: components["schemas"]["AnnotationKind"];
+            /** @description Plain text, never HTML. */
+            quote: string | null;
+            sectionId: components["schemas"]["BookId"];
+            startBlock: string | null;
+            startOffset: number | null;
+            /** @description Of the comment only. Opaque, new for each saved text. Null when there is no comment. */
+            version: string | null;
+        };
+        /** @enum {string} */
+        AnnotationColour: "important" | "unsure" | "learned";
+        AnnotationColourUpdate: {
+            colour: components["schemas"]["AnnotationColour"];
+        };
+        AnnotationCommentUpdate: {
+            /** @description Counted in Unicode code points. */
+            comment: string;
+            /** @description The version of the comment that the text was written on. Null when there was none. */
+            version: string | null;
+        };
+        AnnotationId: string;
+        /** @enum {string} */
+        AnnotationKind: "highlight" | "bookmark";
+        AnnotationPage: {
+            items: components["schemas"]["Annotation"][];
+            nextCursor: components["schemas"]["NextCursor"];
+        };
+        AnnotationUpdate: components["schemas"]["NewHighlight"] | components["schemas"]["NewBookmark"] | components["schemas"]["AnnotationColourUpdate"] | components["schemas"]["AnnotationCommentUpdate"];
         BilingualText: {
             en: string;
             sv: string;
         };
+        /** @description The ID of a book, section or block of the library (docs/plans/library/format.md). Its form is checked, not that it exists. */
+        BookId: string;
         Catalog: {
             courses: components["schemas"]["CourseSummary"][];
             locale: components["schemas"]["Locale"];
@@ -375,6 +491,31 @@ export interface components {
         };
         /** @enum {string} */
         Locale: "en" | "sv";
+        /** @description One per student and section. */
+        NewBookmark: {
+            bookId: components["schemas"]["BookId"];
+            edition: string;
+            /** @enum {string} */
+            kind: "bookmark";
+            sectionId: components["schemas"]["BookId"];
+        };
+        /** @description A passage of the section. It can end in another block than it starts in. The page makes sure that the end comes after the start; the server checks that only within one block. */
+        NewHighlight: {
+            bookId: components["schemas"]["BookId"];
+            colour: components["schemas"]["AnnotationColour"];
+            edition: string;
+            endBlock: components["schemas"]["BookId"];
+            /** @description Characters (Unicode code points) of the end block up to the end of the mark. */
+            endOffset: number;
+            /** @enum {string} */
+            kind: "highlight";
+            /** @description The marked text, cut to its first 500 characters (Unicode code points). A formula is the one character U+FFFC. */
+            quote: string;
+            sectionId: components["schemas"]["BookId"];
+            startBlock: components["schemas"]["BookId"];
+            /** @description Characters (Unicode code points) of the block before the mark. A formula counts as one. */
+            startOffset: number;
+        };
         /** @description Opaque cursor, or null on the last page. */
         NextCursor: string | null;
         /** @description RFC 9457 problem details, served as application/problem+json. */
@@ -394,6 +535,14 @@ export interface components {
         };
         /** @enum {string} */
         ProblemCode: "VALIDATION_FAILED" | "UNAUTHENTICATED" | "REAUTH_REQUIRED" | "STEP_UP_REQUIRED" | "FORBIDDEN" | "TIER_REQUIRED" | "NOT_FOUND" | "CONFLICT" | "EXAM_CLOSED" | "IDEMPOTENCY_KEY_REUSED" | "IN_EXAM" | "QUOTA_EXCEEDED" | "RATE_LIMITED" | "MAINTENANCE" | "TUTOR_UNAVAILABLE" | "BILLING_UNAVAILABLE" | "AUDIT_UNAVAILABLE" | "DEPENDENCY_UNAVAILABLE" | "TUTOR_BUSY";
+        ReadingPosition: {
+            bookId: components["schemas"]["BookId"];
+            /** @description Null when the student has not read in the book. */
+            sectionId: string | null;
+        };
+        ReadingPositionUpdate: {
+            sectionId: components["schemas"]["BookId"];
+        };
         /**
          * Format: date-time
          * @description RFC 3339 UTC.
@@ -480,6 +629,10 @@ export interface components {
     parameters: {
         /** @description en or sv. The profile locale is the fallback. */
         AcceptLanguage: components["schemas"]["Locale"];
+        /** @description A ULID in capital letters that the page makes for a new mark. Another form is 404. */
+        AnnotationId: components["schemas"]["AnnotationId"];
+        /** @description Another form is 404. */
+        BookId: components["schemas"]["BookId"];
         CourseId: components["schemas"]["Id"];
         /** @description Opaque cursor from a previous nextCursor. */
         Cursor: string;
@@ -519,6 +672,107 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    listAnnotations: {
+        parameters: {
+            query?: {
+                bookId?: components["schemas"]["BookId"];
+                /** @description Opaque cursor from a previous nextCursor. */
+                cursor?: components["parameters"]["Cursor"];
+                kind?: components["schemas"]["AnnotationKind"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Only together with `bookId`. */
+                sectionId?: components["schemas"]["BookId"];
+            };
+            header?: {
+                /** @description The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything. */
+                "x-qmath-page-owner"?: components["parameters"]["PageOwner"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    putAnnotation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything. */
+                "x-qmath-page-owner"?: components["parameters"]["PageOwner"];
+            };
+            path: {
+                /** @description A ULID in capital letters that the page makes for a new mark. Another form is 404. */
+                annotationId: components["parameters"]["AnnotationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnotationUpdate"];
+            };
+        };
+        responses: {
+            /** @description The stored mark */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Annotation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    deleteAnnotation: {
+        parameters: {
+            query?: {
+                /** @description The `version` of the mark as the page shows it. Left out when it is null. */
+                version?: string;
+            };
+            header?: {
+                /** @description The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything. */
+                "x-qmath-page-owner"?: components["parameters"]["PageOwner"];
+            };
+            path: {
+                /** @description A ULID in capital letters that the page makes for a new mark. Another form is 404. */
+                annotationId: components["parameters"]["AnnotationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mark is gone */
+            204: {
+                headers: {
+                    "x-correlation-id": components["headers"]["CorrelationId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["ProblemDefault"];
         };
     };
@@ -881,6 +1135,70 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    getReadingPosition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything. */
+                "x-qmath-page-owner"?: components["parameters"]["PageOwner"];
+            };
+            path: {
+                /** @description Another form is 404. */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reading position */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingPosition"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    putReadingPosition: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `qmathUserId` that the page was made for. A check, never the identity. When it differs from `qm:uid` the answer is 401, so a tab left open from another account neither reads nor changes anything. */
+                "x-qmath-page-owner"?: components["parameters"]["PageOwner"];
+            };
+            path: {
+                /** @description Another form is 404. */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingPositionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Stored reading position */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingPosition"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["ProblemDefault"];
         };
     };
