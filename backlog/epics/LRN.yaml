@@ -2575,3 +2575,140 @@ tasks:
       - pnpm --filter @qmath/web design:check
     done_when: "At 390 px an error after a long answer comes into view unless the student has scrolled, unit tests cover the error with and without scrolling, the PR says what was measured on the form, what became of it, and names the owner's test with a real keyboard, and the tutor is still off."
     deploys_dev: true
+
+  - id: LRN-98
+    title: "A living island scene with glass panels, for the dashboard and the island page"
+    wave: 22
+    role: frontend
+    owns_paths:
+      - apps/web/features/island/scene.ts
+      - apps/web/features/island/scene.test.ts
+      - apps/web/features/island/shapes.ts
+      - apps/web/features/island/pixel-art.ts
+      - apps/web/features/island/stage.tsx
+      - apps/web/features/island/layout.ts
+      - apps/web/features/island/layout.test.ts
+      - apps/web/features/island/hero/**
+    inputs: [docs/architecture/adr/ADR-0068-dashboard-for-several-courses.md, docs/plans/dashboard-island/README.md, apps/web/design/README.md, apps/web/features/island/scene.ts, apps/web/features/island/stage.tsx, apps/web/features/island/layout.ts, apps/web/features/island/focus/picture.ts]
+    srs: [FR-GAM-01]
+    adrs: [ADR-0068, ADR-0059, ADR-0060]
+    description: >
+      Build the parts; no page uses them yet. LRN-101 and LRN-102 put them on the dashboard and on `/island`. The mockup (`docs/plans/dashboard-island/prototype.html`) shows the look: glass panels over a pixel island, slow clouds.
+      Scene: `createScene` gets `interactive` (default true; false binds no pointer, wheel or key input) and the scene gets `pause(on)`. A slow sway of the camera of about 9 degrees to each side in about 45 seconds, added to the student's own angle and not while a landmark is chosen or the student turns it. At most 30 frames a second while nobody turns, zooms or chooses and nothing grows; full speed otherwise. Paused is as `prefers-reduced-motion`: one frame for each change, and no loop.
+      `features/island/hero/hero.tsx` exports `IslandHero` with the props `{ island, shownLevel?, interactive, chosen?, onChoose?, onBroken?, locale, children }`. It draws the sky by time of day, clouds (few, pixelated, CSS transform only, still when paused), the still picture of `focus/picture.ts` until the scene is there and when it breaks, the scene, the name of the chosen landmark on glass, and the pause button (44 px, `aria-pressed`, remembered in localStorage with try/catch). With `interactive` it also has the turn and zoom buttons of `stage.tsx`. `children` are the panels of the page. It loads `./scene` after the page is idle, so that it never competes with the courses.
+      When the level of the same week goes up while the page is open, what is new grows out of the ground, as today, and a glass note says the level and what is new for about 4 seconds, as `role="status"`. Not on the first load, not for another week, and not for an earlier level that the student looks at.
+      `hero/level-panel.tsx` exports `LevelPanel` `{ island, locale }`: level, XP to the next level, native `<progress>`, days left, on `.qm-frost`.
+      `layout.ts` exports `nextLevel(island)`: the next level, the XP left and what it adds, from the difference of `layoutOf(level)` and `layoutOf(level + 1)` (camp, cabin, dock, mill, lighthouse, or a bigger house and more trees); undefined at the top level. Words for each in `hero/messages.ts`, English and Swedish.
+      `stage.tsx` and its props keep working until LRN-102 removes them: `/island` must look and work as before, apart from the slow movement.
+      Height and place of the scene are set by the page through a CSS variable or class, not in the hero. Measure the frame rate in Chromium with a CPU slowed down 4 times and write it in the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "IslandHero, LevelPanel and nextLevel exist with unit tests for levels 1 to 7, pause, reduced motion, a broken scene, disposal and no input when not interactive; the island page still passes its tests; nothing moves when paused."
+    deploys_dev: true
+
+  - id: LRN-99
+    title: "A loader and cards for several active courses"
+    wave: 22
+    role: frontend
+    owns_paths:
+      - apps/web/features/dashboard/learning.ts
+      - apps/web/features/dashboard/courses/**
+      - apps/web/features/dashboard/late-progress.test.tsx
+      - apps/web/features/dashboard/next-step.test.tsx
+    inputs: [docs/architecture/adr/ADR-0068-dashboard-for-several-courses.md, docs/plans/dashboard-island/README.md, apps/web/design/README.md, apps/web/features/dashboard/learning.ts, apps/web/features/dashboard/dashboard-view.tsx, apps/web/features/dashboard/learn-path.tsx, apps/web/components/path/lesson-path.tsx, apps/web/features/lessons/progress.ts, packages/contracts/openapi/content.yaml]
+    srs: [FR-ADP-03, FR-LRN-01]
+    adrs: [ADR-0068, ADR-0060, ADR-0061]
+    description: >
+      Build the part; the page uses it from LRN-101. Today `loadLearning` finds one course. The dashboard needs all active ones: started and not finished, in the order of `GET /content/v1/progress` (last used first), at most four.
+      `features/dashboard/courses/active-courses.tsx` exports `ActiveCourses` `{ locale, catalog, owner }`, which shows the cards, and the hook it uses. The cards are an `<ul>`; each has the title, a native `<progress>` with "12 of 30 lessons", the next lesson, when the course was last studied (`lastActivityAt`, in words: today, yesterday, a date), how many of its topics are strong, and "Continue" to the next lesson. Only the first card has a filled button. "Show lessons" is a `<details>` with `LessonPath`. With one active course the card is wide and its path is open beside it. More than four: a link to `/courses` with the number of the others. The cards are solid `.qm-card`, no glass.
+      States that exist today stay: no course started (choose one), everything finished (to the exams, or to the courses when others are left), no courses at all, signed out (the caller is told, so that it shows `SignInPrompt`), failed.
+      Keep what `learning.ts` takes care of: `firstToOpen` for premium lessons, `watchLearning` with its limit of 2.5 s and the second answer when progress is late, no lesson of the student before, `useHeld` so that nothing moves under the pointer or the focus, waiting for the config. Courses load side by side. One that fails keeps its card with its title and a link to the course; it does not hide the others. Without progress at all the page cannot know the active courses: then show the choice of courses as today.
+      Strong topics: `GET /adaptive/v1/mastery` once, joined with `topicsById` of the catalogue, strong from 0.7 (`island/progress/strength.ts`). Without adaptive that line is left out and the rest stays; the card does not jump when it comes.
+      `loadLearning` and `useLearning` stay until LRN-101 removes what nothing uses any more: the dashboard works as before.
+      Texts in `courses/messages.ts`, English and Swedish; styles in `courses/courses.css`.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "ActiveCourses has unit tests for 0, 1, 2, 4 and 6 active courses, a finished course, a premium next lesson, late and failed progress, one failed course, a student who is signed out, and adaptive down; exactly one filled button; the dashboard itself is unchanged."
+    deploys_dev: true
+
+  - id: LRN-100
+    title: "The learning insights as one block that any page can show"
+    wave: 22
+    role: frontend
+    owns_paths:
+      - apps/web/features/island/insights/**
+    inputs: [docs/architecture/adr/ADR-0068-dashboard-for-several-courses.md, docs/plans/dashboard-island/README.md, apps/web/design/README.md, apps/web/features/island/island-view.tsx, apps/web/features/island/next.tsx, apps/web/features/island/insights/insights.tsx, docs/architecture/adr/ADR-0063-insights-on-the-island.md]
+    srs: [FR-ADP-03]
+    adrs: [ADR-0068, ADR-0063]
+    description: >
+      Build the block; the dashboard uses it from LRN-101. Today `island-view.tsx` reads and joins the insights itself. Write `insights/analytics.tsx` that exports `Analytics` `{ locale, owner, catalog }` and does the same outside the island page. Do not change `island-view.tsx` or `next.tsx`: LRN-102 removes the old copy. So the logic is there twice for a short time; move it as it is and do not improve it on the way.
+      At first it shows four key numbers in one `<dl>`: the streak (planner), XP this week (the shared store of `focus/store.ts`), study days in the last 30 (adaptive's dashboard) and right on the first try as "41 of 56" (insights, only from 10 first tries). Then `FirstFinding`. Then one closed `<details>` "Show more about my studies" (the text of today) with, in this order: the next step (`NextCard`), `MoreInsights`, `Topics`, `FirstTries` and `WeeksCard`, `ExamResults` and `HabitsCard`, and a link to `/island/progress`.
+      Exam results and habits say that they are for all courses together.
+      It must not need the island: with gamification down, XP this week is left out and the rest shows. Each part fails alone; the numbers keep their place while they load and when they do not come, so nothing below moves. A planner that is switched off leaves out the streak without a word. What is read only when the fold opens today stays so.
+      The rules of ADR-0063 points 3 to 8 do not change: nothing below 10 first tries, at most three findings, "goes together with", "Strong" without a percentage. No new chart and no new route.
+      No filled button inside the block: on the dashboard the one filled button is "Continue" of the first course.
+      Texts in `insights/messages.ts`, English and Swedish.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "Analytics shows the same findings, topics, charts, results and habits as the island page today, with unit tests for a new student, each of adaptive, gamification and planner down or switched off, a late answer and a student who signs out; no filled button; the island page is unchanged and its tests pass."
+    deploys_dev: true
+
+  - id: LRN-101
+    title: "The dashboard shows the living island, all active courses and the insights"
+    wave: 23
+    role: frontend
+    depends_on: [LRN-98, LRN-99, LRN-100]
+    owns_paths:
+      - apps/web/features/dashboard/**
+      - apps/web/features/island/focus/**
+      - apps/web/components/path/**
+      - "apps/web/app/[locale]/(app)/dashboard/**"
+      - tests/e2e/**
+      - docs/architecture/README.md
+      - docs/architecture/traceability.md
+    inputs: [docs/architecture/adr/ADR-0068-dashboard-for-several-courses.md, docs/plans/dashboard-island/README.md, apps/web/design/README.md, apps/web/features/dashboard/dashboard-view.tsx, tests/e2e/journeys/first-screen.spec.ts, docs/architecture/README.md#5.6]
+    srs: [FR-ADP-03, FR-GAM-01]
+    adrs: [ADR-0068, ADR-0063]
+    description: >
+      Put the three parts together as in the mockup. On top `IslandHero` (not interactive) with `LevelPanel` and a glass link to `/island`; then `ActiveCourses`, whose cards overlap the lower edge of the scene by 2.5rem; then `Analytics`. The hero is about half of the first screen from 60rem (`max(20rem, 50svh)`) and about 43svh on a phone, where the island stands below the panels and is not covered by them.
+      At 390x844 and at 1366x768 "Continue" of the first course is on the first screen, above the tab bar. At 390 px nothing scrolls sideways.
+      The courses never wait for the island or the insights. With gamification down or switched off there is no hero, and the cards stand at the top without an overlap. The place of the hero is kept while the island loads, so the cards do not jump; they may move once when gamification turns out to be down.
+      Remove what nothing uses any more: the streak line, the old island card, `LearnPath`, `loadLearning` and its parts that only the old page needed, with their tests, styles and texts.
+      Write the browser tests for the new page: `first-screen.spec.ts`, and the journeys that looked for the path, the streak or the insights. `/island` still has its insights until LRN-102, so leave `island.spec.ts` and the helpers it uses. Correct README 5.6 and 5.9 (dashboard page) and FR-ADP-03 in the traceability matrix.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "The dashboard works with 0, 1, 2, 4 and 6 active courses in both languages and themes at 390, 768, 1366 and 1920 px, one filled button, the first Continue on the first screen, and every backend down still gives the courses; unit tests and journeys pass."
+    deploys_dev: true
+
+  - id: LRN-102
+    title: "The island page is only the game"
+    wave: 24
+    role: frontend
+    depends_on: [LRN-101]
+    owns_paths:
+      - apps/web/features/island/**
+      - "apps/web/app/[locale]/(app)/island/**"
+      - apps/web/features/practice/**
+      - tests/e2e/**
+      - docs/architecture/README.md
+      - docs/architecture/traceability.md
+    inputs: [docs/architecture/adr/ADR-0068-dashboard-for-several-courses.md, docs/plans/dashboard-island/README.md, apps/web/design/README.md, apps/web/features/island/island-view.tsx, packages/contracts/openapi/gamification.yaml, docs/architecture/README.md#5.9]
+    srs: [FR-GAM-01]
+    adrs: [ADR-0068, ADR-0059]
+    description: >
+      `/island` becomes the scene, as in the mockup: `IslandHero` (interactive) fills the first screen. On glass over it from 60rem: `LevelPanel` with the steps to earlier levels, today's goal, the focus timer, and "Next on your island" from `nextLevel`. On a phone the level and the next step lie over the scene, and the goal and the timer are plain cards below it; a running clock stands on the first screen, as today.
+      Below the scene "How far you have come" (`features/island/journey/**`): the XP of all time (`GET /gamification/v1/points`), the achievements with their progress (`/achievements`), pictures of the six newest finished islands (`/islands?limit=6`, drawn with `focus/picture.ts`, each a link to its review), a link to the map and one to `/island/progress`. A week that waits for its review is pointed out. Each part is left out alone when it fails; a new student sees an encouraging line instead of zeros. A finished island has no list of its topics in `/islands`, so its picture stands without landmarks.
+      The list of landmarks with XP, "Strong" and the links to practise stays, folded, with the same content as the scene, and opens by itself when the scene breaks.
+      Remove the insights, exam results, habits and the next step from this page, with the code that only it used, `stage.tsx`, old styles and texts. They are on the dashboard since LRN-101. The review of a week, the map and `/island/progress` do not change. When the island cannot be read, the page still offers `WorkLinks`.
+      At most one filled button: "Start" of the timer. Correct `island.spec.ts` and the journeys, and README 5.9.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "The island page shows no learning insights, works by keyboard and without WebGL, keeps the focus timer, goal, landmarks, map, review and progress page, shows how far the student has come, and its unit tests and journeys pass at 390 and 1366 px in both languages."
+    deploys_dev: true
