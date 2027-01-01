@@ -374,12 +374,12 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
         {/* Below the end of the lesson, so that nothing the student reads or presses moves when it comes. */}
         {lesson.state === 'ok' && shown ? (
           <Contained fallback={null}>
-            <LessonBookLinks locale={locale} courseId={courseId} lessonId={lessonId} />
+            <LessonNote locale={locale} lessonId={lessonId} />
           </Contained>
         ) : null}
         {lesson.state === 'ok' && shown ? (
           <Contained fallback={null}>
-            <LessonNote locale={locale} lessonId={lessonId} />
+            <LessonBookLinks locale={locale} courseId={courseId} lessonId={lessonId} />
           </Contained>
         ) : null}
       </article>

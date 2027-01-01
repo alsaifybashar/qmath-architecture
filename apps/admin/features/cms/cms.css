@@ -21,7 +21,6 @@
 .qc-books li { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; justify-content: space-between; padding-block: 0.5rem; border-block-end: 1px solid var(--qa-border); }
 .qc-books li > span { flex: 1 1 14rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .qc-books small { display: block; }
-.qc-books .qa-badge { white-space: normal; }
 .qc-books-search { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
 .qc-books-search label { flex: 1 1 12rem; }
 .qc-books [aria-disabled='true'] { opacity: 0.6; cursor: default; }

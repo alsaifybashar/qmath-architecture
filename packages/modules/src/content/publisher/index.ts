@@ -292,10 +292,12 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
 
     const lessonCourse = job.item_type === 'lesson' ? [job.course_id] : [];
     const purge = await putPublicFiles(deps.store, await outlineFiles(tx, lessonCourse));
-    if (job.item_type === 'lesson' || job.item_type === 'exercise') purge.push(...(await putPublicFiles(deps.store, await listingFiles(tx, lessonCourse))));
-    // Catalogues last (README §5.2): until they change, readers keep the previous, still valid, set.
-    // An exercise or exam question can bring the first live use of a topic, or take away the last one.
-    if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) purge.push(...(await putPublicFiles(deps.store, await catalogFiles(tx))));
+    // An exercise or exam question can bring the first live use of a topic, or take away the last one. Pages match lessons to topics
+    // by name, so the search files always come with the catalogues. Those last (README §5.2): until they change, readers keep the previous, still valid, set.
+    if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) {
+      purge.push(...(await putPublicFiles(deps.store, await listingFiles(tx, lessonCourse))));
+      purge.push(...(await putPublicFiles(deps.store, await catalogFiles(tx))));
+    }
     await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);
     if (locales.length > 0) {
       await emitContentPublished(

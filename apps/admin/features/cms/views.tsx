@@ -220,7 +220,9 @@ export function TopicForm({ course, topic, cursor, m }: { course: S['CmsCourse']
           ))}
         </fieldset>
       )}
-      {topic === undefined ? null : (
+      {topic === undefined ? (
+        <p className="qa-muted">{m.books.afterSave}</p>
+      ) : (
         <BookSections
           key={JSON.stringify(topic.bookSections)}
           m={m.books}

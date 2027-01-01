@@ -15,7 +15,7 @@ interface SearchFile {
   entries: { text: string; sectionId: string }[];
 }
 export interface FoundSection extends BookSection {
-  /** The book and the chapter, as several chapters have an "Introduction". */
+  /** The book and the chapter. */
   place: string;
   lang: string;
   /** The headings and index terms that hold the words, when the title does not. */
@@ -29,10 +29,11 @@ const books: Book[] = await Promise.all(
   index.books.map(async ({ id, edition }) => ((await import(`../../../web/public/content/books/${id}/${edition}/book.json`)) as { default: Book }).default),
 );
 
+/** A section without a number has its chapter before it, as most chapters have an "Introduction". The links of the web app show the same title. */
 const numbered = ({ number, title }: { number: string; title: string }) => `${number} ${title}`.trim();
 
 export const bookSections: readonly Omit<FoundSection, 'terms'>[] = books.flatMap((b) =>
-  b.chapters.flatMap((c) => c.sections.map((s) => ({ bookId: b.id, sectionId: s.id, title: numbered(s), place: `${b.title}: ${numbered(c)}`, lang: b.lang }))),
+  b.chapters.flatMap((c) => c.sections.map((s) => ({ bookId: b.id, sectionId: s.id, title: s.number === '' ? `${numbered(c)}: ${s.title}` : numbered(s), place: `${b.title}: ${numbered(c)}`, lang: b.lang }))),
 );
 
 export const findSection = (bookId: string, sectionId: string) => bookSections.find((s) => s.bookId === bookId && s.sectionId === sectionId);

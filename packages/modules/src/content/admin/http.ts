@@ -46,9 +46,9 @@ const position = z.number().int().min(0).max(2_147_483_647).optional();
 const lessonUpdateSchema = z.strictObject({ title: bilingual, position });
 const topicName = z.string().trim().min(1).max(200);
 const names = z.strictObject({ en: topicName, sv: topicName });
-/** shared.yaml `BookSection`. Without line breaks, like the check of `content.topics`. */
+/** shared.yaml `BookSection`. Without line breaks, like the check of `content.topics`, and without what jsonb refuses: NUL and half a surrogate pair. */
 const bookId = z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/);
-const bookSection = z.strictObject({ bookId, sectionId: bookId, title: z.string().regex(/^.{1,250}$/) });
+const bookSection = z.strictObject({ bookId, sectionId: bookId, title: z.string().regex(/^[^\p{Cc}\p{Cs}]{1,250}$/u) });
 const topicSchema = z.strictObject({ title: names, buildsOn: z.array(opaqueId).max(10).optional(), bookSections: z.array(bookSection).max(5).optional() });
 const versionSchema = z.strictObject({
   locale: z.enum(['en', 'sv']),

@@ -186,13 +186,17 @@ export async function cmsAction(formData: FormData): Promise<void> {
         links = { buildsOn: [...new Set([...(saved?.buildsOn ?? []).filter((id) => !removed.includes(id)), ...added])] };
       }
       const keyOf = (s: BookSection) => `${s.bookId}/${s.sectionId}`;
-      const books = changed(field(formData, 'shownBookSections').split(' ').filter(Boolean), formData.getAll('bookSection').map(String));
-      if (formData.has('shownBookSections') && books.added.length + books.removed.length > 0) {
-        const kept = (saved?.bookSections ?? []).filter((s) => !books.removed.includes(keyOf(s)));
-        const added = books.added.filter((key) => !kept.some((s) => keyOf(s) === key)).map((key) => findSection(...(key.split('/', 2) as [string, string])));
+      const books = new Map((saved?.bookSections ?? []).map((s) => [keyOf(s), s]));
+      const shownBooks = field(formData, 'shownBookSections');
+      const nowBooks = formData.getAll('bookSection').map(String);
+      if (formData.has('shownBookSections') && shownBooks !== nowBooks.join(' ')) {
+        const own = changed(shownBooks.split(' ').filter(Boolean), nowBooks);
+        // The form's list in its order, unless another author saved one since.
+        const keys = [...books.keys()].join(' ') === shownBooks ? nowBooks : [...new Set([...[...books.keys()].filter((key) => !own.removed.includes(key)), ...own.added])];
+        const sections = keys.map((key) => findSection(...(key.split('/', 2) as [string, string])) ?? books.get(key));
         // A new version of the admin app can have another edition of the book than the open form.
-        if (added.includes(undefined)) redirect(`/content?error=VALIDATION_FAILED${back}`);
-        links.bookSections = [...kept, ...added.flatMap((s) => (s ? [{ bookId: s.bookId, sectionId: s.sectionId, title: s.title }] : []))];
+        if (sections.includes(undefined)) redirect(`/content?error=VALIDATION_FAILED${back}`);
+        links.bookSections = sections.flatMap((s) => (s ? [{ bookId: s.bookId, sectionId: s.sectionId, title: s.title }] : []));
       }
     }
     const path = `/cms/courses/${courseId}/topics`;

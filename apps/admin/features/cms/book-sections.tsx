@@ -38,7 +38,11 @@ export function BookSections({ saved, m }: { saved: (BookSection & { place?: str
               <input type="hidden" name="bookSection" value={keyOf(s)} />
               <span>
                 <strong lang={s.lang}>{s.title}</strong> <small lang={s.lang}>{s.place ?? s.bookId}</small>
-                {s.missing ? <StatusBadge tone="warn">{m.missing}</StatusBadge> : null}
+                {s.missing ? (
+                  <small>
+                    <StatusBadge tone="warn">{m.gone}</StatusBadge> {m.missing}
+                  </small>
+                ) : null}
               </span>
               <button
                 type="button"

@@ -514,8 +514,8 @@ describe('content publisher', () => {
     }
   });
 
-  it('rewrites the search files for an exercise, which gives its lesson its topics', async () => {
-    const { publish, writes } = setup({ job: { ...examJob, item_type: 'exercise' }, version: both });
+  it.each(['exercise', 'examQuestion'])('rewrites the search files with the catalogues for an %s, so that both have the same names of topics', async (item_type) => {
+    const { publish, writes } = setup({ job: { ...examJob, item_type }, version: both });
     expect((await publish()).succeeded).toBe(1);
     expect(writes.map((w) => w.key)).toEqual([`grading-packs/${ITEM}/2.json`, 'en/search.json', 'sv/search.json', 'en/catalog.json', 'sv/catalog.json']);
   });

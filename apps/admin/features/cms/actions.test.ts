@@ -440,6 +440,12 @@ describe('topics', () => {
       expect(await sentBooks([span], '', [SPAN])).toEqual([span]);
     });
 
+    it('saves a new order, unless another author has changed the list', async () => {
+      const eigen = section(EIGEN, '4.1 An introduction to eigenvalues and eigenvectors');
+      expect(await sentBooks([span, eigen], `${SPAN} ${EIGEN}`, [EIGEN, SPAN])).toEqual([eigen, span]);
+      expect(await sentBooks([gone, span, eigen], `${SPAN} ${EIGEN}`, [EIGEN, SPAN])).toEqual([gone, span, eigen]);
+    });
+
     it('saves nothing when a new one is in no book, and says when there are too many', async () => {
       reply = { ok: true, body: { topics: [] } };
       for (const bookSection of ['austin-linear-algebra/sec-gone', 'x']) await expect(cmsAction(form({ ...saving, bookSection }))).rejects.toThrow('error=VALIDATION_FAILED');

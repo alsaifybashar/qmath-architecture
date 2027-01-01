@@ -51,6 +51,7 @@ The console follows your browser's language. This guide uses the English button 
 - Search in the language of the book. The search looks in titles, headings and index terms.
 - Links have no review step. Students get them a few minutes after you save.
 - If a new edition of a book drops a section, students no longer see its link. The Content page then names the topic, and the topic form marks the section, so that you can choose another.
+- On the dev site, Vercel may skip the build of the admin app when only a book has changed. The search then still finds the old edition. Redeploy `qmath-admin` in Vercel.
 
 ## 2. Lesson text
 

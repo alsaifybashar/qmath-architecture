@@ -20,7 +20,7 @@ const { LessonView } = await import('./views');
 const BOOK = 'austin-linear-algebra';
 const section = (sectionId: string, bookId = BOOK) => ({ bookId, sectionId, title: `Old title of ${sectionId}` });
 const FIVE = ['sec-eigen-intro', 'sec-eigen-find', 'sec-eigen-diag', 'sec-span', 'chap4-2'];
-const HEADING: Record<Locale, string> = { en: 'Read about this in the book', sv: 'Läs om detta i boken' };
+const HEADING: Record<Locale, string> = { en: 'Read about this in the book', sv: 'Läs om detta i boken (på engelska)' };
 const href = (id: string, locale = 'en') => `/${locale}/library/${BOOK}/${id}`;
 
 let root: Root;
@@ -28,6 +28,8 @@ let root: Root;
 let files: Record<string, unknown>;
 /** How the rest fails; 404 is not tried again. */
 let down: number;
+/** Until this ends, no file of a book arrives. */
+let late: Promise<void>;
 let requests: string[];
 
 /** The catalogue in both languages: topic T1 "Eigenvalues" with these sections, and T2 "Limits". */
@@ -43,6 +45,7 @@ beforeEach(() => {
   localStorage.clear();
   requests = [];
   down = 503;
+  late = Promise.resolve();
   files = { '/content/books/index.json': index, [`/content/books/${BOOK}/2026-12-28/book.json`]: book };
   for (const locale of ['en', 'sv']) {
     files[`/content/v1/${locale}/courses/C/outline.json`] = { courseId: 'C', title: 'Algebra', chapters: [{ chapterId: 'K', title: 'One', lessons: [{ lessonId: 'L1', title: 'First', premium: false, bundlePath: '/content/v1/L1.json' }] }] };
@@ -52,6 +55,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string) => {
     const { pathname } = new URL(url, 'http://x');
     requests.push(pathname);
+    if (pathname.startsWith('/content/books/')) await late;
     return pathname in files ? Response.json(files[pathname]) : Response.json({}, { status: down });
   });
   root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -79,8 +83,8 @@ describe('a lesson', () => {
     const [first] = document.querySelectorAll('.qm-book-links a');
     expect(first?.textContent).toBe('4.1 An introduction to eigenvalues and eigenvectors');
     expect(first?.getAttribute('lang')).toBe('en');
-    // A section without a number has its title only.
-    expect([...document.querySelectorAll('.qm-book-links a')].at(-1)?.textContent).toBe('Introduction');
+    // A section without a number has its chapter first.
+    expect([...document.querySelectorAll('.qm-book-links a')].at(-1)?.textContent).toBe('4 Eigenvalues and eigenvectors: Introduction');
     const list = document.querySelector('.qm-book-links ul');
     expect(document.getElementById(list?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(HEADING[locale]);
     expect(places()[0]?.compareDocumentPosition(document.querySelector('.qm-lesson-end') as Element)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
@@ -152,6 +156,17 @@ describe('my mistakes', () => {
     await show(<MistakesView locale="en" owner="U" />);
     expect([...document.querySelectorAll('.qm-mistakes > section')].map((s) => links(s))).toEqual([[href('sec-span')], [href('sec-eigen-intro')]]);
     expect(requests.filter((r) => r.endsWith('book.json'))).toHaveLength(1);
+  });
+
+  it('shows the links before the book is read, and then only takes away the one that is gone', async () => {
+    files['/api/content/v1/exercises'] = { items: ['A', 'B'].map((exerciseId) => ({ exerciseId, type: 'tf', stem: 'Stem' })) };
+    let arrive = () => {};
+    late = new Promise((done) => (arrive = done));
+    await show(<MistakesView locale="en" owner="U" />);
+    expect([...document.querySelectorAll('.qm-book-links a')].map((a) => a.textContent)).toEqual(['sec-span', 'sec-eigen-intro', 'sec-gone'].map((id) => `Old title of ${id}`));
+    arrive();
+    await show(<MistakesView locale="en" owner="U" />);
+    expect([...document.querySelectorAll('.qm-book-links a')].map((a) => a.textContent)).toEqual(['2.3 The span of a set of vectors', '4.1 An introduction to eigenvalues and eigenvectors']);
   });
 
   it('links them while content is down', async () => {

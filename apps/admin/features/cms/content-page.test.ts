@@ -92,6 +92,9 @@ describe('content page', () => {
     expect(good).not.toContain('longer in');
     expect(html).toContain('value="austin-linear-algebra/sec-span austin-linear-algebra/sec-gone"');
     expect(html.match(/No longer in the book/g)).toHaveLength(1);
+    // The badge, which never wraps, holds one word.
+    expect(html.match(/<\/span> Gone<\/span>/g)).toHaveLength(2);
+    expect(html.match(/Save the topic first/g)).toHaveLength(1);
     expect(html.indexOf('9.9 Gone')).toBeLessThan(html.indexOf('No longer in the book'));
     expect(html).toContain('These topics point to a section that is no longer in its book.');
   });

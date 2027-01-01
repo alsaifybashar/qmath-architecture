@@ -151,7 +151,7 @@ export function Pipeline({ course, entries, more, roles, m, p }: Props) {
         <section className="qp-card" aria-labelledby="qp-books">
           <h2 id="qp-books">{m.books.legend}</h2>
           <p>
-            <StatusBadge tone="warn">{m.books.missingTitle}</StatusBadge>
+            <StatusBadge tone="warn">{m.books.gone}</StatusBadge> {m.books.missingTitle}
           </p>
           <ul>
             {broken.map((t) => (

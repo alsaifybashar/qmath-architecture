@@ -5,7 +5,7 @@ const ids = async (query: string) => (await searchSections(query)).map((s) => s.
 
 describe('search in the books', () => {
   it('finds a section by words of its title in any order and case, and by its number', async () => {
-    expect((await searchSections('EIGENVECTORS introduction'))[0]).toEqual({
+    expect((await searchSections('introduction 4.1 EIGEN'))[0]).toEqual({
       bookId: 'austin-linear-algebra', sectionId: 'sec-eigen-intro', title: '4.1 An introduction to eigenvalues and eigenvectors',
       place: 'Understanding Linear Algebra: 4 Eigenvalues and eigenvectors', lang: 'en', terms: [],
     });
@@ -31,6 +31,9 @@ describe('search in the books', () => {
   it('knows every section, and none that is not in its book', () => {
     expect(bookSections.length).toBeGreaterThan(30);
     expect(findSection('austin-linear-algebra', 'sec-span')?.title).toBe('2.3 The span of a set of vectors');
+    // Six chapters have an "Introduction" without a number.
+    expect(findSection('austin-linear-algebra', 'chap4-2')?.title).toBe('4 Eigenvalues and eigenvectors: Introduction');
+    expect(new Set(bookSections.map((s) => s.title)).size).toBe(bookSections.length);
     expect([findSection('austin-linear-algebra', 'sec-gone'), findSection('other', 'sec-span')]).toEqual([undefined, undefined]);
   });
 });
