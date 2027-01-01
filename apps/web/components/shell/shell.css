@@ -113,7 +113,8 @@
     padding: var(--qm-space-1);
     border-width: 0;
     border-radius: 0;
-    font-size: 0.8125rem;
+    /* With large text five labels must still fit side by side at 320 px. */
+    font-size: min(0.8125rem, 4.9vw);
     letter-spacing: normal;
     line-height: 1.5;
     text-transform: none;

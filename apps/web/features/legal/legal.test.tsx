@@ -86,7 +86,7 @@ describe('legal facts that must match the app', () => {
   it('names what is kept of the books, and the length of a quote', () => {
     const [en, sv] = (['en', 'sv'] as const).map((locale) => JSON.stringify(legalDocument(locale, 'privacy')));
     for (const word of ['highlights', 'comments', 'bookmarks', 'last section you opened', `${MAX_QUOTE} characters`]) expect(en).toContain(word);
-    for (const word of ['överstrykningar', 'kommentarer', 'bokmärken', 'senaste avsnitt du öppnade', `${MAX_QUOTE} tecken`]) expect(sv).toContain(word);
+    for (const word of ['understrykningar', 'kommentarer', 'bokmärken', 'senaste avsnitt du öppnade', `${MAX_QUOTE} tecken`]) expect(sv).toContain(word);
   });
 
   it('names the note length that the app allows', () => {
