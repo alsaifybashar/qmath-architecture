@@ -265,21 +265,24 @@
   font-weight: 700;
 }
 
-/* On a wide container the result stands beside the picture and its controls. */
+/* On a wide container the result stands beside the picture, and the controls below both. */
 @container (min-width: 38rem) {
   .qm-widget-sides {
     display: grid;
     grid-template-columns: min(30rem, 56%) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
     gap: 0 var(--qm-space-6);
   }
 
-  .qm-widget-sides > :last-child {
-    grid-area: 1 / 2 / span 2;
+  .qm-widget-sides > * {
+    grid-area: 2 / 1 / auto / -1;
   }
 
-  .qm-widget-sides .qm-widget-control input[type='range'] {
-    flex-basis: 6rem;
+  .qm-widget-sides > :first-child {
+    grid-area: 1 / 1;
+  }
+
+  .qm-widget-sides > :last-child {
+    grid-area: 1 / 2;
   }
 
   .qm-widget-sides > :last-child > .qm-widget-values {
@@ -287,9 +290,10 @@
   }
 }
 
-/* The label beside its slider when there is room, and two sliders side by side. */
+/* Two sliders beside each other. One with more steps than that gives it pixels has the whole row, so that the mouse or finger reaches each value. */
 .qm-widget-sliders {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0 var(--qm-space-4);
   margin-top: var(--qm-space-2);
 }
@@ -298,32 +302,30 @@
   display: none;
 }
 
-@container (min-width: 34rem) {
-  .qm-widget-sliders {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.qm-widget-sliders .qm-widget-control {
+  --qm-need: calc(var(--qm-steps, 0) * 1px + 1.5rem);
+  flex: 1 1 100%;
+  column-gap: var(--qm-space-2);
+  margin-top: 0;
+}
 
-  .qm-widget-sliders > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
+/* On a phone the picture stays in view above them (figures.css): with two in a row, and the label above, there is room for the result too. That counts more here than a pixel for each step of a long slider; the arrow keys reach them all. */
+@container (min-width: 17rem) {
+  .qm-widget-sides .qm-widget-sliders .qm-widget-control {
+    flex-basis: calc(50% - var(--qm-space-4) / 2);
+    row-gap: 0;
   }
 }
 
-/* On a phone the picture stays in view above them (figures.css): two beside each other, with the label above, leave room for the result too. */
-@container (min-width: 17rem) and (max-width: 37.99rem) {
-  .qm-widget-sides .qm-widget-sliders {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .qm-widget-sides .qm-widget-sliders > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
-
-  .qm-widget-sides .qm-widget-sliders label {
-    flex-basis: 100%;
-  }
-
+/* With room for the label beside each. */
+@container (min-width: 34rem) {
+  .qm-widget-sliders .qm-widget-control,
   .qm-widget-sides .qm-widget-sliders .qm-widget-control {
-    row-gap: 0;
+    flex-basis: min(100%, max(50% - var(--qm-space-4) / 2, var(--qm-need) + 4rem));
+  }
+
+  .qm-widget-sliders .qm-widget-control input[type='range'] {
+    flex-basis: max(8rem, var(--qm-need));
   }
 }
 
@@ -524,11 +526,6 @@
 .qm-widget-control label {
   min-width: 3.5rem;
   font-variant-numeric: tabular-nums;
-}
-
-.qm-widget-sliders .qm-widget-control {
-  column-gap: var(--qm-space-2);
-  margin-top: 0;
 }
 
 /* The whole 44 px is the target; the line in its middle is filled up to the thumb. */

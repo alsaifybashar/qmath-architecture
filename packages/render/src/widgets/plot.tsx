@@ -180,7 +180,7 @@ export const Track = (input: InputHTMLAttributes<HTMLInputElement> & { min: numb
 export function StepSlider({ name, text, said = text, room, onChange, ...input }: SliderProps & { step: number; text: string; said?: string; room: string }) {
   const id = useId();
   return (
-    <p className="qm-widget-control">
+    <p className="qm-widget-control" style={{ '--qm-steps': (input.max - input.min) / input.step } as CSSProperties}>
       <ValueLabel htmlFor={id} name={`${name} = `} room={room}>
         <Said seen={text} said={said} />
       </ValueLabel>

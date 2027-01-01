@@ -4,7 +4,7 @@ import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale
 import { arrowShape, axisNumbers, SURFACE, tellsEnds, type Matrix, type Pair } from './compute.js';
 import { equals } from './describe.js';
 import { keyMove, tidy, type Segment } from './linear.js';
-import { crosses, meet, overlap, placeNames, type Box } from './names.js';
+import { crosses, overlap, placeNames, type Box } from './names.js';
 import { LINE, Range, Slider } from './plot.js';
 
 /** A vector that the student moves. `onMove` gets the new point and how far from it a line may still draw it in. */
@@ -87,9 +87,11 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = []
       ];
     })
     .filter(({ box: { at, size } }) => !taken.some((other) => overlap(other, { at, size })) && !segments.some((line) => crosses(line, { at, size: [size[0] + 6, size[1] + 6] })));
-  /** The arrows that lie on this one from end to end. A dashed one only helps the eye. */
-  const covering = ({ from = [0, 0], to, isDashed }: ArrowShape, others: readonly ArrowShape[]) =>
-    isDashed ? [] : others.filter((other) => !other.isDashed && meet(svg(to), svg(other.to)) && meet(svg(from), svg(other.from ?? [0, 0])));
+  /** The arrows that lie on this one from end to end, so that their directions agree too. None for an arrow too short for an outline, or for a dashed one, which only helps the eye. */
+  const covering = ({ from = [0, 0], to, isDashed }: ArrowShape, others: readonly ArrowShape[]) => {
+    const away = (a: Pair, b: Pair) => Math.hypot(a[0] - b[0], a[1] - b[1]) * (HALF / extent);
+    return isDashed || away(from, to) < 40 ? [] : others.filter((other) => !other.isDashed && away(to, other.to) < 2 && away(from, other.from ?? [0, 0]) < 2);
+  };
   const m = renderMessages(locale);
   /** The point of the plane under the mouse or finger. */
   const pointAt = (e: { clientX: number; clientY: number }): Pair => {
@@ -198,25 +200,20 @@ function HandleKnob({ name, at, onMove, extent, locale, pointAt, className = '',
 /** Lines across the picture. */
 export const Lines = ({ segments, svg }: { segments: readonly Segment[]; svg: (point: Pair) => Pair }) => segments.map((line, i) => <polyline key={i} points={line.map((p) => svg(p).join(',')).join(' ')} {...LINE} />);
 
-/** `above` counts the arrows that cover this one: it is then so much wider that it shows around them, with a gap between, and so not by its colour alone. */
+/** `above` counts the arrows that cover this one: it is then so much wider that it shows around them, with a gap between, and so not by its colour alone. All end at the same tip. */
 function Arrow({ to, from = [0, 0], svg, className, isDashed = false, above, isOnTop }: ArrowShape & { svg: (point: Pair) => Pair; above: number; isOnTop: boolean }) {
-  const shape = arrowShape(svg(from), svg(to));
-  if (!shape) return null;
-  const { shaft, head } = shape;
-  const more = 14 * above;
-  return (
-    <>
-      {isOnTop ? <path d={`${shaft}${head}`} {...LINE} vectorEffect={undefined} strokeWidth={more + 10} strokeLinejoin="round" className="qm-widget-gap" /> : null}
-      <g strokeWidth={isDashed ? 2.5 : 4} className={className}>
-        <path d={shaft} strokeDasharray={isDashed ? '8 5' : undefined} {...LINE} />
-        <path d={head} fill="currentColor" />
-        {above ? <path d={`${shaft}${head}`} {...LINE} vectorEffect={undefined} strokeWidth={more + 4} strokeLinejoin="round" /> : null}
+  return [...(isOnTop ? [{ wider: 14 * above + 6, colour: 'qm-widget-gap' }] : []), { wider: 14 * above, colour: className }].map(({ wider, colour }, i) => {
+    const shape = arrowShape(svg(from), svg(to), wider);
+    return shape ? (
+      <g key={i} strokeWidth={isDashed ? 2.5 : 4 + wider} className={colour}>
+        <path d={shape.shaft} strokeDasharray={isDashed ? '8 5' : undefined} {...LINE} {...(wider > 0 ? { vectorEffect: undefined } : {})} />
+        <path d={shape.head} fill="currentColor" />
       </g>
-    </>
-  );
+    ) : null;
+  });
 }
 
-/** The picture with its controls below it, and the result after them, or beside both when there is room. The picture stays in view while they pass on a phone (figures.css). */
+/** The picture with its controls below it, and the result after them, or beside the picture when there is room. The picture stays in view while they pass on a phone (figures.css). */
 export function Sides({ picture, result, children }: { picture: ReactNode; result: ReactNode; children?: ReactNode }) {
   return (
     <div className="qm-widget-sides">

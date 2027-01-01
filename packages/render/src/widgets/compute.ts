@@ -376,16 +376,18 @@ export function matrixView(points: readonly Pair[]): { extent: number; grid: num
   return { extent, grid: 10 ** Math.max(0, Math.ceil(Math.log10(extent / 10))) };
 }
 
-/** An arrow between two SVG points, as a shaft that ends inside a filled head, or nothing when they are the same. A short arrow has a smaller head. */
-export function arrowShape([x1, y1]: Pair, [x2, y2]: Pair): { shaft: string; head: string } | undefined {
+/** An arrow between two SVG points, as a shaft that ends inside a filled head, or nothing when they are the same. A short arrow has a smaller head. `wider` adds to the width of the shaft, and to the head around the same tip. */
+export function arrowShape([x1, y1]: Pair, [x2, y2]: Pair, wider = 0): { shaft: string; head: string } | undefined {
   const length = Math.hypot(x2 - x1, y2 - y1);
   if (length < 0.5) return undefined;
-  const size = Math.min(18, length);
+  const whole = 18 + 0.6 * wider;
+  const size = Math.min(whole, length);
+  const half = (8.1 + 0.8 * wider) / whole;
   const [ux, uy] = [((x2 - x1) / length) * size, ((y2 - y1) / length) * size];
   const p = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
   return {
     shaft: `M${p(x1, y1)}L${p(x2 - 0.8 * ux, y2 - 0.8 * uy)}`,
-    head: `M${p(x2, y2)}L${p(x2 - ux - 0.45 * uy, y2 - uy + 0.45 * ux)}L${p(x2 - 0.8 * ux, y2 - 0.8 * uy)}L${p(x2 - ux + 0.45 * uy, y2 - uy - 0.45 * ux)}Z`,
+    head: `M${p(x2, y2)}L${p(x2 - ux - half * uy, y2 - uy + half * ux)}L${p(x2 - 0.8 * ux, y2 - 0.8 * uy)}L${p(x2 - ux + half * uy, y2 - uy - half * ux)}Z`,
   };
 }
 

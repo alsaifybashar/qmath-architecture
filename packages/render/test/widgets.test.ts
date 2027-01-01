@@ -925,13 +925,33 @@ describe('the figures for linear algebra as they are drawn', () => {
     expect([order(0.5), order(2)]).toEqual([true, false]);
   });
 
-  it('two arrows with the same tip are both seen: the lower one is wider, with a gap around the upper one', () => {
-    const same = show({ type: 'eigen', matrix: [[1, 0], [0, 1]], vector: [2, 1], caption: '' }).html;
-    const [lower, gap, upper] = [same.indexOf('stroke-width="18"'), same.indexOf('qm-widget-gap'), same.lastIndexOf('<g stroke-width="4"')];
-    expect(lower).toBeGreaterThan(0);
-    expect(gap).toBeGreaterThan(lower);
-    expect(upper).toBeGreaterThan(gap);
-    expect(show({ type: 'eigen', matrix: [[2, 0], [0, 2]], vector: [2, 1], caption: '' }).html).not.toContain('qm-widget-gap');
+  describe('two arrows on each other', () => {
+    /** The shafts wider than usual, each with the point furthest along the arrow (4, 2) that it or its head paints. */
+    const outlines = (html: string) =>
+      [...html.matchAll(/<g stroke-width="(\d+)" class="[^"]*"><path d="([^"]+)"[^>]*><\/path><path d="([^"]+)"/g)].flatMap(([, width, shaft = '', head = '']) => {
+        const along = (path: string) => Math.max(...[...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) => (2 * Number(x) - Number(y)) / Math.sqrt(5)));
+        // The shaft ends square across the arrow.
+        return Number(width) > 4 ? [{ width: Number(width), end: Math.max(along(shaft), along(head)) }] : [];
+      });
+    const eigen = (matrix: number[][], vector: number[]) => outlines(show({ type: 'eigen', matrix, vector, range: 3, caption: '' }).html);
+
+    it('are both seen: the lower one has an outline, with a gap around the upper one, and the paint ends at the tip', () => {
+      const pair = eigen([[1, 0], [0, 1]], [2, 1]);
+      expect(pair.map(({ width }) => width)).toEqual([18, 10]);
+      for (const { end } of pair) expect(end).toBeCloseTo(Math.hypot(120, 60), 0);
+      // v, w and s: the lowest has the widest outline.
+      const three = outlines(show({ type: 'combination', vectors: [[2, 1], [2, 1]], weights: [0, 1], range: 3, caption: '' }).html);
+      expect(three.map(({ width }) => width)).toEqual([32, 24, 18, 10]);
+      for (const { end } of three) expect(end).toBeCloseTo(Math.hypot(120, 60), 0);
+    });
+
+    it('are drawn as usual when they only come near, and when they are short', () => {
+      // The third matrix of the power method after two presses: 5° between them, with the tips close.
+      expect(eigen([[0.5, 0.2], [0.4, 0.7]], [0.6875, 1])).toEqual([]);
+      const { html } = show({ type: 'transform', matrix: [[0.2, 0], [0, 0.2]], range: 4, caption: '' });
+      expect(outlines(html)).toEqual([]);
+      expect(eigen([[1, 0], [0, 1]], [0.4, 0])).toEqual([]);
+    });
   });
 
   it('a combination: s is av + bw, over the grid of v and w', () => {

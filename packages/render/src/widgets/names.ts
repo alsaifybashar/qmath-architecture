@@ -33,9 +33,6 @@ export const overlap = (a: Box, b: Box) => [0, 1].every((i) => Math.abs((a.at[i]
 /** The chip of a name, in SVG units, with a letter about 11 wide and room for a lowered digit. A mark above a letter takes no room. */
 export const chip = (names: readonly string[]): Pair => [11 * [...names.join(', ').replace(/\p{M}/gu, '')].length + 18, 28];
 
-/** Whether two tips are too close to tell apart. */
-export const meet = (a: Pair, b: Pair) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 14;
-
 /** From the middle of a handle to its name, in SVG units: past its ring and focus ring, also on a phone. */
 const RING = 26;
 
@@ -47,7 +44,7 @@ const RING = 26;
 export function placeNames(tips: readonly { name: string; at: Pair; isHandle: boolean }[], arrows: readonly Segment[], edge: number, last: ReadonlyMap<string, Pair> = new Map()): (Box & { names: string[] })[] {
   const groups: { names: string[]; tip: Pair; isHandle: boolean }[] = [];
   for (const { name, at, isHandle } of tips) {
-    const near = groups.find(({ tip }) => meet(tip, at));
+    const near = groups.find(({ tip }) => Math.hypot(tip[0] - at[0], tip[1] - at[1]) < 14);
     if (near) {
       near.names.push(name);
       near.isHandle ||= isHandle;
