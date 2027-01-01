@@ -394,9 +394,13 @@ export function arrowShape([x1, y1]: Pair, [x2, y2]: Pair): { shaft: string; hea
  * the `room` that so many characters need. None when the labels would not differ.
  */
 export function axisNumbers(min: number, max: number, size: number, locale: RenderLocale, room: (characters: number) => number, grid = 0): { at: number; text: string }[] {
+  // So small that the steps would round to zero.
+  if (!(max - min > 1e-300)) return [];
   const slack = (max - min) / 1000;
   for (let i = 3 * Math.floor(Math.log10((max - min) / 50)); ; i++) {
     const step = ([1, 2, 5][((i % 3) + 3) % 3] ?? 1) * 10 ** Math.floor(i / 3);
+    // No label fits: then none is made, as that takes time while a slider moves.
+    if ((step / (max - min)) * size < room(0)) continue;
     if (grid > 0 && step % grid !== 0) continue;
     const first = Math.ceil((min - slack) / step);
     const numbers = Array.from({ length: Math.floor((max + slack) / step) - first + 1 }, (_, j) => {

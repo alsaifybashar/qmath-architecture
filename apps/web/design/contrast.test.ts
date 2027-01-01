@@ -66,16 +66,18 @@ describe.each(themes)('%s theme', (name) => {
 
 describe('the figures (packages/render)', () => {
   const figures = readFileSync(new URL('../../../packages/render/src/widgets/widgets.css', import.meta.url), 'utf8');
-  /** The defaults for the admin console, where the browser gives the page its own colours. */
-  const defaults = (start: string) => Object.fromEntries([...(figures.split(start)[1]?.split('}')[0] ?? '').matchAll(/--qm-([a-z-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
+  /** The defaults for the admin console. A system colour is what Chromium draws for it; any other word, such as `currentColor`, has no value here and fails. */
+  const defaults = (start: string, system: Record<string, string>) =>
+    Object.fromEntries([...(figures.split(start)[1]?.split('}')[0] ?? '').matchAll(/--qm-([a-z-]+): (#[0-9a-f]{6}|[A-Za-z]+);/g)].map((m) => [m[1], m[2]?.startsWith('#') ? m[2] : system[m[2] ?? '']]));
+  const light = defaults('\n:where(:root) {', { Canvas: '#ffffff', CanvasText: '#000000' });
   const looks: [string, Record<string, string | undefined>][] = [
     ...themes.map((name): [string, Record<string, string>] => [name, theme(name)]),
-    ['light without tokens', { text: '#000000', bg: '#ffffff', ...defaults('\n:where(:root) {') }],
-    ['dark without tokens', { text: '#ffffff', bg: '#121212', ...defaults('\n  :where(:root) {') }],
+    ['light without tokens', light],
+    ['dark without tokens', { ...light, ...defaults('\n:where(:root) {', { Canvas: '#121212', CanvasText: '#ffffff' }), ...defaults('\n  :where(:root) {', {}) }],
   ];
   const share = (property: string, other: string) => Number(new RegExp(`${property}: color-mix\\(in srgb, currentColor (\\d+)%, var\\(--qm-${other}\\)\\)`).exec(figures)?.[1]) / 100;
 
-  it.each(looks)('%s: names in their chips 4.5:1, numbers 4.5:1, and lines 3:1', (_, t) => {
+  it.each(looks)('%s: names in their chips 4.5:1, numbers 4.5:1, and lines 3:1', (name, t) => {
     const get = (token: string) => t[token] ?? 'missing';
     expect(contrast(get('muted'), get('surface'))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(get('border'), get('surface'))).toBeGreaterThanOrEqual(3);
@@ -85,7 +87,9 @@ describe('the figures (packages/render)', () => {
       expect(contrast(colour, get('surface'))).toBeGreaterThanOrEqual(3);
     }
     // The grid that a matrix has moved.
-    expect(contrast(mix(get('good'), 0.75, get('surface')), get('surface'))).toBeGreaterThanOrEqual(3);
+    const moved = figures.split('\n.qm-widget-moved {')[1]?.match(/--qm-good\) (\d+)%/g)?.map((share) => Number(/\d+/.exec(share)) / 100) ?? [];
+    expect(moved).toHaveLength(2);
+    expect(contrast(mix(get('good'), moved[name.startsWith('light') ? 0 : 1] ?? NaN, get('surface')), get('surface'))).toBeGreaterThanOrEqual(3);
   });
 });
 

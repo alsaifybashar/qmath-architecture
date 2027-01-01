@@ -184,7 +184,7 @@ export const longest = (texts: readonly string[]) => texts.reduce((one, other) =
 /** A number that takes as much room as most. */
 export const WIDE = -8.888;
 
-/** For each widget the longest text that its values can become, nearly: never shown, but the box keeps room for it. A list of numbers has one too many, as a shorter text can break into more lines. */
+/** For each widget the longest text that its values can become, nearly: never shown, but the box keeps room for it. The vectors of a projection have a number too many, as a shorter text can break into more lines. */
 export const roomFor = {
   eigen(locale: RenderLocale): string {
     const m = renderMessages(locale);
@@ -229,6 +229,6 @@ export const roomFor = {
   },
   fourier(locale: RenderLocale): string {
     const m = renderMessages(locale);
-    return longest([m.meets, m.misses(`≈ ${formatNumber(-10 * WIDE, locale)}`)]);
+    return longest([m.meets, m.misses(`≈ ${formatNumber(-11 * WIDE, locale)}`)]);
   },
 };

@@ -34,13 +34,13 @@ export default function Fourier({ widget, locale }: { widget: FourierWidget; loc
       <Samples values={values} curve={(k) => cosineSum(parts, terms, k)} from={(k) => cosineSum(parts, terms, k)} yMin={yMin} yMax={yMax} label={said} locale={locale} />
       <Legend names={[m.termSum]} dots={m.values} />
       <StepSlider name={m.terms} text={String(terms)} room={String(size)} min={1} max={size} step={1} value={terms} onChange={setTerms} />
+      <Values seen={describeFourier(values, terms, locale)} said={said} room={roomFor.fourier(locale)} />
       <p dangerouslySetInnerHTML={{ __html: renderInline(`$s_k = \\sum_{j=0}^{${terms - 1}} F_j \\cos\\frac{(2k+1)j\\pi}{${2 * size}}$`) }} />
       <p className="qm-widget-list" data-room={list(formatNumber, size)}>
         <span>
           <Said seen={list(formatNumber)} said={list(sayNumber)} />
         </span>
       </p>
-      <Values seen={describeFourier(values, terms, locale)} said={said} room={roomFor.fourier(locale)} />
       <Caption text={widget.caption} />
     </figure>
   );

@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { renderInline } from '../markdown.js';
 import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import { arrowShape, axisNumbers, SURFACE, tellsEnds, type Matrix, type Pair } from './compute.js';
 import { equals } from './describe.js';
 import { keyMove, tidy, type Segment } from './linear.js';
-import { overlap, placeNames, type Box } from './names.js';
+import { crosses, meet, overlap, placeNames, type Box } from './names.js';
 import { LINE, Range, Slider } from './plot.js';
 
 /** A vector that the student moves. `onMove` gets the new point and how far from it a line may still draw it in. */
@@ -64,7 +64,8 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = []
   // Where each name stood from its tip, so that it does not jump while a vector moves.
   const places = useRef<ReadonlyMap<string, Pair>>(new Map());
   const drawn = [...arrows.map(({ from = [0, 0], to }): Segment => [from, to]), ...marks];
-  const names = placeNames(tips, drawn.map(([from, to]) => [svg(from), svg(to)]), HALF + MARGIN, places.current);
+  const segments = drawn.map(([from, to]): Segment => [svg(from), svg(to)]);
+  const names = placeNames(tips, segments, HALF + MARGIN, places.current);
   useEffect(() => {
     places.current = new Map(names.flatMap(({ names: joined, at: [x, y] }) => joined.map((name): [string, Pair] => {
       const [left, top] = tips.find((tip) => tip.name === joined[0])?.at ?? [x, y];
@@ -73,8 +74,8 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = []
   });
   const classOf = (name: string | undefined) => arrows.find((arrow) => arrow.name === name)?.className;
   const whole = 2 * (HALF + MARGIN);
-  const ticks = count === 0 ? [] : axisNumbers(-extent, extent, 2 * HALF, locale, (characters) => 11 * characters + 10, grid);
-  // No number stands under a name or a handle.
+  const ticks = useMemo(() => (grid === 0 ? [] : axisNumbers(-extent, extent, 2 * HALF, locale, (characters) => 11 * characters + 10, grid)), [extent, grid, locale]);
+  // No number stands under a name, a handle or a line.
   const taken: Box[] = [...names, ...handles.map(({ at }) => ({ at: svg(at), size: [40, 40] as const }))];
   const numbers = ticks
     .filter(({ at }) => at !== 0)
@@ -85,7 +86,10 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = []
         { text, x: -8, y, dy: '0.35em', anchor: 'end' as const, box: { at: [-8 - width / 2, y], size: [width, 24] } as Box },
       ];
     })
-    .filter(({ box }) => !taken.some((other) => overlap(other, box)));
+    .filter(({ box: { at, size } }) => !taken.some((other) => overlap(other, { at, size })) && !segments.some((line) => crosses(line, { at, size: [size[0] + 6, size[1] + 6] })));
+  /** The arrows that lie on this one from end to end. A dashed one only helps the eye. */
+  const covering = ({ from = [0, 0], to, isDashed }: ArrowShape, others: readonly ArrowShape[]) =>
+    isDashed ? [] : others.filter((other) => !other.isDashed && meet(svg(to), svg(other.to)) && meet(svg(from), svg(other.from ?? [0, 0])));
   const m = renderMessages(locale);
   /** The point of the plane under the mouse or finger. */
   const pointAt = (e: { clientX: number; clientY: number }): Pair => {
@@ -118,7 +122,7 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = []
           ))}
           <g clipPath={`url(#${clip})`}>
             {arrows.map((arrow, i) => (
-              <Arrow key={i} {...arrow} svg={svg} />
+              <Arrow key={i} {...arrow} svg={svg} above={covering(arrow, arrows.slice(i + 1)).length} isOnTop={covering(arrow, arrows.slice(0, i)).length > 0} />
             ))}
           </g>
           {names.map(({ names: [first = '', ...more], at: [x, y], size: [width, height] }) => (
@@ -140,7 +144,7 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = []
           <HandleKnob key={handle.name} {...handle} extent={extent} locale={locale} pointAt={pointAt} className={classOf(handle.name)} place={svg(handle.at).map((n) => `${(100 * (n + whole / 2)) / whole}%`)} />
         ))}
       </div>
-      {count === 0 ? null : <Range x={[-extent, extent]} y={[-extent, extent]} isOnAxes={!isMoving && tellsEnds(ticks, [-extent, extent], locale)} locale={locale} />}
+      {count === 0 ? null : <Range x={[-extent, extent]} y={[-extent, extent]} isOnAxes={tellsEnds(ticks, [-extent, extent], locale)} isMoving={isMoving} locale={locale} />}
       {handles.length > 0 ? <p className="qm-widget-hint">{m.moveHint(handles.map(({ name }) => name).join(locale === 'sv' ? ' eller ' : ' or '))}</p> : null}
     </>
   );
@@ -194,24 +198,31 @@ function HandleKnob({ name, at, onMove, extent, locale, pointAt, className = '',
 /** Lines across the picture. */
 export const Lines = ({ segments, svg }: { segments: readonly Segment[]; svg: (point: Pair) => Pair }) => segments.map((line, i) => <polyline key={i} points={line.map((p) => svg(p).join(',')).join(' ')} {...LINE} />);
 
-function Arrow({ to, from = [0, 0], svg, className, isDashed = false }: ArrowShape & { svg: (point: Pair) => Pair }) {
+/** `above` counts the arrows that cover this one: it is then so much wider that it shows around them, with a gap between, and so not by its colour alone. */
+function Arrow({ to, from = [0, 0], svg, className, isDashed = false, above, isOnTop }: ArrowShape & { svg: (point: Pair) => Pair; above: number; isOnTop: boolean }) {
   const shape = arrowShape(svg(from), svg(to));
   if (!shape) return null;
+  const { shaft, head } = shape;
+  const more = 14 * above;
   return (
-    <g strokeWidth={isDashed ? 2.5 : 4} className={className}>
-      <path d={shape.shaft} strokeDasharray={isDashed ? '8 5' : undefined} {...LINE} />
-      <path d={shape.head} fill="currentColor" />
-    </g>
+    <>
+      {isOnTop ? <path d={`${shaft}${head}`} {...LINE} vectorEffect={undefined} strokeWidth={more + 10} strokeLinejoin="round" className="qm-widget-gap" /> : null}
+      <g strokeWidth={isDashed ? 2.5 : 4} className={className}>
+        <path d={shaft} strokeDasharray={isDashed ? '8 5' : undefined} {...LINE} />
+        <path d={head} fill="currentColor" />
+        {above ? <path d={`${shaft}${head}`} {...LINE} vectorEffect={undefined} strokeWidth={more + 4} strokeLinejoin="round" /> : null}
+      </g>
+    </>
   );
 }
 
-/** The picture, the result beside it when there is room, and the controls below both. The picture stays in view while they pass on a phone (figures.css). */
+/** The picture with its controls below it, and the result after them, or beside both when there is room. The picture stays in view while they pass on a phone (figures.css). */
 export function Sides({ picture, result, children }: { picture: ReactNode; result: ReactNode; children?: ReactNode }) {
   return (
     <div className="qm-widget-sides">
       <div>{picture}</div>
-      <div>{result}</div>
       {children ? <div>{children}</div> : null}
+      <div>{result}</div>
     </div>
   );
 }

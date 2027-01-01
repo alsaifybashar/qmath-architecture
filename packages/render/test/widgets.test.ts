@@ -662,6 +662,28 @@ describe('the numbers on an axis', () => {
     expect([tellsEnds(numbers, [-4, 4], 'en'), tellsEnds(numbers, [-5, 5], 'en'), tellsEnds([], [-4, 4], 'en')]).toEqual([true, false, false]);
   });
 
+  it('come at once: no label is made for a step without room, and a range too small for a number has none', () => {
+    let labelled = 0;
+    const counted = (characters: number) => ((labelled += characters > 0 ? 1 : 0), room(characters));
+    for (const [min, max] of [[-5, 5], [0, 1], [-1e6, 1e6], [0, 1e-5]] as const) {
+      labelled = 0;
+      expect(axisNumbers(min, max, 360, 'en', counted).length).toBeGreaterThan(2);
+      expect(labelled).toBeLessThanOrEqual(4);
+    }
+    expect([axisNumbers(0, 1e-322, 360, 'en', room), axisNumbers(0, 0, 360, 'en', room)]).toEqual([[], []]);
+  });
+
+  it('never stand under an arrow or the arc of the angle', () => {
+    const numbers = (widget: Parameters<typeof show>[0]) => [...show(widget).html.matchAll(/text-anchor="(middle|end)" class="qm-widget-number">([^<]+)/g)].map((found) => `${found[1]} ${found[2]}`);
+    // w = (-2, -4) passes over the minus sign of -1 beside the y-axis, and not over the one below the x-axis.
+    const span = numbers({ type: 'combination', vectors: [[1, 2], [-2, -4]], weights: [1, 0], range: 4, caption: '' });
+    expect(span).not.toContain('end -1');
+    expect(span).toContain('middle -1');
+    expect(span).toContain('end 1');
+    // The arc from (1, 0) to (0, -1) runs through the number 1 below the x-axis, and the arrow to (0, -4) stands beside those of the y-axis.
+    expect(numbers({ type: 'eigen', matrix: [[0, 1], [-4, 0]], vector: [3, 0], range: 4, caption: '' })).not.toContain('middle 1');
+  });
+
   it('never stand under the name of an arrow', () => {
     for (let i = 0; i < 24; i++) {
       const vector = [3 * Math.cos((i * Math.PI) / 12), 3 * Math.sin((i * Math.PI) / 12)];
@@ -901,6 +923,15 @@ describe('the figures for linear algebra as they are drawn', () => {
       return found.indexOf('stroke-width="4" class="qm-widget-vector"') < found.indexOf('stroke-width="4" class="qm-widget-shape"');
     };
     expect([order(0.5), order(2)]).toEqual([true, false]);
+  });
+
+  it('two arrows with the same tip are both seen: the lower one is wider, with a gap around the upper one', () => {
+    const same = show({ type: 'eigen', matrix: [[1, 0], [0, 1]], vector: [2, 1], caption: '' }).html;
+    const [lower, gap, upper] = [same.indexOf('stroke-width="18"'), same.indexOf('qm-widget-gap'), same.lastIndexOf('<g stroke-width="4"')];
+    expect(lower).toBeGreaterThan(0);
+    expect(gap).toBeGreaterThan(lower);
+    expect(upper).toBeGreaterThan(gap);
+    expect(show({ type: 'eigen', matrix: [[2, 0], [0, 2]], vector: [2, 1], caption: '' }).html).not.toContain('qm-widget-gap');
   });
 
   it('a combination: s is av + bw, over the grid of v and w', () => {

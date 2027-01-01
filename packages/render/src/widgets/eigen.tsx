@@ -5,7 +5,7 @@ import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../m
 import type { EigenWidget } from './registry.js';
 import type { Matrix, Pair } from './compute.js';
 import { describeEigen, describeEigenLines, roomFor } from './describe.js';
-import { arc, eigen, eigenState, isZero, missedAfter, onlyNears, through, toLine, turned, turnStep } from './linear.js';
+import { arc, eigen, eigenState, isZero, missedAfter, onlyNears, through, toLine, turned, turnStep, type Segment } from './linear.js';
 import { Caption } from './caption.js';
 import { Lines, MatrixNumbers, MatrixSliders, Plane, Sides, type ArrowShape } from './plane.js';
 import { LINE, Verdict } from './plot.js';
@@ -70,6 +70,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
             extent={range}
             locale={locale}
             label={said}
+            marks={angle.slice(1).map((end, i): Segment => [angle[i] ?? end, end])}
             arrows={isShorter ? arrows.reverse() : arrows}
             handles={widget.fixedVectors ? [] : [{ name: 'v', at: v, onMove: (to, reach) => (stop(), setMissed([]), setV(toLine(to, found.lines, reach, range))) }]}
           >

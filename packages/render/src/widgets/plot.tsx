@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SVGAttributes } from 'react';
 import { formatList, formatNumber, sayNumber, type RenderLocale } from '../messages.js';
 import { axisAt, axisNumbers, isInside, PLOT, sliderStops, tellsEnds, type Plotted } from './compute.js';
-import { longest } from './describe.js';
+import { longest, WIDE } from './describe.js';
 
 // Shapes carry their own fill and stroke, for the lines that widgets.css gives no colour; CSS overrides these attributes.
 export const LINE = { fill: 'none', stroke: 'currentColor', vectorEffect: 'non-scaling-stroke' } as const;
@@ -80,14 +80,16 @@ export function Verdict({ seen, said, room, isFound }: { seen: string; said: str
   );
 }
 
-/** The part of the plane that the picture shows; only for a screen reader when the numbers on the axes say the same. */
-export function Range({ name = 'x', x, y, isOnAxes, locale }: { name?: string; x: readonly number[]; y: readonly number[]; isOnAxes: boolean; locale: RenderLocale }) {
-  const text = (format: typeof formatNumber) => `${name} ∈ [${formatList(x, locale, format)}], y ∈ [${formatList(y, locale, format)}]`;
-  return isOnAxes ? (
+/** The part of the plane that the picture shows; only for a screen reader when the numbers on the axes say the same. With `isMoving` it stays in sight, with room for longer numbers. */
+export function Range({ name = 'x', x, y, isOnAxes, isMoving, locale }: { name?: string; x: readonly number[]; y: readonly number[]; isOnAxes: boolean; isMoving: boolean; locale: RenderLocale }) {
+  const text = (format: typeof formatNumber, ends = y) => `${name} ∈ [${formatList(x, locale, format)}], y ∈ [${formatList(ends, locale, format)}]`;
+  return isOnAxes && !isMoving ? (
     <p className="qm-widget-said">{text(sayNumber)}</p>
   ) : (
-    <p className="qm-widget-range">
-      <Said seen={text(formatNumber)} said={text(sayNumber)} />
+    <p className="qm-widget-range" data-room={isMoving ? text(formatNumber, [WIDE, WIDE]) : undefined}>
+      <span>
+        <Said seen={text(formatNumber)} said={text(sayNumber)} />
+      </span>
     </p>
   );
 }
@@ -101,13 +103,14 @@ const AROUND = { top: 20, bottom: 46 } as const;
  */
 export function Plot({ plot, name = 'x', xMin, xMax, isMoving = false, label, locale, lines, children }: { plot: Plotted; name?: string; xMin: number; xMax: number; isMoving?: boolean; label: string; locale: RenderLocale; lines?: ReactNode; children?: ReactNode }) {
   const clip = useId();
-  const xAxis = axisAt(plot.yMin, plot.yMax, PLOT.height, true);
+  const { yMin, yMax } = plot;
+  const xAxis = axisAt(yMin, yMax, PLOT.height, true);
   const yAxis = axisAt(xMin, xMax, PLOT.width, false);
-  const xs = axisNumbers(xMin, xMax, PLOT.width, locale, (characters) => 17 * characters + 18);
-  const ys = axisNumbers(plot.yMin, plot.yMax, PLOT.height, locale, () => 44);
+  const xs = useMemo(() => axisNumbers(xMin, xMax, PLOT.width, locale, (characters) => 17 * characters + 18), [xMin, xMax, locale]);
+  const ys = useMemo(() => axisNumbers(yMin, yMax, PLOT.height, locale, () => 44), [yMin, yMax, locale]);
   const left = 18 * Math.max(isMoving ? 5 : 3, ...ys.map(({ text }) => text.length)) + 14;
   const right = Math.max(24, 9 * (xs.at(-1)?.text.length ?? 0));
-  const isOnAxes = !isMoving && tellsEnds(xs, [xMin, xMax], locale) && tellsEnds(ys, [plot.yMin, plot.yMax], locale);
+  const isOnAxes = tellsEnds(xs, [xMin, xMax], locale) && tellsEnds(ys, [yMin, yMax], locale);
   return (
     <>
       <svg viewBox={`${-left} ${-AROUND.top} ${left + PLOT.width + right} ${AROUND.top + PLOT.height + AROUND.bottom}`} role="img" aria-label={label} className="qm-widget-plot">
@@ -138,7 +141,7 @@ export function Plot({ plot, name = 'x', xMin, xMax, isMoving = false, label, lo
         </g>
         {children}
       </svg>
-      <Range name={name} x={[xMin, xMax]} y={[plot.yMin, plot.yMax]} isOnAxes={isOnAxes} locale={locale} />
+      <Range name={name} x={[xMin, xMax]} y={[yMin, yMax]} isOnAxes={isOnAxes} isMoving={isMoving} locale={locale} />
     </>
   );
 }

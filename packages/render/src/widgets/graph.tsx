@@ -54,7 +54,7 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
           const value = params[s.name] ?? s.min;
           // Alone, a graph shows every digit; only a number such as 1e-7 needs words then.
           const textOf = (n: number) => (isPlain ? String(n) : formatNumber(n, locale, 0));
-        const plain = isPlain ? String(value) : undefined;
+          const plain = isPlain ? String(value) : undefined;
           const step = s.step ?? (s.max - s.min) / 100;
           return (
             <StepSlider

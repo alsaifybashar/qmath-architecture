@@ -26,8 +26,8 @@ export default function Cosine({ widget, locale }: { widget: CosineWidget; local
       <Samples values={values} curve={at} from={() => 0} yMin={-1.05 * LIMIT} yMax={1.05 * LIMIT} label={text(sayNumber)} locale={locale} />
       <Legend names={[m.cosineCurve]} dots={m.component} />
       <Slider name={`F${digits(term)}`} locale={locale} min={-LIMIT} max={LIMIT} value={weight} onChange={setWeight} />
+      <Values seen={text(formatNumber)} said={text(sayNumber)} room={text(formatNumber, values.map(() => WIDE / 1000))} />
       <p dangerouslySetInnerHTML={{ __html: renderInline(`$x_k = F_{${term}} \\cos\\frac{(2k+1) \\cdot ${term}\\pi}{${2 * size}}$`) }} />
-      <Values seen={text(formatNumber)} said={text(sayNumber)} room={text(formatNumber, [...values, 0].map(() => 11 * WIDE))} />
       <Caption text={widget.caption} />
     </figure>
   );

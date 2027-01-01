@@ -41,7 +41,7 @@ export default function Combination({ widget, locale }: { widget: CombinationWid
             handles={widget.fixedVectors ? [] : [{ name: 'v', at: v, onMove: (to) => setVectors([to, w]) }, { name: 'w', at: w, onMove: (to) => setVectors([v, to]) }]}
           >
             {(svg) => (
-              <g className="qm-widget-shape" strokeOpacity={0.75}>
+              <g className="qm-widget-moved">
                 <Lines segments={lattice(v, w, widget.range)} svg={svg} />
               </g>
             )}

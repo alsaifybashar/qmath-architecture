@@ -30,7 +30,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
   const far = entryLimit(known) - 0.1;
   // A matrix that mirrors, and vectors that leave the picture.
   const furthest = plane && !plane.fixedVectors ? vectors.map((): Pair => [plane.range - 0.1, 0.2]) : vectors;
-  const room = longest([...(isFixed ? known : [[[-far, -far], [-far, far]] as const]), matrix].map((one) => textOf(one, furthest, formatNumber)));
+  const room = longest([...(isFixed ? known : [[[-far, -far], [-far, far - 0.3]] as const]), matrix].map((one) => textOf(one, furthest, formatNumber)));
   const said = text(sayNumber);
   const rows = matrix.map((row) => formatPoint(row, locale, sayNumber)) as [string, string];
   const mark = (i: number) => (i < 2 ? undefined : 'qm-widget-mark');
@@ -64,7 +64,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
               return (
                 <>
                   {plane ? (
-                    <g className="qm-widget-shape" strokeOpacity={0.75}>
+                    <g className="qm-widget-moved">
                       <Lines segments={lattice(e1, e2, plane.range)} svg={svg} />
                     </g>
                   ) : null}
