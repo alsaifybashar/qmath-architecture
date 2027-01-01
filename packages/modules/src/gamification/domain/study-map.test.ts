@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { campusOf } from './campus.js';
-import { blur } from './presence.js';
+import { blur, parseSharing } from './presence.js';
 
 describe('blur', () => {
   it.each([[0, 0], [9, 0], [10, 10], [14, 10], [15, 15], [64, 60]])('%i is told as %i', (count, told) => expect(blur(count)).toBe(told));
@@ -19,4 +19,8 @@ describe('campusOf', () => {
     ['', undefined],
     [undefined, undefined],
   ])('%s is %s', (ip, campus) => expect(campusOf(ip)).toBe(campus));
+});
+
+it.each(['', '\u0000', ' 1', 'x'.repeat(33)])('refuses a policy version the database cannot keep as proof: %j', (policyVersion) => {
+  expect(() => parseSharing({ share: true, policyVersion })).toThrow(expect.objectContaining({ code: 'VALIDATION_FAILED' }));
 });

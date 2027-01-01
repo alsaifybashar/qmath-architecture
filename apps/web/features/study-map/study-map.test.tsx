@@ -37,7 +37,7 @@ beforeEach(() => {
     sent.push({ path: url, body });
     if (url.endsWith('/sharing')) {
       if (!savesChoice) return Response.json({}, { status: 503 });
-      answer = { ...(answer as Presence), sharing: body.share === true };
+      if (answer) answer = { ...answer, sharing: body.share === true };
       return Response.json({ share: body.share });
     }
     return answer ? Response.json(answer) : Response.json({}, { status: 503 });
@@ -119,6 +119,21 @@ it('says so when the others cannot be counted, and offers no choice', async () =
   expect(text()).toContain('We cannot count the others right now.');
   expect(document.querySelector('.qm-study-scene')).not.toBeNull();
   expect(document.querySelector('input')).toBeNull();
+});
+
+it('keeps the switch when a later report fails, so that the choice can be taken back', async () => {
+  answer = { others: 10, campuses: [], sharing: true, campus: 'liu' };
+  await open();
+  answer = undefined;
+  await act(async () => vi.advanceTimersByTime(REPORT_MS));
+  await settle();
+  expect(text()).toContain('We cannot count the others right now.');
+  const box = document.querySelector('input') as HTMLInputElement;
+  expect(box.checked).toBe(true);
+  await act(async () => box.click());
+  await settle();
+  expect(sent).toContainEqual({ path: '/api/gamification/v1/presence/sharing', body: { share: false, policyVersion: POLICY_VERSION } });
+  expect(box.checked).toBe(false);
 });
 
 it('reports every five minutes, not while the tab is hidden', async () => {

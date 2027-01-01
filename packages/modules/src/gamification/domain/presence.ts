@@ -14,7 +14,7 @@ const STEP = 5;
 export const blur = (count: number): number => (count < SMALLEST ? 0 : count - (count % STEP));
 
 const reportSchema = z.strictObject({ courseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/) });
-const sharingSchema = z.strictObject({ share: z.boolean(), policyVersion: z.string().min(1).max(32) });
+const sharingSchema = z.strictObject({ share: z.boolean(), policyVersion: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,31}$/) });
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);

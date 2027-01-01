@@ -264,7 +264,7 @@ components:
       additionalProperties: false
       properties:
         share: { type: boolean }
-        policyVersion: { type: string, minLength: 1, maxLength: 32, description: The privacy policy the student saw. }
+        policyVersion: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.+-]{0,31}$', description: The privacy policy the student saw. }
     CampusSharing:
       type: object
       required: [share]

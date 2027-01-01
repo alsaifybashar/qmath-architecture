@@ -18,13 +18,16 @@ const put = <T>(path: string, body: object) => call<T>(`/gamification/v1${path}`
  * says nothing. A failure is never retried before the next turn.
  */
 export function usePresence(courseId: string | undefined) {
-  const [presence, setPresence] = useState<Presence | 'failed'>();
+  const [presence, setPresence] = useState<Presence>();
+  const [failed, setFailed] = useState(false);
   const newest = useRef(0);
   const report = useCallback(async () => {
     if (courseId === undefined) return;
     const turn = ++newest.current;
     const r = await put<Presence>('/presence', { courseId });
-    if (turn === newest.current) setPresence(r.ok ? r.body : 'failed');
+    if (turn !== newest.current) return;
+    setFailed(!r.ok);
+    if (r.ok) setPresence(r.body);
   }, [courseId]);
   useEffect(() => {
     let last = -Infinity;
@@ -46,12 +49,16 @@ export function usePresence(courseId: string | undefined) {
   const share = useCallback(
     async (on: boolean) => {
       const saved = (await put('/presence/sharing', { share: on, policyVersion: POLICY_VERSION })).ok;
-      if (saved) await report();
+      if (saved) {
+        setPresence((p) => p && { ...p, sharing: on });
+        await report();
+      }
       return saved;
     },
     [report],
   );
-  return { presence, share };
+  /** `presence` is the last answer, also after a failure: the student can always take the choice back. */
+  return { presence, failed, share };
 }
 
 /** For pages of a course without the map. Shows nothing. */

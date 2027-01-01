@@ -24,8 +24,8 @@ export function StudyMap({ locale, courseId }: { locale: Locale; courseId: strin
 function Card({ locale, courseId }: { locale: Locale; courseId: string }) {
   const m = studyMapMessages(locale);
   const id = useId();
-  const { presence, share } = usePresence(courseId);
-  const known = typeof presence === 'object' ? presence : undefined;
+  const { presence, failed, share } = usePresence(courseId);
+  const known = failed ? undefined : presence;
   const atLiu = known?.campuses.find((c) => c.campus === 'liu')?.students ?? 0;
   return (
     <section className="qm-card qm-study" aria-labelledby={id}>
@@ -49,12 +49,12 @@ function Card({ locale, courseId }: { locale: Locale; courseId: string }) {
               ) : null}
             </>
           ) : (
-            <p role="status">{presence === 'failed' ? m.failed : m.loading}</p>
+            <p role="status">{failed ? m.failed : m.loading}</p>
           )}
           <p className="qm-study-hint">{atLiu > 0 ? m.dots : m.noDots}</p>
         </div>
       </div>
-      {known ? <Share sharing={known.sharing} elsewhere={known.campus === undefined} share={share} m={m} /> : null}
+      {presence ? <Share sharing={presence.sharing} elsewhere={known !== undefined && known.campus === undefined} share={share} m={m} /> : null}
     </section>
   );
 }
