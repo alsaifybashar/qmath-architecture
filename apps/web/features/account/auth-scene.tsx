@@ -33,7 +33,7 @@ function Label({ x, y, children }: { x: number; y: number; children: string }) {
 export function AuthScene() {
   return (
     <>
-      <svg className="qm-auth-wide" viewBox="0 130 680 770" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+      <svg className="qm-auth-wide" viewBox="0 130 680 770" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">
         <g id="qm-night-scene">
           <path className="qm-night-grid" d={grid} />
           {STARS.map(([x, y], i) => (

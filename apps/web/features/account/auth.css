@@ -147,7 +147,6 @@ body:has(.qm-auth) .qm-brand:focus-visible {
 }
 
 .qm-auth-box [role='alert'] {
-  scroll-margin-block: var(--qm-space-4);
   color: var(--qm-bad);
   font-weight: 700;
 }
@@ -241,7 +240,7 @@ body:has(.qm-auth) .qm-brand:focus-visible {
 }
 
 /* Side by side there is no room for the verb. It is still read out. */
-@media not all and (min-width: 52rem) and (min-height: 30rem) and (min-aspect-ratio: 1/1) {
+@media not all and (min-width: 52rem) and (min-height: 35rem) and (min-aspect-ratio: 1/1) {
   .qm-provider-verb {
     position: absolute;
     width: 1px;
@@ -275,7 +274,7 @@ body:has(.qm-auth) .qm-brand:focus-visible {
 }
 
 /* Not in a tall or a low window: there Pip and the labels would be cut, or lie under the logo. */
-@media (min-width: 52rem) and (min-height: 30rem) and (min-aspect-ratio: 1/1) {
+@media (min-width: 52rem) and (min-height: 35rem) and (min-aspect-ratio: 1/1) {
   body:has(.qm-auth) .qm-site-header {
     padding: 1.25rem 2.5rem;
   }
@@ -323,6 +322,13 @@ body:has(.qm-auth) .qm-brand:focus-visible {
 
   .qm-providers {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The sentence would lie on the curve. */
+@media (max-height: 40rem) {
+  .qm-auth-art > p {
+    display: none;
   }
 }
 

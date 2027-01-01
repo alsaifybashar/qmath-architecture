@@ -29,6 +29,11 @@
   margin-block: var(--qm-space-2) 0;
 }
 
+/* Its message scrolls into view (forms.tsx), clear of the tabs on a phone. */
+.qm-form > [role] {
+  scroll-margin-bottom: 5rem;
+}
+
 /* Submit buttons that are not the main action of the page. */
 .qm-quiet button[type='submit'] {
   border-color: var(--qm-border);
