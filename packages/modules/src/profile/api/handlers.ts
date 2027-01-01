@@ -190,11 +190,12 @@ export function createProfileApi(deps: ProfileApiDeps) {
     async deleteMe(request: Request, ctx: Ctx): Promise<HttpResult> {
       const c = await caller(request);
       requireRecentAuth(c.claims, { nowMs: now().getTime() });
-      await requireSecondStep(c);
       const raw = await readBody(request);
       parse(erasureRequestSchema, raw);
       const { qmathUserId: uid, tenant } = c.student;
       return idempotent(c, ctx, raw, async () => {
+        // Inside: a deletion ends the sessions, and a repeated request must still get its stored answer.
+        await requireSecondStep(c);
         const body = await asStudent(c, async (tx) => {
           await ensureUser(tx, c);
           return repo.requestErasure(tx, uid, tenant, ctx.correlationId, now());
