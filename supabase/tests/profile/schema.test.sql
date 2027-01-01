@@ -1,5 +1,5 @@
 begin;
-select plan(33);
+select plan(36);
 
 grant usage on schema extensions to qm_profile, qm_content;
 
@@ -34,6 +34,10 @@ select lives_ok($$insert into profile.dsr (request_id, user_id, kind, status, re
                 'it can write its own row');
 with changed as (update profile.users set theme = 'dark' where user_id = '01JTESTSTVDENTB00000000000' returning 1)
 select is((select count(*)::int from changed), 0, 'updating another student changes nothing');
+select lives_ok($$update profile.users set first_name = 'Ada', last_name = 'Lovelace', date_of_birth = '2004-02-29', university = 'KTH', study_year = 6, program = 'Physics'$$,
+                'it can store its student details');
+select throws_ok($$update profile.users set study_year = 7$$, '23514', null, 'a year of study is 1 to 6');
+select throws_ok($$update profile.users set date_of_birth = '1899-12-31'$$, '23514', null, 'a date of birth is from 1900 on');
 select throws_ok($$update profile.consent_log set analytics = true$$, '42501', null, 'the consent ledger is append-only');
 select throws_ok($$delete from profile.consent_log$$, '42501', null, 'and its rows cannot be deleted');
 select is((select count(*)::int from profile.erased), 0, 'a student request never sees the erasure copy');

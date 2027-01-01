@@ -36,6 +36,7 @@ test('password reset: the emailed link sets a new password, and only the new one
     await consentEssentialOnly(page);
     const change = form(page, 'Change password');
     await change.getByLabel('New password').fill(newPassword);
+    await change.getByLabel('Repeat password').fill(newPassword);
     await change.getByRole('button', { name: 'Show password' }).click();
     await see(change.getByLabel('New password')).toHaveAttribute('type', 'text');
     await change.getByRole('button', { name: 'Change password' }).click();

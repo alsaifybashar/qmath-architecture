@@ -44,10 +44,12 @@ describe('social sign-in on the sign-in page', () => {
 });
 
 describe('signup page', () => {
-  it('collects a display name and shows configured providers', async () => {
+  it('asks for the student details and the password twice, and shows configured providers', async () => {
     vi.stubEnv('AUTH_PROVIDERS', 'google');
     const normal = renderToStaticMarkup(await SignUpPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({}) }));
-    expect(normal).toContain('id="displayName"');
+    for (const name of ['firstName', 'lastName', 'dateOfBirth', 'email', 'password', 'repeat', 'university', 'studyYear', 'program']) {
+      expect(normal.match(new RegExp(`<(input|select)[^>]* name="${name}"[^>]*>`))?.[0], name).toContain('required');
+    }
     expect(words(normal)).toContain('Continue with Google');
     expect(normal).toContain('/en/terms');
   });

@@ -474,6 +474,7 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 | Data | Retention |
 |---|---|
 | Account and profile | Account lifetime. Inactive for 24 months → warning → 30 days later, if still inactive, the erasure flow with its 7-day grace (`profile-inactivity`, [contracts/events.md §6.1](contracts/events.md)). Any sign-in or activity after the warning cancels it. Suspended accounts are never erased by this job, and an account on a paid plan is neither warned nor erased (the guard trusts `profile.users.tier`, projected from `subscription.changed`: an accepted limit) |
+| Account that was never confirmed | 30 days after the last confirmation link |
 | Learning profile, lesson progress, notes and bookmarks in lessons (also when the lesson is unpublished), marks and reading positions in books, exam attempts and feedback, planner, islands, focus sessions, daily goal; the old city until its tables are dropped | Account lifetime (completed planner items 12 months) |
 | Reminder pause / cancellation of an erasure request (IDs and times only) | Until the erasure or its cancellation / 35 days |
 | Tutor Q&A text (scrubbed) | 180 days |
