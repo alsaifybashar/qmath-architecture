@@ -2589,7 +2589,7 @@ tasks:
       - apps/web/features/island/layout.ts
       - apps/web/features/island/layout.test.ts
       - apps/web/features/island/hero/**
-    inputs: [docs/architecture/adr/ADR-0068-dashboard-for-several-courses.md, docs/plans/dashboard-island/README.md, apps/web/design/README.md, apps/web/features/island/scene.ts, apps/web/features/island/stage.tsx, apps/web/features/island/layout.ts, apps/web/features/island/focus/picture.ts]
+    inputs: [docs/architecture/adr/ADR-0068-dashboard-for-several-courses.md, docs/plans/dashboard-island/README.md, apps/web/design/README.md, apps/web/features/island/scene.ts, apps/web/features/island/hero/hero.tsx, apps/web/features/island/layout.ts, apps/web/features/island/focus/picture.ts]
     srs: [FR-GAM-01]
     adrs: [ADR-0068, ADR-0059, ADR-0060]
     description: >

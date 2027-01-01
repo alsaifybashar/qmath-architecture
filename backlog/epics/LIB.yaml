@@ -175,6 +175,7 @@ tasks:
       - apps/web/components/shell/**
       - apps/web/features/legal/**
       - tests/e2e/journeys/accessibility.spec.ts
+      - tests/e2e/journeys/shell.spec.ts
     inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/operations/retention.md, apps/web/components/shell/sections.ts]
     srs: [PRV-01, FR-LRN-01]
     adrs: [ADR-0067, ADR-0060]
