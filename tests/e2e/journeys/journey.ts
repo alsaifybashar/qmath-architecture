@@ -32,13 +32,13 @@ export const MIXED_EXAM_TITLE = 'All question types (e2e)';
 /** For UI assertions: generous, because CI runners are slow. */
 export const see = expect.configure({ timeout: 60_000 });
 
-/** The island page keeps the reviews, the exam results and the habits behind one closed line (ADR-0063); this opens it. */
+/** The dashboard's insights keep the reviews, the exam results and the habits behind one closed line (ADR-0063, ADR-0068); this opens it. */
 export const openMore = (page: Page) => page.getByText('Show more about my studies').click();
 
 /** The list of this week's landmarks. Without WebGL the page has opened it already. */
 export const openLandmarks = (page: Page) =>
   expect(async () => {
-    const list = page.locator('details.qm-ins-marks');
+    const list = page.locator('details.qm-isle-marks');
     if ((await list.getAttribute('open', { timeout: 15_000 })) === null) await list.locator('summary').click();
     await expect(list).toHaveAttribute('open', { timeout: 1_000 });
   }).toPass({ timeout: 30_000 });

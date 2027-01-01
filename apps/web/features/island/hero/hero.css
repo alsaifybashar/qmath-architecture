@@ -121,13 +121,16 @@
   image-rendering: pixelated;
 }
 
-/* About as large as the scene that takes its place. */
+/*
+ * The island as large as in the scene that takes its place: the scene fits WIDE 13.36 by HIGH 9.2 units (scene.ts), and the
+ * picture is 168 by 128 pixels of 1/15 unit with the ground 4 pixels under its middle (focus/picture.ts).
+ */
 .qm-hero .qm-hero-picture {
   position: absolute;
-  top: -7%;
-  left: 1.5%;
-  width: 97%;
-  height: 108%;
+  top: 0.6%;
+  left: 8%;
+  width: 84%;
+  height: 93%;
   object-fit: contain;
   pointer-events: none;
 }
@@ -150,6 +153,8 @@
 /* One piece of glass for all buttons: each blur costs time in every frame. */
 .qm-hero-tools {
   position: absolute;
+  /* Above the panels of the page, which come after it. */
+  z-index: 1;
   top: var(--qm-space-4);
   right: var(--qm-space-4);
   display: flex;
@@ -270,6 +275,46 @@
   width: 100%;
   height: 0.625rem;
   margin-top: var(--qm-space-2);
+}
+
+.qm-level-steps {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: var(--qm-space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.qm-level-steps > span {
+  font-size: var(--qm-text-sm);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Without the edge of a chunky button: they are small steps. */
+.qm-level-steps button {
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--qm-text);
+  font-size: var(--qm-text-lg);
+}
+
+.qm-level-steps button:hover {
+  background: var(--qm-bg);
+}
+
+.qm-level-steps button:active {
+  transform: none;
+}
+
+.qm-level-steps button[aria-disabled='true'] span {
+  opacity: 0.4;
 }
 
 /* The light edge and the soft shadow of the mockup. With more contrast the glass keeps its own edge. */

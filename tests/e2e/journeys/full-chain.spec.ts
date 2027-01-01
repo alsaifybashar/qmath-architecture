@@ -234,19 +234,16 @@ test.describe('full chain: import → review → publish → lesson → exam →
     }
   });
 
-  test('student: with lesson 1.1 done, the island page and the dashboard give lesson 1.2 as the next step', async () => {
+  test('student: with lesson 1.1 done, the dashboard gives lesson 1.2 as the next step', async () => {
     await student.getByRole('button', { name: 'Mark as done' }).click();
     await see(student.getByText('Saved. 1 of 2 lessons done.')).toBeVisible();
     const { title } = lesson('lesson-2.txt', 'en');
-    const next = student.getByRole('region', { name: 'Study next' });
+    const current = student.locator('[aria-current=step]');
     await expect(async () => {
       await pump(stack);
-      await student.goto('/en/island');
-      await expect(next).toContainText(`Next lesson: ${title}`);
+      await student.goto('/en/dashboard');
+      await expect(current).toContainText(title);
     }).toPass(SETTLE);
-    await student.goto('/en/dashboard');
-    const current = student.locator('[aria-current=step]');
-    await see(current).toContainText(title);
     await current.click();
     await see(student.getByRole('heading', { level: 1, name: title })).toBeVisible();
   });
@@ -285,7 +282,7 @@ test.describe('full chain: import → review → publish → lesson → exam →
     await see(student).toHaveURL(resultUrl);
   });
 
-  test('student: the dashboard shows the study day, the island page the strengths and the exam, and the progress page the XP', async () => {
+  test('student: the dashboard shows the study day and the exam, the island page the strengths, and the progress page the XP', async () => {
     await expect(async () => {
       await pump(stack);
       await student.goto('/en/dashboard');
@@ -293,22 +290,22 @@ test.describe('full chain: import → review → publish → lesson → exam →
       // gamification/engine/rules.ts: a lesson 10, an exercise 3, a passed exam 30, 20 for each of two first-time achievements, a strong topic 15.
       const { items } = (await (await student.request.get('/api/adaptive/v1/mastery')).json()) as { items: { mastery: number }[] };
       const strong = items.filter((t) => t.mastery >= 0.7).length;
-      await student.goto('/en/island');
-      await openLandmarks(student);
-      const landmarks = student.getByRole('region', { name: 'The island of this week' }).getByRole('listitem');
-      await expect(landmarks.filter({ hasText: EXERCISES[0]?.topic ?? '' }).first()).toBeVisible();
-      await expect(landmarks.filter({ hasText: 'Strong' })).toHaveCount(strong);
       await openMore(student);
       await expect(student.getByRole('region', { name: 'Exam results' })).toContainText('% in your latest exam, passed');
+      await student.goto('/en/island');
+      await openLandmarks(student);
+      const landmarks = student.locator('details.qm-isle-marks').getByRole('listitem');
+      await expect(landmarks.filter({ hasText: EXERCISES[0]?.topic ?? '' }).first()).toBeVisible();
+      await expect(landmarks.filter({ hasText: 'Strong' })).toHaveCount(strong);
       await student.goto('/en/island/progress');
       await expect(student.getByRole('region', { name: 'The last year' })).toContainText(`XP${10 + 3 * EXERCISES.length + 30 + 2 * 20 + 15 * strong}Focus time`);
     }).toPass(SETTLE);
   });
 
-  test('student: after the nightly job, the island page shows the study habits and mastery over time', async () => {
+  test('student: after the nightly job, the dashboard shows the study habits and mastery over time', async () => {
     // Only this job writes the series (README §5.6).
     expect((await postInternal(stack, 'jobs', 'adaptive-reconcile')).status).toBe(200);
-    await student.goto('/en/island');
+    await student.goto('/en/dashboard');
     await openMore(student);
     await see(student.getByRole('region', { name: 'What you unlock' })).toBeVisible();
     await see(student.getByRole('region', { name: 'Exam results' })).toBeVisible();
@@ -316,7 +313,7 @@ test.describe('full chain: import → review → publish → lesson → exam →
     // The page shows them from 10 first tries, or when the insights cannot be read, and this student has answered fewer.
     await student.route('**/api/adaptive/v1/insights', (route) => route.fulfill({ status: 503, json: { status: 503, code: 'MAINTENANCE' } }));
     try {
-      await student.goto('/en/island');
+      await student.goto('/en/dashboard');
       await openMore(student);
       await see(student.getByRole('region', { name: 'Study habits' })).toContainText('Streak, longest 1');
       const weeks = student.getByRole('region', { name: 'Focus time and mastery' });

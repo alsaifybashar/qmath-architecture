@@ -1,6 +1,5 @@
-/* The island page (ADR-0063): one screen with the island, the next step, today, the timer and one finding, and the rest on request. */
+/* The learning insights (ADR-0063): numbers, one finding, the next step and the rest on request. */
 .qm-ins-page,
-.qm-ins-hero,
 .qm-ins-two {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -19,26 +18,8 @@
   margin-bottom: var(--qm-space-3);
 }
 
-/* Close to the title of the page, which it belongs to. */
-.qm-ins-page > .qm-island-week {
-  margin-top: calc(-1 * var(--qm-space-4));
-}
-
 .qm-ins-page h2:focus {
   outline: none;
-}
-
-.qm-ins-island {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--qm-space-3);
-  align-content: start;
-}
-
-/* It fills its column, and never takes the whole screen. */
-.qm-ins-page :is(.qm-island-stage, .qm-island-hold) {
-  width: 100%;
-  max-height: 23rem;
 }
 
 .qm-ins-hint,
@@ -47,8 +28,7 @@
   color: var(--qm-muted);
 }
 
-.qm-ins-from,
-.qm-ins-marks .qm-ins-hint {
+.qm-ins-from {
   font-size: var(--qm-text-sm);
 }
 
@@ -129,15 +109,6 @@
   font-size: 2.75rem;
 }
 
-.qm-focus-goal {
-  --qm-meter: var(--qm-accent);
-  align-content: start;
-}
-
-.qm-focus-goal h3 {
-  font-size: var(--qm-text-md);
-}
-
 .qm-main .qm-ins-figure {
   display: flex;
   flex-wrap: wrap;
@@ -212,7 +183,6 @@
   margin: 0;
 }
 
-.qm-ins-marks > summary,
 .qm-ins-more > summary {
   display: flex;
   gap: var(--qm-space-2);
@@ -223,11 +193,7 @@
   cursor: pointer;
 }
 
-.qm-ins-marks > summary {
-  justify-self: start;
-}
-
-:is(.qm-ins-marks, .qm-ins-more) > summary::before {
+.qm-ins-more > summary::before {
   content: '';
   width: 0.5rem;
   height: 0.5rem;
@@ -237,7 +203,7 @@
   transform: rotate(-45deg);
 }
 
-:is(.qm-ins-marks, .qm-ins-more)[open] > summary::before {
+.qm-ins-more[open] > summary::before {
   transform: rotate(45deg);
 }
 
@@ -555,18 +521,6 @@ button.qm-ins-all {
 }
 
 @media (min-width: 40rem) {
-  /* On the row of the title of the page, which is outside this part. */
-  .qm-ins-page {
-    position: relative;
-  }
-
-  .qm-ins-page > .qm-island-week {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + var(--qm-space-6) + var(--qm-space-2));
-    margin: 0;
-  }
-
   .qm-ins-finding {
     min-height: 14rem;
   }
@@ -602,70 +556,6 @@ button.qm-ins-all {
 }
 
 @media (min-width: 60rem) {
-  .qm-ins-hero {
-    grid-template: auto auto / min(40%, 33rem) minmax(0, 5fr) minmax(0, 6fr);
-  }
-
-  /* The scene takes the height that the cards beside it leave, and more on a high screen. */
-  .qm-ins-island {
-    grid-row: 1 / span 2;
-    grid-template-rows: 1fr;
-    align-content: stretch;
-  }
-
-  .qm-ins-page .qm-island-scene {
-    grid-template-rows: 1fr;
-  }
-
-  .qm-ins-page .qm-island-stage {
-    aspect-ratio: auto;
-    min-height: clamp(16rem, 100svh - 36rem, 22rem);
-  }
-
-  .qm-ins-page .qm-focus {
-    gap: var(--qm-space-3);
-    align-content: start;
-  }
-
-  /* The topic and the button share a row where they fit. */
-  .qm-ins-page .qm-focus-part:not(.qm-focus-running) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--qm-space-3);
-    align-items: end;
-  }
-
-  .qm-ins-page .qm-focus-running {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--qm-space-3);
-    align-items: center;
-    text-align: left;
-  }
-
-  .qm-ins-page .qm-focus-running progress {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-
-  .qm-ins-page .qm-focus-part label {
-    flex: 1 1 8rem;
-    width: auto;
-  }
-
-  .qm-ins-page .qm-focus-start {
-    flex: 1 1 auto;
-    width: auto;
-  }
-
-  .qm-ins-next {
-    grid-column: 2 / -1;
-  }
-
-  .qm-ins-finding {
-    grid-column: 1 / -1;
-    min-height: 9rem;
-  }
-
   /* One line: what it is, the number, and what to do. */
   .qm-ins-finding[data-tone] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;

@@ -279,12 +279,10 @@ describe('createScene', () => {
     fire('pointerup', { pointerId: 2, clientX: 400, clientY: 100 });
     expect(onPick).not.toHaveBeenCalled();
 
-    expect(fire('wheel', { deltaY: 1 })).toBe(false);
+    // The page scrolls, also after a click in the scene.
     view.focus();
-    expect(changes(() => expect(fire('wheel', { deltaY: 1 })).toBe(true))).toBe(true);
-    for (let i = 0; i < 40; i++) fire('wheel', { deltaY: 1 });
-    // At the end of the range the page scrolls again.
-    expect(fire('wheel', { deltaY: 1 })).toBe(false);
+    expect(changes(() => expect(fire('wheel', { deltaY: 1 })).toBe(false))).toBe(false);
+    for (const key of ['ctrlKey', 'metaKey']) expect(changes(() => expect(fire('wheel', { deltaY: 1, [key]: true })).toBe(true)), key).toBe(true);
     scene.dispose();
   });
 
@@ -358,5 +356,5 @@ it('three is loaded only by the scene, and the scene only on demand by the stage
   const using = (pattern: RegExp) => sources.filter(([, text]) => pattern.test(text)).map(([name]) => name).sort();
   expect(using(/from 'three['/]/)).toEqual(['features/island/archive/map-scene.ts', 'features/island/pixel-art.ts', 'features/island/scene.ts', 'features/island/shapes.ts']);
   expect(using(/^import (?!type).* from '[^']*\/(scene|map-scene|shapes|pixel-art)'/m)).toEqual(['features/island/archive/map-scene.ts', 'features/island/scene.ts', 'features/island/shapes.ts']);
-  expect(using(/import\('[^']*\/(map-)?scene'\)/)).toEqual(['features/island/archive/map-stage.tsx', 'features/island/hero/hero.tsx', 'features/island/stage.tsx']);
+  expect(using(/import\('[^']*\/(map-)?scene'\)/)).toEqual(['features/island/archive/map-stage.tsx', 'features/island/hero/hero.tsx']);
 });
