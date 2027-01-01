@@ -67,6 +67,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const body = init.body === undefined ? undefined : (JSON.parse(String(init.body)) as Record<string, unknown>);
     if (url.endsWith('/profile/v1/me')) return session === '' ? Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 }) : Response.json({ userId: session });
+    // The marks in books have their own tests (library/marks).
+    if (url.startsWith('/content/books/')) return Response.json({ books: [] });
+    if (url.includes('/v1/annotations')) return Response.json({ items: [], nextCursor: null });
     requests.push({ path: url, method: init.method ?? 'GET', body });
     if (new Headers(init.headers).get('x-qmath-page-owner') !== session) return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 });
     const failure = failures.shift();
@@ -359,7 +362,7 @@ describe('the page with all notes', () => {
     session = owner ?? '';
     return open(<NotesView locale="en" owner={owner} />);
   };
-  const titles = () => [...at.querySelectorAll('h2')].map((h) => h.textContent);
+  const titles = () => [...at.querySelectorAll('h3')].map((h) => h.textContent);
 
   it('asks for nothing without a session', async () => {
     await show();
@@ -383,9 +386,9 @@ describe('the page with all notes', () => {
     failures = [page([item(1), item(2), item(3)])];
     await show('A');
     const list = at.querySelector('ul.qm-columns');
-    expect([...(list?.children ?? [])].map((li) => li.querySelector('h2')?.textContent)).toEqual(['Lesson 1', 'Lesson 2', 'Lesson 3']);
-    const parts = 'h2, .qm-note-text, .qm-bookmark, summary, textarea';
-    expect([...(list?.firstElementChild?.querySelectorAll(parts) ?? [])].map((e) => e.className || e.localName)).toEqual(['h2', 'qm-note-text', 'qm-bookmark', 'summary', 'textarea']);
+    expect([...(list?.children ?? [])].map((li) => li.querySelector('h3')?.textContent)).toEqual(['Lesson 1', 'Lesson 2', 'Lesson 3']);
+    const parts = 'h3, .qm-note-text, .qm-bookmark, summary, textarea';
+    expect([...(list?.firstElementChild?.querySelectorAll(parts) ?? [])].map((e) => e.className || e.localName)).toEqual(['h3', 'qm-note-text', 'qm-bookmark', 'summary', 'textarea']);
   });
 
   it('keeps the list when the next page fails, and tries again', async () => {
@@ -404,8 +407,8 @@ describe('the page with all notes', () => {
     server = { ...server, text: '<img src=x> # a\nb' };
     vi.stubGlobal('confirm', () => true);
     await show('A');
-    expect(at.querySelector('h2')?.textContent).toBe(m.noLesson);
-    expect(at.querySelector('h2 a, img')).toBeNull();
+    expect(at.querySelector('h3')?.textContent).toBe(m.noLesson);
+    expect(at.querySelector('h3 a, img')).toBeNull();
     expect(at.querySelector('.qm-note-text')?.textContent).toBe('<img src=x> # a\nb');
     await type('');
     await press(m.save);
