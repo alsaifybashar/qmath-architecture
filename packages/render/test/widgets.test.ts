@@ -17,7 +17,7 @@ import Matrix from '../src/widgets/matrix.js';
 import Projection from '../src/widgets/projection.js';
 import Singular from '../src/widgets/singular.js';
 import Tangent from '../src/widgets/tangent.js';
-import { applyMatrix, arrowPath, axisAt, compileSecant, determinant, markPlaces, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
+import { applyMatrix, arrowShape, axisAt, axisNumbers, compileSecant, determinant, markPlaces, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tellsEnds } from '../src/widgets/compute.js';
 import { describeArea, describeMatrix, describeSecant, describeTangent, describeValues } from '../src/widgets/describe.js';
 import { curveNames, parseWidget, widgetKey } from '../src/widgets/registry.js';
 
@@ -28,10 +28,12 @@ const show = (raw: { type: string } & Record<string, unknown>, locale: RenderLoc
   const parsed = parseWidget(raw);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed));
   const html = renderToStaticMarkup(createElement(COMPONENTS[raw.type] as (typeof COMPONENTS)[string], { widget: parsed.widget, locale }));
-  const heard = html.replace(/<span aria-hidden="true"[^>]*>[^<]*<\/span>/g, '');
+  // A screen reader hears the label of a picture and not the text in it.
+  const text = html.replace(/<svg[^]*?<\/svg>/g, '');
+  const heard = text.replace(/<span aria-hidden="true"[^>]*>[^<]*<\/span>/g, '');
   return {
     html,
-    seen: html.replace(/<span class="qm-widget-said">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, ''),
+    seen: text.replace(/<(span|p) class="qm-widget-said">[^<]*<\/\1>/g, '').replace(/<[^>]*>/g, ''),
     heard: heard.replace(/<[^>]*>/g, ''),
     label: / role="img" aria-label="([^"]*)"/.exec(html)?.[1] ?? '',
     values: [...html.matchAll(/ aria-valuetext="([^"]*)"/g)].map((v) => v[1]),
@@ -633,6 +635,50 @@ describe('midpointSum', () => {
   });
 });
 
+describe('the numbers on an axis', () => {
+  const room = (characters: number) => 11 * characters + 10;
+  const texts = (min: number, max: number, grid = 0, locale: 'en' | 'sv' = 'en') => axisNumbers(min, max, 360, locale, room, grid).map(({ text }) => text);
+
+  it('are round, in the language of the page, and only on lines of the grid', () => {
+    expect(texts(-7, 7, 1)).toEqual(['-6', '-4', '-2', '0', '2', '4', '6']);
+    expect(texts(0, 1)).toEqual(['0', '0.2', '0.4', '0.6', '0.8', '1']);
+    expect(texts(0, 1, 0, 'sv')).toEqual(['0', '0,2', '0,4', '0,6', '0,8', '1']);
+    expect(texts(-12, 12, 5)).toEqual(['-10', '-5', '0', '5', '10']);
+  });
+
+  it('have room and differ, for every range', () => {
+    for (const size of [1e-6, 0.003, 0.7, 1, 3.14, 7, 12, 99, 1000, 123456, 1e9])
+      for (const [min, max] of [[-size, size], [0, size], [size, 1.5 * size], [-size, size / 3]] as const) {
+        const numbers = axisNumbers(min, max, 360, 'en', room);
+        const longest = Math.max(0, ...numbers.map(({ text }) => text.length));
+        expect(new Set(numbers.map(({ text }) => text)).size).toBe(numbers.length);
+        numbers.slice(1).forEach(({ at }, i) => expect(((at - (numbers[i]?.at ?? 0)) / (max - min)) * 360).toBeGreaterThanOrEqual(room(longest) - 0.01));
+        for (const { at } of numbers) expect(at >= min - size / 500 && at <= max + size / 500).toBe(true);
+      }
+  });
+
+  it('say the range only when they stand at both ends', () => {
+    const numbers = axisNumbers(-4, 4, 360, 'en', room, 1);
+    expect([tellsEnds(numbers, [-4, 4], 'en'), tellsEnds(numbers, [-5, 5], 'en'), tellsEnds([], [-4, 4], 'en')]).toEqual([true, false, false]);
+  });
+
+  it('never stand under the name of an arrow', () => {
+    for (let i = 0; i < 24; i++) {
+      const vector = [3 * Math.cos((i * Math.PI) / 12), 3 * Math.sin((i * Math.PI) / 12)];
+      const { html } = show({ type: 'eigen', matrix: [[2, 1], [1, 2]], vector, caption: '' });
+      const chips = [...html.matchAll(/<rect x="(\S+)" y="(\S+)" width="(\S+)" height="28"/g)].map((c) => c.slice(1).map(Number));
+      const numbers = [...html.matchAll(/<text x="(\S+)" y="(\S+)" dy="(1|0.35)em" text-anchor="(middle|end)" class="qm-widget-number">([^<]+)/g)];
+      expect(chips.length).toBeGreaterThan(0);
+      expect(numbers.length).toBeGreaterThan(0);
+      for (const [, x, y, , anchor, text = ''] of numbers)
+        for (const [left = 0, top = 0, width = 0] of chips) {
+          const middle = [Number(x) - (anchor === 'end' ? 6 * text.length : 0), Number(y) + (anchor === 'end' ? 0 : 12)] as const;
+          expect(middle[0] > left && middle[0] < left + width && middle[1] > top && middle[1] < top + 28, `${text} at ${15 * i}°`).toBe(false);
+        }
+    }
+  });
+});
+
 describe('matrix maths', () => {
   it('moves vectors and takes the determinant', () => {
     expect(applyMatrix([[1, 2], [3, 4]], [5, 6])).toEqual([17, 39]);
@@ -645,44 +691,11 @@ describe('matrix maths', () => {
     expect(matrixView([[200, 0]])).toEqual({ extent: 200, grid: 100 });
   });
 
-  it('joins the names of vectors with the same tip and leaves room for each name', () => {
-    const tips = [{ name: 'e₁', at: [90, -90] as const }, { name: 'e₂', at: [90, -90] as const }, { name: 'v₁', at: [180, -90] as const }];
-    const { labels, margin } = tipLabels(tips, 180);
-    expect(labels.map((l) => l.names)).toEqual([['e₁', 'e₂'], ['v₁']]);
-    expect(margin).toBeGreaterThanOrEqual(30);
-    expect(tipLabels(tips.slice(0, 1), 180).margin).toBe(28);
-  });
-
-  it('keeps every label apart and inside the picture', () => {
-    const boxes = ({ labels }: ReturnType<typeof tipLabels>) =>
-      labels.map(({ names, at: [x, y] }) => ({ left: x < 0 ? x - (33 * names.length - 9) : x, right: x < 0 ? x : x + 33 * names.length - 9, top: y - 16, bottom: y + 4 }));
-    const apart = (tips: Parameters<typeof tipLabels>[0]) => {
-      const result = tipLabels(tips, 180);
-      const edge = 180 + result.margin;
-      expect(result.labels.flatMap((l) => l.names).sort()).toEqual(tips.map((t) => t.name).sort());
-      boxes(result).forEach((p, i, all) => {
-        expect(Math.max(-p.left, p.right, -p.top, p.bottom)).toBeLessThanOrEqual(edge);
-        for (const q of all.slice(i + 1)) expect(p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom).toBe(false);
-      });
-      return result;
-    };
-    // The matrix [[1, 1], [0, 0]] with the vector [1, 0.5].
-    const { labels } = apart([{ name: 'e₁', at: [90, 0] }, { name: 'e₂', at: [90, 0] }, { name: 'v₁', at: [135, 0] }]);
-    expect(labels).toEqual([{ names: ['e₁', 'e₂'], at: [98, -6] }, { names: ['v₁'], at: [143, -28] }]);
-
-    // [[-2, -3], [-3, -3]] with [1, 0.5]: e₂ has room beside e₁, so it does not move down to the tip of v₁.
-    const beside = apart([{ name: 'e₁', at: [-60, 90] }, { name: 'e₂', at: [-90, 90] }, { name: 'v₁', at: [-105, 135] }]);
-    expect(beside.labels.map((l) => l.at)).toEqual([[-68, 110], [-98, 110], [-113, 155]]);
-
-    const names = ['e₁', 'e₂', 'v₁', 'v₂', 'v₃', 'v₄'];
-    for (const [x, y] of [[180, 180], [-180, 180], [180, -180], [-180, -180], [0, 0]] as const)
-      for (const [dx, dy] of [[21, 0], [0, 21], [15, 15], [15, -15], [36, 4]] as const)
-        apart(names.map((name, i) => ({ name, at: [x - Math.sign(x || 1) * dx * i, y - Math.sign(y || 1) * dy * i] })));
-  });
-
   it('draws no arrow for a vector sent to zero', () => {
-    expect(arrowPath([0, 0], [0, 0])).toBe('');
-    expect(arrowPath([0, 0], [50, 0])).toContain('L50.0 0.0');
+    expect(arrowShape([0, 0], [0, 0])).toBeUndefined();
+    expect(arrowShape([0, 0], [50, 0])).toEqual({ shaft: 'M0.0 0.0L35.6 0.0', head: 'M50.0 0.0L32.0 8.1L35.6 0.0L32.0 -8.1Z' });
+    // The head of a short arrow never reaches back past where it starts.
+    expect(arrowShape([0, 0], [0, 9])?.head).toMatch(/^M0\.0 9\.0L\S+ 0\.0L/);
   });
 });
 
@@ -792,8 +805,9 @@ describe('numbers for a screen reader', () => {
   it('ordinary numbers stand once in the page, as before', () => {
     for (const widget of [{ type: 'tangent', fn: 'x^2', h: 1 }, { type: 'area', fn: 'x' }, { type: 'matrix', matrix: [[2, 1], [0, 1]] }, { type: 'graph', fn: 'x', at: 1 }]) {
       const { html, seen, heard } = show(widget);
-      expect(html).not.toContain('qm-widget-said');
-      expect(heard).toBe(seen);
+      const range = /<p class="qm-widget-said">([^<]*)<\/p>/.exec(html)?.[1] ?? '';
+      expect(html).not.toContain('<span class="qm-widget-said"');
+      expect(heard.replace(range, '')).toBe(seen);
     }
   });
 
@@ -867,10 +881,10 @@ describe('the figures for linear algebra as they are drawn', () => {
       for (const locale of ['en', 'sv'] as const) expect(show(widget, locale).html).not.toMatch(/NaN|Infinity|undefined/);
   });
 
-  /** The points of an arrow with this class, solid or dashed, as plane coordinates for a picture of ±5. */
+  /** Where an arrow with this class, solid or dashed, starts and where its head ends, as plane coordinates for a picture of ±5. */
   const arrows = (html: string, className: string, isDashed = false) =>
-    [...html.matchAll(/<g stroke-width="([\d.]+)"(?: class="([^"]*)")?><path d="M(\S+) (\S+)L(\S+) (\S+)"/g)]
-      .filter((m) => (m[2] ?? '') === className && (m[1] === '2') === isDashed)
+    [...html.matchAll(/<g stroke-width="([\d.]+)"(?: class="([^"]*)")?><path d="M(\S+) (\S+)L[^>]*><\/path><path d="M(\S+) (\S+)L/g)]
+      .filter((m) => (m[2] ?? '') === className && (m[1] === '2.5') === isDashed)
       .map((m) => m.slice(3, 7).map((n, i) => Math.round(((i % 2 ? -1 : 1) * Number(n) * 50) / 180) / 10 + 0));
   /** Where the names stand. */
   const nameAt = (html: string, name: string) => {
@@ -881,10 +895,10 @@ describe('the figures for linear algebra as they are drawn', () => {
   it('an eigen figure: v and Av where they belong, the shorter one on top', () => {
     const { html } = show({ type: 'eigen', matrix: [[1, 2], [0, -1]], vector: [1, 0.5] });
     expect(arrows(html, 'qm-widget-vector')).toEqual([[0, 0, 1, 0.5]]);
-    expect(arrows(html, 'qm-widget-mark', true)).toEqual([[0, 0, 2, -0.5]]);
+    expect(arrows(html, 'qm-widget-mark')).toEqual([[0, 0, 2, -0.5]]);
     const order = (value: number) => {
       const found = show({ type: 'eigen', matrix: [[value, 0], [0, 3]], vector: [2, 0] }).html;
-      return found.indexOf('stroke-width="2.5" class="qm-widget-vector"') < found.indexOf('stroke-width="2.5" class="qm-widget-shape"');
+      return found.indexOf('stroke-width="4" class="qm-widget-vector"') < found.indexOf('stroke-width="4" class="qm-widget-shape"');
     };
     expect([order(0.5), order(2)]).toEqual([true, false]);
   });
@@ -905,7 +919,7 @@ describe('the figures for linear algebra as they are drawn', () => {
     expect([slopes.filter((s) => s === 'up').length, slopes.filter((s) => s === '0.500').length, slopes.length]).toEqual([5, 15, 20]);
     expect(arrows(html, '')).toEqual([[0, 0, 2, 1], [0, 0, 0, 1]]);
     expect(arrows(html, 'qm-widget-vector')).toEqual([[0, 0, 1, 2]]);
-    expect(arrows(html, 'qm-widget-mark', true)).toEqual([[0, 0, 2, 3]]);
+    expect(arrows(html, 'qm-widget-mark')).toEqual([[0, 0, 2, 3]]);
   });
 
   it('a projection: p at its place with its name, the shorter arrow on top', () => {
@@ -916,7 +930,7 @@ describe('the figures for linear algebra as they are drawn', () => {
     expect(Math.hypot(x - 1.8, y - 0.6)).toBeLessThan(1);
     const pLast = (onto: number[]) => {
       const found = show({ type: 'projection', vector: [1, 3], onto: [onto] }).html;
-      return found.indexOf('stroke-width="2.5" class="qm-widget-mark"') < found.indexOf('stroke-width="2.5" class="qm-widget-shape"');
+      return found.indexOf('stroke-width="4" class="qm-widget-mark"') < found.indexOf('stroke-width="4" class="qm-widget-shape"');
     };
     expect([pLast([3, 1]), pLast([1, 0.5])]).toEqual([true, false]);
   });
@@ -1039,17 +1053,18 @@ describe('a graph as it is drawn', () => {
   });
 
   it('with one curve: its path and name, and no legend, mark or value', () => {
-    const { html, label, seen, announced } = show({ type: 'graph', fn: 'x', xMin: 0, xMax: 1, caption: 'A line' });
+    const { html, label, seen, heard, announced } = show({ type: 'graph', fn: 'x', xMin: 0, xMax: 1, caption: 'A line' });
     const { curves, ...rest } = drawn(html);
     expect(curves).toEqual([plotPath(compile('x', ['x']), 0, 1, {}).d]);
     expect(rest).toEqual({ dots: [], arrows: [], legend: [] });
-    expect([label, announced, seen]).toEqual(['Graph of y = x', '', 'x ∈ [0, 1], y ∈ [0, 1]A line']);
+    expect([label, announced, seen]).toEqual(['Graph of y = x', '', 'A line']);
+    expect(heard).toBe('x ∈ [0, 1], y ∈ [0, 1]A line');
     expect(html).not.toContain('<input');
   });
 
   it('keeps the height that the author chose', () => {
     const { curves, legend } = drawn(show({ type: 'graph', fn: '3*x', xMin: -4, xMax: 4, yMin: -4, yMax: 4 }).html);
-    expect(show({ type: 'graph', fn: '3*x', xMin: -4, xMax: 4, yMin: -4, yMax: 4 }).seen).toContain('y ∈ [-4, 4]');
+    expect(show({ type: 'graph', fn: '3*x', xMin: -4, xMax: 4, yMin: -4, yMax: 4 }).heard).toContain('y ∈ [-4, 4]');
     expect([curves, legend]).toEqual([plotPaths([compile('3*x', ['x'])], -4, 4, {}, [], [-4, 4]).paths, []]);
   });
 

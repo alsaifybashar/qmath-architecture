@@ -134,6 +134,16 @@ export function turnStep(v: Pair, lines: readonly Pair[]): number {
   return Math.min(Math.PI / 12, ...lines.map((line) => angleTo(from, line)).filter((gap) => gap > 1e-6));
 }
 
+/** The points of an arc around the origin from the direction of v to that of w, the short way; anticlockwise when they are opposite, and none for a zero vector. */
+export function arc(v: Pair, w: Pair, radius: number): Pair[] {
+  if (isZero(v) || isZero(w)) return [];
+  const isLine = rank(v, w) === 1;
+  const turn = isLine ? (dot(v, w) < 0 ? Math.PI : 0) : Math.atan2(cross(v, w), dot(v, w));
+  const from = Math.atan2(v[1], v[0]);
+  const count = Math.ceil(Math.abs(turn) * 10);
+  return count === 0 ? [] : Array.from({ length: count + 1 }, (_, i): Pair => [radius * Math.cos(from + (turn * i) / count), radius * Math.sin(from + (turn * i) / count)]);
+}
+
 export type Segment = readonly [Pair, Pair];
 
 /** The line through `point` along `along`, long enough to cross a picture of ±range. */

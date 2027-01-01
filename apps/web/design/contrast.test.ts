@@ -27,6 +27,9 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** `share` of one colour over another, as `color-mix` in sRGB and opacity do it. */
+const mix = (top: string, share: number, under: string) => `#${rgb(top).map((c, i) => Math.round(c * share + (rgb(under)[i] ?? 0) * (1 - share)).toString(16).padStart(2, '0')).join('')}`;
+
 const themes = ['dark', 'light'] as const;
 
 describe.each(themes)('%s theme', (name) => {
@@ -49,9 +52,7 @@ describe.each(themes)('%s theme', (name) => {
   // Behind the glass can be any colour of the island scene, so the two extremes are checked.
   it.each(['#000000', '#ffffff'])('text on glass over %s (4.5:1)', (behind) => {
     const share = Number(/--qm-frost: color-mix\(in srgb, var\(--qm-bg\) (\d+)%, transparent\)/.exec(css)?.[1]) / 100;
-    const back = rgb(behind);
-    const glass = `#${rgb(get('bg')).map((c, i) => Math.round(c * share + (back[i] ?? 0) * (1 - share)).toString(16).padStart(2, '0')).join('')}`;
-    expect(contrast(get('text'), glass)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get('text'), mix(get('bg'), share, behind))).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each([
@@ -60,6 +61,31 @@ describe.each(themes)('%s theme', (name) => {
     ['warning-text', 'warning-bg'],
   ])('%s on %s (4.5:1)', (text, background) => {
     expect(contrast(get(text), get(background))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('the figures (packages/render)', () => {
+  const figures = readFileSync(new URL('../../../packages/render/src/widgets/widgets.css', import.meta.url), 'utf8');
+  /** The defaults for the admin console, where the browser gives the page its own colours. */
+  const defaults = (start: string) => Object.fromEntries([...(figures.split(start)[1]?.split('}')[0] ?? '').matchAll(/--qm-([a-z-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
+  const looks: [string, Record<string, string | undefined>][] = [
+    ...themes.map((name): [string, Record<string, string>] => [name, theme(name)]),
+    ['light without tokens', { text: '#000000', bg: '#ffffff', ...defaults('\n:where(:root) {') }],
+    ['dark without tokens', { text: '#ffffff', bg: '#121212', ...defaults('\n  :where(:root) {') }],
+  ];
+  const share = (property: string, other: string) => Number(new RegExp(`${property}: color-mix\\(in srgb, currentColor (\\d+)%, var\\(--qm-${other}\\)\\)`).exec(figures)?.[1]) / 100;
+
+  it.each(looks)('%s: names in their chips 4.5:1, numbers 4.5:1, and lines 3:1', (_, t) => {
+    const get = (token: string) => t[token] ?? 'missing';
+    expect(contrast(get('muted'), get('surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(get('border'), get('surface'))).toBeGreaterThanOrEqual(3);
+    for (const colour of ['link', 'accent', 'good'].map(get)) {
+      const chip = mix(colour, share('fill', 'bg'), get('bg'));
+      expect(contrast(mix(colour, share('fill', 'text'), get('text')), chip)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colour, get('surface'))).toBeGreaterThanOrEqual(3);
+    }
+    // The grid that a matrix has moved.
+    expect(contrast(mix(get('good'), 0.75, get('surface')), get('surface'))).toBeGreaterThanOrEqual(3);
   });
 });
 

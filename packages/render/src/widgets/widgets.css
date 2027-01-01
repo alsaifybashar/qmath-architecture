@@ -6,9 +6,15 @@
   --qm-muted: #4b5563;
   --qm-border: #6b7280;
   --qm-hairline: #d1d5db;
+  --qm-bg: Canvas;
+  --qm-surface: #f3f4f6;
+  --qm-track: #d1d5db;
+  --qm-primary: #1d4ed8;
   --qm-accent: #b45309;
   --qm-good: #15803d;
   --qm-link: #1d4ed8;
+  --qm-radius: 0.75rem;
+  --qm-radius-lg: 1rem;
   --qm-text-sm: 0.9375rem;
   --qm-text-md: 1rem;
   --qm-space-2: 0.5rem;
@@ -22,6 +28,9 @@
     --qm-muted: #d1d5db;
     --qm-border: #9ca3af;
     --qm-hairline: #4b5563;
+    --qm-surface: #1f2937;
+    --qm-track: #4b5563;
+    --qm-primary: #8cb8ff;
     --qm-accent: #f2a65a;
     --qm-good: #7fd6a0;
     --qm-link: #8cb8ff;
@@ -30,30 +39,106 @@
 
 .qm-widget {
   margin: var(--qm-space-6) 0;
-  padding: clamp(1rem, 2vw, 1.5rem);
-  border: 1px solid var(--qm-hairline);
-  border-radius: 1.25rem;
-  background: rgb(255 255 255 / 4%);
+  padding: min(clamp(1rem, 2vw, 1.5rem), 4vw);
+  border: 2px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-bg);
   font-size: var(--qm-text-md);
   container-type: inline-size;
 }
 
-.qm-widget svg {
+/* The picture on its card. */
+.qm-widget svg:is(.qm-widget-plane, .qm-widget-plot) {
   display: block;
   width: 100%;
   max-width: 48rem;
   height: auto;
   margin-inline: auto;
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
 }
 
-.qm-widget svg:is(.qm-widget-plane, :has(.qm-widget-mesh)) {
+.qm-widget svg.qm-widget-plane {
   max-width: 30rem;
+}
+
+/* SVG units, which shrink with the picture: about 13 px on the screen at every width. */
+.qm-widget-number {
+  --qm-number: 22px;
+  fill: var(--qm-muted);
+  font-size: var(--qm-number);
+  paint-order: stroke;
+  stroke: var(--qm-surface);
+  stroke-width: 4px;
+}
+
+.qm-widget-plot .qm-widget-number {
+  --qm-number: 34px;
+}
+
+/* The name of an arrow, in a chip of its colour. Its place is found with the size on a phone; on a wider picture it is smaller around the same middle. */
+.qm-widget-name {
+  font-size: 22px;
+  font-weight: 700;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.qm-widget-name rect {
+  fill: var(--qm-bg);
+  fill: color-mix(in srgb, currentColor 14%, var(--qm-bg));
+}
+
+/* Darker than the arrow in the light theme and lighter in the dark one, to be read on the chip. */
+.qm-widget-name :is(text, tspan) {
+  fill: currentColor;
+  fill: color-mix(in srgb, currentColor 75%, var(--qm-text));
+}
+
+@container (min-width: 19rem) {
+  .qm-widget-number {
+    --qm-number: 18px;
+  }
+
+  .qm-widget-plot .qm-widget-number {
+    --qm-number: 30px;
+  }
+}
+
+@container (min-width: 24rem) {
+  .qm-widget-number {
+    --qm-number: 16px;
+  }
+
+  .qm-widget-plot .qm-widget-number {
+    --qm-number: 24px;
+  }
+
+  .qm-widget-name {
+    scale: 0.8;
+  }
+}
+
+@container (min-width: 38rem) {
+  .qm-widget-plot .qm-widget-number {
+    --qm-number: 15px;
+  }
+}
+
+@container (min-width: 50rem) {
+  .qm-widget-number {
+    --qm-number: 13px;
+  }
+
+  .qm-widget-name {
+    scale: 0.7;
+  }
 }
 
 .qm-widget-curve {
   fill: none;
   stroke: var(--qm-text);
-  stroke-width: 2;
+  stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
 }
 
@@ -82,12 +167,35 @@
     --qm-text: #000;
     --qm-muted: #4b5563;
     --qm-border: #6b7280;
+    --qm-hairline: #d1d5db;
+    --qm-bg: #fff;
+    --qm-surface: #fff;
+    --qm-track: #d1d5db;
     --qm-accent: #b45309;
     --qm-good: #15803d;
     --qm-link: #1d4ed8;
     color-scheme: light;
     background: #fff;
     color: #000;
+  }
+}
+
+/* A drawing keeps its own colours there, on a background that is not ours. */
+@media (forced-colors: active) {
+  .qm-widget {
+    --qm-text: CanvasText;
+    --qm-muted: CanvasText;
+    --qm-border: CanvasText;
+    --qm-hairline: GrayText;
+    --qm-bg: Canvas;
+    --qm-surface: Canvas;
+    --qm-accent: CanvasText;
+    --qm-good: CanvasText;
+    --qm-link: LinkText;
+  }
+
+  .qm-widget-name rect {
+    stroke: currentColor;
   }
 }
 
@@ -115,8 +223,13 @@
   margin: 0;
 }
 
+.qm-widget-grid {
+  stroke: var(--qm-hairline);
+}
+
 .qm-widget-axis {
   stroke: var(--qm-border);
+  stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
 
@@ -137,17 +250,57 @@
   font-weight: 700;
 }
 
-/* On a wide container the result and the controls stand beside the picture. */
+/* On a wide container the result stands beside the picture, and the controls below both. */
 @container (min-width: 38rem) {
   .qm-widget-sides {
     display: grid;
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-    gap: var(--qm-space-6);
+    grid-template-columns: min(30rem, 56%) minmax(0, 1fr);
+    gap: 0 var(--qm-space-6);
   }
 
-  /* The sliders are 44 px high themselves, and so the picture and all of them fit one screen. */
-  .qm-widget-sides .qm-widget-control:has(input) {
+  .qm-widget-sides > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .qm-widget-sides > :nth-child(2) > .qm-widget-values {
     margin-top: 0;
+  }
+}
+
+/* The label beside its slider when there is room, and two sliders side by side. */
+.qm-widget-sliders {
+  display: grid;
+  gap: 0 var(--qm-space-6);
+  margin-top: var(--qm-space-2);
+}
+
+.qm-widget-sliders:empty {
+  display: none;
+}
+
+@container (min-width: 34rem) {
+  .qm-widget-sliders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qm-widget-sliders > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Large text on a small screen: a long word breaks, and a long formula scrolls in its own line. */
+.qm-widget button {
+  overflow-wrap: anywhere;
+}
+
+.qm-widget > p:has(> .katex) {
+  overflow: auto hidden;
+}
+
+/* Where the formula does not fit with the widest numbers, it always takes two lines. */
+@container (max-width: 19em) {
+  .qm-widget-formula .katex-html > :last-child {
+    display: block;
   }
 }
 
@@ -165,55 +318,20 @@
   content: attr(data-room) / '';
 }
 
-/* Room for the longest text in a column this wide, so that the sliders below stay put while v turns. */
-.qm-widget-sides > :last-child {
-  container-type: inline-size;
+/* A text with room for the longest it can become, so that nothing beside or below it moves. */
+.qm-widget :is(output, p, label)[data-room] {
+  display: grid;
 }
 
-.qm-widget-now {
-  display: block;
-  min-height: 5lh;
+.qm-widget :is(output, p, label)[data-room] > span,
+.qm-widget :is(output, p, label)[data-room]::after {
+  grid-area: 1 / 1;
+  min-width: 0;
 }
 
-@container (max-width: 16em) {
-  .qm-widget-now {
-    min-height: 6lh;
-  }
-}
-
-@container (max-width: 14em) {
-  .qm-widget-now {
-    min-height: 8lh;
-  }
-}
-
-/* The same for the lengths in the singular figure. */
-.qm-widget-room {
-  min-height: 2lh;
-}
-
-@container (max-width: 30em) {
-  .qm-widget-room {
-    min-height: 3lh;
-  }
-}
-
-@container (max-width: 17em) {
-  .qm-widget-room {
-    min-height: 4lh;
-  }
-}
-
-@container (max-width: 14em) {
-  .qm-widget-room {
-    min-height: 5lh;
-  }
-}
-
-@container (max-width: 10em) {
-  .qm-widget-room {
-    min-height: 6lh;
-  }
+.qm-widget :is(output, p, label)[data-room]::after {
+  visibility: hidden;
+  content: attr(data-room) / '';
 }
 
 .qm-widget-ready {
@@ -252,7 +370,7 @@
   height: 1.25rem;
   border-radius: 50%;
   outline: 2px solid currentColor;
-  background: var(--qm-bg, Canvas);
+  background: var(--qm-bg);
   font-size: var(--qm-text-sm);
   line-height: 1.25rem;
   text-align: center;
@@ -317,6 +435,13 @@
 .qm-widget-values {
   display: block;
   margin-top: var(--qm-space-3);
+  padding: var(--qm-space-3) var(--qm-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
+}
+
+:is(.qm-widget-values, .qm-widget-list) {
   overflow-wrap: anywhere;
   white-space: pre-line;
   font-variant-numeric: tabular-nums;
@@ -351,15 +476,72 @@
 }
 
 .qm-widget-control label {
-  min-width: 5rem;
+  min-width: 3.5rem;
   font-variant-numeric: tabular-nums;
 }
 
+.qm-widget-sliders .qm-widget-control {
+  margin-top: 0;
+}
+
+/* The whole 44 px is the target; the line in its middle is filled up to the thumb. */
 .qm-widget-control input[type='range'] {
-  flex: 1 1 12rem;
+  --qm-line: linear-gradient(var(--qm-primary) 0 0) 0 / calc(0.625rem + var(--qm-filled, 0) * (100% - 1.25rem)) 100% no-repeat var(--qm-track);
+  flex: 1 1 8rem;
   min-width: 0;
   height: 2.75rem;
   margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.qm-widget-control input[type='range']::-webkit-slider-runnable-track {
+  height: 0.5rem;
+  border-radius: 1rem;
+  background: var(--qm-line);
+  box-shadow: 0 0 0 1px var(--qm-border);
+}
+
+.qm-widget-control input[type='range']::-moz-range-track {
+  height: 0.5rem;
+  border-radius: 1rem;
+  background: var(--qm-line);
+  box-shadow: 0 0 0 1px var(--qm-border);
+}
+
+.qm-widget-control input[type='range']::-webkit-slider-thumb {
+  box-sizing: border-box;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: -0.375rem;
+  border: 3px solid var(--qm-bg);
+  border-radius: 50%;
+  background: var(--qm-primary);
+  box-shadow: 0 0 0 1px var(--qm-border);
+  appearance: none;
+}
+
+.qm-widget-control input[type='range']::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 3px solid var(--qm-bg);
+  border-radius: 50%;
+  background: var(--qm-primary);
+  box-shadow: 0 0 0 1px var(--qm-border);
+}
+
+@media print {
+  .qm-widget-control input[type='range'] {
+    print-color-adjust: exact;
+  }
+}
+
+@media (forced-colors: active) {
+  .qm-widget-control input[type='range'] {
+    appearance: auto;
+  }
 }
 
 .qm-widget-steps li + li {

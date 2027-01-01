@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { ProjectionWidget } from './registry.js';
 import type { Pair } from './compute.js';
-import { describeProjection } from './describe.js';
+import { describeProjection, roomFor } from './describe.js';
 import { openView, project, seenFrom, type Segment } from './linear.js';
 import { Caption } from './caption.js';
-import { Lines, Plane, type ArrowShape } from './plane.js';
+import { Lines, Plane, Sides, type ArrowShape } from './plane.js';
 import { LINE, Slider, StepSlider, Values } from './plot.js';
 import { useRun } from './use-run.js';
 
@@ -60,53 +60,67 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
   return (
     <figure className="qm-widget">
       <p>{m.projectionOf[basis.length === 2 ? 'plane' : 'line'](pName)}</p>
-      {isSpace ? (
-        <>
-          <Plane
-            extent={1.65 * range}
-            grid={0}
-            locale={locale}
-            label={said}
-            marks={marks(spacePoint)}
-            arrows={[...arrows(spacePoint), ...axes.map((axis, i) => ({ name: 'xyz'.charAt(i), from: spacePoint(axis), to: spacePoint(axis) }))]}
-          >
-            {(svg) => (
-              <>
-                {axes.map((axis, i) => (
-                  <polyline key={i} points={[axis.map((n) => -n), axis].map((v) => svg(spacePoint(v)).join(',')).join(' ')} {...LINE} className="qm-widget-axis" />
-                ))}
-                <polygon points={sheet.map((v) => svg(spacePoint(v)).join(',')).join(' ')} fill="currentColor" fillOpacity={0.15} stroke="currentColor" className="qm-widget-shape" />
-                {drawing(spacePoint, svg)}
-              </>
-            )}
-          </Plane>
-          <p className="qm-widget-control">
-            <button
-              type="button"
-              className="qm-button"
-              onClick={() => (isRunning ? stop() : start((done) => setDegrees(Math.round(degrees + 360 * done) % 360), () => setDegrees((degrees + 15) % 360)))}
+      <Sides
+        picture={
+          isSpace ? (
+            <Plane
+              extent={1.65 * range}
+              grid={0}
+              locale={locale}
+              label={said}
+              marks={marks(spacePoint)}
+              arrows={[...arrows(spacePoint), ...axes.map((axis, i) => ({ name: 'xyz'.charAt(i), from: spacePoint(axis), to: spacePoint(axis) }))]}
             >
-              {isRunning ? m.pause : m.turnPicture}
-            </button>
-          </p>
-          <StepSlider name={m.rotate} text={`${degrees}°`} min={0} max={359} step={1} value={degrees} onChange={(value) => (stop(), setDegrees(value))} />
-          {fixedVectors
-            ? null
-            : b.map((n, i) => <Slider key={i} name={`b${'₁₂₃'.charAt(i)}`} locale={locale} min={-range} max={range} value={n} onChange={(value) => setB(b.map((old, j) => (i === j ? value : old)))} />)}
-        </>
-      ) : (
-        <Plane
-          extent={range}
-          locale={locale}
-          label={said}
-          marks={marks(flatPoint)}
-          arrows={arrows(flatPoint)}
-          handles={fixedVectors ? [] : [{ name: 'b', at: flatPoint(b), onMove: setB }, { name: aName, at: flatPoint(onto[0] ?? []), onMove: (to) => setOnto([to]) }]}
-        >
-          {(svg) => drawing(flatPoint, svg)}
-        </Plane>
-      )}
-      <Values seen={describeProjection(b, onto, widget.names, range, locale, formatNumber)} said={said} />
+              {(svg) => (
+                <>
+                  {axes.map((axis, i) => (
+                    <polyline key={i} points={[axis.map((n) => -n), axis].map((v) => svg(spacePoint(v)).join(',')).join(' ')} {...LINE} className="qm-widget-axis" />
+                  ))}
+                  <polygon points={sheet.map((v) => svg(spacePoint(v)).join(',')).join(' ')} fill="currentColor" fillOpacity={0.15} stroke="currentColor" className="qm-widget-shape" />
+                  {drawing(spacePoint, svg)}
+                </>
+              )}
+            </Plane>
+          ) : (
+            <Plane
+              extent={range}
+              locale={locale}
+              label={said}
+              marks={marks(flatPoint)}
+              arrows={arrows(flatPoint)}
+              handles={fixedVectors ? [] : [{ name: 'b', at: flatPoint(b), onMove: setB }, { name: aName, at: flatPoint(onto[0] ?? []), onMove: (to) => setOnto([to]) }]}
+            >
+              {(svg) => drawing(flatPoint, svg)}
+            </Plane>
+          )
+        }
+        result={
+          <>
+            <Values seen={describeProjection(b, onto, widget.names, range, locale, formatNumber)} said={said} room={roomFor.projection(b.length, basis.length < 2, widget.names, locale)} />
+            {isSpace ? (
+              <p className="qm-widget-control">
+                <button
+                  type="button"
+                  className="qm-button"
+                  data-room={isRunning ? m.turnPicture : m.pause}
+                  onClick={() => (isRunning ? stop() : start((done) => setDegrees(Math.round(degrees + 360 * done) % 360), () => setDegrees((degrees + 15) % 360)))}
+                >
+                  {isRunning ? m.pause : m.turnPicture}
+                </button>
+              </p>
+            ) : null}
+          </>
+        }
+      >
+        {isSpace ? (
+          <div className="qm-widget-sliders">
+            <StepSlider name={m.rotate} text={`${degrees}°`} room="359°" min={0} max={359} step={1} value={degrees} onChange={(value) => (stop(), setDegrees(value))} />
+            {fixedVectors
+              ? null
+              : b.map((n, i) => <Slider key={i} name={`b${'₁₂₃'.charAt(i)}`} locale={locale} min={-range} max={range} value={n} onChange={(value) => setB(b.map((old, j) => (i === j ? value : old)))} />)}
+          </div>
+        ) : null}
+      </Sides>
       <Caption text={widget.caption} />
     </figure>
   );

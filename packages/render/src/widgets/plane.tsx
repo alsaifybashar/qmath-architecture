@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { renderInline } from '../markdown.js';
 import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
-import { arrowPath, SURFACE, tipLabels, type Matrix, type Pair } from './compute.js';
+import { arrowShape, axisNumbers, SURFACE, tellsEnds, type Matrix, type Pair } from './compute.js';
 import { equals } from './describe.js';
 import { keyMove, tidy, type Segment } from './linear.js';
-import { placeNames } from './names.js';
+import { overlap, placeNames, type Box } from './names.js';
 import { LINE, Range, Slider } from './plot.js';
 
 /** A vector that the student moves. `onMove` gets the new point and how far from it a line may still draw it in. */
@@ -34,18 +34,18 @@ interface PlaneProps {
   grid?: number;
   /** Drawn in this order, on top of `children`. */
   arrows: readonly ArrowShape[];
-  /** Whether the picture makes room for every name, for a view that already holds every vector. */
-  isFitted?: boolean;
   handles?: readonly Handle[];
   /** Further lines in the picture that no name may stand on. */
   marks?: readonly Segment[];
+  /** Whether the extent changes while a slider moves: the range then stays in sight, so that its line does not come and go. */
+  isMoving?: boolean;
   label: string;
   locale: RenderLocale;
   children: (svg: (point: Pair) => Pair) => ReactNode;
 }
 
 /** A square part of the plane with a grid, the names of the vectors and the handles that move them. */
-export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, isFitted = false, handles = [], marks = [], label, locale, children }: PlaneProps) {
+export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = [], marks = [], isMoving = false, label, locale, children }: PlaneProps) {
   const clip = useId();
   const stage = useRef<HTMLDivElement>(null);
   const svg = ([x, y]: Pair): Pair => [(x / extent) * HALF, (-y / extent) * HALF];
@@ -61,12 +61,10 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, isFitted = f
     const at: Pair = isNamedInMiddle ? [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2] : to;
     return [{ name, at: svg(inside(at)), isHandle: handles.some((handle) => handle.name === name) }];
   });
-  const fitted = isFitted ? tipLabels(tips, HALF) : undefined;
-  const margin = fitted?.margin ?? MARGIN;
   // Where each name stood from its tip, so that it does not jump while a vector moves.
   const places = useRef<ReadonlyMap<string, Pair>>(new Map());
   const drawn = [...arrows.map(({ from = [0, 0], to }): Segment => [from, to]), ...marks];
-  const names = fitted?.labels ?? placeNames(tips, drawn.map(([from, to]) => [svg(from), svg(to)]), HALF + MARGIN, places.current);
+  const names = placeNames(tips, drawn.map(([from, to]) => [svg(from), svg(to)]), HALF + MARGIN, places.current);
   useEffect(() => {
     places.current = new Map(names.flatMap(({ names: joined, at: [x, y] }) => joined.map((name): [string, Pair] => {
       const [left, top] = tips.find((tip) => tip.name === joined[0])?.at ?? [x, y];
@@ -74,7 +72,20 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, isFitted = f
     })));
   });
   const classOf = (name: string | undefined) => arrows.find((arrow) => arrow.name === name)?.className;
-  const whole = 2 * (HALF + margin);
+  const whole = 2 * (HALF + MARGIN);
+  const ticks = count === 0 ? [] : axisNumbers(-extent, extent, 2 * HALF, locale, (characters) => 11 * characters + 10, grid);
+  // No number stands under a name or a handle.
+  const taken: Box[] = [...names, ...handles.map(({ at }) => ({ at: svg(at), size: [40, 40] as const }))];
+  const numbers = ticks
+    .filter(({ at }) => at !== 0)
+    .flatMap(({ at, text }) => {
+      const [width, [x, y]] = [12 * text.length, svg([at, at])];
+      return [
+        { text, x, y: 4, dy: '1em', anchor: 'middle' as const, box: { at: [x, 16], size: [width, 24] } as Box },
+        { text, x: -8, y, dy: '0.35em', anchor: 'end' as const, box: { at: [-8 - width / 2, y], size: [width, 24] } as Box },
+      ];
+    })
+    .filter(({ box }) => !taken.some((other) => overlap(other, box)));
   const m = renderMessages(locale);
   /** The point of the plane under the mouse or finger. */
   const pointAt = (e: { clientX: number; clientY: number }): Pair => {
@@ -92,30 +103,44 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, isFitted = f
   return (
     <>
       <div ref={stage} className="qm-widget-stage" onClick={handles.length > 0 ? onClick : undefined}>
-        <svg viewBox={`${-HALF - margin} ${-HALF - margin} ${whole} ${whole}`} role="img" aria-label={label} className="qm-widget-plane">
+        <svg viewBox={`${-whole / 2} ${-whole / 2} ${whole} ${whole}`} role="img" aria-label={label} className="qm-widget-plane">
           <clipPath id={clip}>
-            <rect x={-HALF} y={-HALF} width={2 * HALF} height={2 * HALF} />
+            <rect x={-HALF - 2} y={-HALF - 2} width={2 * HALF + 4} height={2 * HALF + 4} />
           </clipPath>
           {lines.map((at) => (
-            <path key={at} d={`M${at} ${-HALF}V${HALF}M${-HALF} ${at}H${HALF}`} strokeOpacity={at === 0 ? 1 : 0.25} {...LINE} className="qm-widget-axis" />
+            <path key={at} d={`M${at} ${-HALF}V${HALF}M${-HALF} ${at}H${HALF}`} {...LINE} className={at === 0 ? 'qm-widget-axis' : 'qm-widget-grid'} />
           ))}
-          <g clipPath={isFitted ? undefined : `url(#${clip})`}>
-            {children(svg)}
+          <g clipPath={`url(#${clip})`}>{children(svg)}</g>
+          {numbers.map(({ text, x, y, dy, anchor }) => (
+            <text key={`${anchor} ${text}`} x={x} y={y} dy={dy} textAnchor={anchor} className="qm-widget-number">
+              {text}
+            </text>
+          ))}
+          <g clipPath={`url(#${clip})`}>
             {arrows.map((arrow, i) => (
               <Arrow key={i} {...arrow} svg={svg} />
             ))}
           </g>
-          {names.map(({ names, at: [x, y] }) => (
-            <text key={names[0]} x={x} y={fitted ? y : y + 6} textAnchor={fitted ? (x < 0 ? 'end' : 'start') : 'middle'} fontSize={20} fill="currentColor" className={classOf(names[0])}>
-              {names.join(', ')}
-            </text>
+          {names.map(({ names: [first = '', ...more], at: [x, y], size: [width, height] }) => (
+            <g key={first} className={`qm-widget-name ${more.some((name) => classOf(name) !== classOf(first)) ? '' : (classOf(first) ?? '')}`}>
+              <rect x={x - width / 2} y={y - height / 2} width={width} height={height} rx={height / 2} />
+              <text x={x} y={y + 7} textAnchor="middle">
+                {more.length === 0
+                  ? first
+                  : [first, ...more].map((name, i) => (
+                      <tspan key={name} className={classOf(name)}>
+                        {i === 0 ? name : `, ${name}`}
+                      </tspan>
+                    ))}
+              </text>
+            </g>
           ))}
         </svg>
         {handles.map((handle) => (
           <HandleKnob key={handle.name} {...handle} extent={extent} locale={locale} pointAt={pointAt} className={classOf(handle.name)} place={svg(handle.at).map((n) => `${(100 * (n + whole / 2)) / whole}%`)} />
         ))}
       </div>
-      {count === 0 ? null : <Range x={[-extent, extent]} y={[-extent, extent]} locale={locale} />}
+      {count === 0 ? null : <Range x={[-extent, extent]} y={[-extent, extent]} isOnAxes={!isMoving && tellsEnds(ticks, [-extent, extent], locale)} locale={locale} />}
       {handles.length > 0 ? <p className="qm-widget-hint">{m.moveHint(handles.map(({ name }) => name).join(locale === 'sv' ? ' eller ' : ' or '))}</p> : null}
     </>
   );
@@ -170,30 +195,38 @@ function HandleKnob({ name, at, onMove, extent, locale, pointAt, className = '',
 export const Lines = ({ segments, svg }: { segments: readonly Segment[]; svg: (point: Pair) => Pair }) => segments.map((line, i) => <polyline key={i} points={line.map((p) => svg(p).join(',')).join(' ')} {...LINE} />);
 
 function Arrow({ to, from = [0, 0], svg, className, isDashed = false }: ArrowShape & { svg: (point: Pair) => Pair }) {
-  const [, shaft = '', head = ''] = arrowPath(svg(from), svg(to)).split('M');
-  if (shaft === '') return null;
+  const shape = arrowShape(svg(from), svg(to));
+  if (!shape) return null;
   return (
-    <g strokeWidth={isDashed ? 2 : 2.5} className={className}>
-      <path d={`M${shaft}`} strokeDasharray={isDashed ? '6 4' : undefined} {...LINE} />
-      <path d={`M${head}`} {...LINE} />
+    <g strokeWidth={isDashed ? 2.5 : 4} className={className}>
+      <path d={shape.shaft} strokeDasharray={isDashed ? '8 5' : undefined} {...LINE} />
+      <path d={shape.head} fill="currentColor" />
     </g>
+  );
+}
+
+/** The picture, the result beside it when there is room, and the controls below both. The picture stays in view while they pass on a phone (figures.css). */
+export function Sides({ picture, result, children }: { picture: ReactNode; result: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="qm-widget-sides">
+      <div>{picture}</div>
+      <div>{result}</div>
+      {children ? <div>{children}</div> : null}
+    </div>
   );
 }
 
 export const SQUARE: Pair[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
-/** The matrix with its numbers and, when the student may change it, a slider for each entry. */
-export function MatrixEntries({ matrix, first, ready = [], isFixed = false, locale, onChange }: { matrix: Matrix; first: Matrix; ready?: readonly Matrix[] | undefined; isFixed?: boolean; locale: RenderLocale; onChange: (matrix: Matrix) => void }) {
+/** How far the slider of an entry goes. */
+export const entryLimit = (matrices: readonly Matrix[]) => Math.max(3, ...matrices.flat(2).map((n) => Math.ceil(Math.abs(n))));
+
+/** The matrix with its numbers, and the ready-made ones to choose from. */
+export function MatrixNumbers({ matrix, ready = [], isFixed, locale, onChange }: { matrix: Matrix; ready?: readonly Matrix[] | undefined; isFixed: boolean; locale: RenderLocale; onChange: (matrix: Matrix) => void }) {
   const id = useId();
-  const entries = matrix.flat();
-  const limit = Math.max(3, ...[first, ...ready].flat(2).map((n) => Math.ceil(Math.abs(n))));
   const tex = (of: Matrix) => `\\begin{pmatrix} ${of.map((row) => row.map((n) => formatNumber(n, locale).replace(',', '{,}')).join(' & ')).join(' \\\\ ')} \\end{pmatrix}`;
   const m = renderMessages(locale);
   const letters = isFixed ? '' : '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ';
-  const change = (i: number, value: number) => {
-    const [a = 0, b = 0, c = 0, d = 0] = entries.map((old, j) => (i === j ? value : old));
-    onChange([[a, b], [c, d]]);
-  };
   return (
     <>
       {ready.length === 0 ? null : (
@@ -204,15 +237,31 @@ export function MatrixEntries({ matrix, first, ready = [], isFixed = false, loca
               key={i}
               type="button"
               aria-label={m.readyMatrix(formatPoint(one[0], locale, sayNumber), formatPoint(one[1], locale, sayNumber))}
-              aria-pressed={one.flat().every((n, j) => n === entries[j])}
+              aria-pressed={String(one) === String(matrix)}
               onClick={() => onChange(one)}
               dangerouslySetInnerHTML={{ __html: renderInline(`$${tex(one)}$`) }}
             />
           ))}
         </div>
       )}
-      <p dangerouslySetInnerHTML={{ __html: renderInline(`$A = ${letters}${tex(matrix)}$`) }} />
-      {isFixed ? null : entries.map((n, i) => <Slider key={i} name={'abcd'.charAt(i)} locale={locale} min={-limit} max={limit} value={n} onChange={(value) => change(i, value)} />)}
+      <p className={isFixed ? undefined : 'qm-widget-formula'} dangerouslySetInnerHTML={{ __html: renderInline(`$A = ${letters}${tex(matrix)}$`) }} />
     </>
+  );
+}
+
+/** A slider for each entry of the matrix; `known` are the author's matrices, which the sliders must reach. */
+export function MatrixSliders({ matrix, known, locale, onChange }: { matrix: Matrix; known: readonly Matrix[]; locale: RenderLocale; onChange: (matrix: Matrix) => void }) {
+  const limit = entryLimit(known);
+  const entries = matrix.flat();
+  const change = (i: number, value: number) => {
+    const [a = 0, b = 0, c = 0, d = 0] = entries.map((old, j) => (i === j ? value : old));
+    onChange([[a, b], [c, d]]);
+  };
+  return (
+    <div className="qm-widget-sliders">
+      {entries.map((n, i) => (
+        <Slider key={i} name={'abcd'.charAt(i)} locale={locale} min={-limit} max={limit} value={n} onChange={(value) => change(i, value)} />
+      ))}
+    </div>
   );
 }

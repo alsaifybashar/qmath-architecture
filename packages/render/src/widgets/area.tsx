@@ -5,7 +5,7 @@ import { compile } from '../expr.js';
 import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { AreaWidget } from './registry.js';
 import { midpointSum, PLOT, plotPath } from './compute.js';
-import { describeArea } from './describe.js';
+import { describeArea, roomFor } from './describe.js';
 import { Caption } from './caption.js';
 import { LINE, Plot, Slider, StepSlider, Values } from './plot.js';
 
@@ -24,20 +24,31 @@ export default function Area({ widget, locale }: { widget: AreaWidget; locale: R
   const width = sx(to) - sx(from);
   return (
     <figure className="qm-widget">
-      <Plot plot={plot} xMin={xMin} xMax={xMax} label={`${m.graphOf(fn)}. ${values(sayNumber)}`} locale={locale}>
-        {bars.map(({ x, height }, i) =>
-          Number.isFinite(height) ? (
-            <rect key={i} x={sx(x)} y={Math.min(sy(0), sy(height))} width={width / n} height={Math.abs(sy(height) - sy(0))} fill="currentColor" fillOpacity={0.2} stroke="currentColor" className="qm-widget-shape" />
-          ) : null,
-        )}
-        {[from, to].map((x, i) => (
-          <line key={i} x1={sx(x)} x2={sx(x)} y1={0} y2={PLOT.height} strokeDasharray="6 4" {...LINE} />
-        ))}
-      </Plot>
-      <Slider name={m.from} locale={locale} min={xMin} max={xMax} value={from} onChange={(x) => setFrom(Math.min(x, to))} />
-      <Slider name={m.to} locale={locale} min={xMin} max={xMax} value={to} onChange={(x) => setTo(Math.max(x, from))} />
-      <StepSlider name={m.rectangles} text={String(n)} min={1} max={100} step={1} value={n} onChange={setN} />
-      <Values seen={values(formatNumber)} said={values(sayNumber)} />
+      <Plot
+        plot={plot}
+        xMin={xMin}
+        xMax={xMax}
+        label={`${m.graphOf(fn)}. ${values(sayNumber)}`}
+        locale={locale}
+        lines={
+          <>
+            {bars.map(({ x, height }, i) =>
+              Number.isFinite(height) ? (
+                <rect key={i} x={sx(x)} y={Math.min(sy(0), sy(height))} width={width / n} height={Math.abs(sy(height) - sy(0))} fill="currentColor" fillOpacity={0.2} stroke="currentColor" className="qm-widget-shape" />
+              ) : null,
+            )}
+            {[from, to].map((x, i) => (
+              <line key={i} x1={sx(x)} x2={sx(x)} y1={0} y2={PLOT.height} strokeDasharray="6 4" {...LINE} />
+            ))}
+          </>
+        }
+      />
+      <div className="qm-widget-sliders">
+        <Slider name={m.from} locale={locale} min={xMin} max={xMax} value={from} onChange={(x) => setFrom(Math.min(x, to))} />
+        <Slider name={m.to} locale={locale} min={xMin} max={xMax} value={to} onChange={(x) => setTo(Math.max(x, from))} />
+        <StepSlider name={m.rectangles} text={String(n)} room="100" min={1} max={100} step={1} value={n} onChange={setN} />
+      </div>
+      <Values seen={values(formatNumber)} said={values(sayNumber)} room={roomFor.area(locale)} />
       <Caption text={widget.caption} />
     </figure>
   );

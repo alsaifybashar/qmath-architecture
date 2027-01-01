@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { renderInline } from '../markdown.js';
 import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { CosineWidget } from './registry.js';
-import { equals } from './describe.js';
+import { equals, WIDE } from './describe.js';
 import { wave } from './linear.js';
 import { Caption } from './caption.js';
 import { digits, Legend, Slider, Values } from './plot.js';
@@ -19,7 +19,7 @@ export default function Cosine({ widget, locale }: { widget: CosineWidget; local
   const m = renderMessages(locale);
   const at = (k: number) => weight * wave(term, k, size);
   const values = Array.from({ length: size }, (_, k) => at(k));
-  const text = (format: typeof formatNumber) => `x ${equals(...values)} ${formatPoint(values, locale, format)}`;
+  const text = (format: typeof formatNumber, of = values) => `x ${equals(...of)} ${formatPoint(of, locale, format)}`;
   return (
     <figure className="qm-widget">
       <p>{m.cosineOf(digits(term), size)}</p>
@@ -27,7 +27,7 @@ export default function Cosine({ widget, locale }: { widget: CosineWidget; local
       <Legend names={[m.cosineCurve]} dots={m.component} />
       <Slider name={`F${digits(term)}`} locale={locale} min={-LIMIT} max={LIMIT} value={weight} onChange={setWeight} />
       <p dangerouslySetInnerHTML={{ __html: renderInline(`$x_k = F_{${term}} \\cos\\frac{(2k+1) \\cdot ${term}\\pi}{${2 * size}}$`) }} />
-      <Values seen={text(formatNumber)} said={text(sayNumber)} />
+      <Values seen={text(formatNumber)} said={text(sayNumber)} room={text(formatNumber, [...values, 0].map(() => 11 * WIDE))} />
       <Caption text={widget.caption} />
     </figure>
   );

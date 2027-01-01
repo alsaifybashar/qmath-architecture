@@ -1,4 +1,5 @@
 import { compileExact, type Compiled } from '../expr.js';
+import { formatNumber, type RenderLocale } from '../messages.js';
 
 export const PLOT = { width: 600, height: 360, samples: 300 } as const;
 
@@ -375,41 +376,40 @@ export function matrixView(points: readonly Pair[]): { extent: number; grid: num
   return { extent, grid: 10 ** Math.max(0, Math.ceil(Math.log10(extent / 10))) };
 }
 
-/** An arrow between two SVG points, or nothing when they are the same. */
-export function arrowPath([x1, y1]: Pair, [x2, y2]: Pair): string {
+/** An arrow between two SVG points, as a shaft that ends inside a filled head, or nothing when they are the same. A short arrow has a smaller head. */
+export function arrowShape([x1, y1]: Pair, [x2, y2]: Pair): { shaft: string; head: string } | undefined {
   const length = Math.hypot(x2 - x1, y2 - y1);
-  if (length < 0.5) return '';
-  const [ux, uy] = [((x2 - x1) / length) * 9, ((y2 - y1) / length) * 9];
+  if (length < 0.5) return undefined;
+  const size = Math.min(18, length);
+  const [ux, uy] = [((x2 - x1) / length) * size, ((y2 - y1) / length) * size];
   const p = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
-  return `M${p(x1, y1)}L${p(x2, y2)}M${p(x2 - ux - uy / 2, y2 - uy + ux / 2)}L${p(x2, y2)}L${p(x2 - ux + uy / 2, y2 - uy - ux / 2)}`;
+  return {
+    shaft: `M${p(x1, y1)}L${p(x2 - 0.8 * ux, y2 - 0.8 * uy)}`,
+    head: `M${p(x2, y2)}L${p(x2 - ux - 0.45 * uy, y2 - uy + 0.45 * ux)}L${p(x2 - 0.8 * ux, y2 - 0.8 * uy)}L${p(x2 - ux + 0.45 * uy, y2 - uy - 0.45 * ux)}Z`,
+  };
 }
 
 /**
- * Where the text of the vectors' names starts, outwards from their tips, and the margin around a picture of ±half that
- * keeps every name whole. Names are joined when their tips are too close to tell apart; a label that would run into
- * another one moves away from the x-axis to a free row.
+ * The numbers along an axis of `size` SVG units: the multiples of 1, 2 or 5 times a power of ten, and of `grid`, that leave each label
+ * the `room` that so many characters need. None when the labels would not differ.
  */
-export function tipLabels(tips: readonly { name: string; at: Pair }[], half: number): { labels: { names: string[]; at: Pair }[]; margin: number } {
-  const groups: { names: string[]; at: Pair }[] = [];
-  for (const { name, at } of tips) {
-    const near = groups.find((g) => Math.hypot(g.at[0] - at[0], g.at[1] - at[1]) < 20);
-    if (near) near.names.push(name);
-    else groups.push({ names: [name], at });
+export function axisNumbers(min: number, max: number, size: number, locale: RenderLocale, room: (characters: number) => number, grid = 0): { at: number; text: string }[] {
+  const slack = (max - min) / 1000;
+  for (let i = 3 * Math.floor(Math.log10((max - min) / 50)); ; i++) {
+    const step = ([1, 2, 5][((i % 3) + 3) % 3] ?? 1) * 10 ** Math.floor(i / 3);
+    if (grid > 0 && step % grid !== 0) continue;
+    const first = Math.ceil((min - slack) / step);
+    const numbers = Array.from({ length: Math.floor((max + slack) / step) - first + 1 }, (_, j) => {
+      const at = Number(((first + j) * step).toPrecision(12)) + 0;
+      return { at, text: formatNumber(at, locale, 0) };
+    });
+    if ((step / (max - min)) * size < room(Math.max(0, ...numbers.map(({ text }) => text.length)))) continue;
+    return new Set(numbers.map(({ text }) => text)).size === numbers.length ? numbers : [];
   }
-  // At font size 20 a name is less than 24 wide, a comma with its space 9, and a row less than 20 high.
-  const width = (names: string[]) => 33 * names.length - 9;
-  const left = ({ names, at: [x] }: { names: string[]; at: Pair }) => (x < 0 ? x - width(names) : x);
-  const labels: { names: string[]; at: Pair }[] = [];
-  for (const { names, at: [tipX, tipY] } of groups.sort((a, b) => Math.abs(a.at[1]) - Math.abs(b.at[1]))) {
-    const x = tipX + (tipX < 0 ? -8 : 8);
-    let y = tipY + (tipY > 0 ? 20 : -6);
-    const from = left({ names, at: [x, y] });
-    const inTheWay = () => labels.find((l) => Math.abs(l.at[1] - y) < 20 && left(l) < from + width(names) && from < left(l) + width(l.names));
-    for (let other = inTheWay(); other; other = inTheWay()) y = other.at[1] + (tipY > 0 ? 22 : -22);
-    labels.push({ names, at: [x, y] });
-  }
-  return { labels, margin: Math.max(28, ...labels.flatMap(({ names, at: [x, y] }) => [Math.abs(x) + width(names) - half, Math.abs(y) + (y > 0 ? 8 : 20) - half])) };
 }
+
+/** Whether the numbers along an axis say where it ends. */
+export const tellsEnds = (numbers: readonly { text: string }[], ends: readonly number[], locale: RenderLocale) => ends.every((end, i) => numbers.at(-i)?.text === formatNumber(end, locale));
 
 export const SURFACE = { size: 360, grid: 24 } as const;
 
