@@ -50,10 +50,10 @@ const seenPoint = (range: number, locale: RenderLocale, format: Format) => (poin
   return point.some((n) => Math.abs(n) > range + 1e-9) ? renderMessages(locale).outside(text) : text;
 };
 
-export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber, range = Infinity): string {
+export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber, range = Infinity, hidesArea = false): string {
   const point = seenPoint(range, locale, format);
   const moved = movedVectors(matrix, vectors).map(({ name, from, to }) => `${name} = ${formatPoint(from, locale, format)} → ${point(to)}`);
-  return `${moved.join(', ')}. ${renderMessages(locale).determinant(rounded(determinant(matrix), locale, format))}`;
+  return `${moved.join(', ')}.${hidesArea ? '' : ` ${renderMessages(locale).determinant(rounded(determinant(matrix), locale, format))}`}`;
 }
 
 type Format = typeof formatNumber;
@@ -101,7 +101,7 @@ export function describeEigenLines({ values: [first, second], every }: Eigen, lo
   return second === undefined ? m.eigenOne(text) : m.eigenTwo(text, rounded(second, locale, format, first));
 }
 
-export function describeCombination([v, w]: readonly [Pair, Pair], [a, b]: Pair, range: number, locale: RenderLocale, format: Format = formatNumber): string {
+export function describeCombination([v, w]: readonly [Pair, Pair], [a, b]: Pair, [first, second]: readonly [string, string], range: number, locale: RenderLocale, format: Format = formatNumber, hidesSpan = false): string {
   const m = renderMessages(locale);
   const [av, bw] = [[a * v[0], a * v[1]], [b * w[0], b * w[1]]] as const;
   const point = seenPoint(range, locale, format);
@@ -111,7 +111,18 @@ export function describeCombination([v, w]: readonly [Pair, Pair], [a, b]: Pair,
     if (isZero(w)) return m.spanOne('w', 'v');
     return rank(v, w) === 1 ? m.spanLine : m.spanPlane;
   };
-  return `s = av + bw = ${point(av)} + ${formatPoint(bw, locale, format)} = ${point([av[0] + bw[0], av[1] + bw[1]])}.\n${span()}`;
+  return `s = ${first}v + ${second}w = ${point(av)} + ${formatPoint(bw, locale, format)} = ${point([av[0] + bw[0], av[1] + bw[1]])}.${hidesSpan ? '' : `\n${span()}`}`;
+}
+
+/** The length of Ax for a unit vector x, and whether it is the largest or the smallest there is: a singular value. */
+export function describeSingular(matrix: Matrix, x: Pair, [largest = 0, smallest = largest]: readonly number[], range: number, locale: RenderLocale, format: Format = formatNumber): string {
+  const m = renderMessages(locale);
+  const image = applyMatrix(matrix, x);
+  const length = Math.hypot(...image);
+  const isAt = (value: number) => Math.abs(length - value) <= 1e-9 * Math.max(1, largest);
+  const text = rounded(length, locale, format);
+  const verdict = isAt(largest) ? (isAt(smallest) ? m.singularEvery : m.singularFirst) : isAt(smallest) ? m.singularSecond : undefined;
+  return `|Ax| ${text.startsWith('≈') ? '' : '= '}${text}${verdict === undefined ? '' : ` · ${verdict}`}\nx = ${formatPoint(x, locale, format)}, Ax = ${seenPoint(range, locale, format)(image)}.`;
 }
 
 /** The determinant as the change of area. */
@@ -124,19 +135,19 @@ export function describeAreaChange(matrix: Matrix, locale: RenderLocale, format:
   return [Math.abs(factor - 1) < 1e-9 ? m.areaSame : m.areaTimes(rounded(factor, locale, format)), ...(det < 0 ? [m.mirrored] : [])].join(' ');
 }
 
-export function describeProjection(b: readonly number[], onto: readonly (readonly number[])[], range: number, locale: RenderLocale, format: Format = formatNumber): string {
+export function describeProjection(b: readonly number[], onto: readonly (readonly number[])[], names: { p: string; a: string }, range: number, locale: RenderLocale, format: Format = formatNumber): string {
   const m = renderMessages(locale);
   const { basis, p, rest } = project(b, onto);
   const point = (v: readonly number[]) => formatPoint(v, locale, format);
   const kind = basis.length === 2 ? 'plane' : 'line';
   const what = () => {
-    if (basis.length === 0) return onto.length === 1 ? m.noDirection : m.noDirections;
-    if (isZero(rest)) return m.already[kind];
-    return isZero(p) ? m.perpendicular[kind] : m.closest[kind];
+    if (basis.length === 0) return (onto.length === 1 ? m.noDirection : m.noDirections)(names.p);
+    if (isZero(rest)) return m.already[kind](names.p);
+    return (isZero(p) ? m.perpendicular : m.closest)[kind](names.p);
   };
   return [
-    `b = ${point(b)}, p = ${p.length === 2 ? seenPoint(range, locale, format)(p) : point(p)}, b − p = ${point(rest)}.`,
-    ...(onto.length === 2 && basis.length === 1 ? [m.onlyLine] : []),
+    `b = ${point(b)}, ${names.p} = ${p.length === 2 ? seenPoint(range, locale, format)(p) : point(p)}, b − ${names.p} = ${point(rest)}.`,
+    ...(onto.length === 2 && basis.length === 1 ? [m.onlyLine(names.a)] : []),
     what(),
     ...(basis.length === 0 ? [] : [m.distance[kind](rounded(Math.hypot(...rest), locale, format))]),
   ].join('\n');

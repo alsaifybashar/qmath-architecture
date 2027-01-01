@@ -22,7 +22,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
   const image = SQUARE.map((p) => applyMatrix(matrix, p));
   const view = plane ? { extent: plane.range } : matrixView([...image, ...moved.flatMap(({ from, to }) => [from, to])]);
   const m = renderMessages(locale);
-  const text = (format: typeof formatNumber) => describeMatrix(matrix, vectors, locale, format, plane?.range) + (plane ? `\n${describeAreaChange(matrix, locale, format)}` : '');
+  const text = (format: typeof formatNumber) => describeMatrix(matrix, vectors, locale, format, plane?.range, plane?.hideArea) + (plane && !plane.hideArea ? `\n${describeAreaChange(matrix, locale, format)}` : '');
   const said = text(sayNumber);
   const rows = matrix.map((row) => formatPoint(row, locale, sayNumber)) as [string, string];
   const mark = (i: number) => (i < 2 ? undefined : 'qm-widget-mark');

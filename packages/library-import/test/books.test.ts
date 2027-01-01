@@ -1,10 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
+import { parseWidget } from '@qmath/render';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { checkHtml } from '../src/check.js';
 import { cleanSvg } from '../src/image.js';
-import { bookSchema, indexSchema, searchSchema, sectionSchema } from '../src/schema.js';
+import { bookSchema, indexSchema, interactiveSchema, searchSchema, sectionSchema } from '../src/schema.js';
 import { checkTex } from '../src/tex.js';
 
 const root = join(import.meta.dirname, '../../../apps/web/public/content/books');
@@ -32,7 +33,7 @@ describe.each(books)('$id', (entry) => {
   });
 
   it('is below 15 MB and has no other files', () => {
-    const allowed = new Set(['book.json', 'search.json', ...list.map((s) => `sections/${s.id}.json`), ...images]);
+    const allowed = new Set(['book.json', 'search.json', 'interactive.json', ...list.map((s) => `sections/${s.id}.json`), ...images]);
     expect(files.map((f) => relative(join(root, folder), f)).filter((f) => !allowed.has(f))).toEqual([]);
     expect(files.reduce((sum, f) => sum + statSync(f).size, 0)).toBeLessThan(15_000_000);
   });
@@ -56,6 +57,21 @@ describe.each(books)('$id', (entry) => {
     const { entries } = searchSchema.parse(read(join(folder, 'search.json')));
     expect(entries.filter((e) => e.kind === 'heading' && !e.anchor).map(({ sectionId, text }) => ({ sectionId, text }))).toEqual(list.map((s) => ({ sectionId: s.id, text: s.title })));
     expect(entries.filter((e) => !there(e.sectionId, e.anchor))).toEqual([]);
+  });
+
+  it.runIf(existsSync(join(root, folder, 'interactive.json')))('has an interactive figure in each numbered chapter, each after an element that stands between the blocks', () => {
+    const { figures } = interactiveSchema.parse(read(join(folder, 'interactive.json')));
+    expect(new Set(figures.map((f) => f.after)).size).toBe(figures.length);
+    for (const { after, widget } of figures) {
+      // With every option of the file in it: an unknown one would be left out without a word.
+      expect(parseWidget(widget), after).toMatchObject({ ok: true, widget });
+      const [home, ...others] = sections.filter((s) => checked.get(s.id)?.ids.includes(after));
+expect(others, after).toEqual([]);
+      // Not a list item, a cell or a caption: inside one of those a figure would stand in a block, where the marks are counted.
+      expect(home?.html, after).toMatch(new RegExp(`<(figure|div|p|pre)\\b[^>]* id="${after}"`));
+    }
+    const withFigure = book.chapters.filter((c) => c.sections.some((s) => figures.some((f) => checked.get(s.id)?.ids.includes(f.after))));
+    expect(withFigure.map((c) => c.number)).toEqual(book.chapters.map((c) => c.number).filter((n) => /^\d+$/.test(n)));
   });
 
   it('has each image, and each drawing holds nothing but a drawing', () => {

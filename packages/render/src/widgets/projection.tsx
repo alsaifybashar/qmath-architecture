@@ -20,11 +20,11 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
   const [degrees, setDegrees] = useState(() => openView(project(widget.vector, widget.onto).basis));
   const { isRunning, start, stop } = useRun();
   const m = renderMessages(locale);
-  const { range, fixedVectors } = widget;
+  const { range, fixedVectors, names: { p: pName, a: aName } } = widget;
   const isSpace = b.length === 3;
   const { basis, p, rest } = project(b, onto);
-  const said = describeProjection(b, onto, range, locale, sayNumber);
-  const names = onto.length === 1 ? ['a'] : ['a₁', 'a₂'];
+  const said = describeProjection(b, onto, widget.names, range, locale, sayNumber);
+  const names = onto.length === 1 ? [aName] : [`${aName}₁`, `${aName}₂`];
   const height = Math.hypot(...rest);
   const flat = Math.hypot(...p);
   // The mark of the right angle needs room, and a direction in the span: that of p, or the first one there is.
@@ -46,7 +46,7 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
   const arrows = (to: (v: Vector) => Pair): ArrowShape[] => [
     { from: to(p), to: to(b), isDashed: true },
     // The shorter of two arrows on one line lies on top, so that both are seen.
-    ...[{ name: 'p', v: p, className: 'qm-widget-shape' }, ...onto.map((a, i) => ({ name: names[i] ?? '', v: a, className: 'qm-widget-mark' }))]
+    ...[{ name: pName, v: p, className: 'qm-widget-shape' }, ...onto.map((a, i) => ({ name: names[i] ?? '', v: a, className: 'qm-widget-mark' }))]
       .sort((one, other) => Math.hypot(...other.v) - Math.hypot(...one.v))
       .map(({ name, v, className }) => ({ name, to: to(v), className })),
     { name: 'b', to: to(b), className: 'qm-widget-vector' },
@@ -59,7 +59,7 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
   const sheet = basis.length < 2 ? [] : [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([s = 0, t = 0]) => q.map((n, i) => range * (s * n + t * (r[i] ?? 0))));
   return (
     <figure className="qm-widget">
-      <p>{m.projectionOf[basis.length === 2 ? 'plane' : 'line']}</p>
+      <p>{m.projectionOf[basis.length === 2 ? 'plane' : 'line'](pName)}</p>
       {isSpace ? (
         <>
           <Plane
@@ -101,12 +101,12 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
           label={said}
           marks={marks(flatPoint)}
           arrows={arrows(flatPoint)}
-          handles={fixedVectors ? [] : [{ name: 'b', at: flatPoint(b), onMove: setB }, { name: 'a', at: flatPoint(onto[0] ?? []), onMove: (to) => setOnto([to]) }]}
+          handles={fixedVectors ? [] : [{ name: 'b', at: flatPoint(b), onMove: setB }, { name: aName, at: flatPoint(onto[0] ?? []), onMove: (to) => setOnto([to]) }]}
         >
           {(svg) => drawing(flatPoint, svg)}
         </Plane>
       )}
-      <Values seen={describeProjection(b, onto, range, locale, formatNumber)} said={said} />
+      <Values seen={describeProjection(b, onto, widget.names, range, locale, formatNumber)} said={said} />
       <Caption text={widget.caption} />
     </figure>
   );
