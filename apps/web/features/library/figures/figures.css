@@ -1,6 +1,7 @@
 /* --- our interactive figures between the blocks of a book --- */
 
 .qm-book-figure {
+  box-sizing: border-box;
   margin: 1.75rem 0;
   padding: var(--qm-space-4);
   border: 2px solid var(--qm-primary);
@@ -21,6 +22,41 @@
   border: 0;
   background: none;
   font-size: inherit;
+}
+
+.qm-book-text .qm-book-figure .qm-widget button {
+  scroll-margin-top: 5rem;
+}
+
+/* A phone held upright has no room for both the picture and the sliders, so the picture stays under the bar while they pass. 2/3: the bar, a picture as wide as the screen, one slider and the tabs fit. */
+@media (max-width: 47.99rem) and (max-aspect-ratio: 2 / 3) and (min-height: 30rem) {
+  /* Not while the cookie banner takes most of the screen. */
+  :root:not(:has(.qm-consent)) .qm-book-figure .qm-widget-stage {
+    position: sticky;
+    top: var(--qm-bar-height, 4rem);
+    z-index: 2;
+  }
+
+  /* As wide as the frame, so that nothing passes beside the picture. */
+  .qm-book-figure .qm-widget-stage::before {
+    position: absolute;
+    inset: 0 calc(50% - 50cqi);
+    z-index: -1;
+    background: var(--qm-bg);
+    content: '';
+  }
+
+  /* The key that reaches a control does not leave it under the picture. */
+  .qm-book-text .qm-book-figure .qm-widget :is(button, input) {
+    scroll-margin-top: calc(var(--qm-bar-height, 4rem) + min(30rem, 100cqi) + var(--qm-space-2));
+  }
+
+  /* Its own column would take the picture with it. Two columns (widgets.css) stay as they are. */
+  @container (max-width: 37.99rem) {
+    .qm-book-figure .qm-widget-sides > :first-child {
+      display: contents;
+    }
+  }
 }
 
 /* Room for the widget until it is there. */
@@ -63,7 +99,7 @@
 }
 
 .qm-book-text .qm-book-figure .qm-book-figure-by {
-  margin: var(--qm-space-4) 0 0;
+  margin: 0 0 var(--qm-space-3);
   color: var(--qm-muted);
   font-size: 0.9375em;
 }

@@ -36,6 +36,7 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
   const texts = x === undefined ? undefined : { seen: describe(x, formatNumber), said: describe(x, sayNumber) };
   return (
     <figure className="qm-widget">
+      {widget.intro === undefined ? null : <p>{widget.intro[locale]}</p>}
       <Plot plot={{ d, ...box }} xMin={xMin} xMax={xMax} label={texts === undefined ? title : `${title}. ${texts.said}`} locale={locale}>
         {more.map((path, i) => (
           <path key={i} d={path} strokeWidth={2} {...LINE} {...CURVES[i + 1]} />

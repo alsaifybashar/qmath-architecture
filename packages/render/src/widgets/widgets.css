@@ -35,6 +35,7 @@
   border-radius: 1.25rem;
   background: rgb(255 255 255 / 4%);
   font-size: var(--qm-text-md);
+  container-type: inline-size;
 }
 
 .qm-widget svg {
@@ -137,10 +138,6 @@
 }
 
 /* On a wide container the result and the controls stand beside the picture. */
-.qm-widget-wide {
-  container-type: inline-size;
-}
-
 @container (min-width: 38rem) {
   .qm-widget-sides {
     display: grid;
@@ -187,6 +184,35 @@
 @container (max-width: 14em) {
   .qm-widget-now {
     min-height: 8lh;
+  }
+}
+
+/* The same for the lengths in the singular figure. */
+.qm-widget-room {
+  min-height: 2lh;
+}
+
+@container (max-width: 30em) {
+  .qm-widget-room {
+    min-height: 3lh;
+  }
+}
+
+@container (max-width: 17em) {
+  .qm-widget-room {
+    min-height: 4lh;
+  }
+}
+
+@container (max-width: 14em) {
+  .qm-widget-room {
+    min-height: 5lh;
+  }
+}
+
+@container (max-width: 10em) {
+  .qm-widget-room {
+    min-height: 6lh;
   }
 }
 

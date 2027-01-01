@@ -47,7 +47,9 @@ export default function Singular({ widget, locale }: { widget: SingularWidget; l
           );
         }}
       </Plane>
-      <Values seen={describeSingular(matrix, x, values, range, locale, formatNumber)} said={said} />
+      <div className="qm-widget-room">
+        <Values seen={describeSingular(matrix, x, values, range, locale, formatNumber)} said={said} />
+      </div>
       <MatrixEntries matrix={matrix} first={widget.matrix} ready={widget.matrices} isFixed={widget.fixedMatrix} locale={locale} onChange={setMatrix} />
       <Caption text={widget.caption} />
     </figure>

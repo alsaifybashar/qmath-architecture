@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { renderMessages, sayNumber, type RenderLocale } from '../messages.js';
+import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { CombinationWidget } from './registry.js';
 import type { Pair } from './compute.js';
 import { describeCombination } from './describe.js';
@@ -19,7 +19,8 @@ export default function Combination({ widget, locale }: { widget: CombinationWid
   const sum: Pair = [av[0] + b * w[0], av[1] + b * w[1]];
   const [first, second] = widget.weightNames;
   const limit = Math.max(3, ...widget.weights.map((n) => Math.ceil(Math.abs(n))));
-  const said = describeCombination(vectors, weights, widget.weightNames, widget.range, locale, sayNumber);
+  const text = (format: typeof formatNumber) => describeCombination(vectors, weights, widget.weightNames, widget.range, locale, format, widget.hideSpan);
+  const said = text(sayNumber);
   return (
     <figure className="qm-widget">
       <p>{renderMessages(locale).combinationOf(first, second)}</p>
@@ -44,7 +45,7 @@ export default function Combination({ widget, locale }: { widget: CombinationWid
       </Plane>
       <Slider name={first} locale={locale} min={-limit} max={limit} value={a} onChange={(value) => setWeights([value, b])} />
       <Slider name={second} locale={locale} min={-limit} max={limit} value={b} onChange={(value) => setWeights([a, value])} />
-      <Values seen={describeCombination(vectors, weights, widget.weightNames, widget.range, locale)} said={said} />
+      <Values seen={text(formatNumber)} said={said} />
       <Caption text={widget.caption} />
     </figure>
   );

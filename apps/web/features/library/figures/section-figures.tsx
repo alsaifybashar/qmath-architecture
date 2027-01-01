@@ -33,34 +33,59 @@ function Left({ host }: { host: HTMLElement }) {
   return null;
 }
 
+/** Until the widget has its real height, the text below a figure keeps its place, also when the end of the figure is still on the screen. */
+function keepTextBelow(host: HTMLElement): () => void {
+  let isLoading = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // The browser then holds on to the text below, and not to the figure.
+  host.style.overflowAnchor = 'none';
+  const settled = () => {
+    isLoading = false;
+    host.style.overflowAnchor = '';
+    host.style.minHeight = '';
+  };
+  const drawn = new MutationObserver(() => {
+    if (!host.querySelector('.qm-widget')) return;
+    drawn.disconnect();
+    // Not before the browser has drawn the widget and the fonts of its formulas, which change its height.
+    timer = setTimeout(async () => {
+      await document.fonts?.ready;
+      timer = setTimeout(settled, 100);
+    }, 100);
+  });
+  drawn.observe(host, { childList: true, subtree: true });
+  let { height } = host.getBoundingClientRect();
+  const size = new ResizeObserver(() => {
+    const now = host.getBoundingClientRect();
+    if (now.top < 0 && now.top + height <= (isLoading ? window.innerHeight : 0)) window.scrollBy(0, now.height - height);
+    height = now.height;
+  });
+  // Safari has no scroll anchoring.
+  if (!CSS.supports('overflow-anchor', 'auto')) size.observe(host);
+  return () => {
+    clearTimeout(timer);
+    drawn.disconnect();
+    size.disconnect();
+  };
+}
+
 function Figure({ host, widget, label, locale }: { host: HTMLElement; widget: unknown; label: string; locale: Locale }) {
   const [isNear, setIsNear] = useState(false);
   useEffect(() => {
     const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setIsNear(true), { rootMargin: '100% 0px' });
     observer.observe(host);
-    // Safari has no scroll anchoring: what grows above the screen would push the text down.
-    if (CSS.supports('overflow-anchor', 'auto')) return () => observer.disconnect();
-    let { height } = host.getBoundingClientRect();
-    const size = new ResizeObserver(() => {
-      const now = host.getBoundingClientRect();
-      if (now.top + height <= 0) window.scrollBy(0, now.height - height);
-      height = now.height;
-    });
-    size.observe(host);
-    return () => {
-      observer.disconnect();
-      size.disconnect();
-    };
+    return () => observer.disconnect();
   }, [host]);
+  useEffect(() => keepTextBelow(host), [host]);
   return createPortal(
     <Contained fallback={<Left host={host} />}>
       <div>
+        <p className="qm-book-figure-by">{label}</p>
         {isNear ? (
           <Suspense>
             <Widget raw={widget} locale={locale} />
           </Suspense>
         ) : null}
-        <p className="qm-book-figure-by">{label}</p>
       </div>
     </Contained>,
     host,
@@ -84,9 +109,18 @@ export function Figures({ locale, book, section, text }: ExtrasProps) {
     const kept = placeOf(history.state);
     const place = found.some(({ host }) => host.id === kept?.id) ? kept : findPlace(text);
     for (const { before, host } of found) before.after(host);
+    // Else the place, which is kept as a part of the height, moves when the widget comes.
+    const inside = found.find(({ host }) => host.id === place?.id)?.host;
+    if (inside && place) inside.style.minHeight = `${place.height}px`;
     if (place) holdPlace(place);
     setPlaced(found);
+    const bar = document.querySelector<HTMLElement>('.qm-reader-bar');
+    const size = new ResizeObserver(() => {
+      for (const { host } of found) host.style.setProperty('--qm-bar-height', `${bar?.offsetHeight}px`);
+    });
+    if (bar) size.observe(bar);
     return () => {
+      size.disconnect();
       for (const { host } of found) host.remove();
     };
   }, [file, section, text, locale]);

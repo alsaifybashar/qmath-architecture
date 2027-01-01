@@ -243,11 +243,16 @@ describe('what the student finds', () => {
     expect(verdict()).toBe('v and Av do not lie on the same line.');
   });
 
-  it('the power method goes as in the text: (1, 1/2), then (1, 4/5), and never away from an eigenvector', () => {
+  it('the power method goes as in the text: (1, 1/2), then (1, 4/5), one step for each press', () => {
     open(Eigen, { type: 'eigen', matrix: [[2, 1], [1, 2]], vector: [1, 0], power: true });
     const seen = Array.from({ length: 3 }, () => (press('Multiply v by A and scale'), vector()));
     expect(seen).toEqual(['v = (1, 0.5)', 'v = (1, 0.8)', 'v = (1, 0.929)']);
     expect(frames.size).toBe(0);
+  });
+
+  it('the power method divides by the component that is largest in absolute value, with its sign', () => {
+    open(Eigen, { type: 'eigen', matrix: [[-5.1, 5.7], [-3.8, 4.4]], vector: [1, 0], power: true });
+    expect(Array.from({ length: 2 }, () => (press('Multiply v by A and scale'), vector()))).toEqual(['v = (1, 0.745)', 'v = (1, 0.611)']);
   });
 
   it('the longest and the shortest Ax can be reached with the arrow keys, and left again', () => {

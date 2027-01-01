@@ -14,6 +14,7 @@ const formula = (variables: (w: Sliders) => string[]) => (w: Sliders & { fn: str
   }
 };
 
+const sentence = z.string().trim().min(1).max(300);
 const caption = z.string().max(300).optional();
 
 const slider = z
@@ -48,6 +49,7 @@ const graph = z
     at: z.number().optional(),
     yMin: z.number().optional(),
     yMax: z.number().optional(),
+    intro: z.strictObject({ en: sentence, sv: sentence }).optional(),
   })
   .refine(ordered, orderedIssue)
   .refine(pointInside, pointIssue)
@@ -123,11 +125,11 @@ const singular = z
 const letter = z.string().regex(/^[a-z]$/, 'one lowercase letter');
 
 const combination = z
-  .strictObject({ type: z.literal('combination'), vectors: z.tuple([pair, pair]), weights: pair.default([1, 1]), weightNames: z.tuple([letter, letter]).default(['a', 'b']), fixedVectors: fixed, range, caption })
+  .strictObject({ type: z.literal('combination'), vectors: z.tuple([pair, pair]), weights: pair.default([1, 1]), weightNames: z.tuple([letter, letter]).default(['a', 'b']), fixedVectors: fixed, hideSpan: fixed, range, caption })
   .refine((w) => fits(w.vectors, w), fitsIssue('vectors'));
 
 const transform = z
-  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, fixedVectors: fixed, range, caption })
+  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, fixedVectors: fixed, hideArea: fixed, range, caption })
   .refine((w) => fits(w.vectors, w), fitsIssue('vectors'))
   .refine(hasWayBack, wayBackIssue);
 

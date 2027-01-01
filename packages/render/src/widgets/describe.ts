@@ -50,10 +50,10 @@ const seenPoint = (range: number, locale: RenderLocale, format: Format) => (poin
   return point.some((n) => Math.abs(n) > range + 1e-9) ? renderMessages(locale).outside(text) : text;
 };
 
-export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber, range = Infinity): string {
+export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber, range = Infinity, hidesArea = false): string {
   const point = seenPoint(range, locale, format);
   const moved = movedVectors(matrix, vectors).map(({ name, from, to }) => `${name} = ${formatPoint(from, locale, format)} → ${point(to)}`);
-  return `${moved.join(', ')}. ${renderMessages(locale).determinant(rounded(determinant(matrix), locale, format))}`;
+  return `${moved.join(', ')}.${hidesArea ? '' : ` ${renderMessages(locale).determinant(rounded(determinant(matrix), locale, format))}`}`;
 }
 
 type Format = typeof formatNumber;
@@ -101,7 +101,7 @@ export function describeEigenLines({ values: [first, second], every }: Eigen, lo
   return second === undefined ? m.eigenOne(text) : m.eigenTwo(text, rounded(second, locale, format, first));
 }
 
-export function describeCombination([v, w]: readonly [Pair, Pair], [a, b]: Pair, [first, second]: readonly [string, string], range: number, locale: RenderLocale, format: Format = formatNumber): string {
+export function describeCombination([v, w]: readonly [Pair, Pair], [a, b]: Pair, [first, second]: readonly [string, string], range: number, locale: RenderLocale, format: Format = formatNumber, hidesSpan = false): string {
   const m = renderMessages(locale);
   const [av, bw] = [[a * v[0], a * v[1]], [b * w[0], b * w[1]]] as const;
   const point = seenPoint(range, locale, format);
@@ -111,7 +111,7 @@ export function describeCombination([v, w]: readonly [Pair, Pair], [a, b]: Pair,
     if (isZero(w)) return m.spanOne('w', 'v');
     return rank(v, w) === 1 ? m.spanLine : m.spanPlane;
   };
-  return `s = ${first}v + ${second}w = ${point(av)} + ${formatPoint(bw, locale, format)} = ${point([av[0] + bw[0], av[1] + bw[1]])}.\n${span()}`;
+  return `s = ${first}v + ${second}w = ${point(av)} + ${formatPoint(bw, locale, format)} = ${point([av[0] + bw[0], av[1] + bw[1]])}.${hidesSpan ? '' : `\n${span()}`}`;
 }
 
 /** The length of Ax for a unit vector x, and whether it is the largest or the smallest there is: a singular value. */

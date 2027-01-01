@@ -116,6 +116,7 @@ describe('parseWidget', () => {
     [{ type: 'projection', vector: [1, 2, 8], onto: [[1, 2, 3]] }, 'vector'],
     [{ type: 'fourier', values: [1] }, 'values'],
     [{ type: 'fourier', values: [1, 2], terms: 3 }, 'terms'],
+    [{ type: 'graph', fn: 'x', intro: { en: 'Only English' } }, 'intro.sv'],
     [{ type: 'matrix' }, 'matrix'],
     [{ type: 'matrix', matrix: [[1, 2, 3], [0, 1]] }, 'matrix.0'],
     [{ type: 'matrix', matrix: [[1, '2'], [0, 1]] }, 'matrix.0.1'],
@@ -920,6 +921,19 @@ describe('the figures for linear algebra as they are drawn', () => {
     expect([pLast([3, 1]), pLast([1, 0.5])]).toEqual([true, false]);
   });
 
+  it('a projection in space starts where nothing hides the plane', () =>
+    // At 240° the plane of the book's own vectors is seen almost from its edge.
+    expect(show({ type: 'projection', vector: [3, 9, 6], onto: [[2, 2, -1], [1, 0, 2]], range: 9 }).values[0]).toBe('300°'));
+
+  it('a singular figure: Ax is the image of x, and the circle becomes the ellipse', () => {
+    const { html } = show({ type: 'singular', matrix: [[1, 2], [-2, -1]], range: 5 });
+    expect(arrows(html, 'qm-widget-vector')).toEqual([[0, 0, 1, 0]]);
+    expect(arrows(html, 'qm-widget-mark')).toEqual([[0, 0, 1, -2]]);
+    const [ellipse = [], circle = []] = [...html.matchAll(/<polygon points="([^"]*)"/g)].map((m) => (m[1] ?? '').split(' ').map((p) => Math.hypot(...p.split(',').map(Number)) / 36));
+    // The singular values are 3 and 1.
+    expect([Math.max(...ellipse), Math.min(...ellipse), Math.max(...circle), Math.min(...circle)].map((n) => n.toFixed(2))).toEqual(['3.00', '1.00', '1.00', '1.00']);
+  });
+
   it('a Fourier sum: the terms asked for, numbered from 0, with room for the curve', () => {
     const { html, seen } = show({ type: 'fourier', values: [1, 2, 6], terms: 2 });
     expect(seen).toContain('Sum of cosine terms: 2 of 3');
@@ -931,6 +945,8 @@ describe('the figures for linear algebra as they are drawn', () => {
       return curve.split(/[ML]/).slice(1).map((p) => Number(p.split(' ')[1]));
     };
     expect(new Set(heights(1)).size).toBe(1);
+    // Each value stands in the middle of its third of the picture.
+    expect([...html.matchAll(/<circle cx="([^"]*)"/g)].map((m) => Number(m[1])).filter((x) => x !== 24)).toEqual([100, 300, 500]);
     // With two terms the curve falls from one end to the other; the third bends it.
     const isRising = (ys: number[]) => ys.every((y, i) => i === 0 || y <= (ys[i - 1] ?? 0));
     expect([isRising(heights(2)), isRising(heights(3))]).toEqual([true, false]);
@@ -969,6 +985,23 @@ describe('the figures for linear algebra as they are drawn', () => {
       expect(count(shown.seen, text)).toBe(1);
       expect(shown.label).not.toContain(text);
     }
+  });
+
+  it('leave out what the text has not come to yet, when asked to', () => {
+    const vectors = [[1, 2], [-2, -4]];
+    for (const locale of ['en', 'sv'] as const) {
+      const span = show({ type: 'combination', vectors, hideSpan: true, fixedVectors: true }, locale);
+      expect(span.seen + span.heard + span.label).not.toMatch(/span|depend|same line|hölje|beroende|samma linje/);
+      const area = show({ type: 'transform', matrix: [[0, 1], [1, 0]], hideArea: true }, locale);
+      expect(area.seen + area.heard + area.label).not.toMatch(/[Dd]eterminant|[Aa]rea|arean|mirror|spegl/);
+      expect(area.announced).toMatch(/\(0[,;] 1\) → \(1[,;] 0\)\.$/);
+    }
+    expect(show({ type: 'combination', vectors }).announced).toContain('linearly dependent');
+  });
+
+  it('a graph says above it what to do, in the language of the page', () => {
+    const graph = { type: 'graph', fn: 'x', intro: { en: 'Change a.', sv: 'Ändra a.' } };
+    expect([show(graph).seen, show(graph, 'sv').seen].map((text) => text.slice(0, 9))).toEqual(['Change a.', 'Ändra a.x']);
   });
 
   it('a transform tells the change of area, and a matrix looks as before', () => {

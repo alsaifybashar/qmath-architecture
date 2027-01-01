@@ -1,4 +1,4 @@
-import { applyMatrix, type Matrix, type Pair } from './compute.js';
+import { applyMatrix, determinant, type Matrix, type Pair } from './compute.js';
 
 /** Below this a length is a rounding error of 0, and below `PARALLEL` the sine of an angle is one. */
 const ZERO = 1e-12;
@@ -39,10 +39,15 @@ export function eigen([[a, b], [c, d]]: Matrix): Eigen {
   return { values, lines, every: false };
 }
 
-/** The singular values, largest first, and the lines of the unit vectors x for which Ax is longest and shortest. */
-export function singularValues([[a, b], [c, d]]: Matrix): Eigen {
+/**
+ * The singular values, largest first, and the lines of the unit vectors x for which Ax is longest and shortest. Their product is |det A|:
+ * the root of the smaller eigenvalue of AᵀA would turn a rounding error of 1e-16 into 1e-8.
+ */
+export function singularValues(matrix: Matrix): Eigen {
+  const [[a, b], [c, d]] = matrix;
   const found = eigen([[a * a + c * c, a * b + c * d], [a * b + c * d, b * b + d * d]]);
-  return { ...found, values: found.values.map((value) => Math.sqrt(Math.max(0, value))) };
+  const largest = Math.sqrt(Math.max(0, found.values[0] ?? 0));
+  return { ...found, values: found.values.map((_, i) => (i === 0 ? largest : largest === 0 ? 0 : Math.abs(determinant(matrix)) / largest)) };
 }
 
 export type EigenState = { image: Pair } & ({ kind: 'zero' } | { kind: 'on'; value: number } | { kind: 'off'; degrees: number });

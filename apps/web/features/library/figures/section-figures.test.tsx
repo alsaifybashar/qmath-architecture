@@ -64,8 +64,11 @@ it('stands between the blocks, changes no node of the text, and loads the widget
     ['fig-1', null, 'Interactive figure by Formla, based on Figure 1.1.5.'],
   ]);
   expect(text.querySelector('.qm-widget')).toBeNull();
+  expect(hosts().map((h) => h.style.overflowAnchor)).toEqual(['none', 'none']);
   expect(nodes.filter((n) => n.isConnected)).toEqual([...text.querySelectorAll('*')].filter((n) => !n.closest('.qm-book-figure')));
   await scrollNear(() => text.querySelectorAll('.qm-book-figure [role="slider"]').length === 2);
+  expect(hosts().map((h) => h.textContent?.startsWith('Interactive figure by Formla'))).toEqual([true, true]);
+  await vi.waitFor(() => expect(hosts().map((h) => h.style.overflowAnchor)).toEqual(['', '']));
   await act(async () => root.render(null));
   expect([...text.querySelectorAll('*')]).toEqual(nodes);
 });

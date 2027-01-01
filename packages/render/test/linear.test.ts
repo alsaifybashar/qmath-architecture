@@ -293,6 +293,10 @@ describe('the singular values', () => {
     expect(say([[1, 2], [-2, -1]], [half, half])).toMatch(/^\|Ax\| = 3 · the largest length there is/);
     expect(say([[1, 2], [-2, -1]], [half, -half])).toMatch(/^\|Ax\| = 1 · the smallest length there is/);
     expect(say([[1, 2], [-2, -1]], [1, 0])).toBe('|Ax| ≈ 2.236\nx = (1, 0), Ax = (1, -2).');
+    // AᵀA of this one has the eigenvalues 15.08 and a rounding error.
+    const flat: Matrix = [[-3, 1.2], [-2, 0.8]];
+    expect(singularValues(flat).values[1]).toBeCloseTo(0, 12);
+    expect(say(flat, singularValues(flat).lines[1] ?? [0, 0])).toMatch(/^\|Ax\| = 0 · the smallest length there is/);
     expect(say([[0, -1], [1, 0]], [1, 0])).toContain('|Ax| = 1 · the same length for every x');
     expect(say([[0, 0], [0, 0]], [1, 0])).toContain('|Ax| = 0 · the same length for every x');
   });

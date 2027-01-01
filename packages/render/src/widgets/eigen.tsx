@@ -51,7 +51,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
     );
   };
   return (
-    <figure className="qm-widget qm-widget-wide">
+    <figure className="qm-widget">
       <p>{widget.fixedVectors ? m.eigenOf : `${m.eigenOf} ${widget.power ? m.powerOf : m.eigenGoal}`}</p>
       <div className="qm-widget-sides">
         <div>
