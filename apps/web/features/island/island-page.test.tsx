@@ -466,6 +466,18 @@ describe('the island page', () => {
     expect([select().value, text()?.includes(m.goalSaved)]).toEqual(['', false]);
   });
 
+  it('closes the choices when a session starts, so that the card is as high after it', async () => {
+    const m = islandMessages('en');
+    cards['/api/gamification/v1/focus-sessions'] = () => Response.json(session(), { status: 201 });
+    cards['/api/gamification/v1/focus-sessions/S1/end'] = () => Response.json({ minutes: 5, xp: 1 });
+    await show();
+    const choices = () => document.querySelector<HTMLDetailsElement>('.qm-focus:not(.qm-focus-goal) details');
+    await act(async () => void ((choices() as HTMLDetailsElement).open = true));
+    await press(m.focusStart);
+    await press(m.focusEnd);
+    expect(choices()?.open).toBe(false);
+  });
+
   it('does not press the next button of the timer with a held key', async () => {
     const m = islandMessages('en');
     cards['/api/gamification/v1/focus-sessions'] = () => Response.json(session(), { status: 201 });

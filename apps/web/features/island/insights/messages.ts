@@ -61,7 +61,7 @@ export interface InsightMessages {
   streakDone: string;
   /** Today is open and yesterday counts, so a day off would not end the streak. */
   streakOpen: string;
-  /** Yesterday was missed: a second day would end it. */
+  /** Yesterday was missed: a second day would end it. Said without a hint at a loss. */
   streakMissed: string;
   streakStart: string;
   streakHow: string;
@@ -69,12 +69,15 @@ export interface InsightMessages {
   studyDays: Count;
   /** After the XP of today. */
   xpToday: Count;
+  /** The same, once it is the goal or more. */
+  xpReached: string;
   goalToday: string;
   goalReached: string;
   change: string;
-  /** The name of the link `change`. */
+  /** The name of the link `change`, which starts with the words that are seen. */
   changeGoal: string;
-  weekXp: Count;
+  /** The goal was changed during the week. */
+  nextGoal: Count;
   /** On a part that does not follow one course. */
   allCourses: string;
   patterns: string;
@@ -196,17 +199,18 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     more: 'Statistics, topics and habits',
     numbersLoading: 'Getting your numbers…',
     streakDone: 'Done today',
-    streakOpen: 'Study today and it grows. One missed day is fine.',
-    streakMissed: 'One missed day is fine. Study today to keep it.',
+    streakOpen: 'Study today and your streak grows. Missing one day is fine.',
+    streakMissed: 'Your streak is alive. One exercise today is enough.',
     streakStart: 'Start a streak today',
-    streakHow: 'One lesson or exercise is enough.',
-    studyDays: (n) => `study ${n === 1 ? 'day' : 'days'} in the last 30`,
+    streakHow: 'One lesson or one exercise is enough.',
+    studyDays: (n) => `study ${n === 1 ? 'day' : 'days'} in the last 30 days`,
     xpToday: (goal) => `of ${goal} XP today`,
+    xpReached: 'XP today',
     goalToday: 'Today’s goal',
     goalReached: 'Goal reached',
-    change: 'Change',
-    changeGoal: 'Change the daily goal',
-    weekXp: (n) => `${n} XP this week`,
+    change: 'Change on the island',
+    changeGoal: 'Change on the island: daily goal',
+    nextGoal: (goal) => `Next island: ${goal} XP`,
     allCourses: 'All courses together',
     patterns: 'Patterns in your answers',
     patternsHint: 'Only your own answers. Things that go together, not the reason why.',
@@ -324,17 +328,18 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     more: 'Statistik, ämnen och vanor',
     numbersLoading: 'Hämtar dina siffror…',
     streakDone: 'Klart för i dag',
-    streakOpen: 'Plugga i dag så växer den. En missad dag gör inget.',
-    streakMissed: 'En missad dag gör inget. Plugga i dag för att behålla den.',
+    streakOpen: 'Plugga i dag så växer sviten. Det gör inget om du missar en dag.',
+    streakMissed: 'Sviten lever. En övning i dag räcker.',
     streakStart: 'Börja en svit i dag',
-    streakHow: 'Det räcker med en lektion eller övning.',
-    studyDays: (n) => `${n === 1 ? 'pluggdag' : 'pluggdagar'} av de senaste 30`,
+    streakHow: 'Det räcker med en lektion eller en övning.',
+    studyDays: (n) => `${n === 1 ? 'pluggdag' : 'pluggdagar'} de senaste 30 dagarna`,
     xpToday: (goal) => `av ${goal} XP i dag`,
+    xpReached: 'XP i dag',
     goalToday: 'Dagens mål',
-    goalReached: 'Dagens mål är nått',
-    change: 'Ändra',
-    changeGoal: 'Ändra dagligt mål',
-    weekXp: (n) => `${n} XP i veckan`,
+    goalReached: 'Målet nått',
+    change: 'Ändra på ön',
+    changeGoal: 'Ändra på ön: dagligt mål',
+    nextGoal: (goal) => `${goal} XP från nästa ö`,
     allCourses: 'Alla kurser tillsammans',
     patterns: 'Mönster i dina svar',
     patternsHint: 'Bara dina egna svar. Sådant som hänger ihop, inte varför.',

@@ -66,19 +66,27 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
   const { answer: progress, again: progressAgain } = useAnswer<Progress>('/gamification/v1/progress', numbers && gamification, changed);
   const planner = isAvailable(statuses, 'planner');
   // Read at once: the streak is one of the key numbers.
-  const { answer: habits, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', settled && planner, changed);
+  const { answer: planned, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', settled && planner, changed);
+  const habits = typeof planned === 'object' && !Array.isArray(planned?.days) ? 'failed' : planned;
   const reviews = useReviews(known, owner);
 
-  // The key numbers show together, once each answer is there or has failed: at most the 10 s of a request. What failed then
-  // stays out until the next visit, so that the row does not change while it is read (ADR-0069).
+  // After a return of what may be another student the island from before can stay, when nobody can say who it is. Its numbers
+  // do not stand beside new ones.
+  const [before, setBefore] = useState<{ returns: number; island: typeof island }>({ returns: 0, island: undefined });
+  if (before.returns !== returns) setBefore({ returns, island });
+  const ownIsland = before.returns === returns && island !== before.island ? island : undefined;
+
+  // The key numbers show together, once each answer is there or has failed: at most the 5 s of the config and the 10 s of a
+  // request. The streak, the study days and the goal stay out when they failed then, so that the row does not change while it
+  // is read (ADR-0069). Right first tries are read again with new XP or by the button of the finding, and come in then.
   const [shown, setShown] = useState<{ returns: number; habits: boolean; dashboard: boolean; island: boolean }>();
   const habitsKnown = typeof habits === 'object';
   const answered =
     settled &&
     (!planner || habits !== undefined) &&
     (!adaptive || (insights !== undefined && (habitsKnown || dashboard !== undefined))) &&
-    (!gamification || island !== undefined || failure !== undefined);
-  if (answered && shown?.returns !== returns) setShown({ returns, habits: habitsKnown, dashboard: typeof dashboard === 'object', island: island !== undefined });
+    (!gamification || ownIsland !== undefined || failure !== undefined);
+  if (answered && shown?.returns !== returns) setShown({ returns, habits: habitsKnown, dashboard: typeof dashboard === 'object', island: ownIsland !== undefined });
   const { next, putOffNext } = useNext(dashboard, settled && !adaptive, catalog, locale);
 
   useEffect(() => void loadIsland(), []);
@@ -151,7 +159,7 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
             ? {
                 habits: shown.habits ? streak : undefined,
                 studyDays: (shown.habits ? month : undefined) ?? (shown.dashboard ? summary?.studyHabits.activeDaysLast30 : undefined),
-                island: shown.island && !noGamification ? island : undefined,
+                island: shown.island && !noGamification ? ownIsland : undefined,
                 right: right === undefined ? undefined : { n: right, of: known?.firstTries ?? 0 },
               }
             : undefined

@@ -71,15 +71,26 @@ describe.each(['en', 'sv'] as const)('the key numbers (%s)', (locale) => {
     expect(shown).not.toContain('<circle');
   });
 
+  it('leaves out the goal when the island is of an earlier day', () => {
+    const late = island(26);
+    expect(html({ island: { ...late, today: { ...late.today, date: addDays(NOW, -1) } } })).toBe('');
+  });
+
+  it('says from when a goal counts that was changed this week', () => {
+    expect(html({ island: { ...island(26), dailyGoal: 70 } })).toContain(`${m.xpToday(40)}</p>`);
+    expect(html({ island: { ...island(26), dailyGoal: 70 } })).toContain(m.nextGoal(70));
+    expect(html({ island: island(26) })).not.toContain(m.nextGoal(40));
+  });
+
   it.each([
     [26, false],
     [40, true],
     [62, true],
   ])("shows today's goal at %i XP, with the way to change it", (xp, reached) => {
     const shown = html({ island: island(xp) });
-    for (const part of [`<strong>${xp}</strong> ${m.xpToday(40)}`, `value="${Math.min(xp, 40)}" max="40"`, `href="/${locale}/island"`]) expect(shown).toContain(part);
+    for (const part of [`<strong>${xp}</strong> ${reached ? m.xpReached : m.xpToday(40)}</p>`, `value="${Math.min(xp, 40)}" max="40"`, `href="/${locale}/island"`]) expect(shown).toContain(part);
     expect(shown.includes(m.goalReached)).toBe(reached);
-    expect(shown.includes(`${m.goalToday}</span>`)).toBe(!reached);
+    expect(shown.includes(`${m.goalToday}</p>`)).toBe(!reached);
     expect(shown).not.toContain('qm-button');
   });
 

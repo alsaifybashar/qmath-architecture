@@ -12,6 +12,7 @@ import { loadIsland, reopenStudy } from '../focus/store';
 import type { Island } from '../layout';
 import { Analytics } from './analytics';
 import type { Insights } from './insights';
+import { addDays } from '../progress/days';
 import { insightMessages } from './messages';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/dashboard' }));
@@ -47,6 +48,8 @@ const dash: Dashboard = {
   examResults: [{ date: '2026-12-20', share: 0.74, passed: true }],
   examTopics: [],
 };
+/** 91 days until today, of which the last 12 have study: another number than adaptive's 17, and than the 6 of the streak. */
+const planned = { days: Array.from({ length: 91 }, (_, i) => ({ date: addDays('2027-01-06', i - 90), active: i > 78 })), currentStreak: 6, longestStreak: 8 };
 const catalog: Loaded<Catalog> = { state: 'ok', data: { locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Continuity' }] }] } };
 const down = () => new Response(null, { status: 503 });
 const PARTS = ['qm-next', 'qm-numbers', 'qm-topics', 'qm-first-tries', 'qm-weeks', 'qm-exams', 'qm-habits'];
@@ -91,7 +94,7 @@ describe('the learning insights as one block', () => {
       '/api/adaptive/v1/insights': () => Response.json(steady),
       '/api/adaptive/v1/dashboard': () => Response.json(dash),
       '/api/gamification/v1/progress': () => Response.json({ days: [{ date: '2027-01-06', xp: 22, focusMin: 30 }], topics: [] }),
-      '/api/planner/v1/habits': () => Response.json({ days: [], currentStreak: 6, longestStreak: 8 }),
+      '/api/planner/v1/habits': () => Response.json(planned),
       'search.json': () => Response.json({ lessons: [] }),
     };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => Object.entries(answers).find(([path]) => url.endsWith(path))?.[1]() ?? new Response(null, { status: 404 })));
@@ -105,9 +108,10 @@ describe('the learning insights as one block', () => {
     vi.useRealTimers();
   });
 
-  const days = `17 ${m.studyDays(17)}`;
-  const goal = (xp: number, week: number) => `${xp} ${m.xpToday(40)}${m.goalToday}${m.change}${m.weekXp(week)}`;
-  const all = () => [`6 ${d.dayStreak(6)}${days}`, goal(22, 133), `41 ${m.of(56)} ${m.rightFirst}`];
+  const days = (n: number) => `${n} ${m.studyDays(n)}`;
+  const streakOf = (n: number) => `${n} ${d.dayStreak(n)}${m.streakDone}${days(12)}`;
+  const goal = (xp: number) => `${xp} ${m.xpToday(40)}${m.goalToday}${m.change}`;
+  const all = () => [streakOf(6), goal(22), `41 ${m.of(56)} ${m.rightFirst}`];
 
   it('shows the key numbers, one finding and a closed part, and reads the rest when it is opened', async () => {
     await show();
@@ -193,10 +197,61 @@ describe('the learning insights as one block', () => {
     expect(figures()).toEqual(before);
   });
 
+  it('counts the study days by the calendar of planner, in the row and in the habits', async () => {
+    await show();
+    expect(row()?.querySelectorAll('circle')).toHaveLength(30);
+    expect(row()?.querySelectorAll('circle[data-active=true]')).toHaveLength(12);
+    await toggle(true);
+    expect(fold().querySelector('[aria-labelledby=qm-habits]')?.textContent).toContain(`${d.activeDays}12/30`);
+  });
+
+  it('takes an answer of planner without the days for none', async () => {
+    answers['/api/planner/v1/habits'] = () => Response.json({ currentStreak: 6, longestStreak: 8 });
+    await show();
+    expect(figures()).toEqual([days(17), ...all().slice(1)]);
+    await toggle(true);
+    expect(status()).toBe(m.restFailed);
+  });
+
+  it('leaves out the goal once the island is of yesterday', async () => {
+    vi.setSystemTime(new Date('2027-01-07T12:00:00Z'));
+    answers['/api/planner/v1/habits'] = () => Response.json({ ...planned, days: planned.days.map((day) => ({ ...day, date: addDays(day.date, 1) })) });
+    await show();
+    expect(figures()).toEqual([all()[0], all()[2]]);
+  });
+
+  /** The island of the one who comes back, which is on its way. */
+  const comesBack = async (me: () => Response) => {
+    await show();
+    let answer: (response: Response) => void = () => undefined;
+    answers['/api/profile/v1/me'] = me;
+    answers['/api/planner/v1/habits'] = () => Response.json({ ...planned, currentStreak: 3 });
+    answers['/api/gamification/v1/island'] = () => new Promise<Response>((resolve) => (answer = resolve));
+    await act(async () => void reopenStudy());
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve))));
+    return (response: Response) => act(async () => void (answer(response), await new Promise((resolve) => setTimeout(resolve))));
+  };
+
+  it.each([
+    ['another student', () => Response.json({ userId: 'OTHER' })],
+    ['somebody unknown', down],
+  ])('waits again when %s comes back, and then shows only their numbers', async (_, me) => {
+    const arrive = await comesBack(me);
+    expect(row()?.textContent).toBe(m.numbersLoading);
+    await arrive(Response.json({ ...island, today: { ...island.today, xp: 7 } }));
+    expect(figures()).toEqual([streakOf(3), goal(7), all()[2]]);
+  });
+
+  it('does not put the goal from before beside the streak of somebody unknown, when their island fails', async () => {
+    const arrive = await comesBack(down);
+    await arrive(down());
+    expect(figures()).toEqual([streakOf(3), all()[2]]);
+  });
+
   it.each(['down', 'off'] as const)('needs no adaptive (%s)', async (state) => {
     if (state === 'down') for (const path of ['/api/adaptive/v1/insights', '/api/adaptive/v1/dashboard']) answers[path] = down;
     await show(state === 'off' ? { adaptive: { enabled: false } } : {});
-    expect(figures()).toEqual([`6 ${d.dayStreak(6)}`, all()[1]]);
+    expect(figures()).toEqual(all().slice(0, 2));
     expect(finding()).toContain(m.failed);
     await toggle(true);
     expect(parts()).toEqual(['qm-next', 'qm-weeks', 'qm-habits']);
@@ -221,7 +276,7 @@ describe('the learning insights as one block', () => {
   ])('needs no planner (%s)', async (_, modules, says) => {
     answers['/api/planner/v1/habits'] = down;
     await show(modules);
-    expect(figures()).toEqual([days, ...all().slice(1)]);
+    expect(figures()).toEqual([days(17), ...all().slice(1)]);
     await toggle(true);
     expect(parts()).toEqual(PARTS);
     expect(fold().textContent?.includes(m.restFailed)).toBe(says);
@@ -240,7 +295,7 @@ describe('the learning insights as one block', () => {
     const paths = ['/insights', '/adaptive/v1/dashboard', '/habits', '/gamification/v1/progress'];
     const before = paths.map(asked);
     await newXp();
-    expect(figures()[1]).toBe(goal(29, 140));
+    expect(figures()[1]).toBe(goal(29));
     expect(paths.map(asked)).toEqual(before.map((n) => n + 1));
   });
 

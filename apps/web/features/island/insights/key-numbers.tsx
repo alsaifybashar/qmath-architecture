@@ -41,7 +41,9 @@ interface Props {
 export function KeyNumbers({ numbers, locale }: Props) {
   const m = insightMessages(locale);
   if (!numbers) return <p className="qm-analytics-numbers qm-analytics-wait">{m.numbersLoading}</p>;
-  const { habits, studyDays = 0, island, right } = numbers;
+  const { habits, studyDays = 0, right } = numbers;
+  // After midnight an island that was read before has the XP of yesterday.
+  const island = numbers.island?.today.date === stockholmDate() ? numbers.island : undefined;
   const today = habits && streakToday(habits, island);
   const streak = habits?.currentStreak ?? 0;
   const start = streak === 0 && (today === 'open' || today === 'missed');
@@ -91,23 +93,21 @@ export function KeyNumbers({ numbers, locale }: Props) {
     ) : null,
     island ? (
       <li key="goal">
-        <Figure value={island.today.xp}>{m.xpToday(island.xpPerLevel)}</Figure>
+        <Figure value={island.today.xp}>{reached ? m.xpReached : m.xpToday(island.xpPerLevel)}</Figure>
         {/* The line above says it. */}
         <progress aria-hidden="true" value={Math.min(island.today.xp, island.xpPerLevel)} max={island.xpPerLevel} />
-        <p className="qm-analytics-goal">
-          <span data-reached={reached}>
-            {reached ? (
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 12.5l4.5 4.5L19 7.5" />
-              </svg>
-            ) : null}
-            {reached ? m.goalReached : m.goalToday}
-          </span>
-          <a href={`/${locale}/island`} aria-label={m.changeGoal}>
-            {m.change}
-          </a>
+        <p data-reached={reached}>
+          {reached ? (
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          ) : null}
+          {reached ? m.goalReached : m.goalToday}
         </p>
-        {island.xp > 0 ? <p>{m.weekXp(island.xp)}</p> : null}
+        {island.dailyGoal === island.xpPerLevel ? null : <p>{m.nextGoal(island.dailyGoal)}</p>}
+        <a href={`/${locale}/island`} aria-label={m.changeGoal}>
+          {m.change}
+        </a>
       </li>
     ) : null,
     right ? (

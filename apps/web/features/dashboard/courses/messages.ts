@@ -55,7 +55,7 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
     showLessons: 'Visa lektioner',
     more: (n) => `${n} ${n === 1 ? 'aktiv kurs' : 'aktiva kurser'} till`,
     finished: 'Du är klar med kursen. Välj nästa.',
-    noProgress: 'Framsteg kan inte visas nu',
+    noProgress: 'Framstegen kan inte visas nu',
     unknown: 'Dina framsteg kan inte visas just nu. Inget har gått förlorat.',
   },
 };

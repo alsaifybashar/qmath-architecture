@@ -196,7 +196,7 @@ export function FirstFinding({ answer, off, busy, again, ...shared }: Shared & {
   const view = !insights || problem || fresh || waits ? undefined : first ? viewOf(first, insights, shared, m) : restView(insights, shared, m);
   const loading = problem ? busy && !off : !view && !fresh;
   return (
-    <section className="qm-card qm-ins-finding" data-tone={view?.tone} aria-labelledby="qm-finding">
+    <section className="qm-card qm-ins-finding" data-tone={view?.tone} data-short={(fresh && !begun) || undefined} aria-labelledby="qm-finding">
       {view ? <Tag tone={view.tone}>{view.tag}</Tag> : null}
       <h2 id="qm-finding" tabIndex={-1}>
         {view?.title ?? (begun ? m.soFar : m.heading)}

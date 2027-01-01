@@ -7,7 +7,7 @@
   box-sizing: border-box;
   overflow: hidden;
   max-width: none;
-  min-height: 21rem;
+  min-height: 21.75rem;
   margin: 0;
   padding: 0;
   border-block: 2px solid var(--qm-hairline);
@@ -20,7 +20,7 @@
 }
 
 .qm-main .qm-analytics-wait {
-  place-content: center;
+  padding: var(--qm-space-4);
   color: var(--qm-muted);
 }
 
@@ -100,28 +100,27 @@
   margin-top: var(--qm-space-2);
 }
 
-.qm-analytics-numbers li .qm-analytics-goal {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--qm-space-3);
-  align-items: center;
+.qm-analytics-numbers progress + p {
   margin-top: var(--qm-space-1);
 }
 
-.qm-analytics-goal a {
+.qm-analytics-numbers a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+  /* High enough to touch, over the empty space around it. */
+  margin-block: calc(-1 * var(--qm-space-2));
   color: var(--qm-link);
+  font-size: var(--qm-text-sm);
   font-weight: 700;
 }
 
-.qm-analytics-goal [data-reached='true'] {
+.qm-analytics-numbers li [data-reached='true'] {
   color: var(--qm-good);
   font-weight: 700;
 }
 
-.qm-analytics-goal svg {
+.qm-analytics-numbers [data-reached] svg {
   width: 1.125rem;
   height: 1.125rem;
   margin-right: var(--qm-space-1);
@@ -145,7 +144,7 @@
 @media (min-width: 48rem) {
   .qm-main .qm-analytics-numbers {
     grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-    min-height: 11.25rem;
+    min-height: 11.5rem;
   }
 
   .qm-analytics-numbers > .qm-analytics-streak {
@@ -153,9 +152,10 @@
   }
 }
 
-@media (min-width: 60rem) {
+/* From here on the study days stand beside the streak. */
+@media (min-width: 71rem) {
   .qm-main .qm-analytics-numbers {
-    min-height: 10rem;
+    min-height: 10.5rem;
   }
 }
 
@@ -175,4 +175,9 @@
   .qm-analytics .qm-ins-finding {
     min-height: 10.25rem;
   }
+}
+
+/* One sentence to a new student, whose next answer comes from practice and not while it is read. */
+.qm-analytics .qm-ins-finding[data-short] {
+  min-height: 0;
 }

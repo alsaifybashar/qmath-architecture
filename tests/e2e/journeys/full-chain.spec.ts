@@ -290,7 +290,7 @@ test.describe('full chain: import → review → publish → lesson → exam →
       await expect(numbers).toContainText('1 day streak');
       // Or the day after, when the run passes midnight.
       await expect(numbers).toContainText(/Done today|Study today/);
-      await expect(numbers).toContainText(/\d+ of 40 XP today/);
+      await expect(numbers).toContainText(/\d+ (of 40 )?XP today/);
       // gamification/engine/rules.ts: a lesson 10, an exercise 3, a passed exam 30, 20 for each of two first-time achievements, a strong topic 15.
       const { items } = (await (await student.request.get('/api/adaptive/v1/mastery')).json()) as { items: { mastery: number }[] };
       const strong = items.filter((t) => t.mastery >= 0.7).length;
