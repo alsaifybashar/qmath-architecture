@@ -166,6 +166,7 @@ describe('ActiveCourses', () => {
     expect(filled()).toEqual(['/en/exams']);
     await show({}, { catalog: catalogOf(['A', 'B', 'C']) });
     expect(filled()).toEqual(['/en/courses']);
+    expect(document.body.textContent).toContain(activeMessages('en').finished);
   });
 
   it('starts the only course of the catalogue, also without the list of started ones', async () => {
@@ -223,6 +224,60 @@ describe('ActiveCourses', () => {
     expect(action(0)).toEqual(['Open the course', '/en/courses/A']);
   });
 
+  describe('does not hold back what is known', () => {
+    const late = (answer: Answer, ms = 3_000) => ({ ...answer, ms });
+    const two = { '/content/v1/progress': started(['A', 'B']) };
+
+    it('when the done lessons of another course never come', async () => {
+      await show({ ...two, '/progress/courses/A': { hangs: true }, '/progress/courses/B': late(done('B1')) });
+      await after(2_500);
+      expect(action(1)[0]).toBe('Open the course');
+      await after(500);
+      expect(action(1)).toEqual(['Continue', '/en/courses/B/lessons/B2']);
+      expect(action(0)).toEqual(['Open the course', '/en/courses/A']);
+    });
+
+    it('when the list comes late and the done lessons of one course never', async () => {
+      await show({ '/content/v1/progress': late(started(['A', 'B'])), '/progress/courses/A': { hangs: true } });
+      await after(3_000);
+      await after(2_500);
+      expect(titles()).toEqual(['Course A', 'Course B']);
+      expect(action(1)).toEqual(['Continue', '/en/courses/B/lessons/B2']);
+    });
+
+    it('when the list never comes for the only course', async () => {
+      await show({ '/content/v1/progress': { hangs: true }, '/progress/courses/A': late(done('A1')) }, { catalog: catalogOf(['A']) });
+      await after(3_000);
+      expect(document.querySelector('[aria-current=step]')?.getAttribute('href')).toBe('/en/courses/A/lessons/A2');
+    });
+
+    it.each([3_000, 4_000])('when the student is signed out after %i ms and another course hangs', async (ms) => {
+      await show({ ...two, '/progress/courses/A': { status: 401, ms }, '/progress/courses/B': { hangs: true } });
+      await after(ms - 1);
+      expect(signedOut).not.toHaveBeenCalled();
+      await after(1);
+      expect(signedOut).toHaveBeenCalled();
+      expect(cards()).toHaveLength(0);
+    });
+  });
+
+  it('does not count a premium lesson as locked while it is not known, and offers it when it is', async () => {
+    await show({ '/content/v1/progress': started(['A', 'B']), '/courses/A/outline.json': { body: outline('A', true) }, '/premium/A2.json': { body: { lessonId: 'A2', title: 'x', body: '' }, ms: 4_000 } });
+    await after(2_500);
+    expect(action(0)).toEqual(['Open the course', '/en/courses/A']);
+    await after(1_500);
+    expect(action(0)).toEqual(['Continue', '/en/courses/A/lessons/A2']);
+  });
+
+  it('sends a lesson that waits to be saved once for all courses', async () => {
+    localStorage.setItem('qm:progress', JSON.stringify([{ userId: 'U', lessonId: 'A1', timeSpentSec: 60, at: Date.now() }]));
+    await show({ '/content/v1/progress': started(['A', 'B', 'C', 'D']), '/profile/v1/me': { body: { userId: 'U' } }, '/progress/lessons/A1': { status: 503 } });
+    await after(2_500);
+    localStorage.clear();
+    expect(cards()).toHaveLength(4);
+    for (const path of ['/progress/lessons/A1', '/profile/v1/me']) expect(asked.filter((url) => url.endsWith(path))).toHaveLength(1);
+  });
+
   it('lets the student choose when the progress never comes', async () => {
     await show({ '/content/v1/progress': { hangs: true } });
     expect(status()).toBe(pathMessages('en').loading);
@@ -277,6 +332,7 @@ describe('ActiveCourses', () => {
     document.querySelector<HTMLElement>('a')?.focus();
     await act(async () => void (await reopenStudy()));
     expect(titles()).toEqual(['Course A']);
+    expect(asked.filter((url) => url.endsWith('/content/v1/progress'))).toHaveLength(1);
     Object.assign(answers, { '/profile/v1/me': { body: { userId: 'OTHER' } }, '/content/v1/progress': { ...started(['B']), ms: 500 } });
     await act(async () => void (await reopenStudy()));
     expect(titles()).toEqual([]);

@@ -70,7 +70,8 @@
 .qm-active-counts {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--qm-space-3);
+  gap: 0 var(--qm-space-2);
+  align-content: start;
   justify-content: space-between;
 }
 
@@ -133,12 +134,24 @@
   list-style: none;
 }
 
+.qm-active-choose li {
+  max-width: 100%;
+}
+
 .qm-active-choose .qm-button {
+  max-width: 100%;
+  hyphens: auto;
+  overflow-wrap: anywhere;
   letter-spacing: 0;
   text-transform: none;
 }
 
 /* The path in a card: one line for each lesson and no second violet block beside "Continue". */
+.qm-active-path .qm-path,
+.qm-active-path .qm-path-nodes {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .qm-active-path .qm-path {
   gap: var(--qm-space-3);
 }
@@ -210,6 +223,7 @@
 
 .qm-active-path .qm-path-title {
   min-width: 0;
+  hyphens: auto;
   text-wrap: wrap;
 }
 
@@ -263,5 +277,10 @@
 
   .qm-active-list[data-count='4'] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  /* So that the lessons and the topics fit on one line at 1366 px. */
+  .qm-active-list[data-count='4'] > li {
+    padding-inline: 1.25rem;
   }
 }

@@ -4,11 +4,9 @@ import { useEffect, useState } from 'react';
 import { useConfigSettled } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import type { ApiResult } from '../exams/api';
-import { withRetry } from '../exercises/api';
 import { useStudy } from '../island/focus/store';
 import { isLesson, isOutline, loadBundle, outlinePath, type Catalog, type Loaded, type Outline, type OutlineLesson } from '../lessons/bundles';
 import { lessonsOf, loadCourseCounts, loadDoneLessons, progressApi, type Counts, type DoneLessons } from '../lessons/progress';
-import { flushQueue } from '../lessons/save-queue';
 
 export type Courses = readonly Pick<Catalog['courses'][number], 'courseId' | 'title'>[];
 /** What to do without a recommendation: `courses` is the safe answer whenever something is unknown. */
@@ -70,8 +68,6 @@ export async function loadLearning(locale: Locale, courses: Courses, load = { co
 
 /** The path shows the static lessons without the progress after this. The next step of the dashboard waits as long. */
 export const PROGRESS_MS = 2_500;
-/** An outline that takes longer does not come, so that it does not hold back the late progress of the other courses. */
-const OUTLINE_MS = 10_000;
 
 const memo = <T>(load: (key: string) => Promise<T>) => {
   const loads = new Map<string, Promise<T>>();
@@ -82,26 +78,10 @@ const memo = <T>(load: (key: string) => Promise<T>) => {
   };
 };
 
-const after = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms, undefined));
+export const after = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms, undefined));
 
-/** The started courses, the last used first; undefined when nobody could say. */
-async function loadStarted(get: typeof progressApi.courses) {
-  await flushQueue(progressApi.complete);
-  const got = await withRetry(get);
-  return got.ok && Array.isArray(got.body?.items) ? got.body.items : undefined;
-}
-
-export interface Load {
-  counts: typeof loadCourseCounts;
-  started: () => ReturnType<typeof loadStarted>;
-  done: typeof loadDoneLessons;
-  /** `loading`: not there in time. */
-  outline: (path: string) => Promise<Loaded<Outline>>;
-  bundle: typeof loadBundle;
-}
-
-/** Shows what is known in time, and again when the rest arrives late. The second time uses the answers of the first. */
-export async function watchProgress<T>(run: (load: Load) => Promise<T>, whenSignedOut: T, show: (loaded: T) => void): Promise<void> {
+/** Shows the lessons with what is known in time, and again when the rest arrives late. The second time uses the answers of the first. */
+export async function watchLearning(locale: Locale, courses: Courses, show: (learning: Learning) => void): Promise<void> {
   let signedOut = false;
   const noticed = async <T>(request: Promise<ApiResult<T>>) => {
     const got = await request;
@@ -109,7 +89,6 @@ export async function watchProgress<T>(run: (load: Load) => Promise<T>, whenSign
     return got;
   };
   const counts = memo((key) => loadCourseCounts(key, () => noticed(progressApi.courses())));
-  const started = memo(() => loadStarted(() => noticed(progressApi.courses())));
   const done = memo((courseId) => loadDoneLessons(courseId, (id) => noticed(progressApi.lessons(id))));
   const bundles = new Map<string, Promise<Loaded<unknown>>>();
   const bundle: typeof loadBundle = <T>(path: string, guard: (v: unknown) => v is T) => {
@@ -119,24 +98,18 @@ export async function watchProgress<T>(run: (load: Load) => Promise<T>, whenSign
   };
   let late = false;
   const inTime = <T>(load: Promise<T>, limit: Promise<undefined>) => Promise.race([load, limit.then(() => void (late = true))]);
-  // One limit for the counts and the done lessons. An outline and the check of a premium lesson can start after them and have their own.
+  // One limit for the counts and the done lessons. The check of a premium lesson starts after them and has its own.
   const limit = after(PROGRESS_MS);
-  const tell = (loaded: T) => show(signedOut ? whenSignedOut : loaded);
-  const outline = (path: string) => bundle(path, isOutline);
+  const tell = (learning: Learning) => show(signedOut ? { path: 'signedOut', step: COURSES } : learning);
   tell(
-    await run({
+    await loadLearning(locale, courses, {
       counts: (key) => inTime(counts(key), limit),
-      started: () => inTime(started(''), limit),
       done: (id) => inTime(done(id), limit),
-      outline: async (path) => (await inTime(outline(path), after(PROGRESS_MS))) ?? { state: 'loading' },
       bundle: async (path, guard) => ((await (path.endsWith('/outline.json') ? bundle(path, guard) : inTime(bundle(path, guard), after(PROGRESS_MS)))) ?? { state: 'error' }),
     }),
   );
-  if (late) tell(await run({ counts, started: () => started(''), done, outline: async (path) => (await Promise.race([outline(path), after(OUTLINE_MS)])) ?? { state: 'error' }, bundle }));
+  if (late) tell(await loadLearning(locale, courses, { counts, done, bundle }));
 }
-
-export const watchLearning = (locale: Locale, courses: Courses, show: (learning: Learning) => void) =>
-  watchProgress((load) => loadLearning(locale, courses, load), { path: 'signedOut', step: COURSES }, show);
 
 /** In maintenance ModuleGate unmounts the page when the config answers and mounts another, so the load waits for it, but not long. */
 const CONFIG_MS = 1_000;

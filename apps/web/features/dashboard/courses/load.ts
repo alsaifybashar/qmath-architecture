@@ -1,9 +1,24 @@
+import type { ContentComponents } from '@qmath/contracts/api';
 import type { Locale } from '../../../i18n/config';
-import { outlinePath } from '../../lessons/bundles';
-import { countDone, lessonsOf, type Counts } from '../../lessons/progress';
-import { COURSES, firstToOpen, watchProgress, type Courses, type Load, type Path, type Step } from '../learning';
+import type { ApiResult } from '../../exams/api';
+import { withRetry } from '../../exercises/api';
+import { isOutline, loadBundle, outlinePath, type Loaded, type Outline } from '../../lessons/bundles';
+import { countDone, lessonsOf, progressApi, type Counts, type DoneLessons } from '../../lessons/progress';
+import { flushQueue } from '../../lessons/save-queue';
+import { after, firstToOpen, PROGRESS_MS, type Courses, type Path } from '../learning';
 
-export const MAX_CARDS = 4;
+const MAX_CARDS = 4;
+/** What takes longer counts as failed. */
+const GIVE_UP_MS = 10_000;
+
+interface Load {
+  /** The started courses, the last used first; undefined when nobody could say. */
+  started: () => Promise<ContentComponents['schemas']['CourseProgress'][] | undefined>;
+  done: (courseId: string) => Promise<DoneLessons | undefined>;
+  /** `loading`: not there in time. */
+  outline: (courseId: string) => Promise<Loaded<Outline>>;
+  bundle: typeof loadBundle;
+}
 
 export interface ActiveCourse {
   courseId: string;
@@ -17,14 +32,15 @@ export interface ActiveCourse {
 export type Active =
   /** `more`: how many active courses have no card. */
   | { courses: ActiveCourse[]; more: number }
-  | { finished: Courses[number]; step: Step }
+  /** Nothing is left of what was started. `all`: nor of any other course. */
+  | { finished: Courses[number]; all: boolean }
   /** None is started, or it is not known which. */
   | 'choose'
   | 'failed'
   | 'signedOut';
 
-async function readLessons(locale: Locale, courseId: string, load: Pick<Load, 'done' | 'outline' | 'bundle'>): Promise<ActiveCourse['lessons'] | 'finished' | 'empty'> {
-  const [outline, done] = await Promise.all([load.outline(outlinePath(locale, courseId)), load.done(courseId)]);
+async function readLessons(courseId: string, load: Load): Promise<ActiveCourse['lessons'] | 'finished' | 'empty'> {
+  const [outline, done] = await Promise.all([load.outline(courseId), load.done(courseId)]);
   if (outline.state !== 'ok') return outline.state === 'loading' ? 'loading' : 'failed';
   const lessons = lessonsOf(outline.data);
   if (lessons.length === 0) return 'empty';
@@ -36,10 +52,10 @@ async function readLessons(locale: Locale, courseId: string, load: Pick<Load, 'd
 }
 
 /** The courses that are started and not finished, the last used first. The only course of the catalogue needs no start. */
-export async function loadActive(locale: Locale, courses: Courses, load: Pick<Load, 'started' | 'done' | 'outline' | 'bundle'>): Promise<Active> {
+async function loadActive(courses: Courses, load: Load): Promise<Active> {
   const [first] = courses;
   if (!first) return 'choose';
-  const only = courses.length === 1 ? readLessons(locale, first.courseId, load) : undefined;
+  const only = courses.length === 1 ? readLessons(first.courseId, load) : undefined;
   const started = await load.started();
   const progress = new Map(started?.map((p) => [p.courseId, p]));
   const begun = only ? courses : [...progress.keys()].flatMap((id) => courses.find((c) => c.courseId === id) ?? []);
@@ -56,7 +72,7 @@ export async function loadActive(locale: Locale, courses: Courses, load: Pick<Lo
   while (cards.length < MAX_CARDS && at < unfinished.length) {
     const batch = unfinished.slice(at, at + MAX_CARDS - cards.length);
     at += batch.length;
-    const read = await Promise.all(batch.map(async (course) => ({ course, lessons: await (only ?? readLessons(locale, course.courseId, load)) })));
+    const read = await Promise.all(batch.map(async (course) => ({ course, lessons: await (only ?? readLessons(course.courseId, load)) })));
     for (const { course, lessons } of read) {
       if (lessons === 'finished') finished.add(course.courseId);
       else if (lessons !== 'empty') {
@@ -68,7 +84,68 @@ export async function loadActive(locale: Locale, courses: Courses, load: Pick<Lo
   }
   if (cards.length > 0) return { courses: cards, more: unfinished.length - at };
   const last = begun.find((c) => finished.has(c.courseId));
-  return last ? { finished: last, step: finished.size === courses.length ? { kind: 'allDone' } : COURSES } : 'choose';
+  return last ? { finished: last, all: finished.size === courses.length } : 'choose';
 }
 
-export const watchActive = (locale: Locale, courses: Courses, show: (active: Active) => void) => watchProgress<Active>((load) => loadActive(locale, courses, load), 'signedOut', show);
+/**
+ * Shows what is known after 2.5 s, and again each time something late arrives, so that one slow answer holds back nothing else.
+ * Each request is sent once. That the student is signed out is shown at once.
+ */
+export async function watchActive(locale: Locale, courses: Courses, show: (active: Active) => void): Promise<void> {
+  let signedOut = false;
+  const noticed = async <T>(request: Promise<ApiResult<T>>) => {
+    const got = await request;
+    if (!got.ok && got.problem.status === 401) {
+      signedOut = true;
+      show('signedOut');
+    }
+    return got;
+  };
+  // One limit for the list and the done lessons; what starts after it has its own.
+  let limit: Promise<undefined> | undefined = after(PROGRESS_MS);
+  void limit.then(() => (limit = undefined));
+  const asked = new Map<string, { answer: Promise<unknown>; limit: Promise<undefined>; state?: 'there' | 'late' }>();
+  /** Undefined when the answer is not there in time. */
+  const ask = <T>(key: string, request: () => Promise<T>, failed: T, own = false): Promise<T | undefined> => {
+    const found = asked.get(key) ?? { answer: Promise.race([request(), after(GIVE_UP_MS).then(() => failed)]), limit: (own ? undefined : limit) ?? after(PROGRESS_MS) };
+    if (!asked.has(key)) {
+      asked.set(key, found);
+      void found.answer.then(() => {
+        if (found.state === 'late') void run();
+        found.state = 'there';
+      });
+      void found.limit.then(() => (found.state ??= 'late'));
+    }
+    return Promise.race([found.answer as Promise<T>, found.limit.then(() => undefined)]);
+  };
+  // Once for all courses.
+  const flushed = flushQueue(progressApi.complete);
+  const read = async <T>(request: () => Promise<ApiResult<T>>) => {
+    await flushed;
+    const got = await withRetry(() => noticed(request()));
+    return got.ok ? got.body : undefined;
+  };
+  const load: Load = {
+    started: () => ask('started', async () => listOf((await read(progressApi.courses))?.items), undefined),
+    done: (id) =>
+      ask(`done ${id}`, async () => {
+        const lessons = listOf((await read(() => progressApi.lessons(id)))?.lessons);
+        return lessons && new Set(lessons.filter((l) => l.status === 'completed').map((l) => l.lessonId));
+      }, undefined),
+    outline: async (id) => (await ask<Loaded<Outline>>(`outline ${id}`, () => loadBundle(outlinePath(locale, id), isOutline), { state: 'error' }, true)) ?? { state: 'loading' },
+    // Only for the check of a premium lesson: not known in time is not the same as locked.
+    bundle: async (path, guard) => (await ask(path, () => loadBundle(path, guard), { state: 'error' }, true)) ?? { state: 'error' },
+  };
+  let runs = 0;
+  let newest = 0;
+  async function run() {
+    const n = ++runs;
+    const active = await loadActive(courses, load);
+    if (n < newest) return;
+    newest = n;
+    show(signedOut ? 'signedOut' : active);
+  }
+  await run();
+}
+
+const listOf = <T>(list: T[] | undefined) => (Array.isArray(list) ? list : undefined);

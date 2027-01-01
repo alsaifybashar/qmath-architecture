@@ -15,7 +15,6 @@ import type { Counts } from '../../lessons/progress';
 import { topicsById } from '../api';
 import { useWatched, type Courses } from '../learning';
 import { dashboardMessages } from '../messages';
-import { StepView } from '../next-step';
 import { useHeld } from '../use-held';
 import './courses.css';
 import { watchActive, type Active, type ActiveCourse } from './load';
@@ -59,13 +58,7 @@ export function ActiveCourses({ locale, catalog, owner, onSignedOut }: Props) {
       ) : typeof shown === 'string' ? (
         <Choose failed={shown === 'failed'} courses={courses} locale={locale} />
       ) : 'finished' in shown ? (
-        <section className="qm-card" aria-labelledby="qm-finished">
-          <h2 id="qm-finished">{shown.finished.title}</h2>
-          <StepView step={shown.step} locale={locale} m={dashboardMessages(locale)} />
-          <a className="qm-active-link" href={courseHref(locale, shown.finished.courseId)}>
-            {pm.allLessons}
-          </a>
-        </section>
+        <Finished {...shown} locale={locale} />
       ) : (
         <Cards {...shown} strong={adaptive ? strongTopics(catalog, mastery) : undefined} locale={locale} />
       )}
@@ -87,6 +80,24 @@ function strongTopics(catalog: Loaded<Catalog>, mastery: ReturnType<typeof useAn
     counts.set(courseId, { done: done + Number(strong.has(id)), total: total + 1 });
   }
   return known ? counts : new Map([...counts].map(([id, { total }]) => [id, { total }]));
+}
+
+function Finished({ finished, all, locale }: Extract<Active, { finished: unknown }> & { locale: Locale }) {
+  const m = dashboardMessages(locale);
+  return (
+    <section className="qm-card" aria-labelledby="qm-finished">
+      <h2 id="qm-finished">{finished.title}</h2>
+      <p>{all ? m.allDone : activeMessages(locale).finished}</p>
+      <p className="qm-actions">
+        <a className="qm-button" href={all ? `/${locale}/exams` : coursesHref(locale)}>
+          {all ? m.toExams : m.toCourses}
+        </a>
+      </p>
+      <a className="qm-active-link" href={courseHref(locale, finished.courseId)}>
+        {pathMessages(locale).allLessons}
+      </a>
+    </section>
+  );
 }
 
 function Choose({ failed, courses, locale }: { failed: boolean; courses: Courses; locale: Locale }) {

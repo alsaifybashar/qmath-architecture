@@ -16,6 +16,7 @@ export interface ActiveMessages {
   toCourse: string;
   showLessons: string;
   more: (n: number) => string;
+  finished: string;
 }
 
 const MESSAGES: Record<Locale, ActiveMessages> = {
@@ -32,11 +33,12 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
     toCourse: 'Open the course',
     showLessons: 'Show lessons',
     more: (n) => `${n} more active ${n === 1 ? 'course' : 'courses'}`,
+    finished: 'You have finished this course. Choose the next one.',
   },
   sv: {
     label: 'Dina aktiva kurser',
     lessons: (done, total) => `${done} av ${total} ${total === 1 ? 'lektion' : 'lektioner'}`,
-    strong: (n, total) => `stark i ${n} av ${total} ${total === 1 ? 'ämne' : 'ämnen'}`,
+    strong: (n, total) => `${n} av ${total} ${total === 1 ? 'ämne starkt' : 'ämnen starka'}`,
     next: 'Nästa lektion',
     studied: (day) => `pluggade ${day}`,
     today: 'i dag',
@@ -46,6 +48,7 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
     toCourse: 'Öppna kursen',
     showLessons: 'Visa lektioner',
     more: (n) => `${n} ${n === 1 ? 'aktiv kurs' : 'aktiva kurser'} till`,
+    finished: 'Du är klar med kursen. Välj nästa.',
   },
 };
 
