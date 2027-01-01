@@ -126,6 +126,12 @@ function Isle({ locale, island, session, wide, measure }: { locale: Locale; isla
   ran.current ||= session !== undefined;
   const goalState = useGoalState();
   const timerState = useTimerState();
+  const { returns } = useStudy();
+  // It is not known that the same student came back, so nothing of what the one before chose is used or told.
+  useEffect(() => {
+    goalState.setSaved(undefined);
+    timerState.setTopicId('');
+  }, [returns]);
   const [shownLevel, setShownLevel] = useState<number>();
   const [chosen, setChosen] = useState<string>();
   const [listOpen, setListOpen] = useState(false);

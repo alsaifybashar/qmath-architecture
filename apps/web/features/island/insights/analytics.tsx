@@ -23,6 +23,7 @@ import { useAnswer } from '../progress/use-answer';
 import { ExamResults } from './exam-results';
 import { HabitsCard } from './habits';
 import { FirstFinding, isNew, MoreInsights, useReviews, type Insights, type TopicWork } from './insights';
+import { KeyNumbers, MONTH } from './key-numbers';
 import { insightMessages } from './messages';
 import { FirstTries, WeeksCard } from './over-time';
 import { Topics } from './topics';
@@ -35,12 +36,12 @@ const watchWide = (tell: () => void) => {
   return () => query.removeEventListener('change', tell);
 };
 
-/** The learning insights of ADR-0063, for any page: four numbers, one finding and the rest on request (ADR-0068). It does not need the island. */
+/** The learning insights of ADR-0063, for any page: the key numbers, one finding and the rest on request (ADR-0068). It does not need the island. */
 export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: string | undefined; catalog: Loaded<Catalog> }) {
   const m = islandMessages(locale);
   const d = dashboardMessages(locale);
   const i = insightMessages(locale);
-  const { island, failure, returns } = useStudy();
+  const { island, failure, returns = 0 } = useStudy();
   const [moreOpen, setMoreOpen] = useState(false);
   // Stays true, so that closing the part keeps what was read for it.
   const [opened, setOpened] = useState(false);
@@ -64,9 +65,28 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
   const gamification = isAvailable(statuses, 'gamification');
   const { answer: progress, again: progressAgain } = useAnswer<Progress>('/gamification/v1/progress', numbers && gamification, changed);
   const planner = isAvailable(statuses, 'planner');
-  // Read at once: the streak is one of the four numbers.
-  const { answer: habits, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', settled && planner, changed);
+  // Read at once: the streak is one of the key numbers.
+  const { answer: planned, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', settled && planner, changed);
+  const habits = typeof planned === 'object' && !Array.isArray(planned?.days) ? 'failed' : planned;
   const reviews = useReviews(known, owner);
+
+  // After a return of what may be another student the island from before can stay, when nobody can say who it is. Its numbers
+  // do not stand beside new ones.
+  const [before, setBefore] = useState<{ returns: number; island: typeof island }>({ returns: 0, island: undefined });
+  if (before.returns !== returns) setBefore({ returns, island });
+  const ownIsland = before.returns === returns && island !== before.island ? island : undefined;
+
+  // The key numbers show together, once each answer is there or has failed: at most the 5 s of the config and the 10 s of a
+  // request. The streak, the study days and the goal stay out when they failed then, so that the row does not change while it
+  // is read (ADR-0069). Right first tries are read again with new XP or by the button of the finding, and come in then.
+  const [shown, setShown] = useState<{ returns: number; habits: boolean; dashboard: boolean; island: boolean }>();
+  const habitsKnown = typeof habits === 'object';
+  const answered =
+    settled &&
+    (!planner || habits !== undefined) &&
+    (!adaptive || (insights !== undefined && (habitsKnown || dashboard !== undefined))) &&
+    (!gamification || ownIsland !== undefined || failure !== undefined);
+  if (answered && shown?.returns !== returns) setShown({ returns, habits: habitsKnown, dashboard: typeof dashboard === 'object', island: ownIsland !== undefined });
   const { next, putOffNext } = useNext(dashboard, settled && !adaptive, catalog, locale);
 
   useEffect(() => void loadIsland(), []);
@@ -86,9 +106,9 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
   useReloadOnRestore();
 
   const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : undefined), [catalog]);
-  const dashed = typeof dashboard === 'object' ? dashboard : undefined;
+  const summary = typeof dashboard === 'object' ? dashboard : undefined;
   // The public catalogue counts only free exercises, so a premium student may still have one there.
-  const unsure = opened && [...(numbers && known ? known.topics : []), ...(dashed?.examTopics ?? [])].some((t) => listed?.get(t.topicId)?.hasExercises === false);
+  const unsure = opened && [...(numbers && known ? known.topics : []), ...(summary?.examTopics ?? [])].some((t) => listed?.get(t.topicId)?.hasExercises === false);
   const [open, setOpen] = useState<readonly string[]>();
   useEffect(() => {
     let live = true;
@@ -127,37 +147,25 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
   const restStatus = !opened ? null : failed ? i.restFailed : reads.includes(undefined) ? i.restLoading : null;
 
   const right = known?.answersAvailable && !isNew(known) && known.levels ? known.levels.reduce((sum, l) => sum + l.right, 0) : undefined;
-  /** A number that is not there keeps its place, so that nothing below moves. */
-  const figures = [
-    ...(noPlanner ? [] : [{ name: d.dayStreak(streak?.currentStreak ?? 0), value: streak?.currentStreak }]),
-    ...(noGamification ? [] : [{ name: i.weekXp, value: island?.xp }]),
-    { name: i.studyDays, value: dashed?.studyHabits.activeDaysLast30 },
-    { name: i.rightFirst, value: right, all: known?.firstTries },
-  ];
+  // One count for the row and the card below it: the calendar of planner has today too, the habits of adaptive can be later.
+  const month = streak && streak.days.length >= MONTH ? streak.days.slice(-MONTH).filter((day) => day.active).length : undefined;
+  const dashed = summary && month !== undefined ? { ...summary, studyHabits: { ...summary.studyHabits, activeDaysLast30: month } } : summary;
 
   return (
     <div className="qm-ins-page qm-analytics">
-      <dl className="qm-analytics-numbers">
-        {figures.map(({ name, value, all }) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>
-              {value === undefined ? (
-                <>
-                  <span aria-hidden="true">–</span>
-                  <span className="qm-progress-sr">{i.noNumber}</span>
-                </>
-              ) : all === undefined ? (
-                value
-              ) : (
-                <>
-                  {value} <small>{i.of(all)}</small>
-                </>
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <KeyNumbers
+        numbers={
+          shown?.returns === returns
+            ? {
+                habits: shown.habits ? streak : undefined,
+                studyDays: (shown.habits ? month : undefined) ?? (shown.dashboard ? summary?.studyHabits.activeDaysLast30 : undefined),
+                island: shown.island && !noGamification ? ownIsland : undefined,
+                right: right === undefined ? undefined : { n: right, of: known?.firstTries ?? 0 },
+              }
+            : undefined
+        }
+        locale={locale}
+      />
       <FirstFinding answer={insights} off={settled && !adaptive} {...asked} reviews={reviews} owner={owner} locale={locale} topicOf={topicOf} />
       <details
         className="qm-ins-more"
@@ -167,7 +175,7 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
           if (open) setOpened(true);
         }}
       >
-        <summary>{i.more}</summary>
+        <summary className="qm-button qm-button-secondary">{i.more}</summary>
         <div className="qm-ins-page">
           {opened ? (
             // What may be another student does not see how the reminder of the one before went.

@@ -17,7 +17,7 @@ export interface ActiveMessages {
   showLessons: string;
   more: (n: number) => string;
   finished: string;
-  /** Until the progress of this course comes. One line in a narrow card. */
+  /** While the progress of this course is late, and when it does not come. One line in a narrow card. */
   noProgress: string;
   /** Over the choice of courses, when nobody can say which are started, or not yet. */
   unknown: string;
@@ -38,8 +38,8 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
     showLessons: 'Show lessons',
     more: (n) => `${n} more active ${n === 1 ? 'course' : 'courses'}`,
     finished: 'You have finished this course. Choose the next one.',
-    noProgress: 'Your progress is not here yet',
-    unknown: 'Your progress is not here yet. Nothing is lost.',
+    noProgress: 'Progress cannot be shown now',
+    unknown: 'Your progress cannot be shown right now. Nothing is lost.',
   },
   sv: {
     label: 'Dina aktiva kurser',
@@ -55,8 +55,8 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
     showLessons: 'Visa lektioner',
     more: (n) => `${n} ${n === 1 ? 'aktiv kurs' : 'aktiva kurser'} till`,
     finished: 'Du är klar med kursen. Välj nästa.',
-    noProgress: 'Dina framsteg är inte här än',
-    unknown: 'Dina framsteg är inte här än. Inget har gått förlorat.',
+    noProgress: 'Framstegen kan inte visas nu',
+    unknown: 'Dina framsteg kan inte visas just nu. Inget har gått förlorat.',
   },
 };
 

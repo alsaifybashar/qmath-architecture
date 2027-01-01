@@ -20,12 +20,14 @@ function HabitFigures({ habits, streak, m }: { habits: Dashboard['studyHabits'] 
       ) : null}
       {habits ? (
         <>
-          <div>
-            <dt>{m.avgSession}</dt>
-            <dd>
-              <span className="qm-number">{Math.round(habits.avgSessionMin)}</span> min
-            </dd>
-          </div>
+          {Math.round(habits.avgSessionMin) > 0 ? (
+            <div>
+              <dt>{m.avgSession}</dt>
+              <dd>
+                <span className="qm-number">{Math.round(habits.avgSessionMin)}</span> min
+              </dd>
+            </div>
+          ) : null}
           <div>
             <dt>{m.activeDays}</dt>
             <dd>

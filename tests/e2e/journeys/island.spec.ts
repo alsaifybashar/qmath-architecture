@@ -195,7 +195,7 @@ test.describe('the island of the week (ADR-0059)', () => {
         await see(page.locator('.qm-analytics .qm-button:not(.qm-button-secondary):visible')).toHaveCount(0);
         const numbers = page.getByRole('region', { name: 'Your numbers right now' });
         await see(numbers).toBeHidden();
-        await page.getByText('Show more about my studies').focus();
+        await page.getByText('Statistics, topics and habits').focus();
         await page.keyboard.press('Enter');
         await see(numbers).toContainText('7 of 11');
         await see(page.getByRole('heading', { name: 'Many of your right answers used a hint' })).toBeVisible();
