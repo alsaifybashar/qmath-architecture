@@ -565,16 +565,48 @@
   background: white;
 }
 
+/* Panels stand beside each other on every screen, because the text says "on the left" and "on the right". What does not fit scrolls in the row. */
 .qm-book-text .bk-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 1.25rem;
+  gap: clamp(var(--qm-space-2), 3%, 1.25rem);
+  overflow-x: auto;
 }
 
 .qm-book-text .bk-row > * {
-  flex: 1 1 14rem;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: 5.5rem;
   margin: 0;
+}
+
+/* Of three or more panels, only the pictures share the room: an arrow or a number between them is as wide as it is. */
+.qm-book-text .bk-row:has(> :nth-child(3)) > :not(:empty, :has(> img)) {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.qm-book-text .bk-row:has(> :nth-child(3)) > :has(> .bk-display) {
+  align-self: center;
+}
+
+/* Empty panels keep the pictures of a row under those of the row above. */
+.qm-book-text .bk-row > :empty {
+  min-width: 0;
+}
+
+.qm-book-text .bk-row > :empty:not(:last-child) {
+  flex: 0 0 auto;
+}
+
+/* Text beside one picture or other text goes above it on a phone, unless the row holds the links to two left out pictures or is one of the two that say "on the right". */
+.qm-book-text .bk-row:has(> div > :is(p, ul, .bk-display, .bk-figure)):not(.bk-figure > :not(:has(img)), :has(> :nth-child(3), #sec-jpeg-5-13-1, #sec-subspaces-8-10-1-2-2-2-1-1)) {
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  overflow-x: visible;
+
+  > * {
+    flex: 1 1 14rem;
+    min-width: 0;
+  }
 }
 
 .qm-book-text .bk-more > summary {
@@ -656,7 +688,7 @@
   --qm-ground: inherit;
 }
 
-.qm-book-text :is(.katex-display, .bk-scroll, .bk-code)[tabindex='0'] {
+.qm-book-text :is(.katex-display, .bk-scroll, .bk-code, .bk-row)[tabindex='0'] {
   --qm-shade: color-mix(in srgb, var(--qm-text) 45%, transparent);
 
   background:

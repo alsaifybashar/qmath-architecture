@@ -15,7 +15,7 @@ export function Samples({ values, curve, from, yMin, yMax, label, locale }: { va
   const sy = (y: number) => ((yMax - y) / (yMax - yMin)) * PLOT.height;
   const d = xs.map((x, i) => `${i === 0 ? 'M' : 'L'}${sx(x).toFixed(1)} ${sy(curve(x)).toFixed(1)}`).join('');
   return (
-    <Plot plot={{ d, yMin, yMax, sx, sy }} xMin={-0.5} xMax={size - 0.5} label={label} locale={locale}>
+    <Plot plot={{ d, yMin, yMax, sx, sy }} name="k" xMin={-0.5} xMax={size - 0.5} label={label} locale={locale}>
       {values.map((value, k) => (
         <g key={k}>
           <line x1={sx(k)} x2={sx(k)} y1={sy(value)} y2={sy(from(k))} stroke="currentColor" className={CURVES[1]?.className} />

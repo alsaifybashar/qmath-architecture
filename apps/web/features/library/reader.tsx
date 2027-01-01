@@ -31,9 +31,10 @@ function showPart() {
  * out is measured (library.css): asking for the size of the rest would lay out the whole section at once.
  */
 export function markScrollable(text: HTMLElement) {
-  const boxes = [...text.querySelectorAll<HTMLElement>('.katex-display, .bk-scroll, .bk-code')]
+  const boxes = [...text.querySelectorAll<HTMLElement>('.katex-display, .bk-scroll, .bk-code, .bk-row')]
     .filter((box) => box.checkVisibility?.({ contentVisibilityAuto: true }) ?? true)
-    .map((box) => ({ box, wide: box.scrollWidth > box.clientWidth }));
+    // A row that puts its panels below each other does not scroll.
+    .map((box) => ({ box, wide: box.scrollWidth > box.clientWidth && getComputedStyle(box).flexWrap !== 'wrap' }));
   for (const { box, wide } of boxes) {
     if (wide) box.tabIndex = 0;
     else if (box.getAttribute('tabindex') === '0') box.removeAttribute('tabindex');

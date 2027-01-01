@@ -119,7 +119,7 @@ describe('a turn that the student starts', () => {
     press('Turn v around');
     expect(frames.size).toBe(0);
     expect(button()).toBe('Turn v around');
-    expect(vector()).toBe('v = (1.932, 0.518)');
+    expect(vector()).toBe('v ≈ (1.932, 0.518)');
   });
 
   it('works for a picture of space too', () => {
@@ -246,13 +246,43 @@ describe('what the student finds', () => {
   it('the power method goes as in the text: (1, 1/2), then (1, 4/5), one step for each press', () => {
     open(Eigen, { type: 'eigen', matrix: [[2, 1], [1, 2]], vector: [1, 0], power: true });
     const seen = Array.from({ length: 3 }, () => (press('Multiply v by A and scale'), vector()));
-    expect(seen).toEqual(['v = (1, 0.5)', 'v = (1, 0.8)', 'v = (1, 0.929)']);
+    expect(seen).toEqual(['v = (1, 0.5)', 'v = (1, 0.8)', 'v ≈ (1, 0.929)']);
     expect(frames.size).toBe(0);
   });
 
   it('the power method divides by the component that is largest in absolute value, with its sign', () => {
     open(Eigen, { type: 'eigen', matrix: [[-5.1, 5.7], [-3.8, 4.4]], vector: [1, 0], power: true });
-    expect(Array.from({ length: 2 }, () => (press('Multiply v by A and scale'), vector()))).toEqual(['v = (1, 0.745)', 'v = (1, 0.611)']);
+    expect(Array.from({ length: 2 }, () => (press('Multiply v by A and scale'), vector()))).toEqual(['v ≈ (1, 0.745)', 'v ≈ (1, 0.611)']);
+  });
+
+  it.each([[[2, 1], [1, 2]], [[0.7, 0.6], [0.3, 0.4]], [[0.5, 0.2], [0.4, 0.7]], [[-5.1, 5.7], [-3.8, 4.4]]])('the power method only comes close to an eigenvector: %j %j', (...matrix) => {
+    open(Eigen, { type: 'eigen', matrix, vector: [1, 0], power: true });
+    const first = (i: number) => (press('Multiply v by A and scale'), `${i}: ${heard()}`);
+    const steps = Array.from({ length: 60 }, (_, i) => first(i + 1));
+    expect(steps.filter((text) => /is an eigenvector|✓/.test(text))).toEqual([]);
+    const close = steps.findIndex((text) => text.includes('almost on the same line'));
+    expect(close).toBeGreaterThan(1);
+    for (const text of steps.slice(close)) expect(text).toMatch(/almost on the same line, but not quite\.\nv ≈ .*, Av ≈ .*\nAngle between them: (less than 0\.1|more than 179\.9)°/);
+    expect(document.querySelector('.qm-widget-verdict.qm-widget-shape')).toBeNull();
+  });
+
+  it('the power method keeps a vector that is an eigenvector, and one step is enough when A takes the plane to a line', () => {
+    open(Eigen, { type: 'eigen', matrix: [[2, 1], [1, 2]], vector: [1, 1], power: true });
+    press('Multiply v by A and scale');
+    expect(heard()).toContain('v is an eigenvector with the eigenvalue 3.');
+    act(() => root.unmount());
+    open(Eigen, { type: 'eigen', matrix: [[1, 2], [2, 4]], vector: [1, 0], power: true });
+    press('Multiply v by A and scale');
+    expect(heard()).toContain('v is an eigenvector with the eigenvalue 5.');
+  });
+
+  it('a vector drawn to a line after the power method is an eigenvector again', () => {
+    open(Eigen, { type: 'eigen', matrix: [[2, 1], [1, 2]], vector: [1, 0], power: true });
+    for (let i = 0; i < 12; i++) press('Multiply v by A and scale');
+    expect(heard()).toContain('almost');
+    key('ArrowRight');
+    key('ArrowUp');
+    expect(heard()).toContain('v = (1.1, 1.1), Av = (3.3, 3.3).\nAv = 3 · v, so v is an eigenvector');
   });
 
   it('the longest and the shortest Ax can be reached with the arrow keys, and left again', () => {

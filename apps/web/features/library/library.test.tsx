@@ -354,7 +354,7 @@ describe('the reader', () => {
   it('makes a stop only of what is wider than its box and is laid out', async () => {
     await read();
     const text = $('.qm-book-text') as HTMLElement;
-    const [first, second, third] = [...text.querySelectorAll<HTMLElement>('.katex-display, .bk-scroll, .bk-code')];
+    const [first, second, third] = [...text.querySelectorAll<HTMLElement>('.bk-row, .bk-scroll, .bk-code')];
     if (!first || !second || !third) throw new Error('no boxes');
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this === first || this === third ? 900 : 100;
@@ -364,6 +364,12 @@ describe('the reader', () => {
     second.tabIndex = -1;
     markScrollable(text);
     expect([first, second, third].map((b) => b.getAttribute('tabindex'))).toEqual(['0', '-1', null]);
+    first.style.flexWrap = 'wrap';
+    markScrollable(text);
+    expect(first.hasAttribute('tabindex')).toBe(false);
+    first.style.flexWrap = '';
+    markScrollable(text);
+    expect(first.tabIndex).toBe(0);
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
     markScrollable(text);
     expect(first.hasAttribute('tabindex')).toBe(false);

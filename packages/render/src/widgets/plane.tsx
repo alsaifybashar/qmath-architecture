@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type Poi
 import { renderInline } from '../markdown.js';
 import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import { arrowPath, SURFACE, tipLabels, type Matrix, type Pair } from './compute.js';
+import { equals } from './describe.js';
 import { keyMove, tidy, type Segment } from './linear.js';
 import { placeNames } from './names.js';
 import { LINE, Range, Slider } from './plot.js';
@@ -153,7 +154,7 @@ function HandleKnob({ name, at, onMove, extent, locale, pointAt, className = '',
       aria-valuemin={-extent}
       aria-valuemax={extent}
       aria-valuenow={Number(at[0].toFixed(3))}
-      aria-valuetext={`${name} = ${formatPoint(at, locale, sayNumber)}`}
+      aria-valuetext={`${name} ${equals(...at)} ${formatPoint(at, locale, sayNumber)}`}
       className={`qm-widget-handle ${className}`}
       style={{ left, top }}
       onPointerDown={onPointerDown}
