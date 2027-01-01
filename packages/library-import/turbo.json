@@ -3,9 +3,9 @@
   "extends": ["//"],
   "tasks": {
     "lint": { "dependsOn": [] },
-    "typecheck": { "dependsOn": [] },
+    "typecheck": { "dependsOn": ["@qmath/render#build"] },
     "test": {
-      "dependsOn": [],
+      "dependsOn": ["@qmath/render#build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/web/public/content/books/**"]
     }
   }
