@@ -37,7 +37,7 @@ const GROUPS = new Set(
 
 const spaced = (token: string) => ` ${token} `;
 /** PreTeXt sets a formula that is alone in a list item in display style. */
-const formula = (tex: string) => `⟦${tex.replaceAll('\\amp', '&').replaceAll('\\lt', '<').replaceAll('\\gt', '>').replaceAll(/\s+/g, '').replace(/^\\displaystyle/, '').replace(/\\\\(?=\\end\{(?:align|gather)\*\}|$)/, '')}⟧`;
+const formula = (tex: string) => `⟦${tex.replaceAll('\\amp', '&').replaceAll('\\lt', '<').replaceAll('\\gt', '>').replaceAll(/\s+/g, '').replace(/^(?:\\displaystyle)+/, '').replace(/\\\\(?=\\end\{(?:align|gather)\*\}|$)/, '')}⟧`;
 
 /** The converter may only change http to https; a browser adds the slash. */
 const address = (href: string) => href.replace(/^http:/, 'https:').replace(/^(https:\/\/[^/]+)\/$/, '$1');
@@ -119,8 +119,9 @@ class Source {
     visit(section);
   }
 
+  /** Lebl's script writes the numbers of LaTeX into his source. */
   number(el: XmlElement): string {
-    return this.numbers.get(el) ?? '';
+    return el.getAttribute('number') ?? this.numbers.get(el) ?? '';
   }
 
   /** The author's macros, those of PreTeXt and ours. KaTeX needs another name for \color with two arguments. */
@@ -128,8 +129,10 @@ class Source {
     const text = this.root.getElementsByTagName('macros')[0]?.textContent ?? '';
     const macros = new Map(PRETEXT_MACROS);
     for (const part of text.trim().split(/\\(?:re)?newcommand/).slice(1)) {
-      const [, name, body] = /^\{(\\\w+)\}(?:\[\d\])?\{([^]*)\}$/.exec(part.trim()) ?? [];
-      if (name === undefined || body === undefined) throw new Error(`The source has the macro ${part}`);
+      const [, name, byDefault, written] = /^\{(\\\w+)\}(?:\[\d\](?:\[([^\]{}]*)\])?)?\{([^]*)\}$/.exec(part.trim()) ?? [];
+      if (name === undefined || written === undefined) throw new Error(`The source has the macro ${part}`);
+      // An argument that may be left out always has its default: we stop at a formula that gives it.
+      const body = byDefault === undefined ? written : written.replaceAll(/#(\d)/g, (_, n: string) => (n === '1' ? byDefault : `#${Number(n) - 1}`));
       macros.set(name, body.replaceAll(/\s+/g, ' ').replaceAll('\\color{', '\\textcolor{'));
     }
     return new Map([...macros, ...Object.entries(this.config.macros)]);
@@ -219,6 +222,17 @@ class Source {
     };
     const rest = (...first: string[]) => all([...el.childNodes].filter((n) => !first.includes((n as XmlElement).localName ?? '')));
 
+    // His own elements. His page shows the answers, folded, where PreTeXt hides those of Austin.
+    if (this.config.xml.made) {
+      // The index entry stands inside the word that it belongs to, before the full stop.
+      if (name === 'idx') return '';
+      if (name === 'answer') return ` ${all()} `;
+      if (name === 'diffyqshr') return ' ';
+      if (name === 'diffyqsbr') return ' ';
+      if (name === 'nbsp') return '\u00a0';
+      if (name === 'latex') return 'LaTeX';
+      if (name === 'diffyqsimage') return ` IMAGE:${basename(el.getAttribute('source') ?? '')} ALT: ${this.child(el, 'shortdescription')?.textContent ?? ''} `;
+    }
     if (HIDDEN.has(name)) return ' ';
     const number = this.number(el) && ` N:${this.number(el)}`;
     if (name in LABELS) return ` BOX:${LABELS[name]}${number} ${title()} ${rest('title')} `;
@@ -229,7 +243,7 @@ class Source {
         return ' ';
       case 'exercise':
         // Between the text an exercise is a checkpoint; at the end of a section it has only a number.
-        return ` BOX:${(el.parentNode as XmlElement).localName?.startsWith('exercise') ? 'Exercise' : 'Checkpoint'}${number} ${title()} ${rest('title')} `;
+        return ` BOX:${this.config.xml.made || (el.parentNode as XmlElement).localName?.startsWith('exercise') ? 'Exercise' : 'Checkpoint'}${number} ${title()} ${rest('title')} `;
       case 'task':
         return ` BOX:Task${number} ${title()} ${rest('title')} `;
       case 'subsection':
@@ -240,7 +254,8 @@ class Source {
         return formula(all());
       case 'md': {
         const rows = this.children(el).filter((c) => c.localName === 'mrow');
-        if (rows.length === 0) return spaced(formula(all()));
+        const equation = el.getAttribute('eqnumber');
+        if (rows.length === 0) return `${equation ? ` EQ:${equation}` : ''}${spaced(formula(all()))}`;
         const environment = el.getAttribute('alignment') === 'gather' || !rows.some((r) => /\\amp|&/.test(r.textContent ?? '')) ? 'gather' : 'align';
         return spaced(formula(`\\begin{${environment}*}${rows.map((r) => r.textContent).join('\\\\')}\\end{${environment}*}`));
       }
@@ -321,13 +336,16 @@ const isTag = (n: Tree.ChildNode): n is Tree.Element => 'tagName' in n;
 const plainText = (n: Tree.ChildNode): string => ('value' in n ? n.value : 'childNodes' in n ? n.childNodes.map(plainText).join('') : '');
 
 /** The same list from our files. `cellPage` is where the links to the empty cells of the section begin. */
-function shownText(fragment: Tree.DocumentFragment, bookId: string, sourceUrl: string, cellPage: string, custom: Set<string>, source: Source): string {
+function shownText(fragment: Tree.DocumentFragment, bookId: string, sourceUrl: string, cellPage: string, custom: Set<string>, source: Source, trial: boolean): string {
   const all = (nodes: Tree.ChildNode[]): string => nodes.map(read).join('');
   const read = (n: Tree.ChildNode): string => {
     if (!isTag(n)) return plainText(n);
     const css = attribute(n, 'class') ?? '';
     const kids = n.childNodes;
-    if (css.startsWith('bk-fx')) return n.tagName === 'div' ? spaced(formula(plainText(n))) : formula(plainText(n));
+    if (css.startsWith('bk-fx')) {
+      const equation = attribute(n, 'data-number');
+      return n.tagName === 'div' ? `${equation ? ` EQ:${equation}` : ''}${spaced(formula(plainText(n)))}` : formula(plainText(n));
+    }
     if (css === 'bk-code') return codeToken(plainText(n));
     if (css === 'bk-cell') {
       const href = attribute(kids[0] as Tree.Element, 'href') ?? '';
@@ -364,6 +382,9 @@ function shownText(fragment: Tree.DocumentFragment, bookId: string, sourceUrl: s
         if (!inside && href.startsWith(`${sourceUrl}interactive-`)) return `INTERACTIVE:${href.slice(sourceUrl.length).replace('.html', '')}`;
         if (href.startsWith(cellPage) && source.isPicturePlace(href.slice(cellPage.length))) return 'PICTURE';
         const words = all(kids);
+        // A trial leads out of itself to the author's page: the place there must be the one that the source names.
+        const [, page, there] = (trial && href.startsWith(sourceUrl) ? /^([\w-]+)\.html(?:#([\w.-]+))?$/.exec(href.slice(sourceUrl.length)) : null) ?? [];
+        if (page !== undefined) return `→${source.target(there ?? page)}${custom.has(words.trim()) ? `|${words}` : ''}`;
         if (!inside) return `→${address(href)}|${words}`;
         const [section = '', anchor] = href.slice(`/library/${bookId}/`.length).split('#');
         const place = source.target(anchor ?? section);
@@ -383,7 +404,7 @@ function shownText(fragment: Tree.DocumentFragment, bookId: string, sourceUrl: s
   return all(fragment.childNodes);
 }
 
-const SIGNS: Record<string, string> = { lambda: 'λ', theta: 'θ', real: 'R', bcal: 'B', scal: 'S', laspan: 'Span', times: '×', cdot: '·', perp: '⊥', circ: '°', det: 'det', pm: '±', lt: '<', gt: '>' };
+const SIGNS: Record<string, string> = { lambda: 'λ', theta: 'θ', real: 'R', bcal: 'B', scal: 'S', laspan: 'Span', times: '×', cdot: '·', perp: '⊥', circ: '°', det: 'det', cos: 'cos', sin: 'sin', pm: '±', lt: '<', gt: '>' };
 /** Commands that leave only their argument in a caption as text. */
 const SILENT = new Set(['text', 'frac', 'twovec', 'coords', 'len']);
 
@@ -566,7 +587,7 @@ export function drawingDifference(mine: string, author: string): string | undefi
 }
 
 /** Compares each image with the author's file of that name, which must be there: a drawing but for its look, all others exactly. */
-export async function verifyImages(config: Pick<Config, 'pictures' | 'dataColours'>, folder: string, files: string, say: (line: string) => void): Promise<boolean> {
+export async function verifyImages(config: Pick<Config, 'pictures' | 'dataColours' | 'authorColours'>, folder: string, files: string, say: (line: string) => void): Promise<boolean> {
   const theirs = new Map(
     readdirSync(files, { recursive: true, encoding: 'utf8' })
       .filter((f) => /\.(?:svg|jpg|png)$/.test(f))
@@ -580,7 +601,7 @@ export async function verifyImages(config: Pick<Config, 'pictures' | 'dataColour
   const difference = async (name: string): Promise<string | undefined> => {
     const [mine, author] = [join(folder, 'images', name), theirs.get(name)];
     if (author === undefined) return 'the author has no such file';
-    if (extname(name) === '.svg' && !unchanged.has(name)) return drawingDifference(readFileSync(mine, 'utf8'), readFileSync(author, 'utf8'));
+    if (extname(name) === '.svg' && !unchanged.has(name) && !config.authorColours) return drawingDifference(readFileSync(mine, 'utf8'), readFileSync(author, 'utf8'));
     const same = extname(name) === '.svg' ? text(mine) === text(author) : extname(name) === '.webp' ? (await points(mine)) === (await points(author)) : readFileSync(mine).equals(readFileSync(author));
     return same ? undefined : 'not as the author made it';
   };
@@ -621,7 +642,7 @@ export function differences(expected: string[], found: string[]): { expected: st
   return out;
 }
 
-export function verifyBook(config: Config, folder: string, sourceFolder: string, say: (line: string) => void, reasons = REASONS): boolean {
+export function verifyBook(config: Config, folder: string, sourceFolder: string, say: (line: string) => void, reasons = REASONS[config.id] ?? []): boolean {
   const source = new Source(sourceFolder, config);
   const sections = readdirSync(join(folder, 'sections')).map((file) => JSON.parse(readFileSync(join(folder, 'sections', file), 'utf8')) as Shown);
   for (const { id } of sections) source.section(id);
@@ -638,6 +659,7 @@ export function verifyBook(config: Config, folder: string, sourceFolder: string,
   for (const name of ['chapter', 'appendix', 'preface', 'acknowledgement', 'dedication']) {
     for (const el of [...source.root.getElementsByTagName(name)].flatMap((e) => (name === 'chapter' ? source.children(e).filter((c) => c.localName !== 'title') : [e]))) {
       if (source.isShown(el)) continue;
+      if (config.trial && !config.trial.chapters.some((id) => source.find(id)?.contains(el))) continue;
       say(`${el.getAttributeNS(XML_ID, 'id') ?? el.localName}: in the source and not in the book`);
       ok = false;
     }
@@ -654,7 +676,7 @@ export function verifyBook(config: Config, folder: string, sourceFolder: string,
     // Emptied and not removed: the IDs made by PreTeXt count it.
     if (heading) heading.textContent = '';
     const expected = tokens(source.text(el));
-    const found = tokens(shownText(parseFragment(html), config.id, config.source.url, `${config.source.url}${id}.html#`, custom, source));
+    const found = tokens(shownText(parseFragment(html), config.id, config.source.url, `${config.source.url}${id}.html#`, custom, source, config.trial !== undefined));
     if (name !== undefined && name !== tokens(title).join(' ')) {
       say(`${id}: the title is ${title}`);
       ok = false;

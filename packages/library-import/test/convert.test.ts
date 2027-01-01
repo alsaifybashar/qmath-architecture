@@ -152,3 +152,32 @@ it.each([
 ])('stops at %s', (_, more, message) => {
   expect(() => convert(text('One') + figure(drawing), more)).toThrow(message);
 });
+
+// What a book written in LaTeX adds (LIB-10).
+it('numbers a formula of LaTeX, folds an answer and leaves out a rule beside a figure', () => {
+  const equation = '<div class="displaymath process-math" id="eq1">\n\\begin{equation}\nx=1\\tag{2}\n\\end{equation}\n</div>';
+  const answer =
+    '<div class="solutions"><details id="ans" class="answer solution-like born-hidden-knowl"><summary class="knowl__link"><span class="type">Answer</span><span class="period heading-divison-mark heading-divison-mark__period">.</span></summary><div class="answer solution-like knowl__content">' +
+    `${text('Yes', 'ans-1')}</div></details></div>`;
+  expect(section(`${text('One')}${equation}<hr class="diffyqshr">${answer}`).html).toBe(
+    '<p id="sec-a-1" data-block>One</p><div class="bk-fx bk-display" id="eq1" data-block data-number="2">x=1</div><details class="bk-more"><summary>Answer</summary><p id="ans-1" data-block>Yes</p></details>',
+  );
+});
+
+it('takes a drawing of LaTeX at its own size, and sends a link out of a trial to the author’s page', () => {
+  const drawn = '<img class="diffyimg" style="width:215pt; height:134pt;" src="figures/a.svg" alt="A plot">';
+  const out = text('See <a class="xref" href="other.html#x">there</a>', 'sec-a-2');
+  const more = { config: { ...config, trial: { chapters: ['chap1'] }, drawings: /^figures\// }, images: new Map([['figures/a.svg', image]]) };
+  const { files } = convert(drawn + out, { ...more, page: pages(drawn + out, { terms: index('other.html#x') }) });
+  const { html } = JSON.parse(String(files.get('sections/sec-a.json'))) as Section;
+  expect(html).toContain('width="287" height="143"');
+  expect(html).toContain('<a href="https://example.org/other.html#x" rel="noreferrer">there</a>');
+  // The index is that of the whole book: what leads out is not searched.
+  expect(String(files.get('search.json'))).not.toContain('"term"');
+});
+
+it('stops at a formula that gives an argument which may be left out', () => {
+  const macros = '\\newcommand{\\unit}[2][\\,]{#1\\mathrm{#2}}';
+  const bad = text(math('\\unit[\\;]{m}'));
+  expect(() => convert(bad, { page: pages(bad, { macros }) })).toThrow('may be left out');
+});

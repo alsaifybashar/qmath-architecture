@@ -1,29 +1,42 @@
 import katex from 'katex';
 
-/** The macro block of a page as KaTeX macros. */
-export function macrosOf(block: string): Record<string, string> {
+/** The macro block of a page as KaTeX macros. `ours` replace the author's where KaTeX cannot say what he says. */
+export function macrosOf(block: string, ours: Record<string, string> = {}): Record<string, string> {
   const macros: Record<string, string> = {};
   let rest = block.trim();
   while (rest !== '') {
+    // MathJax loads it; KaTeX has `\cancel` built in.
+    const required = /^\\require\{cancel\}\s*/.exec(rest);
+    if (required) {
+      rest = rest.slice(required[0].length);
+      continue;
+    }
     // A colour for blanks to fill in, used only by \fillinmath: without it a formula with a blank fails to render.
     const skipped = /^\\definecolor\{fillinmathshade\}\{gray\}\{0\.9\}\s*|^\\newcommand\{\\fillinmath\}\[1\](?=\{)/.exec(rest);
-    const start = skipped ? null : /^\\(?:re)?newcommand\{(\\[A-Za-z]+)\}(?:\[(\d)\])?(?=\{)/.exec(rest);
+    const start = skipped ? null : /^\\(?:re)?newcommand\{(\\[A-Za-z]+)\}(?:\[(\d)\](?:\[([^\]{}]*)\])?)?(?=\{)/.exec(rest);
     if (!skipped && !start) throw new Error(`Unknown macro definition: ${rest.slice(0, 80)}`);
     rest = rest.slice((skipped ?? start)?.[0].length);
     if (skipped && !rest.startsWith('{')) continue;
     const end = closing(rest);
-    const body = rest.slice(1, end);
+    let body = rest.slice(1, end);
     rest = rest.slice(end + 1).trimStart();
     if (!start) continue;
-    const [, name = '', count = '0'] = start;
+    const [, name = '', declared = '0', byDefault] = start;
+    // KaTeX macros have no argument that may be left out, so it always has its default here. `withDefaults` names them.
+    if (byDefault !== undefined) body = body.replaceAll(/#(\d)/g, (_, n: string) => (n === '1' ? byDefault : `#${Number(n) - 1}`));
+    const count = Number(declared) - (byDefault === undefined ? 0 : 1);
+    if (ours[name] !== undefined) continue;
     const used = Math.max(0, ...[...body.matchAll(/#(\d)/g)].map((m) => Number(m[1])));
     // KaTeX reads the number of arguments from the body.
-    if (used !== Number(count)) throw new Error(`${name} takes ${count} arguments and uses ${used}`);
+    if (used !== count) throw new Error(`${name} takes ${count} arguments and uses ${used}`);
     // The \color of the author's page (MathJax) colours its second argument; that of KaTeX everything behind it.
     macros[name] = body.replaceAll(/\\color(?=\{\w+\}\{)/g, '\\textcolor').replaceAll(/\s+/g, ' ');
   }
-  return macros;
+  return { ...macros, ...ours };
 }
+
+/** Macros whose first argument may be left out. A formula that gives it cannot be shown. */
+export const withDefaults = (block: string): string[] => [...block.matchAll(/newcommand\{\\([A-Za-z]+)\}\[\d\]\[/g)].map((m) => m[1] ?? '');
 
 function closing(tex: string): number {
   let depth = 0;
@@ -62,6 +75,8 @@ const SIGNS: Record<string, string> = {
   perp: '⊥',
   circ: '°',
   det: 'det',
+  cos: 'cos',
+  sin: 'sin',
   pm: ' ± ',
   lt: ' < ',
   gt: ' > ',
@@ -79,6 +94,8 @@ export function readable(tex: string): string {
     // "1/3 x" could be read as 1 over 3x.
     .replaceAll(/\\frac(\d)(\d) ?(?=[\p{L}(])/gu, '($1/$2)')
     .replaceAll(/\\frac(\d)(\d)/g, '$1/$2')
+    // A derivative. Other fractions could be read wrongly on one line.
+    .replaceAll(/\\frac\{(d\w)\}\{(d\w)\}/g, '$1/$2')
     .replaceAll(/\\coords\{([^{}]+)\}\{([^{}]+)\}/g, '⦃$1⦄_$2')
     .replaceAll(/\\laspan\{([^{}]+)\}/g, 'Span⦃$1⦄')
     .replaceAll(/\\len\{([^{}]+)\}/g, '|$1|')

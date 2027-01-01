@@ -27,11 +27,19 @@ export interface Config extends Omit<Book, 'chapters' | 'source'> {
   /** http addresses in the text that were tried by hand and also answer with https. */
   https: string[];
   /** The author's source, for `verify`. */
-  xml: { root: string; components: string[] };
+  /** `made`: the author publishes no XML. His own script makes it, and the file is put into `.cache/{id}/source/` by hand (README). */
+  xml: { root: string; components: string[]; made?: true };
+  /** A trial of these chapters only: written to `.cache/`, never shown to students, and a link out of them goes to the author's page. */
+  trial?: { chapters: string[] };
+  /** Paths of drawings of the author that need no entry in `pictures`. Without it, those of PreTeXt. */
+  drawings?: RegExp;
+  /** The drawings keep the author's colours: our look has no colours for them yet. */
+  authorColours?: true;
 }
 
 /** An SVG image that is not the author's drawing, or whose colours are data. */
-export const keepsColours = (config: Pick<Config, 'pictures' | 'dataColours'>, name: string): boolean =>
+export const keepsColours = (config: Pick<Config, 'pictures' | 'dataColours' | 'authorColours'>, name: string): boolean =>
+  config.authorColours === true ||
   name in config.dataColours || Object.keys(config.pictures).some((path) => path.endsWith(`/${name}`));
 
 export const CONFIGS: Record<string, Config> = {
@@ -137,6 +145,42 @@ export const CONFIGS: Record<string, Config> = {
       {
         en: 'Drawings are stored without data that is not drawn. The rows of matrices stand a little further apart.',
         sv: 'Teckningar sparas utan data som inte ritas. Raderna i matriser står lite längre isär.',
+      },
+    ],
+  },
+  // The proof that a book written in LaTeX can be converted (LIB-10).
+  'lebl-diffyqs': {
+    id: 'lebl-diffyqs',
+    // The date on the author's title page.
+    edition: '2026-12-11',
+    lang: 'en',
+    title: 'Notes on Diffy Qs',
+    authors: ['Jiří Lebl'],
+    subject: 'differential-equations',
+    // The author offers this one and CC BY-NC-SA 4.0 (LICENSE.md of his source).
+    licence: { name: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+    source: {
+      url: 'https://www.jirka.org/diffyqs/html/',
+      repository: 'https://github.com/jirilebl/diffyqs',
+      commit: '1ab61e7acf87a7316ba36e617bbc5e7f6d5802ad',
+    },
+    trial: { chapters: ['intro_chapter'] },
+    contents: 'diffyqs-3',
+    index: 'diffyqs-15-2',
+    column: 600,
+    // The author's takes an argument and shows nothing, which KaTeX can only be told so.
+    macros: { '\\noalign': '\\@secondoftwo{#1}{}', '\\allowbreak': '{}' },
+    drawings: /^figures\/[\w.-]+\.svg$/,
+    authorColours: true,
+    pictures: {},
+    dataColours: {},
+    indexWords: {},
+    https: [],
+    xml: { root: 'diffyqs-out.xml', components: [], made: true },
+    changes: [
+      {
+        en: 'A trial of one chapter. The look is that of Formla; the author’s drawings are as he made them. Answers are folded, lists in columns are in one column and rules beside figures are left out.',
+        sv: 'Ett prov med ett kapitel. Utseendet är Formlas; författarens teckningar är som han gjorde dem. Svaren är hopfällda, listor i spalter står i en spalt och linjerna vid figurerna är utelämnade.',
       },
     ],
   },

@@ -9,13 +9,15 @@ import { convertImage, type Image } from './image.js';
 import { verifyBook, verifyImages } from './verify.js';
 
 const root = join(import.meta.dirname, '..');
-const books = join(root, '../../apps/web/public/content/books');
+const published = join(root, '../../apps/web/public/content/books');
+/** A trial is not shown to students, so it stays beside its pages. */
+const booksOf = (config: Config, cache: string) => (config.trial ? join(cache, 'books') : published);
 const say = (line: string) => process.stdout.write(`${line}\n`);
 
 async function convert(config: Config, cache: string): Promise<void> {
   const page = (id: string) => readFileSync(join(cache, 'pages', `${id}.html`), 'utf8');
   const images = new Map<string, Image>();
-  for (const { sections } of readContents(page(config.contents))) {
+  for (const { sections } of readContents(page(config.contents), config.trial?.chapters)) {
     for (const path of sections.flatMap(({ id }) => filesOf(page(id)))) {
       if (path.endsWith('.xml') || images.has(path)) continue;
       const name = path.replace(/^.*\//, '').replace(/-diagcess\.svg$/, '.svg');
@@ -30,6 +32,7 @@ async function convert(config: Config, cache: string): Promise<void> {
   const { fetchedAt } = JSON.parse(readFileSync(join(cache, 'fetched.json'), 'utf8')) as { fetchedAt: string };
   const { files, report } = convertBook({ config, fetchedAt, page, images, describe });
 
+  const books = booksOf(config, cache);
   const folder = join(books, config.id, config.edition);
   // `interactive.json` is written by hand.
   for (const old of ['book.json', 'search.json', 'sections', 'images']) rmSync(join(folder, old), { recursive: true, force: true });
@@ -55,7 +58,7 @@ if (!config || !['fetch', 'convert', 'verify'].includes(command)) {
 } else if (command === 'fetch') await fetchBook(config, cache);
 else if (command === 'convert') await convert(config, cache);
 else {
-  const folder = join(books, config.id, config.edition);
+  const folder = join(booksOf(config, cache), config.id, config.edition);
   const same = [verifyBook(config, folder, join(cache, 'source'), say), await verifyImages(config, folder, join(cache, 'files'), say)];
   if (same.includes(false)) process.exitCode = 1;
 }
