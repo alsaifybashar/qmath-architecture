@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -132,15 +131,18 @@ describe('the learning insights as one block', () => {
     expect(fold().querySelector('summary')?.textContent).toBe(l.more);
   });
 
-  it('has no filled button', async () => {
-    const rule = readFileSync('features/island/insights/analytics.css', 'utf8');
-    expect(rule).toMatch(/\.qm-analytics a\.qm-button \{[^}]*background: var\(--qm-bg\)/);
+  const filled = () => document.querySelectorAll('.qm-button:not(.qm-button-secondary), button[type=submit]');
+
+  it.each([
+    ['recommendation', { recommendationId: 'R', type: 'exercise', id: 'E', courseId: 'C', topicId: 'T1', reasonCode: 'WEAK_TOPIC', reason: { en: 'Practise a topic', sv: 'x' } }],
+    ['next step without one', undefined],
+  ])('has no filled button, also with a %s', async (_, topRecommendation) => {
+    answers['/api/adaptive/v1/dashboard'] = () => Response.json({ ...dash, topRecommendation });
     await show();
     await toggle(true);
-    await vi.waitFor(() => act(async () => expect(fold().querySelector('.qm-ins-next a')).not.toBeNull()), 5_000);
-    // Every filled look is overridden by that rule: only links have it, all inside the block.
-    for (const filled of document.querySelectorAll('.qm-button:not(.qm-button-secondary), button[type=submit]')) expect(filled.matches('.qm-analytics a.qm-button')).toBe(true);
-  }, 10_000);
+    await vi.waitFor(() => act(async () => expect(fold().querySelector('.qm-ins-next a')).not.toBeNull()), 10_000);
+    expect(filled()).toHaveLength(0);
+  }, 20_000);
 
   it('shows a new student three numbers, what is to come and no more requests', async () => {
     answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, findings: [], firstTries: 9 });

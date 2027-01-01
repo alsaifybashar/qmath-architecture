@@ -157,7 +157,7 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
         <div className="qm-ins-page">
           {opened ? (
             // What may be another student does not see how the reminder of the one before went.
-            <NextCard key={returns} next={next} putOffNext={putOffNext} topic={nextTopic} lesson={lessonFirst?.courseId ? lessonsOf(lessonFirst.courseId, nextTopic)[0]?.href : undefined} fresh={island?.xp === 0} catalog={catalog} locale={locale} m={m} />
+            <NextCard key={returns} secondary next={next} putOffNext={putOffNext} topic={nextTopic} lesson={lessonFirst?.courseId ? lessonsOf(lessonFirst.courseId, nextTopic)[0]?.href : undefined} fresh={island?.xp === 0} catalog={catalog} locale={locale} m={m} />
           ) : null}
           {known ? <MoreInsights insights={known} reviews={reviews} owner={owner} locale={locale} topicOf={topicOf} /> : null}
           {/* Always there, so that each change is read out. */}

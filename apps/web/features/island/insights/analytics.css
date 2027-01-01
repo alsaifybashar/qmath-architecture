@@ -38,24 +38,6 @@
   grid-column: auto;
 }
 
-/* The block has no filled button: the one of the page is outside it (ADR-0068). As .qm-button-secondary. */
-.qm-analytics a.qm-button {
-  border-color: var(--qm-hairline);
-  background: var(--qm-bg);
-  box-shadow: 0 4px 0 var(--qm-hairline);
-  color: var(--qm-link);
-}
-
-.qm-analytics a.qm-button:hover {
-  background: var(--qm-surface);
-  color: var(--qm-link);
-  filter: none;
-}
-
-.qm-analytics a.qm-button:active {
-  box-shadow: none;
-}
-
 @media (min-width: 40rem) {
   .qm-analytics-numbers {
     grid-template-columns: none;
