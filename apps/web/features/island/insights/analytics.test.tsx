@@ -296,6 +296,15 @@ describe('the learning insights as one block', () => {
     await vi.waitFor(() => act(async () => expect(document.body.textContent).toContain(shellMessages('en').signedOut)));
   });
 
+  it('asks to sign in when the session ends after gamification has failed', async () => {
+    await show();
+    answers['/api/gamification/v1/island'] = down;
+    answers['/api/gamification/v1/progress'] = () => new Response(null, { status: 401 });
+    await toggle(true);
+    await vi.waitFor(() => act(async () => expect(document.body.textContent).toContain(shellMessages('en').signedOut)));
+    expect(document.querySelector('.qm-analytics')).toBeNull();
+  });
+
   it('asks to sign in at once, not when the island answers', async () => {
     answers['/api/gamification/v1/island'] = () => new Promise<Response>(() => undefined);
     answers['/api/adaptive/v1/insights'] = () => new Response(null, { status: 401 });

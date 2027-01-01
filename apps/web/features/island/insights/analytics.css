@@ -31,6 +31,22 @@
   line-height: 1.1;
 }
 
+/* Smaller than the number, so that a long one stays on its line and a late answer moves nothing. */
+.qm-analytics-numbers small {
+  font-size: var(--qm-text-md);
+}
+
+/* Two and two, and a third number alone has the whole row: otherwise its line stops halfway. */
+@media (max-width: 47.99rem) {
+  .qm-analytics-numbers {
+    grid-template-columns: repeat(auto-fit, minmax(max(min(9rem, 100%), 34%), 1fr));
+  }
+
+  .qm-analytics-numbers > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* The next step stands alone here, not beside an island. */
 .qm-analytics .qm-ins-next {
   grid-column: auto;

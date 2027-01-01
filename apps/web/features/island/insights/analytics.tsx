@@ -103,7 +103,7 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
   const lessonsOf = useTopicLessons(locale, forTopics || lessonFirst !== undefined);
 
   // Until gamification says who is signed in, or when it cannot, the other answers have to.
-  if (failure === 'signedOut' || (gone && !island)) return <SignInPrompt locale={locale} />;
+  if (failure === 'signedOut' || (gone && (failure || !island))) return <SignInPrompt locale={locale} />;
 
   const topicOf = (topicId: string | undefined): TopicWork | undefined => {
     const topic = topicId === undefined ? undefined : listed?.get(topicId);
@@ -150,7 +150,9 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
               ) : all === undefined ? (
                 value
               ) : (
-                `${value} ${i.of(all)}`
+                <>
+                  {value} <small>{i.of(all)}</small>
+                </>
               )}
             </dd>
           </div>
