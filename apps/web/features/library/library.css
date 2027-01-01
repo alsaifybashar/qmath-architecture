@@ -35,6 +35,7 @@
 @media (max-width: 15rem) {
   .qm-book-go {
     grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--qm-space-3);
   }
 
   .qm-book-go .qm-book-cover {
@@ -43,6 +44,10 @@
 
   .qm-book-go h2 {
     font-size: 1.125rem;
+  }
+
+  .qm-book-go .qm-button {
+    padding-inline: var(--qm-space-2);
   }
 }
 
@@ -756,17 +761,25 @@
 /* --- on paper: the text, and the figures as they stand --- */
 
 @media print {
-  /* Also from the dark theme, whose light text is hard to read on paper. */
-  .qm-reader {
+  /* The dark theme too: its page would be dark, or its light text pale. Twice, to win over the themes of tokens.css. */
+  :root:root:has(.qm-reader) {
     --qm-bg: canvas;
     --qm-surface: canvas;
     --qm-text: canvastext;
     --qm-muted: canvastext;
     --qm-link: canvastext;
 
-    display: block;
-    color: var(--qm-text);
     color-scheme: light;
+  }
+
+  .qm-reader {
+    display: block;
+  }
+
+  /* Nobody can scroll to the end of a line. */
+  .qm-book-text .bk-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .qm-reader > article {

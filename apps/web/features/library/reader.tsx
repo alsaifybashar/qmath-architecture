@@ -6,6 +6,7 @@ import { PageTop } from '../../components/shell/page-top';
 import type { Locale } from '../../i18n/config';
 import { bookHref, isId, isSection, libraryHref, numbered, sectionHref, sectionPath, type Book, type Section, type SectionEntry } from './books';
 import { SectionFigures, SectionMarks } from './extras';
+import { loadFontsLater } from './formula-fonts';
 import { PANEL_ID, TOOLS_ID } from './marks/marks';
 import { markMessages } from './marks/messages';
 import { libraryMessages } from './messages';
@@ -64,6 +65,7 @@ function SectionText({ locale, book, section, owner }: { locale: Locale; book: B
   useEffect(() => {
     if (!text) return;
     const unfollow = followPlace(text, showPart);
+    const forget = loadFontsLater(text);
     const mark = () => markScrollable(text);
     // Runs once at the start too. The fonts of the formulas and the parts far below come later, each with an event of its own.
     const observer = new ResizeObserver(mark);
@@ -72,6 +74,7 @@ function SectionText({ locale, book, section, owner }: { locale: Locale; book: B
     text.addEventListener('contentvisibilityautostatechange', mark);
     return () => {
       unfollow();
+      forget();
       observer.disconnect();
       document.fonts?.removeEventListener('loadingdone', mark);
       text.removeEventListener('contentvisibilityautostatechange', mark);
