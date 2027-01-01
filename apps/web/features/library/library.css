@@ -202,6 +202,13 @@
   background: var(--qm-bg);
 }
 
+/* A large text on a phone: the bar would take most of the screen. Also in place.ts. */
+@media (max-width: 15rem) {
+  .qm-reader-bar {
+    position: static;
+  }
+}
+
 .qm-reader-bar button,
 .qm-reader-bar button:active {
   min-height: 2.75rem;

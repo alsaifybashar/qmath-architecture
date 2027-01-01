@@ -8,7 +8,7 @@ export type Colour = Schemas['AnnotationColour'];
 /** In the order of the buttons. */
 export const COLOURS = ['important', 'unsure', 'learned'] as const satisfies readonly Colour[];
 
-const TIMEOUT_MS = 15_000;
+export const TIMEOUT_MS = 15_000;
 const MARKS = '/content/v1/annotations';
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 

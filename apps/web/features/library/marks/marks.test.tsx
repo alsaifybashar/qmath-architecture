@@ -9,6 +9,7 @@ import { LibraryView } from '../views';
 import { COLOURS, type Mark } from './api';
 import { BookMarks } from './book-marks';
 import { markMessages } from './messages';
+import { stillWaiting, waitingMarks } from './use-marks';
 
 const m = markMessages('en');
 const EDITION = '2026-12-31.a';
@@ -482,9 +483,94 @@ describe('what must not be lost', () => {
     await select('p1', 'length', 'p1', 'length');
     await act(async () => button(m.colours.learned, '.qm-mark-picker')?.click());
     await read('A', 'sec-lines');
+    // The save can still be under way.
+    expect(notice()).toBe('');
+    expect(kept()).toHaveLength(1);
+    await settle(15_000);
     expect(notice()).toContain(m.elsewhere(1));
     expect($('.qm-mark-notice a')?.getAttribute('href')).toBe('/en/notes');
     expect(inits.find((_, i) => calls[i]?.body?.['kind'])?.keepalive).toBe(true);
+  });
+
+  it('does not tell of a save that gets there late, and takes the notice back when it was wrong', async () => {
+    await read();
+    fail = (call) => (call.method === 'PUT' ? down() : undefined);
+    await select('p1', 'length', 'p1', 'length');
+    await act(async () => button(m.colours.learned, '.qm-mark-picker')?.click());
+    const late = { ...(waitingMarks('A')[0] as Mark), comment: '', version: null };
+    await read('A', 'sec-lines');
+    server.set('A', [late]);
+    await settle(15_000);
+    expect([notice(), kept()]).toEqual(['', []]);
+
+    server.set('A', []);
+    await read();
+    await select('p2', 'Compare', 'p2', 'Compare');
+    await act(async () => button(m.colours.learned, '.qm-mark-picker')?.click());
+    const later = { ...(waitingMarks('A')[0] as Mark), comment: '', version: null };
+    await read('A', 'sec-lines');
+    await settle(15_000);
+    expect(notice()).toContain(m.elsewhere(1));
+    expect(kept()).toHaveLength(1);
+    server.set('A', [later]);
+    await settle(30_000);
+    expect([notice(), kept()]).toEqual(['', []]);
+  });
+
+  it('forgets a waiting mark only when the server has its kind and its comment', () => {
+    const mark = { ...stored(1), key: 'k', unsaved: 'sent' as const, draft: { text: 'Mine', version: null } };
+    const check = (there: Mark[], waiting: Parameters<typeof stillWaiting>[1][number] = mark) => {
+      sessionStorage.setItem('qm:note:A:mark:k', JSON.stringify(waiting));
+      return [stillWaiting('A', [waiting], there).length, kept().length];
+    };
+    expect(check([])).toEqual([1, 1]);
+    expect(check([{ ...stored(1), comment: '' }])).toEqual([1, 1]);
+    expect(check([{ ...stored(1), comment: 'Mine', colour: 'unsure' }])).toEqual([1, 1]);
+    expect(check([{ ...stored(2), comment: 'Mine' }])).toEqual([1, 1]);
+    expect(check([{ ...stored(1), comment: 'Mine' }])).toEqual([0, 0]);
+    expect(check([stored(1)], { ...mark, draft: undefined })).toEqual([0, 0]);
+  });
+
+  it('keeps a changed comment through a reload, and forgets it when the server has it', async () => {
+    await read();
+    await save('First');
+    await openCard('First');
+    await type('Second');
+    await pick(m.close);
+    await read();
+    expect(cards()[0]).toContain('Second');
+    expect(kept()).toHaveLength(1);
+    lose = (call) => call.method === 'PUT';
+    await press(m.saveNow, '.qm-mark-notice');
+    lose = () => false;
+    expect(marksOf()[0]?.comment).toBe('Second');
+    expect(kept()).toHaveLength(1);
+    await read();
+    expect([notice(), kept()]).toEqual(['', []]);
+  });
+
+  it('keeps what was typed after "Save" also when the choices are closed before the answer', async () => {
+    await read();
+    await comment('One');
+    const go = holdAll();
+    await act(async () => button('Save', '.qm-mark-picker')?.click());
+    await type('One and two');
+    await act(async () => button(m.close, '.qm-mark-picker')?.click());
+    await go();
+    expect(cards()[0]).toContain('One and two');
+    expect(kept()).toHaveLength(1);
+    await press(m.saveNow, '.qm-mark-notice');
+    expect(marksOf()).toMatchObject([{ comment: 'One and two' }]);
+  });
+
+  it('forgets a saved comment that the server stored with another character', async () => {
+    await read();
+    await comment('Half \ud83d');
+    await pick(m.close);
+    fail = (call) => (call.body?.['comment'] === undefined ? undefined : Response.json({ ...(marksOf()[0] as Mark), comment: 'Half \ufffd', version: 'v' }));
+    await press(m.saveNow, '.qm-mark-notice');
+    expect([notice(), kept()]).toEqual(['', []]);
+    expect(cards()[0]).toContain('Half \ufffd');
   });
 
   it('does not tell of it when the server has it after all', async () => {

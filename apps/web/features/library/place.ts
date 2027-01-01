@@ -15,7 +15,11 @@ const isPlace = (v: unknown): v is Place => {
   return typeof p?.id === 'string' && Number.isFinite(p.offset) && Number.isFinite(p.height);
 };
 /** The text is hidden above this line. */
-const lineOf = () => document.querySelector<HTMLElement>('.qm-reader-bar')?.offsetHeight ?? 0;
+const lineOf = () => {
+  const bar = document.querySelector<HTMLElement>('.qm-reader-bar');
+  // With a very large text it scrolls away with the page (library.css).
+  return !bar || getComputedStyle(bar).position === 'static' ? 0 : bar.offsetHeight;
+};
 
 /** The blocks on the screen in reading order. It looks only into what is on the screen, so the browser lays out nothing else for it. */
 function visibleBlocks(parent: Element, line: number): Element[] {

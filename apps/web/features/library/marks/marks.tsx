@@ -6,7 +6,7 @@ import { SignInPrompt } from '../../../components/shell/sign-in-prompt';
 import { problemText, TextEditor } from '../../notes/editor';
 import type { ExtrasProps } from '../extras';
 import { FOLDED, findPlace, holdPlace } from '../place';
-import { COLOURS, marksApi, reasonOf, type Colour } from './api';
+import { COLOURS, TIMEOUT_MS, marksApi, reasonOf, type Colour } from './api';
 import { Kind, MarkText } from './card';
 import './marks.css';
 import { markMessages } from './messages';
@@ -21,8 +21,8 @@ const DOCKED = '(max-width: 47.99rem), (pointer: coarse)';
 /** The handles below a selection, and the phone's own menu above it. */
 const HANDLE_PX = 32;
 const MENU_PX = 64;
-/** One row of choices. They scroll when a large text leaves no more room beside the selection. */
-const ROW_PX = 128;
+/** Enough for "Comment" and "Close" on a narrow phone. The choices scroll when a large text leaves no more room beside the selection. */
+const ROW_PX = 176;
 const SETTLE_MS = 250;
 
 interface Open {
@@ -312,7 +312,8 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
   useLayoutEffect(() => {
     const box = picker.current;
     if (!box) return;
-    const line = document.querySelector('.qm-reader-bar')?.getBoundingClientRect().bottom ?? 0;
+    // Below zero when the bar has scrolled away with the page.
+    const line = Math.max(0, document.querySelector('.qm-reader-bar')?.getBoundingClientRect().bottom ?? 0);
     const rects = openRange ? [...openRange.getClientRects()].filter((r) => r.width > 0 && r.bottom > line && r.top < window.innerHeight) : [];
     const [first, last] = [rects[0], rects.at(-1)];
     box.removeAttribute('data-at');
@@ -327,7 +328,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
       const atTop = height > under && over > under;
       if (atTop) {
         box.setAttribute('data-at', 'top');
-        box.style.setProperty('--qm-y', `${Math.max(line, 0)}px`);
+        box.style.setProperty('--qm-y', `${line}px`);
       }
       return box.style.setProperty('--qm-room', `${Math.max(atTop ? over : under, ROW_PX)}px`);
     }
@@ -376,11 +377,26 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [isLost]);
-  // Another section can have been left before its mark was saved.
+  // Another section can have been left before its mark was saved. At first that save can still be under way, so a mark is told of only when it is
+  // missing after the time limit of a request. Later the answer can still change, so it is asked for again, each time after twice as long.
   useEffect(() => {
-    const others = waitingMarks(owner).filter((mark) => mark.bookId !== at.bookId || mark.sectionId !== at.sectionId);
-    if (others.length === 0) return;
-    void marksApi.all(owner).then((got) => setElsewhere(got.ok ? stillWaiting(owner, others, got.body.items).length : others.length));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    let wait = 0;
+    const check = async () => {
+      const others = waitingMarks(owner).filter((mark) => mark.bookId !== at.bookId || mark.sectionId !== at.sectionId);
+      const got = others.length > 0 ? await marksApi.all(owner) : undefined;
+      if (!live) return;
+      const left = got?.ok ? stillWaiting(owner, others, got.body.items).length : others.length;
+      if (wait > 0) setElsewhere(left);
+      wait = wait * 2 || TIMEOUT_MS;
+      if (left > 0) timer = setTimeout(() => void check(), wait);
+    };
+    void check();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [owner, at]);
   const saveAll = async () => {
     setSending(true);
