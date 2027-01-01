@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { problems } from '../problem.js';
 import { createInstrumentation } from './instrument.js';
 import type { SentryLike } from './instrument.js';
 import { createLogger } from './logger.js';
@@ -39,6 +40,15 @@ describe('createInstrumentation', () => {
       { fn: 'init' },
       { fn: 'captureRequestError', tags: { method: 'POST', module: 'exams', correlationId: 'corr-12345678' }, error: boom },
     ]);
+  });
+
+  it('leaves out an expected outage on a page, and no other problem', () => {
+    const { sentry, calls } = fakeSentry();
+    const instrumentation = createInstrumentation({ app: 'web', sentry, env: { SENTRY_DSN: EU_DSN }, logger: quiet() });
+    instrumentation.register();
+    const sent = [problems.internal(), problems.tutorBusy(5)];
+    for (const error of [problems.dependencyUnavailable(), ...sent]) instrumentation.onRequestError(error, request, context);
+    expect(calls.slice(1).map(({ error }) => error)).toEqual(sent);
   });
 
   it('routes handled errors to Sentry through reportError with the correlation id', () => {

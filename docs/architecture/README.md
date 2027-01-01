@@ -168,7 +168,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **Routes:** `/api/profile/v1/me`, `/me/consent`, `/me/exports`, `/me/erasure/{id}`, `/health` (api.md §4.1). Sign-up, sign-in, MFA and password reset use Supabase Auth directly.
 - **Events.** Out: `user.created`, `user.updated`, `user.consent.changed`, `user.suspended`/`user.reinstated`, `user.deletion.requested`, `user.deletion.cancelled`, `user.deleted`, `user.erasure.finalized`, `user.export.requested`, `user.export.ready`, `user.inactivity.warned`. In: `subscription.changed`, `gdpr.erasure.completed`, `gdpr.export.part.ready`.
 - **Jobs:** `gdpr-tracker-check` hourly; `erasure-execute` hourly (fires erasures whose 7-day grace has ended); `profile-inactivity` daily (warns accounts inactive for 24 months and, 30 days later, starts their erasure; suspended accounts are never erased by it, and neither are accounts on a paid plan; one failing account does not stop the others).
-- **Failure behaviour:** if Postgres is down, sign-in and token refresh fail (accepted: no student feature works without it); lessons still render. If Supabase Auth is down, existing sessions continue until token expiry (1 h).
+- **Failure behaviour:** if Postgres is down, sign-in and token refresh fail (accepted: no student feature works without it); lessons still render. If Supabase Auth is down, existing sessions continue until token expiry (1 h). API routes then answer `503 DEPENDENCY_UNAVAILABLE` within seconds, the student is not signed out, and lessons and the library still render.
 - **SRS:** FR-AUTH-01..04, PRV-01, PRV-05, C-01, C-04, C-09.
 
 ### 5.2 Content / CMS
