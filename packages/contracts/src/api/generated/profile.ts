@@ -33,7 +33,7 @@ export interface paths {
         delete: operations["requestErasure"];
         options?: never;
         head?: never;
-        /** Update displayName, locale, timezone or theme. Emits user.updated */
+        /** Update the profile. A new displayName, locale or timezone emits user.updated */
         patch: operations["updateMe"];
         trace?: never;
     };
@@ -194,19 +194,42 @@ export interface components {
         Profile: {
             consent: components["schemas"]["ConsentState"];
             createdAt: components["schemas"]["Timestamp"];
+            /**
+             * Format: date
+             * @description From 1900-01-01 to today.
+             */
+            dateOfBirth?: string;
             displayName: string;
+            /** @description This and the next five are absent until the student has given them. */
+            firstName?: string;
+            lastName?: string;
             locale: components["schemas"]["Locale"];
+            program?: string;
+            /** @description 6 is year 6 or later. */
+            studyYear?: number;
             theme: components["schemas"]["Theme"];
             tier: components["schemas"]["Tier"];
             /** @description IANA time zone name. */
             timezone: string;
+            university?: string;
             userId: components["schemas"]["Ulid"];
         };
         ProfileUpdate: {
+            /**
+             * Format: date
+             * @description From 1900-01-01 to today.
+             */
+            dateOfBirth?: string;
             displayName?: string;
+            firstName?: string;
+            lastName?: string;
             locale?: components["schemas"]["Locale"];
+            program?: string;
+            /** @description 6 is year 6 or later. */
+            studyYear?: number;
             theme?: components["schemas"]["Theme"];
             timezone?: string;
+            university?: string;
         };
         /** @enum {string} */
         Theme: "light" | "dark" | "system";

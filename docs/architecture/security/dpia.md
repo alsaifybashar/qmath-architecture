@@ -25,6 +25,7 @@ ADR-0037 makes it mandatory. The processing also meets several Art. 35 and IMY c
 | P8 | Admin support actions and the admin audit log | Support, GDPR requests on a student's behalf, accountability | Art. 6(1)(c) and (f) | admin |
 | P9 | GDPR export and erasure, erasure ledger | Data subject rights; prove erasure after a restore | Art. 6(1)(c) | profile and every module |
 | P10 | Logs, error reports, backups | Security, operations, recovery | Art. 6(1)(f) | Vercel, Supabase, Sentry, AWS |
+| P11 | Date of birth, university, programme and year of study, asked at sign-up | Understand who uses Formla and adapt the content to them (the owner, 2027-01-02). Nothing reads them yet. To confirm with the DPO: whether the year of birth is enough, and minors | Art. 6(1)(f) | profile |
 | Off at launch | AI tutor and AI grading (Bedrock); paid plans (Stripe) | — | — | tutor, billing |
 
 AI grading needs the tutor module, so it is off too: exam questions that need AI grading stay pending until it is on. AI grades are final with no human review (ADR-0047); that Art. 22 position (README §16 Q6, Q13) is for the revision that turns the tutor on.
@@ -49,7 +50,7 @@ AI grading needs the tutor module, so it is off too: exam questions that need AI
 
 | Category | Examples | Where | Special or sensitive |
 |---|---|---|---|
-| Identity and contact | Email, password hash, auth user ID, `qmathUserId`, TOTP factor | Supabase Auth; `profile.identity_map`, `profile.users` | No |
+| Identity and contact | Email, first and last name, display name, date of birth, university, programme and year of study, password hash, auth user ID, `qmathUserId`, TOTP factor | Supabase Auth; `profile.identity_map`, `profile.users`. The details of a new account wait in the Auth user's metadata until its first sign-in, when they move to the profile; the access token from that sign-in holds them for at most an hour more. An account that is never confirmed is deleted after 30 days | No |
 | Preferences and consent | Locale, timezone, theme; consent ledger | `profile` | No |
 | Learning data | Lesson progress, notes (free text) and bookmarks in lessons, marks in books (the marked text, a colour and a free-text comment), bookmarks and the last read section, exercise and exam attempts and answers (an exercise attempt also holds the seconds the page was visible and the hints opened; **planned, off:** kind of mistake, confidence and the seconds each exam question was visible, ADR-0065), the questions of each exam and exercise as shown, scores | `content`, `exams`, Storage `exam-artifacts` | No; exam results of minors |
 | Learner profile | Per-skill mastery, dates of practice per topic and whether an exercise or the topic's part of an exam gave less than half of its points that date, exercises attempted with the time of the last wrong (less than half of the points) and the last right answer to each, recommendations, study habits | `adaptive`, `planner` | Profiling |

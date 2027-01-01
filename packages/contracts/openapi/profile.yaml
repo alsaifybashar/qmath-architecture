@@ -26,7 +26,7 @@ paths:
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
     patch:
       operationId: updateMe
-      summary: Update displayName, locale, timezone or theme. Emits user.updated
+      summary: Update the profile. A new displayName, locale or timezone emits user.updated
       x-qmath-auth: student
       parameters: [{ $ref: 'shared.yaml#/components/parameters/IdempotencyKey' }]
       requestBody:
@@ -171,6 +171,12 @@ components:
       properties:
         userId: { $ref: 'shared.yaml#/components/schemas/Ulid' }
         displayName: { type: string, maxLength: 80 }
+        firstName: { type: string, minLength: 1, maxLength: 80, description: 'This and the next five are absent until the student has given them.' }
+        lastName: { type: string, minLength: 1, maxLength: 80 }
+        dateOfBirth: { type: string, format: date, description: From 1900-01-01 to today. }
+        university: { type: string, minLength: 1, maxLength: 120 }
+        studyYear: { type: integer, minimum: 1, maximum: 6, description: 6 is year 6 or later. }
+        program: { type: string, minLength: 1, maxLength: 120 }
         locale: { $ref: 'shared.yaml#/components/schemas/Locale' }
         timezone: { type: string, description: IANA time zone name. }
         theme: { $ref: '#/components/schemas/Theme' }
@@ -183,6 +189,12 @@ components:
       minProperties: 1
       properties:
         displayName: { type: string, minLength: 1, maxLength: 80 }
+        firstName: { type: string, minLength: 1, maxLength: 80 }
+        lastName: { type: string, minLength: 1, maxLength: 80 }
+        dateOfBirth: { type: string, format: date, description: From 1900-01-01 to today. }
+        university: { type: string, minLength: 1, maxLength: 120 }
+        studyYear: { type: integer, minimum: 1, maximum: 6, description: 6 is year 6 or later. }
+        program: { type: string, minLength: 1, maxLength: 120 }
         locale: { $ref: 'shared.yaml#/components/schemas/Locale' }
         timezone: { type: string }
         theme: { $ref: '#/components/schemas/Theme' }

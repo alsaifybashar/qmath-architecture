@@ -16,7 +16,7 @@ const angle = Math.atan(hill(372.5) - hill(371.5));
 const [dx, dy] = [92 * Math.cos(angle), 92 * Math.sin(angle)];
 
 const grid = Array.from({ length: 23 }, (_, i) => `M${i * 68 - 408} -200V900M-400 ${i * 68 - 188}H1100`).join('');
-const STARS = [[60, 150], [130, 265], [205, 120], [330, 90], [420, 170], [510, 110], [600, 210], [640, 90], [90, 390], [560, 300], [40, 300], [470, 60]];
+const STARS = [[60, 205], [130, 265], [205, 120], [330, 90], [420, 170], [510, 110], [600, 210], [640, 90], [90, 390], [560, 300], [40, 300], [470, 60]];
 
 function Label({ x, y, children }: { x: number; y: number; children: string }) {
   return (

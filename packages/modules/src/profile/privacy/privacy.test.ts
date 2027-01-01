@@ -35,6 +35,7 @@ describe('profilePrivacy.export', () => {
       idempotencyKeys: [{ scoped_key: `${USER}#k` }],
     });
     expect(calls).toHaveLength(5);
+    for (const column of ['first_name', 'last_name', 'date_of_birth', 'university', 'study_year', 'program']) expect(calls[1]?.text).toContain(column);
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
       expect(c.text).toMatch(/where user_id = \$1/);

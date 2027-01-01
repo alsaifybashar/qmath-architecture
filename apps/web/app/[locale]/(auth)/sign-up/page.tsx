@@ -3,7 +3,8 @@ import { pageMetadata } from '../../../../components/shell/page-metadata';
 import { isLocale } from '../../../../i18n/config';
 import { getMessages } from '../../../../i18n/messages';
 import { signUp } from '../../../../features/account/actions';
-import { ActionForm, PasswordField } from '../../../../features/account/forms';
+import { PersonFields, StudyFields } from '../../../../features/account/details-fields';
+import { ActionForm, NewPasswordFields } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
 import { ProviderForms } from '../../../../features/account/provider-forms';
 import { enabledProviders } from '../../../../features/account/providers';
@@ -32,11 +33,11 @@ export default async function SignUpPage({ params, searchParams }: { params: Pro
       </ProviderForms>
       <ActionForm keepValues action={signUp} submit={m.signUp} results={m.results}>
         {hidden}
+        <PersonFields m={m} />
         <label htmlFor="email">{m.email}</label>
         <input id="email" name="email" type="email" autoComplete="email" required />
-        <label htmlFor="displayName">{m.displayName}</label>
-        <input id="displayName" name="displayName" autoComplete="nickname" maxLength={80} required />
-        <PasswordField id="password" label={m.password} isNew m={m} />
+        <NewPasswordFields id="password" label={m.password} m={m} />
+        <StudyFields m={m} />
       </ActionForm>
       <p className="qm-auth-terms">
         {legal.signUpConsent} <a href={`/${locale}/terms`}>{legal.terms}</a> · <a href={`/${locale}/privacy`}>{legal.privacy}</a>
