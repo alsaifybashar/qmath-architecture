@@ -26,6 +26,8 @@ interface Props {
   /** False: the scene is not loaded yet, because something on the page goes first. The still picture stands there. */
   ready?: boolean;
   locale: Locale;
+  /** The names of the part and of the 3D view, where the island is not that of this week. */
+  words?: { section: string; scene: string };
   /** The panels of the page. They lie over the island. */
   children?: ReactNode;
 }
@@ -57,8 +59,8 @@ function whenIdle(act: () => void) {
   else window.addEventListener('load', idle, { once: true });
 }
 
-/** `label` only where it is the island, not what stands there until the scene comes. */
-function Picture({ layout, label }: { layout: Layout; label?: string }) {
+/** A still picture of an island. `label` only where it is the island, not what stands there until the scene comes. */
+export function Picture({ layout, label }: { layout: Layout; label?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => canvas.current?.getContext('2d')?.putImageData(new ImageData(drawIsland(layout), WIDTH), 0, 0), [layout]);
   return <canvas ref={canvas} className="qm-hero-picture" width={WIDTH} height={HEIGHT} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} />;
@@ -70,7 +72,7 @@ const CLOUD = 'M6 0h4v1h3v1h3v1h1v1h1v1H1V4H0V3h2V2h2V1h2z';
  * The living island of this week, with glass panels over it (ADR-0068). The page sets its height with `--qm-hero-height`, and
  * with `--qm-hero-inset` the room for the island when something covers an edge. three.js loads here, after the page.
  */
-export function IslandHero({ island, shownLevel, interactive, topics: names, chosen, onChoose, onBroken, ready = true, locale, children }: Props) {
+export function IslandHero({ island, shownLevel, interactive, topics: names, chosen, onChoose, onBroken, ready = true, locale, words, children }: Props) {
   const m = islandMessages(locale);
   const h = heroMessages(locale);
   const { biome, weekStart, topics } = island;
@@ -145,7 +147,7 @@ export function IslandHero({ island, shownLevel, interactive, topics: names, cho
     [m.zoomOut, '−', () => scene?.zoom(1 / 1.2)],
   ] as const;
   return (
-    <section className="qm-hero" aria-label={m.weekIsland} data-paused={paused}>
+    <section className="qm-hero" aria-label={words?.section ?? m.weekIsland} data-paused={paused}>
       <div className="qm-hero-sky" aria-hidden="true">
         {[0, 1, 2].map((n) => (
           <div key={n} className="qm-hero-cloud">
@@ -166,7 +168,7 @@ export function IslandHero({ island, shownLevel, interactive, topics: names, cho
             ref={view}
             className="qm-hero-view"
             data-time={timeOfDay(new Date().getHours())}
-            {...(interactive ? { role: 'group', tabIndex: 0, 'aria-label': m.scene } : { role: 'img', 'aria-label': m.picture(level) })}
+            {...(interactive ? { role: 'group', tabIndex: 0, 'aria-label': words?.scene ?? m.scene } : { role: 'img', 'aria-label': m.picture(level) })}
           />
           {scene ? null : <Picture layout={layout} />}
           <div ref={labels} className="qm-hero-labels">

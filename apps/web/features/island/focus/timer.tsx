@@ -13,7 +13,7 @@ import { endFocus, limited, resultText, settleAgain, startFocus, useSecondsLeft,
 const MINUTES = [15, 25, 45, 60, 90] as const;
 
 /** The focus timer of the island page: choose, start, see the time left and what the session gave. */
-export function FocusTimer({ island, courses, locale, m }: { island: Island; courses: Catalog['courses']; locale: Locale; m: IslandMessages }) {
+export function FocusTimer({ island, courses, locale, m, className }: { island: Island; courses: Catalog['courses']; locale: Locale; m: IslandMessages; /** The look of the block: on glass or on the page. */ className: string }) {
   const { session, result, problem } = useStudy();
   const left = useSecondsLeft(session);
   const [minutes, setMinutes] = useState<(typeof MINUTES)[number]>(25);
@@ -34,7 +34,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
   const length = session ? Math.max(1, (Date.parse(session.endsAt) - Date.parse(session.startedAt)) / 1000) : 1;
   const time = session && new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(session.endsAt));
   return (
-    <section className="qm-card qm-focus" aria-labelledby="qm-focus">
+    <section className={`${className} qm-focus`} aria-labelledby="qm-focus">
       <h2 id="qm-focus" tabIndex={-1}>{m.focusHeading}</h2>
       {session && left !== undefined ? (
         <div key={session.sessionId} ref={keepFocus} className="qm-focus-part qm-focus-running">
@@ -77,7 +77,7 @@ export function FocusTimer({ island, courses, locale, m }: { island: Island; cou
               </select>
             </label>
           ) : null}
-          <button type="button" className="qm-focus-start" aria-disabled={busy} onClick={() => void press(() => startFocus(minutes, topicId || undefined))}>
+          <button type="button" className="qm-button qm-focus-start" aria-disabled={busy} onClick={() => void press(() => startFocus(minutes, topicId || undefined))}>
             {m.focusStart}
           </button>
         </div>

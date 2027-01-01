@@ -19,13 +19,13 @@ test.describe('review today: a practised topic returns when it is due', () => {
   let page: Page;
   let userId = '';
 
-  /** On the island page, behind "Show more" while the student has few answers. */
+  /** On the dashboard, behind "Show more" while the student has few answers. */
   const start = () => page.getByRole('link', { name: 'Start the review' }).first();
   const seeReview = () =>
     // The page gives up on the exercises of a due topic after 5 s, so a slow runner may need another load.
     expect(async () => {
       expect(await (await page.request.get('/api/adaptive/v1/insights')).json()).toMatchObject({ reviewToday: [{ topicId: LIMITS_TOPIC }] });
-      await page.goto('/en/island');
+      await page.goto('/en/dashboard');
       await openMore(page);
       await expect(start()).toBeVisible({ timeout: 15_000 });
     }).toPass(SETTLE);
@@ -40,7 +40,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
   /** The page shows the review some time after the rest, so the answer it comes from is checked too. */
   const seeNoReview = async () => {
     const answer = page.waitForResponse((res) => res.url().endsWith('/api/adaptive/v1/insights'));
-    await page.goto('/en/island');
+    await page.goto('/en/dashboard');
     expect(await (await answer).json()).toMatchObject({ reviewToday: [] });
     await openMore(page);
     await see(page.getByRole('region', { name: 'What you unlock' })).toBeVisible();

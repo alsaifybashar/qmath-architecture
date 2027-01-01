@@ -7,6 +7,9 @@ import { parseClientConfig } from '../../../components/shell/client-config';
 import { shellMessages } from '../../../components/shell/messages';
 import { ModuleStatusContext } from '../../../components/shell/module-status';
 import { LOCALES, type Locale } from '../../../i18n/config';
+import { catalogPath, isCatalog } from '../../lessons/bundles';
+import { useBundle } from '../../lessons/use-bundle';
+import { Analytics } from '../insights/analytics';
 import { DashboardView } from '../../dashboard/dashboard-view';
 import { exerciseMessages } from '../../exercises/messages';
 import { LessonExercises } from '../../exercises/views';
@@ -340,6 +343,10 @@ describe('the focus timer', () => {
     expect(document.querySelector('.qm-level-panel')).not.toBeNull();
   });
 
+  /** The cards of the days stand in the insights, which are not on the island page. */
+  function Insights() {
+    return <Analytics locale="en" owner="U1" catalog={useBundle(catalogPath('en'), isCatalog)} />;
+  }
   const cards = () => [...document.querySelectorAll('.qm-ins-two')].map((part) => part.textContent).join('');
   const openMore = async () => {
     await act(async () => void ((document.querySelector('.qm-ins-more') as HTMLDetailsElement).open = true));
@@ -348,7 +355,7 @@ describe('the focus timer', () => {
   const SHOWN = /17 min of focus.*longest 9/;
   const showCards = async () => {
     [days, streak] = [[{ date: '2027-01-05', xp: 61, focusMin: 17 }], 9];
-    await show(<IslandPage locale="en" />);
+    await show(<Insights />);
     await openMore();
     expect(cards()).toMatch(SHOWN);
   };
@@ -360,7 +367,7 @@ describe('the focus timer', () => {
     user = 'U2';
     slowCards = true;
     await back();
-    expect(text()).toContain(m.focusHeading);
+    expect(document.querySelector('.qm-analytics')).not.toBeNull();
     expect(cards()).toBe('');
   });
 
@@ -395,7 +402,7 @@ describe('the focus timer', () => {
     user = 'U2';
     noMe = unanswered;
     await back();
-    expect(text()).toContain(m.focusHeading);
+    expect(document.querySelector('.qm-analytics')).not.toBeNull();
     expect(cards()).toBe('');
     noMe = false;
     if (!unanswered) await back();
@@ -428,7 +435,7 @@ describe('the focus timer', () => {
   });
 
   it.each([
-    ['the cards', () => <IslandPage locale="en" />, '.qm-ins-two'],
+    ['the cards', () => <Insights />, '.qm-ins-two'],
     ['the progress page', () => <ProgressPage locale="en" />, '.qm-progress'],
   ])('reads %s again for a student who comes back after another one whom nobody could name', async (_, page, part) => {
     const [first, other] = part === '.qm-progress' ? ['61', '77'] : ['11 min of focus', '27 min of focus'];

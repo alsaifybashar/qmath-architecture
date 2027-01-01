@@ -84,10 +84,6 @@
   background: var(--qm-surface);
 }
 
-.qm-island-steps button[aria-disabled='true'] span {
-  opacity: 0.4;
-}
-
 .qm-island-labels span {
   position: absolute;
   top: 0;
@@ -101,44 +97,22 @@
   white-space: nowrap;
 }
 
-.qm-island-scene {
-  display: grid;
-  gap: var(--qm-space-2);
-}
-
-.qm-island-tools,
-.qm-island-steps {
-  display: flex;
-  gap: var(--qm-space-2);
-  align-items: center;
-}
-
 .qm-island-tools {
   position: absolute;
   top: var(--qm-space-4);
   right: var(--qm-space-4);
   max-width: calc(100% - 2 * var(--qm-space-4));
-}
-
-/* Below the scene, where they cover nothing. */
-.qm-island-steps {
-  justify-content: center;
+  display: flex;
+  gap: var(--qm-space-2);
+  align-items: center;
 }
 
 /* With large text on a phone they get narrower, never below the size of a finger. */
-.qm-island-tools button,
-.qm-island-steps button {
+.qm-island-tools button {
   min-width: 44px;
   width: 2.875rem;
   padding: 0;
   font-size: var(--qm-text-lg);
-}
-
-.qm-island-steps > span {
-  flex: 0 1 8rem;
-  font-size: var(--qm-text-sm);
-  font-weight: 700;
-  text-align: center;
 }
 
 .qm-island-next {
@@ -168,50 +142,6 @@
   margin: 0;
   color: var(--qm-muted);
   font-weight: 700;
-}
-
-.qm-island-progress {
-  --qm-meter: var(--qm-accent);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--qm-space-2) var(--qm-space-4);
-  align-items: center;
-}
-
-.qm-island-level {
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  grid-row: 1 / span 2;
-  margin: var(--qm-space-2);
-  border-radius: var(--qm-space-2);
-  background: var(--qm-primary);
-  color: var(--qm-primary-text);
-  font-size: var(--qm-text-lg);
-  font-weight: 800;
-  rotate: 45deg;
-}
-
-.qm-island-level span {
-  rotate: -45deg;
-}
-
-.qm-island-progress p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--qm-space-4);
-  justify-content: space-between;
-  max-width: none;
-  margin: 0;
-}
-
-.qm-island-progress p > span {
-  color: var(--qm-muted);
-}
-
-.qm-island-progress progress {
-  width: 100%;
 }
 
 .qm-island-list {
@@ -294,5 +224,247 @@
   .qm-main .qm-island-hold,
   .qm-island-stage {
     aspect-ratio: 3 / 2;
+  }
+}
+
+/* The island page (ADR-0068): the living island fills the first screen, and how far the student has come stands below it. */
+.qm-isle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-6);
+}
+
+/* The island says which page this is. The heading is still there for a screen reader. */
+#qm-content:has(> .qm-isle) > h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* From edge to edge on a phone. */
+.qm-isle .qm-hero,
+.qm-isle-hold {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: auto;
+  min-height: max(30rem, 100svh - 12rem);
+  margin: 0 calc(-1 * var(--qm-gutter));
+  border-radius: 0 0 var(--qm-radius-lg) var(--qm-radius-lg);
+}
+
+.qm-isle .qm-hero {
+  --qm-hero-inset: 11rem 0 6rem;
+}
+
+/* The first child, so that it takes the place of the margin above the page. */
+.qm-isle > :first-child:is(.qm-hero, .qm-isle-hold) {
+  margin-top: calc(-1 * var(--qm-space-4));
+}
+
+.qm-main .qm-isle-hold {
+  max-width: none;
+  justify-content: center;
+  align-items: center;
+  padding: var(--qm-space-4);
+  background: var(--qm-surface);
+  color: var(--qm-muted);
+}
+
+/* Over the island, which can be dragged between the panels. */
+.qm-isle-panels {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--qm-space-4);
+  padding: var(--qm-space-4);
+  pointer-events: none;
+}
+
+.qm-isle-panels .qm-frost {
+  pointer-events: auto;
+}
+
+.qm-isle-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--qm-space-4);
+}
+
+/* Beside the buttons, which stand below each other here. */
+.qm-isle .qm-level-panel {
+  width: min(20rem, 100% - 44px - var(--qm-space-2));
+}
+
+.qm-level-panel p.qm-isle-week {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+
+.qm-isle-next {
+  display: grid;
+  gap: var(--qm-space-1);
+  padding: var(--qm-space-3) var(--qm-space-4);
+}
+
+.qm-isle .qm-isle-next :is(h2, p) {
+  margin: 0;
+}
+
+.qm-isle-next h2 {
+  font-size: var(--qm-text-md);
+}
+
+.qm-isle-next a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+/* The goal and the timer: cards below the island on a phone, glass over it on a wide screen. */
+.qm-isle .qm-focus {
+  gap: var(--qm-space-3);
+  align-content: start;
+}
+
+.qm-isle .qm-focus.qm-frost {
+  padding: var(--qm-space-4);
+}
+
+.qm-isle .qm-focus-goal {
+  --qm-meter: var(--qm-accent);
+}
+
+.qm-isle .qm-focus h2 {
+  font-size: var(--qm-text-lg);
+}
+
+.qm-isle .qm-focus .qm-number {
+  font-size: 2rem;
+}
+
+.qm-isle details > summary {
+  display: list-item;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding-block: var(--qm-space-2);
+  color: var(--qm-link);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qm-isle .qm-focus details,
+.qm-isle .qm-focus details[open] {
+  width: 100%;
+}
+
+.qm-isle .qm-focus details[open] > :not(summary) {
+  margin-top: var(--qm-space-2);
+}
+
+.qm-isle-marks > p {
+  margin: 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+/* With large text on a narrow screen the news of a level goes below the panels, which fill the island. */
+@container (max-width: 21rem) {
+  .qm-isle .qm-hero-news {
+    position: static;
+  }
+
+  .qm-isle .qm-hero-news:not(:empty) {
+    padding: 0 var(--qm-space-4) var(--qm-space-4);
+  }
+}
+
+@media (min-width: 40rem) {
+  /* The buttons stand in a row. */
+  .qm-isle .qm-level-panel {
+    width: min(17.5rem, 100% - 222px - var(--qm-space-2));
+  }
+
+  .qm-isle-next {
+    align-self: start;
+    max-width: 20rem;
+  }
+}
+
+@media (min-width: 48rem) {
+  .qm-isle .qm-hero,
+  .qm-isle-hold {
+    margin-inline: 0;
+    border-radius: var(--qm-radius-lg);
+  }
+
+  .qm-isle > :first-child:is(.qm-hero, .qm-isle-hold) {
+    margin-top: 0;
+  }
+}
+
+@media (min-width: 60rem) {
+  .qm-isle .qm-hero,
+  .qm-isle-hold {
+    min-height: max(34rem, 100svh - 8rem);
+  }
+
+  .qm-isle .qm-hero {
+    --qm-hero-inset: 0;
+  }
+
+  /* With large text the side goes below the level and the next step. */
+  .qm-isle-panels {
+    flex-flow: row wrap;
+    align-items: stretch;
+  }
+
+  .qm-isle-main {
+    flex: 0 1 17.5rem;
+    min-width: 0;
+  }
+
+  .qm-isle .qm-level-panel,
+  .qm-isle-next {
+    width: auto;
+    max-width: none;
+    align-self: stretch;
+  }
+
+  /* Below the buttons. */
+  .qm-isle-side {
+    display: flex;
+    flex: 0 1 18rem;
+    flex-direction: column;
+    gap: var(--qm-space-3);
+    min-width: 0;
+    padding-top: calc(44px + var(--qm-space-2));
+  }
+
+  /* Between the level and the side. */
+  .qm-isle .qm-hero-news {
+    --qm-hero-news-top: var(--qm-space-4);
+    right: calc(18rem + 2 * var(--qm-space-4));
+    left: calc(17.5rem + 2 * var(--qm-space-4));
+  }
+
+  /* Large text leaves no room between them. */
+  @container (max-width: 52rem) {
+    .qm-isle .qm-hero-news {
+      position: static;
+    }
+
+    .qm-isle .qm-hero-news:not(:empty) {
+      padding: 0 var(--qm-space-4) var(--qm-space-4);
+    }
   }
 }

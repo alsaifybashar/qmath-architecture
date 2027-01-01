@@ -7,16 +7,17 @@ import { parseClientConfig } from '../../components/shell/client-config';
 import { shellMessages } from '../../components/shell/messages';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import Page from '../../app/[locale]/(app)/island/page';
-import { dashboardMessages } from '../dashboard/messages';
 import { archiveMessages } from './archive/messages';
 import type { Island } from './layout';
-import { insightMessages } from './insights/messages';
+import { heroMessages } from './hero/messages';
+import { journeyMessages } from './journey/messages';
 import { islandMessages } from './messages';
+import { progressMessages } from './progress/messages';
 
 const three = vi.hoisted(() => ({
   fails: false,
   options: undefined as { onPick: (topicId?: string) => void; onLost: () => void } | undefined,
-  scene: { show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), dispose: vi.fn() },
+  scene: { show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), pause: vi.fn(), dispose: vi.fn() },
 }));
 // React in the browser cannot render its server component; island-id.test.ts covers it.
 vi.mock('./island-page', async () => ({ IslandPage: (await import('./island-view')).IslandView }));
@@ -54,25 +55,48 @@ const search = { lessons: [{ lessonId: 'L1', courseId: 'C', title: 'About sets',
 describe('the island page', () => {
   let root: Root;
   let answer: () => Response;
+  let idle: (() => void)[];
   let cards: Record<string, () => Response>;
   const text = () => document.body.textContent;
   const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent === name);
-  const press = (name: string) => act(async () => button(name)?.click());
+  /** The page has nothing to do any more, so the scene loads. */
+  const settle = () =>
+    act(async () => {
+      for (const f of idle.splice(0)) f();
+      await vi.dynamicImportSettled();
+    });
+  const press = async (name: string) => {
+    await act(async () => button(name)?.click());
+    await settle();
+  };
+  const level = () => document.querySelector<HTMLProgressElement>('.qm-level-panel progress');
+  const nextPanel = () => document.querySelector('.qm-isle-next')?.textContent;
+  const journey = () => document.querySelector('.qm-journey')?.textContent ?? '';
+  const asked = () => vi.mocked(fetch).mock.calls.map(([url]) => url);
+  const goal = (current: number) => ({ achievementId: 'A', title: { en: 'Right answers', sv: 'Rätta svar' }, progress: { current, target: 100 } });
+  const finished = (weekStart: string, level: number, xp: number) => ({ weekStart, biome: 'autumn', xp, xpPerLevel: 40, level, focusMin: 0 });
+  /** What stands below the island. */
+  const far = ({ total, items, goals }: { total: number; items: object[]; goals: object[] }) => ({
+    '/api/gamification/v1/points': () => Response.json({ total, bySource: [] }),
+    '/api/gamification/v1/achievements': () => Response.json({ items: goals }),
+    '/api/gamification/v1/islands?limit=6': () => Response.json({ items, nextCursor: null }),
+  });
   const hrefs = () => [...document.querySelectorAll('.qm-island-list a')].map((a) => a.getAttribute('href'));
   const show = async (locale: 'en' | 'sv' = 'en', modules: object = {}) => {
     const page = await Page({ params: Promise.resolve({ locale }) });
     await act(async () => root.render(<ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}>{page}</ModuleStatusContext>));
-    await act(async () => void (await vi.dynamicImportSettled()));
+    await settle();
   };
 
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.clearAllMocks();
+    localStorage.clear();
+    idle = [];
+    vi.stubGlobal('requestIdleCallback', (f: () => void) => idle.push(f));
     three.fails = false;
     answer = () => Response.json(week);
-    cards = {
-      '/api/gamification/v1/progress': () => Response.json({ days: [{ date: '2027-01-06', xp: 22, focusMin: 30 }], topics: [] }),
-    };
+    cards = {};
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/gamification/v1/island') return answer();
       if (url.endsWith('/catalog.json')) return Response.json({ locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics }] });
@@ -90,10 +114,9 @@ describe('the island page', () => {
   it.each(['en', 'sv'] as const)('shows the week, level and XP (%s)', async (locale) => {
     const m = islandMessages(locale);
     await show(locale);
-    expect(document.querySelector(`[aria-label="${m.level(4)}"]`)?.textContent).toBe('4');
-    for (const part of [m.toNextLevel(13, 40, 5), m.daysLeft(4), `22 ${m.ofGoal(40)}`]) expect(text()).toContain(part);
+    for (const part of [m.level(4), m.toNextLevel(13, 40, 5), m.daysLeft(4), `22 ${m.ofGoal(40)}`]) expect(text()).toContain(part);
     expect(text()).toMatch(locale === 'en' ? /Week 1, Jan 4\s–\s10/ : /Vecka 1, 4–10 jan/);
-    expect(document.querySelector<HTMLProgressElement>('.qm-island-progress progress')?.value).toBe(13);
+    expect(level()?.value).toBe(13);
   });
 
   it('links each landmark to practice, or to a lesson when it has no exercises', async () => {
@@ -103,7 +126,7 @@ describe('the island page', () => {
     expect(text()).toContain('Topic 4');
   });
 
-  const landmarks = () => document.querySelector<HTMLDetailsElement>('.qm-ins-marks');
+  const landmarks = () => document.querySelector<HTMLDetailsElement>('.qm-isle-marks');
 
   it('chooses a landmark in the list or in the scene, which opens the list, and says so', async () => {
     const m = islandMessages('en');
@@ -114,7 +137,7 @@ describe('the island page', () => {
     await act(async () => three.options?.onPick('T2'));
     expect(landmarks()?.open).toBe(true);
     expect(button('Limits')?.getAttribute('aria-pressed')).toBe('true');
-    expect(document.querySelector('.qm-ins-island > [role=status]')?.textContent).toBe(`Limits ${m.xpThisWeek(34)} ${m.strongMeans}`);
+    expect(document.querySelector('.qm-isle > [role=status].qm-progress-sr')?.textContent).toBe(`Limits ${m.xpThisWeek(34)} ${m.strongMeans}`);
     await act(async () => three.options?.onPick(undefined));
     expect(document.querySelectorAll('.qm-island-list [aria-pressed=true]')).toHaveLength(0);
   });
@@ -146,13 +169,24 @@ describe('the island page', () => {
     expect(document.activeElement).toBe(page);
   });
 
-  it('has the level buttons outside the scene, and one solid button only', async () => {
+  it('has the level buttons in the level panel, and one solid button only: "Start" of the timer', async () => {
+    const m = islandMessages('en');
     await show();
-    expect(document.querySelector('.qm-island-stage .qm-island-steps')).toBeNull();
-    expect(document.querySelector('.qm-island-steps')).not.toBeNull();
-    expect(button(islandMessages('en').focusStart)?.className).not.toContain('qm-button');
-    expect(islandMessages('en').focusStart).not.toBe(dashboardMessages('en').start);
-    expect(islandMessages('sv').focusStart).not.toBe(dashboardMessages('sv').start);
+    expect(document.querySelector('.qm-level-panel .qm-level-steps')).not.toBeNull();
+    expect([...document.querySelectorAll('.qm-button:not(.qm-button-secondary), button[type=submit]')]).toEqual([button(m.focusStart)]);
+  });
+
+  it('is only the game: no insights, exam results, habits or next step, and asks nothing of them', async () => {
+    await show();
+    expect(document.querySelector('.qm-ins-finding, .qm-ins-more, .qm-ins-next, .qm-work-links')).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => /\/(adaptive|planner)\/|gamification\/v1\/progress/.test(url))).toEqual([]);
+  });
+
+  it.each(['en', 'sv'] as const)('says what the next level adds, as the layout has it (%s)', async (locale) => {
+    const m = islandMessages(locale);
+    await show(locale);
+    expect(nextPanel()).toContain(m.nextAdds(5, heroMessages(locale).adds(['dock']), 27));
+    expect(nextPanel()).not.toContain(m.reviewWaits);
   });
 
   it('steps through the levels of the week, turns and zooms with buttons', async () => {
@@ -165,7 +199,7 @@ describe('the island page', () => {
     for (let i = 0; i < 5; i++) await press(m.earlierLevel);
     expect(shown()).toBe(1);
     expect(text()).toContain(m.levelEarlier(1));
-    expect(document.querySelector(`[aria-label="${m.level(4)}"]`)).not.toBeNull();
+    expect(document.querySelector('.qm-level-panel strong')?.textContent).toBe(m.level(4));
     for (const name of [m.turnLeft, m.turnRight, m.zoomIn, m.zoomOut]) await press(name);
     expect(three.scene.turn).toHaveBeenCalledTimes(2);
     expect(three.scene.zoom).toHaveBeenCalledTimes(2);
@@ -177,6 +211,10 @@ describe('the island page', () => {
     await show();
     expect(text()).toContain(m.noScene);
     expect(button(m.zoomIn)).toBeUndefined();
+    // The still picture stays, and the level buttons work on it.
+    expect(document.querySelector('canvas[role=img]')?.getAttribute('aria-label')).toBe(m.picture(4));
+    await press(m.earlierLevel);
+    expect(document.querySelector('canvas[role=img]')?.getAttribute('aria-label')).toBe(m.picture(3));
     expect(hrefs()).toHaveLength(3);
     await act(async () => root.unmount());
 
@@ -190,72 +228,107 @@ describe('the island page', () => {
     expect(three.scene.dispose).toHaveBeenCalled();
   });
 
-  it('shows the empty island and one next step in a week without XP', async () => {
+  it('shows a new student what the first lesson does, and an encouraging line instead of zeros', async () => {
     const m = islandMessages('en');
     answer = () => Response.json({ ...week, xp: 0, level: 1, topics: [], today: { ...week.today, xp: 0 } });
+    cards = { ...far({ total: 0, items: [], goals: [goal(0)] }) };
     await show();
-    expect(text()).toContain(m.empty);
-    expect(text()).not.toContain(m.landmarks(4));
-    expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 1 }));
-    await vi.waitFor(() => act(async () => expect(document.querySelectorAll('.qm-ins-next a.qm-button')).toHaveLength(1)), 5_000);
-  }, 10_000);
-
-  it.each(['en', 'sv'] as const)('links to the map and to progress, and to the review only when one waits (%s)', async (locale) => {
-    const a = archiveMessages(locale);
-    const linked = () => [...document.querySelectorAll('.qm-ins-more .qm-ins-links a')].map((l) => [l.getAttribute('href'), l.textContent]);
-    const always = [[`/${locale}/island/map`, a.mapHeading], [`/${locale}/island/progress`, insightMessages(locale).history]];
-    await show(locale);
-    expect(linked()).toEqual(always);
-    await act(async () => root.unmount());
-    root = createRoot(document.body.firstElementChild as Element);
-    answer = () => Response.json({ ...week, reviewWeek: '2026-12-28' });
-    await show(locale);
-    expect(linked()).toEqual([[`/${locale}/island/review/2026-12-28`, a.openReview], ...always]);
+    expect(nextPanel()).toContain(m.nextAdds(2, heroMessages('en').adds(['camp']), 40));
+    expect(nextPanel()).toContain(m.empty);
+    expect(document.querySelector('.qm-isle-marks')).toBeNull();
+    expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 1 }), false);
+    expect(journey()).toContain(journeyMessages('en').start);
+    expect(journey()).not.toMatch(/\d/);
   });
 
-  const WIDE_ORDER = ['qm-ins-island', 'qm-ins-next', 'qm-focus-goal', 'qm-focus', 'qm-ins-finding'];
-  const PHONE_ORDER = ['qm-ins-next', 'qm-focus-goal', 'qm-ins-finding', 'qm-ins-island', 'qm-focus'];
-  const RUNNING_ORDER = ['qm-ins-next', 'qm-focus', 'qm-focus-goal', 'qm-ins-finding', 'qm-ins-island'];
-  const order = () => [...document.querySelectorAll('.qm-ins-hero > *')].map((part) => part.className.split(' ').at(-1));
+  it.each(['en', 'sv'] as const)('shows how far the student has come, with a link to each finished island, the map and the progress page (%s)', async (locale) => {
+    const [a, m, p] = [archiveMessages(locale), islandMessages(locale), progressMessages(locale)];
+    cards = { ...far({ total: 908, items: [finished('2026-12-28', 5, 160), finished('2026-12-21', 1, 0)], goals: [goal(74), { ...goal(100), achievementId: 'B', unlockedAt: '2026-12-01T00:00:00Z' }] }) };
+    await show(locale);
+    for (const part of [journeyMessages(locale).totalXp((908).toLocaleString(locale)), p.countOf(74, 100), `✓ ${p.unlocked}`]) expect(journey()).toContain(part);
+    expect([...document.querySelectorAll('.qm-journey-past a')].map((l) => [l.getAttribute('href'), l.textContent])).toEqual([
+      [`/${locale}/island/review/2026-12-28`, `${a.shortWeek(53)}${m.level(5)} · ${a.xp(160)}`],
+      [`/${locale}/island/review/2026-12-21`, `${a.shortWeek(52)}${m.level(1)}`],
+    ]);
+    expect([...document.querySelectorAll('.qm-journey .qm-actions a')].map((l) => l.getAttribute('href'))).toEqual([`/${locale}/island/map`, `/${locale}/island/progress`]);
+    expect(asked()).toContain('/api/gamification/v1/islands?limit=6');
+  });
+
+  it.each(['points', 'achievements', 'islands?limit=6'])('leaves out only the part that cannot be read (%s)', async (broken) => {
+    cards = { ...far({ total: 908, items: [finished('2026-12-28', 5, 160)], goals: [goal(74)] }), [`/api/gamification/v1/${broken}`]: () => new Response(null, { status: 503 }) };
+    await show();
+    expect(journey().includes(journeyMessages('en').totalXp('908'))).toBe(broken !== 'points');
+    expect(document.querySelectorAll('.qm-journey-goals li')).toHaveLength(broken === 'achievements' ? 0 : 1);
+    expect(document.querySelectorAll('.qm-journey-past li')).toHaveLength(broken === 'islands?limit=6' ? 0 : 1);
+    expect(journey()).not.toContain(journeyMessages('en').start);
+  });
+
+  it('does not take a student with XP this week for a new one when the total cannot be read', async () => {
+    cards = { ...far({ total: 0, items: [], goals: [] }), '/api/gamification/v1/points': () => new Response(null, { status: 503 }) };
+    await show();
+    expect(journey()).not.toContain(journeyMessages('en').start);
+  });
+
+  it('says when the first finished island comes, to a student in the first week', async () => {
+    cards = { ...far({ total: 133, items: [], goals: [] }) };
+    await show();
+    expect(journey()).toContain(archiveMessages('en').mapEmpty);
+  });
+
+  it.each(['en', 'sv'] as const)('points out a week that waits for its review (%s)', async (locale) => {
+    answer = () => Response.json({ ...week, reviewWeek: '2026-12-28' });
+    await show(locale);
+    expect(nextPanel()).toContain(islandMessages(locale).reviewWaits);
+    expect(document.querySelector('.qm-isle-next a')?.getAttribute('href')).toBe(`/${locale}/island/review/2026-12-28`);
+    expect(document.querySelector('.qm-isle-next a')?.textContent).toBe(archiveMessages(locale).openReview);
+  });
+
+  const order = () => [...document.querySelectorAll('.qm-isle > :is(.qm-hero, .qm-focus), .qm-isle-panels .qm-focus')].map((part) => part.className.split(' ').at(-1));
+  const screen = (wide: boolean) => vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: wide, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as MediaQueryList);
   const session = () => ({ sessionId: 'S1', startedAt: new Date().toISOString(), endsAt: new Date(Date.now() + 25 * 60_000).toISOString() });
 
   it.each([
-    [true, false, WIDE_ORDER],
-    [true, true, WIDE_ORDER],
-    [false, false, PHONE_ORDER],
-    [false, true, RUNNING_ORDER],
+    [true, false, ['qm-hero', 'qm-focus-goal', 'qm-focus']],
+    [true, true, ['qm-hero', 'qm-focus-goal', 'qm-focus']],
+    [false, false, ['qm-hero', 'qm-focus-goal', 'qm-focus']],
+    [false, true, ['qm-focus', 'qm-hero', 'qm-focus-goal']],
   ])('has one order for the eye and the keyboard (wide: %s, a session runs: %s)', async (wide, running, expected) => {
     if (running) answer = () => Response.json({ ...week, focus: session() });
-    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: wide, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as MediaQueryList);
+    screen(wide);
     await show();
     expect(order()).toEqual(expected);
+    // On glass over the island, or as plain cards below it.
+    expect(document.querySelectorAll('.qm-isle-panels .qm-frost.qm-focus')).toHaveLength(wide ? 2 : 0);
+    expect(document.querySelectorAll('.qm-isle > .qm-card.qm-focus')).toHaveLength(wide ? 0 : 2);
     vi.restoreAllMocks();
   });
 
   it('keeps the focus timer in its place on a phone when a session starts or ends, until the next visit', async () => {
-    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as MediaQueryList);
+    screen(false);
     const m = islandMessages('en');
     const focus = session();
     cards['/api/gamification/v1/focus-sessions'] = () => Response.json(focus, { status: 201 });
     cards['/api/gamification/v1/focus-sessions/S1/end'] = () => Response.json({ minutes: 5, xp: 1 });
     await show();
+    const idle = ['qm-hero', 'qm-focus-goal', 'qm-focus'];
+    const running = ['qm-focus', 'qm-hero', 'qm-focus-goal'];
     const card = document.querySelector('.qm-focus:not(.qm-focus-goal)');
     button(m.focusStart)?.focus();
     await press(m.focusStart);
     expect(button(m.focusEnd)).toBeDefined();
-    expect(order()).toEqual(PHONE_ORDER);
+    expect(order()).toEqual(idle);
     expect(card?.contains(document.activeElement)).toBe(true);
 
     await act(async () => root.unmount());
     root = createRoot(document.body.firstElementChild as Element);
     answer = () => Response.json({ ...week, focus });
     await show();
-    expect(order()).toEqual(RUNNING_ORDER);
+    expect(order()).toEqual(running);
     answer = () => Response.json(week);
     button(m.focusEnd)?.focus();
     await press(m.focusEnd);
     await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
-    expect(order()).toEqual(RUNNING_ORDER);
+    expect(order()).toEqual(running);
     expect(document.querySelector('.qm-focus:not(.qm-focus-goal)')?.textContent).toContain(m.focusResult(5, 1));
     expect(document.activeElement?.id).toBe('qm-focus');
     vi.restoreAllMocks();
@@ -265,7 +338,8 @@ describe('the island page', () => {
     answer = () => Response.json({ ...week, xp: 400, level: 7 });
     await show();
     expect(text()).toContain(islandMessages('en').highestLevel(400));
-    expect(document.querySelector<HTMLProgressElement>('.qm-island-progress progress')?.value).toBe(40);
+    expect(nextPanel()).toContain(islandMessages('en').complete(7));
+    expect(level()?.value).toBe(40);
   });
 
   it('says so when gamification is down, and tries again', async () => {
@@ -289,12 +363,12 @@ describe('the island page', () => {
     expect(text()).toContain(shellMessages('en').signedOut);
   });
 
-  it('holds the place of the scene while it loads', async () => {
+  it('holds the place of the island while it loads', async () => {
     answer = () => new Promise(() => undefined) as unknown as Response;
     await show();
-    expect(document.querySelector('.qm-island-week + .qm-island-hold')?.textContent).toBe(islandMessages('en').loading);
-    // `.qm-main p` limits text to 70ch, which is narrower than the scene.
-    expect(styles('island')).toMatch(/\.qm-main \.qm-island-hold \{\s*max-width: none;/);
+    expect(document.querySelector('.qm-isle > .qm-isle-hold')?.textContent).toBe(islandMessages('en').loading);
+    // `.qm-main p` limits text to 70ch, which is narrower than the island.
+    expect(styles('island')).toMatch(/\.qm-main \.qm-isle-hold \{\s*max-width: none;/);
   });
 });
 

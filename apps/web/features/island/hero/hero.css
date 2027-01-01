@@ -272,6 +272,46 @@
   margin-top: var(--qm-space-2);
 }
 
+.qm-level-steps {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: var(--qm-space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.qm-level-steps > span {
+  font-size: var(--qm-text-sm);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Without the edge of a chunky button: they are small steps. */
+.qm-level-steps button {
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--qm-text);
+  font-size: var(--qm-text-lg);
+}
+
+.qm-level-steps button:hover {
+  background: var(--qm-bg);
+}
+
+.qm-level-steps button:active {
+  transform: none;
+}
+
+.qm-level-steps button[aria-disabled='true'] span {
+  opacity: 0.4;
+}
+
 /* The light edge and the soft shadow of the mockup. With more contrast the glass keeps its own edge. */
 @media not (prefers-contrast: more) {
   .qm-hero .qm-frost {

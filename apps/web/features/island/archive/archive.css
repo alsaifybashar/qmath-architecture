@@ -36,8 +36,41 @@
   bottom: var(--qm-space-4);
 }
 
+.qm-week-island {
+  display: grid;
+  gap: var(--qm-space-2);
+}
+
+/* The island of the week, in the shape that the card has room for. */
+.qm-week .qm-hero {
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border: 2px solid var(--qm-hairline);
+}
+
+/* In one line: a column would be higher than the picture on a phone. */
+.qm-week .qm-hero-tools,
+.qm-week .qm-hero-tools > div {
+  flex-flow: row wrap;
+  justify-content: flex-end;
+}
+
+.qm-week .qm-level-steps {
+  justify-content: center;
+}
+
+.qm-week .qm-level-steps > span {
+  flex: 0 1 8rem;
+}
+
+@media (min-width: 40rem) {
+  .qm-week .qm-hero {
+    aspect-ratio: 3 / 2;
+  }
+}
+
 /* The words stand beside the middle of the picture. */
-.qm-week .qm-columns:has(.qm-island-scene) > :last-child {
+.qm-week .qm-columns:has(.qm-week-island) > :last-child {
   align-self: center;
 }
 

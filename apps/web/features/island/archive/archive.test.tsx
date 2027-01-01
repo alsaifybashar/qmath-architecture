@@ -16,7 +16,7 @@ const three = vi.hoisted(() => ({
   fails: false,
   map: undefined as { onPick: (weekStart: string) => void; onEnd: () => void; onLost: () => void } | undefined,
   mapScene: { show: vi.fn(), move: vi.fn(), dispose: vi.fn() },
-  scene: { show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), dispose: vi.fn() },
+  scene: { show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), pause: vi.fn(), dispose: vi.fn() },
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/island/map', notFound: () => undefined }));
 vi.mock('../scene', () => ({
@@ -78,6 +78,8 @@ describe('the finished islands', () => {
 
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    // The scene comes when the page is idle, which here it is at once.
+    vi.stubGlobal('requestIdleCallback', (f: () => void) => f());
     vi.clearAllMocks();
     three.fails = false;
     answers = {
@@ -115,10 +117,10 @@ describe('the finished islands', () => {
       await showReview(locale);
       expect(text()).toMatch(locale === 'en' ? /Week 51, Dec 14\s–\s20/ : /Vecka 51, 14–20 dec/);
       expect(text()).toContain(m.level(6));
-      expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 6, biome: 'volcano' }));
+      expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 6, biome: 'volcano' }), false);
       // Two parts side by side: the picture, then the words and the way on.
       const parts = () => [...document.querySelectorAll('.qm-columns > div')];
-      expect(parts()[0]?.querySelector('.qm-island-stage')).not.toBeNull();
+      expect(parts()[0]?.querySelector('.qm-hero')).not.toBeNull();
       expect([...document.querySelectorAll('.qm-week-totals > div')].map((e) => e.textContent)).toEqual([`${a.level}6`, 'XP236']);
       expect(parts()[1]?.textContent).toContain(a.finished);
       expect([...(parts()[1]?.querySelectorAll('button, a') ?? [])].map((e) => e.textContent)).toEqual([a.next, a.toMap]);

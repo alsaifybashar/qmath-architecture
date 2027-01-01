@@ -65,10 +65,14 @@ export interface IslandMessages {
   goalSaved: string;
   goalFailed: string;
   picture: (level: number) => string;
-  toIsland: string;
   xpComing: string;
   xpGained: (xp: number) => string;
   xpNone: string;
+  nextHeading: string;
+  /** `adds` in words, `xp` until that level. */
+  nextAdds: (level: number, adds: string, xp: number) => string;
+  complete: (level: number) => string;
+  reviewWaits: string;
 }
 
 const MESSAGES: Record<Locale, IslandMessages> = {
@@ -138,10 +142,13 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     goalSaved: 'Your goal is saved.',
     goalFailed: 'Your goal could not be saved. Try again.',
     picture: (level) => `Picture of your island at level ${level}`,
-    toIsland: 'Go to the island',
     xpComing: 'XP is on its way…',
     xpGained: (xp) => `+${xp} XP on your island`,
     xpNone: 'No new XP yet. The same exercise gives XP once a week.',
+    nextHeading: 'Next on your island',
+    nextAdds: (level, adds, xp) => `Level ${level} adds ${adds}. ${xp} XP to go.`,
+    complete: (level) => `You have reached level ${level}. Everything on this week’s island is built.`,
+    reviewWaits: 'Your finished week is waiting for you.',
   },
   sv: {
     heading: 'Din ö',
@@ -209,10 +216,13 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     goalSaved: 'Ditt mål är sparat.',
     goalFailed: 'Ditt mål kunde inte sparas. Försök igen.',
     picture: (level) => `Bild av din ö på nivå ${level}`,
-    toIsland: 'Till ön',
     xpComing: 'XP är på väg…',
     xpGained: (xp) => `+${xp} XP på din ö`,
     xpNone: 'Inga nya XP än. Samma övning ger XP en gång i veckan.',
+    nextHeading: 'Nästa på din ö',
+    nextAdds: (level, adds, xp) => `Nivå ${level} ger ${adds}. ${xp} XP kvar.`,
+    complete: (level) => `Du har nått nivå ${level}. Allt på veckans ö är byggt.`,
+    reviewWaits: 'Din färdiga vecka väntar på dig.',
   },
 };
 
