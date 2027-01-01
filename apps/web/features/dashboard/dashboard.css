@@ -140,8 +140,16 @@
     --qm-hero-inset: 0 0 2.5rem;
   }
 
-  /* The note stands between the level and the link. */
+  /* Below the level and the link, unless the next rule finds room between them. */
   .qm-dash-top .qm-hero-news {
+    --qm-hero-news-top: 9rem;
+  }
+}
+
+/* The note stands between the level and the link. The width is in rem, so large text does not squeeze it there. */
+@container (min-width: 52rem) {
+  .qm-dash-top .qm-hero-news {
+    --qm-hero-news-top: var(--qm-space-4);
     right: 16rem;
     left: 20rem;
   }
