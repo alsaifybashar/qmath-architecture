@@ -88,6 +88,24 @@ it.each([['the kept place', () => undefined, '900px'], ['not once the student ha
   history.replaceState(null, '');
 });
 
+it('puts the text back once when the figures come, and leaves every later scroll alone', async () => {
+  const frames: (() => void)[] = [];
+  vi.stubGlobal('requestAnimationFrame', (frame: () => void) => frames.push(frame));
+  let y = 0;
+  const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_, by) => void (y += Number(by)));
+  // Every block is 100 high, and the one after the figure is read.
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const before = [...text.querySelectorAll('.qm-book-figure')].filter((h) => h.compareDocumentPosition(this) & Node.DOCUMENT_POSITION_FOLLOWING).length;
+    const top = (this.id === 'fig-1' ? 100 : -500) + 700 * before - y;
+    return new DOMRect(0, top, 300, 100);
+  });
+  await open({ figures: [{ after: 'p1', widget: EIGEN }] });
+  expect(scrollBy.mock.calls).toEqual([[0, 700]]);
+  y += 900;
+  for (let i = 0; i < 5; i++) frames.splice(0).forEach((frame) => frame());
+  expect(y).toBe(1600);
+});
+
 it('speaks the language of the page, not of the book', async () => {
   await open({ figures: [{ after: 'fig-1', widget: EIGEN }] }, 'sv');
   expect(hosts().map((h) => [h.lang, h.textContent])).toEqual([['sv', 'Interaktiv figur av Formla, baserad på figur 1.1.5.']]);

@@ -92,6 +92,12 @@ function Figure({ host, widget, label, locale }: { host: HTMLElement; widget: un
   );
 }
 
+/** Whether the reader holds a place (place.ts): only then `findPlace` gives the same object twice. What scrolls the page meanwhile is the reader. */
+const isHeld = (text: HTMLElement) => {
+  const place = findPlace(text);
+  return place !== undefined && place === findPlace(text);
+};
+
 /** Our figures between the blocks of the text, each in an element of its own. No node of the text is moved or changed. */
 export function Figures({ locale, book, section, text }: ExtrasProps) {
   const file = useBookFile(`${editionPath(book)}interactive.json`, isInteractive);
@@ -101,8 +107,10 @@ export function Figures({ locale, book, section, text }: ExtrasProps) {
     const listening = new AbortController();
     const moved = () => (start.current = undefined);
     for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) window.addEventListener(type, moved, { passive: true, signal: listening.signal });
+    // A screen reader or voice control scrolls without any of these.
+    window.addEventListener('scroll', () => start.current && !isHeld(text) && moved(), { passive: true, signal: listening.signal });
     return () => listening.abort();
-  }, []);
+  }, [text]);
   const [placed, setPlaced] = useState<{ host: HTMLElement; widget: unknown; label: string }[]>([]);
   useLayoutEffect(() => {
     if (file.state !== 'ok') return;
@@ -113,15 +121,21 @@ export function Figures({ locale, book, section, text }: ExtrasProps) {
       return [{ before, host, widget, label: LABEL[locale](section.figures.find((f) => f.id === after)?.number) }];
     });
     if (found.length === 0) return;
-    const here = findPlace(text);
-    for (const { before, host } of found) before.after(host);
-    // After Back or a reload the place can be in a figure, or so far below one that another block is found first.
     const kept = start.current;
-    const place = kept && document.getElementById(kept.id) ? kept : here;
-    // Else the place, which is kept as a part of the height, moves when the widget comes.
-    const inside = found.find(({ host }) => host.id === place?.id)?.host;
-    if (inside && place) inside.style.minHeight = `${place.height}px`;
-    if (place) holdPlace(place);
+    // After a reload the kept block can stand below the one that is found first.
+    const block = document.getElementById(kept?.id ?? '') ?? document.getElementById(findPlace(text)?.id ?? '');
+    const top = block?.getBoundingClientRect().top ?? 0;
+    for (const { before, host } of found) before.after(host);
+    const inside = found.find(({ host }) => host.id === kept?.id)?.host;
+    if (inside && kept) {
+      // Else the place, which is kept as a part of the height, moves when the widget comes.
+      inside.style.minHeight = `${kept.height}px`;
+      holdPlace(kept);
+    } else if (block && !isHeld(text)) {
+      // Only once: a hold would undo what scrolls the page without a finger, a key or a wheel, such as a screen reader or the glide after a flick.
+      const by = block.getBoundingClientRect().top - top;
+      if (Math.abs(by) >= 1) window.scrollBy(0, by);
+    }
     setPlaced(found);
     const bar = document.querySelector<HTMLElement>('.qm-reader-bar');
     const size = new ResizeObserver(() => {
