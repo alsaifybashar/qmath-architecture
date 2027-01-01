@@ -349,6 +349,29 @@
   }
 }
 
+/* On paper the fixed parts would lie over the text of every page. The room kept for them goes too. */
+@media print {
+  .qm-skip-link,
+  .qm-site-header,
+  .qm-app-nav,
+  body .qm-consent {
+    display: none;
+  }
+
+  :root body:has(.qm-consent),
+  body:has(.qm-app-nav) .qm-main {
+    padding-bottom: 0;
+  }
+
+  #qm-content {
+    margin-left: 0;
+  }
+
+  body:has(.qm-app-nav) .qm-site-footer {
+    padding-left: 0;
+  }
+}
+
 /* Last: it wins over the tab and sidebar rules above. */
 @media (forced-colors: active) {
   .qm-app-nav a[aria-current],
