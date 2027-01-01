@@ -258,12 +258,15 @@ tasks:
       - packages/render/**
       - apps/web/features/library/figures/**
       - docs/operations/authoring-guide.md
+      - apps/web/design/**
       - tests/e2e/journeys/library.spec.ts
+      - tests/e2e/journeys/journey.ts
+      - tests/e2e/admin/console.spec.ts
     inputs: [docs/plans/library/figures-look.png, docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, apps/web/design/README.md, packages/render/src/widgets/plane.tsx, packages/render/src/widgets/plot.tsx]
     srs: [FR-LRN-02]
     adrs: [ADR-0067, ADR-0060]
     description: >
-      The project owner approved the look in `figures-look.png` (part 2) on 2027-01-01. It holds for every widget, so for the lessons and the CMS preview too. The picture stands on a calm card. The axes have numbers, and the line with the range goes where they say the same. Arrows are thicker with filled heads; names stand in a chip in the colour of their arrow, and no name hides another or a tip.
+      The project owner approved the look in `figures-look.png` (part 2) on 2027-01-01. It holds for every widget, so for the lessons and the CMS preview too; where the sketch and this text differ, this text counts. The picture stands on a calm card. The axes have numbers, and the line with the range goes where they say the same. Arrows are thicker with filled heads; names stand in a chip in the colour of their arrow, and no name hides another or a tip.
       `eigen` draws the angle between v and Av. The result stands in its own box: the verdict first, then the numbers. The sliders of a matrix stand in two columns below the picture, with the ready matrices kept.
       The numbers, the wording of the mathematics, the parameters and the places of the figures do not change. Nothing is told by colour alone. On an upright phone the picture stays in view beside the control that changes it. No new dependency.
     acceptance:
@@ -285,11 +288,11 @@ tasks:
     srs: [FR-LRN-01]
     adrs: [ADR-0067, ADR-0060]
     description: >
-      The project owner approved the look in `figures-look.png` (part 1) on 2027-01-01. The converter gives each SVG of the author our colours, a calmer grid, softer axes and clearer arrows, by one rule for all files and never by hand. Shapes, places, labels and numbers stay as the author drew them, and the photographs stay as they are.
+      The project owner approved the look in `figures-look.png` (part 1) on 2027-01-01. The converter gives each SVG of the author our colours, a calmer grid, softer axes and clearer arrows, by one rule for all files and never by hand. Shapes, places, labels and numbers stay as the author drew them, and the photographs stay as they are. So do the Creative Commons button and drawings whose colours are data (the pixels of a photograph), in the dark theme too.
       The text names colours ("shaded red", "blue if positively oriented", "gray", "green"): each keeps its colour name, and what differs in the original still differs. The converter stops at a colour it does not know. Pictures with many shades of their own (the phases of a photograph, solids) are looked at one by one.
-      Dark mode comes from CSS for the same file, not from second files: the book has a limit of 15 MB. `verify` still proves with its own rules that each drawing is the author's apart from colours and widths, with 0 differences. `book.json` names the change in both languages, as the licence asks.
+      Dark mode comes from CSS for the same file, not from second files: the book has a limit of 15 MB. It follows the theme chosen in Formla, also when the device has the other one, and paper stays light. `verify` still proves with its own rules that each drawing is the author's apart from colours and widths, with 0 differences; it has its own table of colours, so that a changed colour name or two colours that became one are found. `book.json` names the change in both languages, as the licence asks.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/library-import
       - pnpm --filter @qmath/web design:check
-    done_when: "All SVG files of the book have the approved look in light and dark, `library verify` gives 0 differences, labels have 4.5:1 and lines that carry meaning 3:1 in both themes, the text, IDs and marks are unchanged, and the PR shows sheets of all drawings before and after."
+    done_when: "All drawings of the author have the approved look in light and dark, `library verify` gives 0 differences, labels have 4.5:1 and lines that carry meaning 3:1 in both themes, the text, IDs and marks are unchanged, and the PR shows sheets of all drawings before and after."
     deploys_dev: true
