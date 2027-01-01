@@ -122,7 +122,8 @@ tasks:
     description: >
       Marking as in the mockup: select text, choose Important, Unsure or Understood, or write a comment; a mark grows to whole words and whole formulas and can cross paragraphs. Drawn with the CSS Custom Highlight API; without it the list of marks still works. The three kinds differ by the line under the text, not only by colour.
       A keyboard or screen-reader user marks a whole paragraph with a button that shows on focus. The same button is the way on a phone when selecting is hard.
-      Bookmark, "Continue reading", and all marks on `/notes` beside the lesson notes, each with a link to its place. A mark of an older edition is found again by its text, or listed with "the text has changed".
+      Bookmark, "Continue reading", and all marks on `/notes` beside the lesson notes, each with a link to its place. A mark of an older edition is found again by its text, or listed with "the text has changed". The quote is compared even when the paragraph ID still exists: most IDs are positions, and a new paragraph shifts the ones after it.
+      The requests for one mark go one after another, and `MARK_LIMIT`, `ID_USED` and `COMMENT_CHANGED` are shown at once, without a retry (api.md §4.2).
       Reading never waits for the marks: when the API is away the book reads, and the page says that marks cannot be saved. A comment that is not saved stays on the device like a note draft, bound to the student.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
@@ -142,6 +143,7 @@ tasks:
       - supabase/migrations/20270106020000_content_topic_book_sections.sql
       - supabase/tests/content/**
       - apps/admin/features/cms/**
+      - apps/admin/turbo.json
       - docs/architecture/contracts/api.md
       - docs/architecture/README.md
       - docs/operations/authoring-guide.md
@@ -191,6 +193,9 @@ tasks:
     owns_paths:
       - apps/web/features/library/figures/**
       - apps/web/features/library/extras.tsx
+      - packages/render/**
+      - packages/library-import/**
+      - docs/operations/authoring-guide.md
       - apps/web/public/content/books/austin-linear-algebra/**/interactive.json
     inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/prototype.html, packages/render/src/widgets/registry.ts]
     srs: [FR-LRN-02]
@@ -198,6 +203,7 @@ tasks:
     description: >
       `interactive.json` links the ID of a figure or paragraph to a widget with its parameters. Each interactive figure of the author gets our own version, and each of the seven chapters has at least one. The numbers come from the text beside the figure.
       A figure of the author that we cannot rebuild well is left out, with a link to the author's page. Each of ours is labelled as ours. One that fails to load leaves the text and the book's own figure as they are.
+      The book test of `packages/library-import` allows `interactive.json` with its schema, and its README says how the file survives a new edition. With `fixedMatrix`, `matrices` must contain the start matrix. The sliders of `eigen` do not shift at 320, 660 and 700 px when the turn starts. The authoring guide names the five new widgets.
     acceptance:
       - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/library-import
     done_when: "Every chapter has a figure that a student can change, a test checks each entry against the widget schema and the IDs of the book, and the PR lists each figure with the place in the text that its numbers come from."
