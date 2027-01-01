@@ -58,7 +58,8 @@ describe('the learning insights as one block', () => {
   const d = dashboardMessages('en');
   const fold = () => document.querySelector<HTMLDetailsElement>('.qm-ins-more') as HTMLDetailsElement;
   const parts = () => [...fold().querySelectorAll('h2')].map((h) => h.id);
-  const figures = () => [...document.querySelectorAll<HTMLElement>('.qm-analytics-numbers > div')].map((div) => (div.querySelector('.qm-progress-sr') ? null : div.textContent));
+  const figures = () => [...document.querySelectorAll('.qm-analytics-numbers > li')].map((li) => li.textContent);
+  const row = () => document.querySelector('.qm-analytics-numbers');
   const finding = () => document.querySelector('[aria-labelledby=qm-finding]')?.textContent;
   const asked = (path: string) => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes(path)).length;
   const toggle = (open: boolean) => act(async () => void (fold().open = open));
@@ -104,9 +105,11 @@ describe('the learning insights as one block', () => {
     vi.useRealTimers();
   });
 
-  const all = () => [`${d.dayStreak(6)}6`, `${m.weekXp}133`, `${m.studyDays}17`, `${m.rightFirst}41 ${m.of(56)}`];
+  const days = `17 ${m.studyDays(17)}`;
+  const goal = (xp: number, week: number) => `${xp} ${m.xpToday(40)}${m.goalToday}${m.change}${m.weekXp(week)}`;
+  const all = () => [`6 ${d.dayStreak(6)}${days}`, goal(22, 133), `41 ${m.of(56)} ${m.rightFirst}`];
 
-  it('shows four numbers, one finding and a closed part, and reads the rest when it is opened', async () => {
+  it('shows the key numbers, one finding and a closed part, and reads the rest when it is opened', async () => {
     await show();
     expect(figures()).toEqual(all());
     expect(finding()).toContain(m.IMPROVING.title);
@@ -128,7 +131,7 @@ describe('the learning insights as one block', () => {
   it('has the texts in Swedish', async () => {
     await show({}, 'sv');
     const l = insightMessages('sv');
-    expect(figures()[3]).toBe(`${l.rightFirst}41 ${l.of(56)}`);
+    expect(figures()[2]).toBe(`41 ${l.of(56)} ${l.rightFirst}`);
     expect(fold().querySelector('summary')?.textContent).toBe(l.more);
   });
 
@@ -145,39 +148,55 @@ describe('the learning insights as one block', () => {
     expect(filled()).toHaveLength(0);
   }, 20_000);
 
-  it('says for each number that is not there that there is none yet', async () => {
+  it('has no row when no number is there', async () => {
     for (const path of ['/api/adaptive/v1/insights', '/api/adaptive/v1/dashboard', '/api/planner/v1/habits', '/api/gamification/v1/island']) answers[path] = down;
     await show({}, 'sv');
-    const cells = [...document.querySelectorAll('.qm-analytics-numbers dd')];
-    expect(cells.map((c) => [c.querySelector('[aria-hidden]')?.textContent, c.querySelector('.qm-progress-sr')?.textContent])).toEqual(Array(4).fill(['–', insightMessages('sv').noNumber]));
+    expect(row()).toBeNull();
   });
 
-  it('shows a new student three numbers, what is to come and no more requests', async () => {
+  it('leaves out the right first tries of a new student, and shows what is to come and no more requests', async () => {
     answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, findings: [], firstTries: 9 });
     await show();
-    expect(figures()).toEqual([...all().slice(0, 3), null]);
+    expect(figures()).toEqual(all().slice(0, 2));
     expect(finding()).toContain(m.unlockAfter(1));
     await toggle(true);
     expect(parts()).toEqual(['qm-next', 'qm-unlock', 'qm-exams']);
     expect(asked('/gamification/v1/progress')).toBe(0);
   });
 
-  it('keeps the place of each number while it loads', async () => {
-    let answer: (response: Response) => void = () => undefined;
-    answers['/api/adaptive/v1/insights'] = () => new Promise<Response>((resolve) => (answer = resolve));
+  it('says what the first answers give, without an empty bar', async () => {
+    answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, findings: [], firstTries: 0 });
     await show();
-    expect(figures()).toEqual([...all().slice(0, 3), null]);
-    expect(finding()).toContain(m.loading);
-    // The late answer takes its place.
-    await act(async () => answer(Response.json(steady)));
+    expect(finding()).toBe(`${m.heading}${m.unlockFirst(10)}`);
+    expect(document.querySelector('.qm-ins-finding progress')).toBeNull();
+  });
+
+  it.each(['/api/adaptive/v1/insights', '/api/planner/v1/habits', '/api/gamification/v1/island'])('shows the numbers together, once %s is there too', async (path) => {
+    const ok = (answers[path] as () => Response)();
+    let answer: (response: Response) => void = () => undefined;
+    answers[path] = () => new Promise<Response>((resolve) => (answer = resolve));
+    await show();
+    expect(row()?.textContent).toBe(m.numbersLoading);
+    await act(async () => answer(ok));
     expect(figures()).toEqual(all());
-    expect(finding()).toContain(m.IMPROVING.title);
+  });
+
+  it.each(['/api/planner/v1/habits', '/api/gamification/v1/island'])('does not change the row when %s comes after it has failed', async (path) => {
+    const ok = answers[path] as () => Response;
+    answers[path] = down;
+    await show();
+    const before = figures();
+    expect(before).not.toEqual(all());
+    answers[path] = ok;
+    await act(async () => void (await loadIsland()));
+    await act(async () => void (await loadIsland()));
+    expect(figures()).toEqual(before);
   });
 
   it.each(['down', 'off'] as const)('needs no adaptive (%s)', async (state) => {
     if (state === 'down') for (const path of ['/api/adaptive/v1/insights', '/api/adaptive/v1/dashboard']) answers[path] = down;
     await show(state === 'off' ? { adaptive: { enabled: false } } : {});
-    expect(figures()).toEqual([...all().slice(0, 2), null, null]);
+    expect(figures()).toEqual([`6 ${d.dayStreak(6)}`, all()[1]]);
     expect(finding()).toContain(m.failed);
     await toggle(true);
     expect(parts()).toEqual(['qm-next', 'qm-weeks', 'qm-habits']);
@@ -185,28 +204,27 @@ describe('the learning insights as one block', () => {
     if (state === 'off') expect(asked('/adaptive/')).toBe(0);
   });
 
-  it.each(['down', 'off'] as const)('needs no island: without gamification the XP is left out (%s)', async (state) => {
+  it.each(['down', 'off'] as const)('needs no island: without gamification the goal is left out (%s)', async (state) => {
     answers['/api/gamification/v1/island'] = down;
     answers['/api/gamification/v1/progress'] = down;
     await show(state === 'off' ? { gamification: { enabled: false } } : {});
-    const [streak, , days, right] = all();
-    expect(figures()).toEqual(state === 'off' ? [streak, days, right] : [streak, null, days, right]);
+    expect(figures()).toEqual([all()[0], all()[2]]);
     expect(finding()).toContain(m.IMPROVING.title);
     await toggle(true);
     expect(parts()).toEqual(PARTS);
   });
 
   it.each([
-    ['down', {}, ''],
-    ['switched off', { planner: { enabled: false } }, null],
-    ['in maintenance', { planner: { maintenance: true } }, ''],
-  ])('needs no planner (%s)', async (_, modules, kept) => {
+    ['down', {}, true],
+    ['switched off', { planner: { enabled: false } }, false],
+    ['in maintenance', { planner: { maintenance: true } }, true],
+  ])('needs no planner (%s)', async (_, modules, says) => {
     answers['/api/planner/v1/habits'] = down;
     await show(modules);
-    expect(figures()).toEqual([...(kept === null ? [] : [null]), ...all().slice(1)]);
+    expect(figures()).toEqual([days, ...all().slice(1)]);
     await toggle(true);
     expect(parts()).toEqual(PARTS);
-    expect(fold().textContent?.includes(m.restFailed)).toBe(kept !== null);
+    expect(fold().textContent?.includes(m.restFailed)).toBe(says);
   });
 
   it('reads again with new XP, and tries a failed part again when it is opened', async () => {
@@ -222,7 +240,7 @@ describe('the learning insights as one block', () => {
     const paths = ['/insights', '/adaptive/v1/dashboard', '/habits', '/gamification/v1/progress'];
     const before = paths.map(asked);
     await newXp();
-    expect(figures()[1]).toBe(`${m.weekXp}140`);
+    expect(figures()[1]).toBe(goal(29, 140));
     expect(paths.map(asked)).toEqual(before.map((n) => n + 1));
   });
 
@@ -247,7 +265,7 @@ describe('the learning insights as one block', () => {
     await show();
     answers['/api/adaptive/v1/insights'] = () => Response.json(steady);
     await newXp();
-    expect(figures()[3]).toBe(all()[3]);
+    expect(figures()).toContain(all()[2]);
   });
 
   it('reads the insights again when the island comes only after a failure, with what may be newer XP', async () => {

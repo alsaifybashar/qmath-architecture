@@ -24,7 +24,7 @@ export function IslandTop({ locale, owner, below, coursesShown }: { locale: Loca
     knowStudent(owner);
     if (on) void loadIsland();
   }, [owner, on]);
-  // Once more, quietly: the insights below show the XP of the week from the same answer.
+  // Once more, quietly: the clock in the corner and the insights below read the same answer.
   useEffect(() => {
     if (!gaveUp || !on) return;
     const timer = setTimeout(() => void loadIsland(), RETRY_MS);

@@ -279,14 +279,19 @@
   display: none;
 }
 
-/* Room for a line of what the session gave, so that the island below does not move when it ends. */
-.qm-isle > .qm-isle-clock [role='status'] {
+/* Room for a line of what the session gave, and while it runs for the choices that come then, so that the island below does not move when it ends. */
+.qm-isle > .qm-isle-clock.qm-focus [role='status'] {
+  position: static;
   width: 100%;
   min-height: 1.5rem;
 }
 
-/* Still read out. */
-.qm-isle-clock :is(h2, .qm-focus-ends) {
+.qm-isle > .qm-isle-clock.qm-focus:has(.qm-focus-running) [role='status'] {
+  min-height: 4.75rem;
+}
+
+/* The focus can come here, and the button after it says enough. */
+.qm-isle-clock h2 {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -477,6 +482,11 @@
 
 /* With large text on a narrow screen the news of a level goes below the panels, which fill the island. */
 @container (max-width: 21rem) {
+  /* Below the level, where the days of the week take more lines. */
+  .qm-isle .qm-hero-island {
+    top: 17rem;
+  }
+
   .qm-isle .qm-hero-news {
     position: static;
   }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Locale } from '../../../i18n/config';
 import { formatClock } from '../../exams/clock';
 import type { Catalog } from '../../lessons/bundles';
@@ -43,6 +43,9 @@ export function FocusTimer({ island, courses, locale, m, className, compact, sta
     if (!session && compact && document.activeElement === heading.current) button()?.focus({ preventScroll: true });
   }, [session?.sessionId]);
 
+  /** A held Enter would press the button that takes the place of this one, and so start and end sessions in a row. */
+  const once = (event: KeyboardEvent) => event.repeat && event.preventDefault();
+
   async function press(act: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -58,8 +61,8 @@ export function FocusTimer({ island, courses, locale, m, className, compact, sta
   return (
     <section className={`${className} qm-focus${compact ? ' qm-isle-clock' : ''}`} aria-labelledby="qm-focus">
       {/* The focus comes here when its button is replaced. The compact row clips the heading, so after the student's own press it
-          goes on to the new button. Not after a change from elsewhere: Enter would then end a session that was not started here. */}
-      <h2 id="qm-focus" ref={heading} tabIndex={-1} onFocus={() => compact && pressed.current && button()?.focus({ preventScroll: true })}>
+          goes on to the new button. Also to "Start", when the session ended elsewhere. Not to "End now" after a start elsewhere: Enter would then end that session. */}
+      <h2 id="qm-focus" ref={heading} tabIndex={-1} onFocus={() => compact && (pressed.current || !session) && button()?.focus({ preventScroll: true })}>
         {m.focusHeading}
       </h2>
       {session && left !== undefined ? (
@@ -74,7 +77,7 @@ export function FocusTimer({ island, courses, locale, m, className, compact, sta
           <progress aria-hidden="true" value={length - left} max={length} />
           {/* Not when the time is up: a device clock that is a little fast would cost the last minute. */}
           {left > 0 ? (
-            <button type="button" ref={keepFocus} aria-disabled={busy} onClick={() => void press(() => endFocus(session.sessionId))}>
+            <button type="button" ref={keepFocus} aria-disabled={busy} onKeyDown={once} onClick={() => void press(() => endFocus(session.sessionId))}>
               {m.focusEnd}
             </button>
           ) : problem === 'stuck' ? (
@@ -86,35 +89,36 @@ export function FocusTimer({ island, courses, locale, m, className, compact, sta
       ) : (
         <div key="choose" ref={keepFocus} className="qm-focus-part">
           <p className="qm-number">{formatClock(minutes * 60)}</p>
-          <button type="button" className="qm-button qm-focus-start" aria-disabled={busy} onClick={() => void press(() => startFocus(minutes, topicId || undefined))}>
+          <button type="button" className="qm-button qm-focus-start" aria-disabled={busy} onKeyDown={once} onClick={() => {
+              // So that the card is as high when the session ends.
+              setOpen(false);
+              void press(() => startFocus(minutes, topicId || undefined));
+            }}>
             {m.focusStart}
           </button>
-          {/* Not in the compact row: after a session it grows by the result only, so the island keeps its place. */}
-          {compact ? null : (
-            <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-              <summary>
-                {m.focusMinutes}: {minutes}{picked ? ` · ${picked}` : null}
-              </summary>
-              <Choices label={m.focusMinutes} values={MINUTES} chosen={minutes} unit="min" onChoose={setMinutes} />
-              {courses.some((c) => topicsOf(c).length > 0) ? (
-                <label>
-                  {m.focusTopic}
-                  <select value={topicId} onChange={(event) => setTopicId(event.target.value)}>
-                    <option value="">{m.noTopic}</option>
-                    {courses.map((course) => (
-                      <optgroup key={course.courseId} label={course.title}>
-                        {topicsOf(course).map((t) => (
-                          <option key={t.topicId} value={t.topicId}>
-                            {t.title}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-            </details>
-          )}
+          <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+            <summary>
+              {m.focusMinutes}: {minutes}{picked ? ` · ${picked}` : null}
+            </summary>
+            <Choices label={m.focusMinutes} values={MINUTES} chosen={minutes} unit="min" onChoose={setMinutes} />
+            {courses.some((c) => topicsOf(c).length > 0) ? (
+              <label>
+                {m.focusTopic}
+                <select value={topicId} onChange={(event) => setTopicId(event.target.value)}>
+                  <option value="">{m.noTopic}</option>
+                  {courses.map((course) => (
+                    <optgroup key={course.courseId} label={course.title}>
+                      {topicsOf(course).map((t) => (
+                        <option key={t.topicId} value={t.topicId}>
+                          {t.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </details>
         </div>
       )}
       <div role="status">

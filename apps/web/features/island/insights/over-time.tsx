@@ -17,8 +17,9 @@ const GROUP = 20;
 const DOTS = 12;
 
 /** Right on the first try, for one level at a time and without a verdict: later topics are often harder. The counts of all levels stand above it, and alone until a level has two dots. */
-export function FirstTries({ levels, locale }: { levels: readonly Level[]; locale: Locale }) {
+export function FirstTries({ levels: all, locale }: { levels: readonly Level[]; locale: Locale }) {
   const m = insightMessages(locale);
+  const levels = all.filter((l) => l.firstTries > 0);
   const [chosen, setChosen] = useState<Level['difficulty']>();
   const most = levels.reduce<Level | undefined>((best, l) => (best && best.groups.length >= l.groups.length ? best : l), undefined);
   const level = levels.find((l) => l.difficulty === chosen) ?? most;
@@ -35,7 +36,7 @@ export function FirstTries({ levels, locale }: { levels: readonly Level[]; local
         {levels.map(({ difficulty, firstTries, right }) => (
           <div key={difficulty}>
             <dt>{m[difficulty]}</dt>
-            <dd>{firstTries === 0 ? m.noneYet : `${right} ${m.of(firstTries)}`}</dd>
+            <dd>{`${right} ${m.of(firstTries)}`}</dd>
           </div>
         ))}
       </dl>

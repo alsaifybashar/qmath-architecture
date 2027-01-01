@@ -216,8 +216,8 @@ function Card({ course: { courseId, title, counts, lastActivityAt, lessons }, st
           <summary aria-describedby={heading}>{m.showLessons}</summary>
           {open ? <LessonPath {...path} locale={locale} /> : null}
         </details>
-      ) : lessons === 'loading' && !wide ? (
-        <div className="qm-active-fold" />
+      ) : lessons === 'loading' ? (
+        <div className={wide ? 'qm-active-room' : 'qm-active-fold'} />
       ) : null}
     </li>
   );

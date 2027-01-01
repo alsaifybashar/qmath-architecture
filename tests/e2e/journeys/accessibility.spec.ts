@@ -121,14 +121,14 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
         examResults: [{ date: day(30), share: 0.4, passed: false }, { date: day(3), share: 0.7, passed: true }],
         examTopics: [{ topicId: LIMITS_TOPIC, lostPoints: 4 }],
       },
-      '**/api/planner/v1/habits': { days: [], currentStreak: 3, longestStreak: 5 },
+      '**/api/planner/v1/habits': { days: Array.from({ length: 91 }, (_, i) => ({ date: day(90 - i), active: i > 87 })), currentStreak: 3, longestStreak: 5 },
       '**/api/gamification/v1/progress': { days: [{ date: day(8), xp: 20, focusMin: 50 }, { date: day(0), xp: 10, focusMin: 25 }], topics: [] },
     };
     for (const [url, json] of Object.entries(answers)) await page.route(url, (route) => route.fulfill({ json }));
     // The tables are read at the narrow width; from 60rem on the charts stand open and their tables are closed again.
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto('/sv/dashboard');
-    await page.getByText('Visa mer om mina studier').click();
+    await page.getByText('Statistik, ämnen och vanor').click();
     const topics = page.getByRole('region', { name: 'Dina ämnen' });
     await topics.getByRole('button').first().click();
     await see(topics.getByRole('link')).toBeVisible();

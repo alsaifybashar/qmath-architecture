@@ -92,7 +92,11 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
     await expect(async () => {
       await pump(stack);
       await page.goto('/en/dashboard');
-      await expect(page.locator('.qm-analytics-numbers > div').filter({ hasText: 'day streak' })).toHaveText('day streak1');
+      const numbers = page.locator('.qm-analytics-numbers');
+      await expect(numbers).toContainText('1 day streak');
+      // Or the day after, when the run passes midnight.
+      await expect(numbers).toContainText(/Done today|Study today/);
+      await expect(numbers).toContainText(/\d+ of 40 XP today/);
       await openMore(page);
       await expect(page.getByRole('region', { name: 'Exam results' })).toContainText('% in your latest exam, passed');
       await page.getByRole('link', { name: 'To the island' }).click();

@@ -52,12 +52,29 @@ export interface InsightMessages {
   /** Fewer than 10 first tries. */
   soFar: string;
   unlockAfter: Count;
+  /** Before the first answer. */
+  unlockFirst: Count;
   answers: string;
   more: string;
-  weekXp: string;
-  studyDays: string;
-  /** Read out in place of the dash of a number that is not there. */
-  noNumber: string;
+  /** Until all key numbers are there. */
+  numbersLoading: string;
+  streakDone: string;
+  /** Today is open and yesterday counts, so a day off would not end the streak. */
+  streakOpen: string;
+  /** Yesterday was missed: a second day would end it. */
+  streakMissed: string;
+  streakStart: string;
+  streakHow: string;
+  /** After the number. */
+  studyDays: Count;
+  /** After the XP of today. */
+  xpToday: Count;
+  goalToday: string;
+  goalReached: string;
+  change: string;
+  /** The name of the link `change`. */
+  changeGoal: string;
+  weekXp: Count;
   /** On a part that does not follow one course. */
   allCourses: string;
   patterns: string;
@@ -71,7 +88,6 @@ export interface InsightMessages {
   easy: string;
   medium: string;
   hard: string;
-  noneYet: string;
   unlock: string;
   unlockNumbersAt: string;
   unlockNumbers: string;
@@ -175,11 +191,22 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     rightFirstHeading: 'Right on the first try',
     soFar: 'So far',
     unlockAfter: (n) => (n === 1 ? 'exercises answered. 1 more, and you see your first numbers.' : `exercises answered. ${n} more, and you see your first numbers.`),
+    unlockFirst: (n) => `Answer ${n} exercises, and you see your first numbers.`,
     answers: 'Exercises answered',
-    more: 'Show more about my studies',
-    weekXp: 'XP this week',
-    studyDays: 'study days in the last 30',
-    noNumber: 'No number yet',
+    more: 'Statistics, topics and habits',
+    numbersLoading: 'Getting your numbers…',
+    streakDone: 'Done today',
+    streakOpen: 'Study today and it grows. One missed day is fine.',
+    streakMissed: 'One missed day is fine. Study today to keep it.',
+    streakStart: 'Start a streak today',
+    streakHow: 'One lesson or exercise is enough.',
+    studyDays: (n) => `study ${n === 1 ? 'day' : 'days'} in the last 30`,
+    xpToday: (goal) => `of ${goal} XP today`,
+    goalToday: 'Today’s goal',
+    goalReached: 'Goal reached',
+    change: 'Change',
+    changeGoal: 'Change the daily goal',
+    weekXp: (n) => `${n} XP this week`,
     allCourses: 'All courses together',
     patterns: 'Patterns in your answers',
     patternsHint: 'Only your own answers. Things that go together, not the reason why.',
@@ -192,7 +219,6 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     easy: 'Easy',
     medium: 'Medium',
     hard: 'Hard',
-    noneYet: 'None yet',
     unlock: 'What you unlock',
     unlockNumbersAt: 'After 10 exercises',
     unlockNumbers: 'Your numbers',
@@ -293,11 +319,22 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     rightFirstHeading: 'Rätt på första försöket',
     soFar: 'Hittills',
     unlockAfter: (n) => `övningar besvarade. ${n} till, så ser du dina första siffror.`,
+    unlockFirst: (n) => `Svara på ${n} övningar, så ser du dina första siffror.`,
     answers: 'Besvarade övningar',
-    more: 'Visa mer om mina studier',
-    weekXp: 'XP i veckan',
-    studyDays: 'pluggdagar av de senaste 30',
-    noNumber: 'Ingen siffra än',
+    more: 'Statistik, ämnen och vanor',
+    numbersLoading: 'Hämtar dina siffror…',
+    streakDone: 'Klart för i dag',
+    streakOpen: 'Plugga i dag så växer den. En missad dag gör inget.',
+    streakMissed: 'En missad dag gör inget. Plugga i dag för att behålla den.',
+    streakStart: 'Börja en svit i dag',
+    streakHow: 'Det räcker med en lektion eller övning.',
+    studyDays: (n) => `${n === 1 ? 'pluggdag' : 'pluggdagar'} av de senaste 30`,
+    xpToday: (goal) => `av ${goal} XP i dag`,
+    goalToday: 'Dagens mål',
+    goalReached: 'Dagens mål är nått',
+    change: 'Ändra',
+    changeGoal: 'Ändra dagligt mål',
+    weekXp: (n) => `${n} XP i veckan`,
     allCourses: 'Alla kurser tillsammans',
     patterns: 'Mönster i dina svar',
     patternsHint: 'Bara dina egna svar. Sådant som hänger ihop, inte varför.',
@@ -310,7 +347,6 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     easy: 'Lätta',
     medium: 'Medelsvåra',
     hard: 'Svåra',
-    noneYet: 'Inga än',
     unlock: 'Det här låser du upp',
     unlockNumbersAt: 'Efter 10 övningar',
     unlockNumbers: 'Dina siffror',

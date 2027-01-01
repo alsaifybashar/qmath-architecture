@@ -19,7 +19,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
   let page: Page;
   let userId = '';
 
-  /** On the dashboard, behind "Show more" while the student has few answers. */
+  /** On the dashboard, behind "Statistics, topics and habits" while the student has few answers. */
   const start = () => page.getByRole('link', { name: 'Start the review' }).first();
   const seeReview = () =>
     // The page gives up on the exercises of a due topic after 5 s, so a slow runner may need another load.

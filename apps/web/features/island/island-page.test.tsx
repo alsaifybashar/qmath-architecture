@@ -357,8 +357,8 @@ describe('the island page', () => {
     expect(order()).toEqual(running);
     expect(card?.textContent).toContain(m.focusResult(5, 1));
     expect(document.activeElement).toBe(button(m.focusStart));
-    // The card grows by the result only; a second session starts with the same choice.
-    expect(card?.querySelector('details')).toBeNull();
+    // The minutes and the topic can be changed for the next session.
+    expect(card?.querySelector('details')?.open).toBe(false);
 
     await act(async () => root.unmount());
     // The store still has the island of the visit before, without a session.
@@ -447,6 +447,53 @@ describe('the island page', () => {
     const timer = document.querySelector('.qm-focus:not(.qm-focus-goal)');
     expect(timer?.querySelector('.qm-number')?.textContent).toBe('25:00');
     expect(timer?.querySelector('select')?.value).toBe('');
+    vi.restoreAllMocks();
+  });
+
+  it('drops the topic and the message of the goal when it is not known who came back', async () => {
+    const m = islandMessages('en');
+    cards['/api/profile/v1/me'] = () => new Response(null, { status: 503 });
+    cards['/api/gamification/v1/goal'] = () => Response.json({ dailyXp: 70 });
+    await show();
+    const select = () => document.querySelector('select') as HTMLSelectElement;
+    await act(async () => {
+      select().value = 'T2';
+      select().dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.qm-focus-goal .qm-focus-choices button')].find((b) => b.textContent?.startsWith('70'))?.click());
+    expect([select().value, text()?.includes(m.goalSaved)]).toEqual(['T2', true]);
+    await act(async () => reopenStudy());
+    expect([select().value, text()?.includes(m.goalSaved)]).toEqual(['', false]);
+  });
+
+  it('does not press the next button of the timer with a held key', async () => {
+    const m = islandMessages('en');
+    cards['/api/gamification/v1/focus-sessions'] = () => Response.json(session(), { status: 201 });
+    await show();
+    const key = (repeat: boolean) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+      document.activeElement?.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    button(m.focusStart)?.focus();
+    expect([key(false), key(true)]).toEqual([false, true]);
+    await press(m.focusStart);
+    button(m.focusEnd)?.focus();
+    expect([key(false), key(true)]).toEqual([false, true]);
+  });
+
+  it('puts the focus on "Start" when the session ended in another tab', async () => {
+    width(360);
+    const m = islandMessages('en');
+    cards['/api/profile/v1/me'] = () => Response.json({ userId: 'A' });
+    cards['/api/gamification/v1/focus-sessions/S1/end'] = () => Response.json({ minutes: 5, xp: 1 });
+    answer = () => Response.json({ ...week, focus: session() });
+    await show();
+    button(m.focusEnd)?.focus();
+    answer = () => Response.json(week);
+    await act(async () => reopenStudy());
+    await settle();
+    expect(document.activeElement).toBe(button(m.focusStart));
     vi.restoreAllMocks();
   });
 
