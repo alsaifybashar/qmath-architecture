@@ -3,6 +3,7 @@ import type { Addition } from '../layout';
 
 export interface HeroMessages {
   pause: string;
+  toIsland: string;
   /** What a level adds, to put after "Level 5 adds" or "New:". */
   adds: (what: readonly Addition[]) => string;
   levelUp: (level: number) => string;
@@ -14,6 +15,7 @@ const listed = (locale: Locale, words: Record<Addition, string>) => (what: reado
 const MESSAGES: Record<Locale, HeroMessages> = {
   en: {
     pause: 'Pause the movement',
+    toIsland: 'To the island',
     adds: listed('en', {
       camp: 'a tent with a campfire',
       cabin: 'a small cabin',
@@ -27,6 +29,7 @@ const MESSAGES: Record<Locale, HeroMessages> = {
   },
   sv: {
     pause: 'Pausa rörelsen',
+    toIsland: 'Till ön',
     adds: listed('sv', {
       camp: 'ett tält med en lägereld',
       cabin: 'en liten stuga',

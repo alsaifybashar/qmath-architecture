@@ -214,31 +214,3 @@
     display: none;
   }
 }
-
-.qm-island-card {
-  display: grid;
-  gap: var(--qm-space-2);
-  justify-items: center;
-  text-align: center;
-}
-
-.qm-island-card canvas {
-  width: 100%;
-  /* Twice its pixels. */
-  max-width: 21rem;
-  /* The picture has sky above the island. */
-  margin-top: calc(-1 * var(--qm-space-6));
-  image-rendering: pixelated;
-}
-
-.qm-island-card :is(h2, p) {
-  margin: 0;
-}
-
-.qm-island-card p {
-  color: var(--qm-muted);
-}
-
-.qm-island-card .qm-actions {
-  margin-top: var(--qm-space-3);
-}

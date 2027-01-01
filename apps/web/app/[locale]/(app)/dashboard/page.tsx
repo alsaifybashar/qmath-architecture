@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return isLocale(locale) ? { title: { absolute: `${shellMessages(locale).sections.dashboard} · Formla` } } : {};
 }
 
-/** No ModuleGate: each part asks its own module, and the path needs none. */
+/** No ModuleGate: each part asks its own module, and the courses need none. */
 export default async function DashboardPage({ params }: Params) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
