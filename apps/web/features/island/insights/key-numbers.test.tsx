@@ -26,7 +26,7 @@ const island = (xp: number, selfReportedXp = 0): Island => ({
 });
 
 describe('whether today counts for the streak', () => {
-  it.each([
+  it.each<[string, Habits, Island | undefined, ReturnType<typeof streakToday>]>([
     ['today counts', habits([0, 1]), undefined, 'done'],
     ['yesterday counts, so a day off is fine', habits([1, 2]), undefined, 'open'],
     ['yesterday was missed, so today decides', habits([2, 3]), undefined, 'missed'],
@@ -34,7 +34,7 @@ describe('whether today counts for the streak', () => {
     ['there are no days', { ...habits([]), days: [] }, undefined, undefined],
     ['the island has XP for maths that planner does not know yet', habits([1]), island(10), undefined],
     ['the XP of today is only focus time', habits([1]), island(5, 5), 'open'],
-  ] as const)('%s', (_, answer, isle, expected) => {
+  ])('%s', (_, answer, isle, expected) => {
     expect(streakToday(answer, isle)).toBe(expected);
   });
 });
