@@ -309,6 +309,45 @@ button[aria-disabled='true'] {
   text-decoration-thickness: 2px;
 }
 
+/* Glass, only for a panel over the island scene (ADR-0068). The share of --qm-bg is checked in contrast.test.ts. */
+.qm-frost {
+  --qm-frost: color-mix(in srgb, var(--qm-bg) 64%, transparent);
+  --qm-muted: var(--qm-text);
+  --qm-link: var(--qm-text);
+  --qm-focus: var(--qm-text);
+  border: 1px solid color-mix(in srgb, var(--qm-bg) 45%, transparent);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-bg);
+  color: var(--qm-text);
+}
+
+/* Without color-mix() the background would be transparent, so it is asked for too. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (color: color-mix(in srgb, red, blue)) {
+  .qm-frost {
+    background: var(--qm-frost);
+    -webkit-backdrop-filter: blur(14px) saturate(1.5);
+    backdrop-filter: blur(14px) saturate(1.5);
+  }
+}
+
+/* Two rules: a browser that does not know one of the questions skips only that one. */
+@media (prefers-reduced-transparency: reduce) {
+  .qm-frost {
+    background: var(--qm-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .qm-frost {
+    border-color: var(--qm-border);
+    background: var(--qm-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 .qm-card {
   padding: clamp(1.25rem, 2vw, 1.5rem);
   border: 2px solid var(--qm-hairline);
