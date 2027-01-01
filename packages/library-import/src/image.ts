@@ -50,7 +50,8 @@ export function cleanSvg(source: string, asItIs = false): { svg: string; width: 
       else if (/url\(/i.test(value) && !/^url\(#[\w.-]+\)$/.test(value)) throw new Error(`SVG: the address ${value} is not allowed`);
       else if (name === 'style' && !SVG_STYLE.test(value)) throw new Error(`SVG: the style ${value} is not allowed`);
     }
-    if (el.tagName === 'style' && (!SVG_SHEET.test(el.textContent ?? '') || /url\(/i.test(el.textContent ?? ''))) throw new Error('SVG: a style sheet that is not known');
+    // A browser reads only the text right inside <style>, `textContent` also that of its elements.
+    if (el.tagName === 'style' && (Array.from(el.childNodes).some((n) => n.nodeType === 1) || !SVG_SHEET.test(el.textContent ?? '') || /url\(/i.test(el.textContent ?? ''))) throw new Error('SVG: a style sheet that is not known');
     for (const child of [...el.childNodes] as Node[]) {
       if (child.nodeType === 1) visit(child as Element);
       else if (child.nodeType === 8) el.removeChild(child);

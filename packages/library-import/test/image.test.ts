@@ -130,5 +130,6 @@ it('keeps the style sheet of a drawing made from a PDF, in the author’s colour
   const css = '.a{fill:none;stroke:#00f;stroke-width:6.25;transform:matrix(.1,0,0,-.1,0,274)}';
   expect(cleanSvg(sheet(css), true).svg).toContain(`<style>${css}</style>`);
   for (const bad of ['@import "x";', '.a{fill:url(#b)}', 'svg{fill:red}', '.a{fill:r\\65 d}', '.a{behavior:x}']) expect(() => cleanSvg(sheet(bad), true), bad).toThrow('SVG:');
+  for (const bad of ['.a{fill:ur<text>x</text>l(//example.org/p)}', '<text>.</text>body{fill:red}']) expect(() => cleanSvg(sheet(bad), true), bad).toThrow('SVG:');
   expect(() => cleanSvg(sheet(css))).toThrow('a style sheet has no colours of ours yet');
 });
