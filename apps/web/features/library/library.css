@@ -40,6 +40,10 @@
   .qm-book-go .qm-book-cover {
     max-width: 6rem;
   }
+
+  .qm-book-go h2 {
+    font-size: 1.125rem;
+  }
 }
 
 .qm-book-go h2 {
@@ -752,8 +756,16 @@
 /* --- on paper: the text, and the figures as they stand --- */
 
 @media print {
+  /* Also from the dark theme, whose light text is hard to read on paper. */
   .qm-reader {
+    --qm-bg: #fff;
+    --qm-surface: #fff;
+    --qm-text: #000;
+    --qm-muted: #000;
+    --qm-link: #000;
+
     display: block;
+    color: var(--qm-text);
   }
 
   .qm-reader > article {
@@ -766,5 +778,9 @@
 
   .qm-book-text .bk-section > :not(.bk-section) {
     content-visibility: visible;
+  }
+
+  .qm-book-text :is(figure, .qm-book-figure) {
+    break-inside: avoid;
   }
 }
