@@ -103,7 +103,9 @@ test.describe('marks in a book', () => {
     await openSection(page);
     await see(marks(page)).toContainText([COMMENT]);
     await page.getByRole('button', { name: 'Save now' }).click();
-    await see(page.getByText('not saved yet')).toHaveCount(0);
+    // While it is being saved the page says "Saving…", so the words alone do not show that it is.
+    await expect.poll(() => stored(page), { timeout: 60_000 }).not.toContain('Thursday');
+    await expect(page.getByText('not saved yet')).toHaveCount(0);
 
     await marks(page).getByRole('button').click();
     await choices(page).getByRole('button', { name: 'Unsure' }).click();
@@ -149,13 +151,19 @@ test.describe('marks in a book', () => {
     await page.waitForURL((url) => !url.pathname.includes('/account'));
     expect(await stored(page)).not.toMatch(/private|Thursday/);
     await signIn(page, await createStudent(stack));
+    // Before this student has opened a section: after that, "Continue reading" would be their own. "Start reading" also stands there without an answer.
+    const position = page.waitForResponse((r) => r.url().includes('/v1/reading-positions/'));
+    await page.goto('/en/library');
+    expect(await (await position).json()).toMatchObject({ sectionId: null });
+    const card = page.getByRole('region', { name: 'Understanding Linear Algebra' });
+    await see(card.getByRole('link', { name: 'Start reading' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continue reading' })).toHaveCount(0);
+    await expect(card).not.toContainText('eigenvalues');
+
     await openSection(page);
     await see(page.getByText('No marks in this section yet.')).toBeVisible();
     await expect(bookmark(page)).toHaveAttribute('aria-pressed', 'false');
     await page.goto('/en/notes');
     await see(page.getByText('You have no marks in books yet.')).toBeVisible();
-    await page.goto('/en/library');
-    await see(page.getByText('In English')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Continue reading' })).toHaveCount(0);
   });
 });
