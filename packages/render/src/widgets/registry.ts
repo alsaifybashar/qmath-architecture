@@ -95,10 +95,44 @@ const entry = z.number().min(-10).max(10);
 const pair = z.tuple([entry, entry]);
 const matrix = z.object({ type: z.literal('matrix'), matrix: z.tuple([pair, pair]), vectors: z.array(pair).max(4).default([]), caption });
 
+const range = z.int().min(1).max(20).default(5);
+const start = pair.default([2, 1]);
+const fixed = z.boolean().default(false);
+const fits = (points: readonly (readonly number[])[], w: { range: number }) => points.flat().every((n) => Math.abs(n) <= w.range);
+const fitsIssue = (field: string) => ({ path: [field], message: 'every coordinate must fit in the picture, from -range to range' });
+
+// The figures for linear algebra are strict: a misspelt option would otherwise be left out without a word.
+/** Ready-made matrices to choose from, also when the numbers of `matrix` are fixed. */
+const matrices = z.array(z.tuple([pair, pair])).max(6).default([]);
+
+const eigen = z
+  .strictObject({ type: z.literal('eigen'), matrix: z.tuple([pair, pair]), matrices, vector: start, fixedMatrix: fixed, fixedVectors: fixed, range, caption })
+  .refine((w) => fits([w.vector], w), fitsIssue('vector'));
+
+const combination = z
+  .strictObject({ type: z.literal('combination'), vectors: z.tuple([pair, pair]), weights: pair.default([1, 1]), fixedVectors: fixed, range, caption })
+  .refine((w) => fits(w.vectors, w), fitsIssue('vectors'));
+
+const transform = z
+  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, fixedVectors: fixed, range, caption })
+  .refine((w) => fits(w.vectors, w), fitsIssue('vectors'));
+
+const point = z.array(entry).min(2).max(3);
+const projection = z
+  .strictObject({ type: z.literal('projection'), vector: point, onto: z.array(point).min(1).max(2), fixedVectors: fixed, range, caption })
+  .refine((w) => w.onto.every((v) => v.length === w.vector.length), { path: ['onto'], message: 'every vector needs as many coordinates as vector' })
+  .refine((w) => w.vector.length === 3 || w.onto.length === 1, { path: ['onto'], message: 'two vectors need three coordinates each' })
+  .refine((w) => fits([w.vector], w), fitsIssue('vector'))
+  .refine((w) => fits(w.onto, w), fitsIssue('onto'));
+
+const fourier = z
+  .strictObject({ type: z.literal('fourier'), values: z.array(z.number().min(-1000).max(1000)).min(2).max(16), terms: z.int().min(1).default(1), caption })
+  .refine((w) => w.terms <= w.values.length, { path: ['terms'], message: 'at most as many terms as values' });
+
 const steps = z.object({ type: z.literal('steps'), steps: z.array(z.string().min(1).max(2000)).min(1).max(30), caption });
 
 /** The widget registry (README §5.2): each type's parameters, validated before anything renders. */
-export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, steps]);
+export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, steps]);
 
 export type Widget = z.infer<typeof widgetSchema>;
 export type GraphWidget = Extract<Widget, { type: 'graph' }>;
@@ -106,6 +140,11 @@ export type SurfaceWidget = Extract<Widget, { type: 'surface' }>;
 export type TangentWidget = Extract<Widget, { type: 'tangent' }>;
 export type AreaWidget = Extract<Widget, { type: 'area' }>;
 export type MatrixWidget = Extract<Widget, { type: 'matrix' }>;
+export type EigenWidget = Extract<Widget, { type: 'eigen' }>;
+export type CombinationWidget = Extract<Widget, { type: 'combination' }>;
+export type TransformWidget = Extract<Widget, { type: 'transform' }>;
+export type ProjectionWidget = Extract<Widget, { type: 'projection' }>;
+export type FourierWidget = Extract<Widget, { type: 'fourier' }>;
 export type StepsWidget = Extract<Widget, { type: 'steps' }>;
 
 /** Restarts a widget whose definition the author changes in the preview, except `steps`, which would jump back to step 1. */
