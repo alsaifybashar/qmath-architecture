@@ -300,8 +300,10 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
     // Without it the list of marks still works.
     if (!('highlights' in CSS)) return;
     for (const colour of COLOURS) {
-      const ranges = my.marks.filter((mark) => mark.colour === colour).flatMap((mark) => placeOf(mark)?.drawn ?? []);
-      CSS.highlights.set(`qm-${colour}`, new Highlight(...ranges));
+      const highlight = new Highlight();
+      // One by one: as arguments, the ranges of very many long marks are too many for one call.
+      for (const mark of my.marks) if (mark.colour === colour) for (const range of placeOf(mark)?.drawn ?? []) highlight.add(range);
+      CSS.highlights.set(`qm-${colour}`, highlight);
     }
     CSS.highlights.set('qm-picked', Object.assign(new Highlight(...(openPlace?.drawn ?? [])), { priority: 1 }));
     return () => {
