@@ -35,6 +35,12 @@ minimum_password_length = 12
 enabled = true
 uri = "pg-functions://postgres/profile/access_token_hook"
 
+# Refuses accounts without the 18+ confirmation, so also every new social account. Enable only together with
+# FORMLA_SIGNUP_PILOT=1.
+[auth.hook.before_user_created]
+enabled = false
+uri = "pg-functions://postgres/profile/before_self_service_signup"
+
 [auth.email]
 enable_confirmations = true
 

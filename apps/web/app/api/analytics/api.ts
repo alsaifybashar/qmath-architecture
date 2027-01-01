@@ -8,6 +8,7 @@ import { analyticsMaintenance } from '@qmath/modules/analytics/ops';
 import { createAnalyticsApi } from '../../../../../packages/modules/dist/analytics/index.js';
 import type { AnalyticsApi } from '../../../../../packages/modules/dist/analytics/index.js';
 import { route } from '../../../../../packages/server/dist/next/index.js';
+import { signupPilotEnabled } from '../../../features/account/signup-pilot';
 
 let api: AnalyticsApi | undefined;
 
@@ -26,6 +27,7 @@ function build(): AnalyticsApi {
     logger,
     configured: () => Boolean(process.env['ANALYTICS_DATABASE_URL'] && supabaseUrl && process.env['SUPABASE_ANON_KEY']),
     version: process.env['VERCEL_GIT_COMMIT_SHA'] ?? 'dev',
+    pauseOptionalTracking: signupPilotEnabled(),
   });
 }
 

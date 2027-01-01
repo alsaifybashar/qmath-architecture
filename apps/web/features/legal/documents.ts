@@ -34,7 +34,7 @@ const en: Record<LegalKind, LegalDocument> = {
         heading: 'What we process and why',
         blocks: [
           [
-            'Your account: email address, sign-in details (a password or, when it is offered, sign-in with Google, Microsoft or Apple), language, time zone and theme. We need them to give you an account (contract).',
+            'Your account: email address, display name, sign-in details (a password or, when it is offered, sign-in with Google, Microsoft or Apple), language, time zone and theme. We need them to give you an account (contract).',
             'Your learning: lesson progress, exercise answers with the time you spent on each one (only while the page was open on screen) and how many hints you opened, exam attempts and their feedback, study plans, your study island for each week, your daily goal and your focus sessions (when each one started and ended, and the topic if you chose one). We need them to teach you and show your progress (contract).',
             'Your notes and bookmarks in lessons: the text of each note (up to 4,000 characters) and which lessons you have bookmarked, each linked to the lesson. A note is free text, so do not write about other people in it. Other students and staff cannot see your notes in the app; we read them only to return, export or delete them. We keep them to show them to you again (contract).',
             'Your marks in the books of the library: highlights (marked as Important, Unsure or Understood, with their place and up to 500 characters of the marked text), comments (up to 4,000 characters), bookmarks and the last section you opened in each book, with the times when you made or last changed them. A comment is free text, so do not write about other people in it. Other students and staff cannot see any of this in the app; we read it only to return, export or delete it. We keep it to show it to you again (contract).',
@@ -42,6 +42,7 @@ const en: Record<LegalKind, LegalDocument> = {
             'Payments, when subscriptions are offered: Stripe handles your card details; we keep a minimised reference to each invoice (contract and bookkeeping law).',
             'Your consent choices: what you allowed and when (legal obligation to prove consent).',
             'With your consent only: usage analytics and device information under a pseudonym, and news by email. You can withdraw consent at any time under Privacy settings.',
+            'During the sign-up pilot, optional usage and device tracking is paused.',
             'Security and operations: technical logs, from which email addresses, names, tutor questions, answers and access tokens are removed, and an audit log of what our administrators do (legitimate interest in keeping the service secure).',
           ],
           'We do not sell personal data and do not use it for advertising.',
@@ -135,6 +136,7 @@ const en: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Give a working email address and keep your sign-in details to yourself. You are responsible for what is done with your account.',
+            'You must be at least 18 to create an account.',
             'Tell us at once if you think someone else has used your account.',
             'You can delete your account at any time in the app.',
           ],
@@ -254,7 +256,7 @@ const sv: Record<LegalKind, LegalDocument> = {
         heading: 'Vad vi behandlar och varför',
         blocks: [
           [
-            'Ditt konto: e-postadress, inloggningsuppgifter (ett lösenord eller, när det erbjuds, inloggning med Google, Microsoft eller Apple), språk, tidszon och tema. Vi behöver dem för att ge dig ett konto (avtal).',
+            'Ditt konto: e-postadress, visningsnamn, inloggningsuppgifter (ett lösenord eller, när det erbjuds, inloggning med Google, Microsoft eller Apple), språk, tidszon och tema. Vi behöver dem för att ge dig ett konto (avtal).',
             'Ditt lärande: framsteg i lektioner, svar på övningar med tiden du la på varje (bara medan sidan var öppen på skärmen) och hur många ledtrådar du öppnade, provförsök och deras återkoppling, studieplaner, din studieö för varje vecka, ditt dagliga mål och dina fokuspass (när varje pass började och slutade, och ämnet om du valde ett). Vi behöver dem för att undervisa dig och visa dina framsteg (avtal).',
             'Dina anteckningar och bokmärken i lektioner: texten i varje anteckning (högst 4 000 tecken) och vilka lektioner du har bokmärkt, var och en kopplad till sin lektion. En anteckning är fri text, så skriv inte om andra personer i den. Andra elever och personal kan inte se dina anteckningar i appen; vi läser dem bara för att lämna tillbaka, exportera eller radera dem. Vi sparar dem för att visa dem för dig igen (avtal).',
             'Dina markeringar i bibliotekets böcker: understrykningar (märkta Viktigt, Osäker eller Förstått, med plats och högst 500 tecken av den markerade texten), kommentarer (högst 4 000 tecken), bokmärken och det senaste avsnitt du öppnade i varje bok, med tiderna då du gjorde eller senast ändrade dem. En kommentar är fri text, så skriv inte om andra personer i den. Andra elever och personal kan inte se något av detta i appen; vi läser det bara för att lämna tillbaka, exportera eller radera det. Vi sparar det för att visa det för dig igen (avtal).',
@@ -262,6 +264,7 @@ const sv: Record<LegalKind, LegalDocument> = {
             'Betalningar, när abonnemang erbjuds: Stripe hanterar dina kortuppgifter; vi sparar en minimerad referens till varje faktura (avtal och bokföringslagen).',
             'Dina samtyckesval: vad du tillät och när (rättslig förpliktelse att kunna visa samtycke).',
             'Endast med ditt samtycke: användningsstatistik och enhetsinformation under pseudonym, samt nyheter via e-post. Du kan när som helst återkalla samtycket under Integritetsinställningar.',
+            'Under registreringspiloten pausar vi frivillig användningsstatistik och insamling av enhetsuppgifter.',
             'Säkerhet och drift: tekniska loggar, där e-postadresser, namn, frågor till handledaren, svar och åtkomsttoken tas bort, och en granskningslogg över vad våra administratörer gör (berättigat intresse av att hålla tjänsten säker).',
           ],
           'Vi säljer inte personuppgifter och använder dem inte för reklam.',
@@ -354,6 +357,7 @@ const sv: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Ange en fungerande e-postadress och håll dina inloggningsuppgifter för dig själv. Du ansvarar för det som görs med ditt konto.',
+            'Du måste ha fyllt 18 år för att skapa ett konto.',
             'Meddela oss direkt om du tror att någon annan har använt ditt konto.',
             'Du kan när som helst radera ditt konto i appen.',
           ],

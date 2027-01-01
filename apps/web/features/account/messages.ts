@@ -3,10 +3,11 @@ import type { ShownKind } from './notification-preferences';
 
 export type ResultKey =
   | 'signInFailed'
-  | 'signUpSent'
   | 'confirmationSent'
   | 'resetSent'
   | 'passwordTooShort'
+  | 'displayNameInvalid'
+  | 'signupAdultRequired'
   | 'passwordChanged'
   | 'codeRejected'
   | 'saved'
@@ -34,6 +35,23 @@ export interface AccountMessages {
   noAccount: string;
   signUpHeading: string;
   signUp: string;
+  signUpLead: string;
+  signInLead: string;
+  checkEmailHeading: string;
+  checkEmailLead: string;
+  forgotLead: string;
+  resetHeading: string;
+  resetLead: string;
+  authLinkHeading: string;
+  authLinkSignInLead: string;
+  authLinkResetLead: string;
+  completeProfileHeading: string;
+  completeProfileLead: string;
+  setupMfaHeading: string;
+  setupMfaLead: string;
+  skipMfa: string;
+  continueToApp: string;
+  signupAdultLabel: string;
   haveAccount: string;
   orContinueWith: string;
   providers: Record<Provider, string>;
@@ -92,6 +110,7 @@ const MESSAGES: Record<Locale, AccountMessages> = {
   en: {
     languageName: 'English',
     signInHeading: 'Sign in',
+    signInLead: 'Welcome back. Pick up where you left off.',
     reauthLead: 'For your safety, sign in again to continue.',
     linkFailed: 'The sign-in was not completed. If you opened a link from an email: it works once, for a limited time, and only in the browser where you asked for it. Your email address may already be confirmed, so try to sign in first.',
     resendHeading: 'Need a new confirmation link?',
@@ -103,6 +122,22 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     noAccount: 'No account yet? Create one',
     signUpHeading: 'Create an account',
     signUp: 'Create account',
+    signUpLead: 'A few details, then you can start learning.',
+    checkEmailHeading: 'Check your email',
+    checkEmailLead: 'We sent a confirmation link. Open it in this browser to finish creating your account.',
+    forgotLead: 'Enter your email and we will send a link to set a new password.',
+    resetHeading: 'Set a new password',
+    resetLead: 'Choose a new password for your account.',
+    authLinkHeading: 'This link did not work',
+    authLinkSignInLead: 'We could not finish signing you in. Please try again.',
+    authLinkResetLead: 'This password reset link expired or was already used. Request a new one below.',
+    completeProfileHeading: 'What should we call you?',
+    completeProfileLead: 'Your display name appears in your account and can be changed later.',
+    setupMfaHeading: 'Secure your account',
+    setupMfaLead: 'Add an authenticator app for an extra sign-in step. You can also do this later in Account.',
+    skipMfa: 'Skip for now',
+    continueToApp: 'Continue to Formla',
+    signupAdultLabel: 'I am 18 or older',
     haveAccount: 'Already have an account? Sign in',
     orContinueWith: 'Or continue with',
     providers: { google: 'Continue with Google', azure: 'Continue with Microsoft', apple: 'Continue with Apple' },
@@ -166,10 +201,11 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     notificationsSave: 'Save email choices',
     results: {
       signInFailed: 'Sign-in failed. Check your email and password, and that your email address is confirmed.',
-      signUpSent: 'Check your inbox: we sent a link to confirm your email address.',
       confirmationSent: 'If an account with that address is waiting to be confirmed, we sent it a new link. Open it in this browser.',
       resetSent: 'If an account uses that address, we sent it a link to set a new password.',
       passwordTooShort: 'Use at least 12 characters.',
+      displayNameInvalid: 'Enter a display name of 1 to 80 characters.',
+      signupAdultRequired: 'Confirm that you are 18 or older to continue.',
       passwordChanged: 'Your password was changed.',
       codeRejected: 'That code did not work. Try the current code.',
       saved: 'Saved.',
@@ -185,6 +221,7 @@ const MESSAGES: Record<Locale, AccountMessages> = {
   sv: {
     languageName: 'Svenska',
     signInHeading: 'Logga in',
+    signInLead: 'Välkommen tillbaka. Fortsätt där du slutade.',
     reauthLead: 'Logga in igen för att fortsätta. Det skyddar ditt konto.',
     linkFailed: 'Inloggningen slutfördes inte. Om du öppnade en länk från ett mejl: den fungerar en gång, under en begränsad tid och bara i den webbläsare där du bad om den. Din e-postadress kan redan vara bekräftad, så prova att logga in först.',
     resendHeading: 'Behöver du en ny bekräftelselänk?',
@@ -196,6 +233,22 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     noAccount: 'Inget konto än? Skapa ett',
     signUpHeading: 'Skapa konto',
     signUp: 'Skapa konto',
+    signUpLead: 'Några uppgifter, sedan kan du börja lära dig.',
+    checkEmailHeading: 'Kontrollera din e-post',
+    checkEmailLead: 'Vi har skickat en bekräftelselänk. Öppna den i den här webbläsaren för att skapa ditt konto.',
+    forgotLead: 'Ange din e-postadress så skickar vi en länk för att välja ett nytt lösenord.',
+    resetHeading: 'Välj ett nytt lösenord',
+    resetLead: 'Välj ett nytt lösenord till ditt konto.',
+    authLinkHeading: 'Länken fungerade inte',
+    authLinkSignInLead: 'Vi kunde inte slutföra inloggningen. Försök igen.',
+    authLinkResetLead: 'Länken för att byta lösenord har gått ut eller har redan använts. Begär en ny nedan.',
+    completeProfileHeading: 'Vad ska vi kalla dig?',
+    completeProfileLead: 'Ditt visningsnamn visas i kontot och kan ändras senare.',
+    setupMfaHeading: 'Skydda ditt konto',
+    setupMfaLead: 'Lägg till en autentiseringsapp som ett extra steg vid inloggning. Du kan också göra det senare under Konto.',
+    skipMfa: 'Hoppa över tills vidare',
+    continueToApp: 'Fortsätt till Formla',
+    signupAdultLabel: 'Jag är 18 år eller äldre',
     haveAccount: 'Har du redan ett konto? Logga in',
     orContinueWith: 'Eller fortsätt med',
     providers: { google: 'Fortsätt med Google', azure: 'Fortsätt med Microsoft', apple: 'Fortsätt med Apple' },
@@ -259,10 +312,11 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     notificationsSave: 'Spara mejlval',
     results: {
       signInFailed: 'Inloggningen misslyckades. Kontrollera e-post och lösenord, och att din e-postadress är bekräftad.',
-      signUpSent: 'Titta i inkorgen: vi har skickat en länk för att bekräfta din e-postadress.',
       confirmationSent: 'Om ett konto med adressen väntar på bekräftelse har vi skickat en ny länk. Öppna den i den här webbläsaren.',
       resetSent: 'Om ett konto använder adressen har vi skickat en länk för att välja ett nytt lösenord.',
       passwordTooShort: 'Använd minst 12 tecken.',
+      displayNameInvalid: 'Ange ett visningsnamn på 1 till 80 tecken.',
+      signupAdultRequired: 'Bekräfta att du är 18 år eller äldre för att fortsätta.',
       passwordChanged: 'Ditt lösenord är bytt.',
       codeRejected: 'Koden fungerade inte. Försök med den aktuella koden.',
       saved: 'Sparat.',

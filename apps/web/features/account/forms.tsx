@@ -5,7 +5,7 @@ import { enrolTotp, verifyTotp, type ActionState, type TotpEnrolment } from './a
 import type { Locale } from '../../i18n/config';
 import type { AccountMessages } from './messages';
 
-const OK: ReadonlySet<string> = new Set(['signUpSent', 'confirmationSent', 'resetSent', 'passwordChanged', 'saved', 'deletionScheduled']);
+const OK: ReadonlySet<string> = new Set(['confirmationSent', 'resetSent', 'passwordChanged', 'saved', 'deletionScheduled']);
 
 /** A form bound to a Server Action, with its outcome announced (`status` for success, `alert` for errors). */
 export function ActionForm({
@@ -14,6 +14,7 @@ export function ActionForm({
   results,
   initial = {},
   keepValues = false,
+  successLink,
   children,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
@@ -23,6 +24,7 @@ export function ActionForm({
   initial?: ActionState;
   /** For saved settings. React resets a form after its action, and a select goes back to the value it was first drawn with. */
   keepValues?: boolean;
+  successLink?: { href: string; label: string; result: string };
   children?: ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, initial);
@@ -53,6 +55,7 @@ export function ActionForm({
       {result === undefined ? null : (
         <p ref={message} tabIndex={-1} role={OK.has(result) ? 'status' : 'alert'}>{results[result].replace('{detail}', state.detail ?? '')}</p>
       )}
+      {successLink && result === successLink.result ? <a href={successLink.href}>{successLink.label}</a> : null}
     </form>
   );
 }

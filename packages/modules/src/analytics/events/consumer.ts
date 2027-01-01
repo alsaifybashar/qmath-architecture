@@ -15,6 +15,7 @@ export interface AnalyticsConsumerDeps {
   secrets: () => SharedSecrets;
   /** Stores GDPR export parts in the `gdpr-exports` bucket (events.md §6.2). */
   writeExportPart: WriteExportPart;
+  pauseOptionalTracking?: boolean;
   /** Receives one entry per message: IDs and outcomes only. */
   log?: (entry: DrainLogEntry) => void;
   now?: () => number;
@@ -38,7 +39,7 @@ function drainDatabase(db: ModuleDb): Database {
 export function createAnalyticsConsumer(deps: AnalyticsConsumerDeps) {
   const now = deps.now ?? Date.now;
   const database = drainDatabase(deps.db);
-  const handlers = analyticsEventHandlers(deps.writeExportPart);
+  const handlers = analyticsEventHandlers(deps.writeExportPart, deps.pauseOptionalTracking);
 
   return async function consume(request: Request): Promise<HttpResult> {
     if (!verifyConsumerToken(request.headers.get('authorization'), 'analytics', deps.secrets(), now() / 1000)) {

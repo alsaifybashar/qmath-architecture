@@ -34,6 +34,7 @@ export interface AnalyticsApiDeps {
   /** True when every environment variable the module needs is present. */
   configured: () => boolean;
   version: string;
+  pauseOptionalTracking?: boolean;
   now?: () => number;
 }
 
@@ -96,6 +97,9 @@ export function createAnalyticsApi(deps: AnalyticsApiDeps) {
     const raw = await readBody(request, BODY_LIMITS.analytics);
     const { events } = parse(eventBatchSchema, raw);
     const run = async (): Promise<HttpResult> => {
+      if (deps.pauseOptionalTracking) {
+        return { status: 202, body: { accepted: 0, dropped: events.length }, headers: HEADERS };
+      }
       let state: UserState;
       try {
         state = await userState(uid);

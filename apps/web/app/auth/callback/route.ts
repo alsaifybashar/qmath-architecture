@@ -10,8 +10,10 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const params = request.nextUrl.searchParams;
   // `next` carries the language of the page that sent the link; without one the middleware picks it.
-  const locale = localeFromPath(params.get('next') ?? '');
-  const failed = `${locale === undefined ? '' : `/${locale}`}/sign-in?auth=failed`;
+  const next = params.get('next') ?? '';
+  const locale = localeFromPath(next);
+  const kind = next.includes('reset-password') ? 'reset' : next.includes('setup-mfa') ? 'confirmation' : 'sign-in';
+  const failed = `${locale === undefined ? '' : `/${locale}`}/auth-link-error?kind=${kind}`;
   const target = await completeSignIn(createSessionClient(await cookies()), params, failed);
   if (target !== failed) await applySavedTheme();
   // A relative Location keeps the host the browser used; nextUrl.origin can name another host (localhost vs 127.0.0.1) than the one holding the cookies.

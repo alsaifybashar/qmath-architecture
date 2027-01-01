@@ -14,10 +14,10 @@ const cause = (meta: { correlationId: string; eventId: string }) => ({ correlati
  * The handlers for the privacy and config detail-types analytics consumes from `analytics_events` (events.md §3, §5).
  * Each runs in the transaction `drainQueue` opened, as the system actor.
  */
-export function analyticsEventHandlers(writeExportPart: WriteExportPart): EventHandlers {
+export function analyticsEventHandlers(writeExportPart: WriteExportPart, pauseOptionalTracking = false): EventHandlers {
   return {
     // The learning events (events.md §3), stored as pseudonymous `learning` facts (ANL-04).
-    ...learningFactHandlers(),
+    ...learningFactHandlers(pauseOptionalTracking),
     // The consent copy the beacon route reads. Version guard on the event time: an older, redelivered change loses.
     'user.consent.changed': async (event, { tx }) => {
       const d = event.data;

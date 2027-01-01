@@ -46,12 +46,16 @@ describe('auth redirects', () => {
   it('sends an expired or failed link to the sign-in page in the language of the link', async () => {
     const expired = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?next=%2Fsv%2Fdashboard&error=access_denied&error_code=otp_expired'));
     expect(expired.status).toBe(303);
-    expect(expired.headers.get('location')).toBe('/sv/sign-in?auth=failed');
+    expect(expired.headers.get('location')).toBe('/sv/auth-link-error?kind=sign-in');
     exchangeCodeForSession.mockResolvedValueOnce({ error: { code: 'flow_state_not_found' } });
     const otherBrowser = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?code=c&next=%2Fen%2Faccount%23password'));
-    expect(otherBrowser.headers.get('location')).toBe('/en/sign-in?auth=failed');
+    expect(otherBrowser.headers.get('location')).toBe('/en/auth-link-error?kind=sign-in');
     const noLanguage = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?next=//evil.example'));
-    expect(noLanguage.headers.get('location')).toBe('/sign-in?auth=failed');
+    expect(noLanguage.headers.get('location')).toBe('/auth-link-error?kind=sign-in');
+    const recovery = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?next=%2Fen%2Freset-password'));
+    expect(recovery.headers.get('location')).toBe('/en/auth-link-error?kind=reset');
+    const confirmation = await callback(new NextRequest('http://127.0.0.1:3000/auth/callback?next=%2Fen%2Fpost-auth%3Fnext%3D%252Fen%252Fsetup-mfa'));
+    expect(confirmation.headers.get('location')).toBe('/en/auth-link-error?kind=confirmation');
   });
 
   it('sends sign-out home on the same host', async () => {

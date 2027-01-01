@@ -5,6 +5,7 @@ import { s3ExportWriter } from '@qmath/modules/content/privacy';
 import { createAnalyticsConsumer } from '@qmath/modules/analytics/events';
 import { reportAnalyticsError } from '@qmath/modules/analytics/ops';
 import { consumerSecrets, guardConsumer } from '../../jobs/internal';
+import { signupPilotEnabled } from '../../../../../features/account/signup-pilot';
 
 let consumer: ((request: Request) => Promise<HttpResult>) | undefined;
 
@@ -18,6 +19,7 @@ export function consume(request: Request): Promise<HttpResult> {
       createAnalyticsConsumer({
         db,
         secrets: consumerSecrets,
+        pauseOptionalTracking: signupPilotEnabled(),
         // The generic `gdpr-exports` writer; it writes only the object the analytics handler hands it.
         writeExportPart: s3ExportWriter(),
         log: (entry) => logJson({ level: 'info', msg: 'consumer message', ...entry }),
