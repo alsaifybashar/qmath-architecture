@@ -17,7 +17,7 @@ export interface ActiveMessages {
   showLessons: string;
   more: (n: number) => string;
   finished: string;
-  /** Over the choice of courses, when nobody can say which are started. */
+  /** Over the choice of courses, when nobody can say which are started, or not yet. */
   unknown: string;
 }
 
@@ -36,7 +36,7 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
     showLessons: 'Show lessons',
     more: (n) => `${n} more active ${n === 1 ? 'course' : 'courses'}`,
     finished: 'You have finished this course. Choose the next one.',
-    unknown: 'Your progress can’t be shown right now. Nothing is lost.',
+    unknown: 'Your progress is not here yet. Nothing is lost.',
   },
   sv: {
     label: 'Dina aktiva kurser',
@@ -52,7 +52,7 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
     showLessons: 'Visa lektioner',
     more: (n) => `${n} ${n === 1 ? 'aktiv kurs' : 'aktiva kurser'} till`,
     finished: 'Du är klar med kursen. Välj nästa.',
-    unknown: 'Dina framsteg kan inte visas just nu. Inget har gått förlorat.',
+    unknown: 'Dina framsteg är inte här än. Inget har gått förlorat.',
   },
 };
 

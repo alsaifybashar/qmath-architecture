@@ -17,7 +17,7 @@ const RETRY_MS = 5_000;
 export function IslandTop({ locale, owner, below, coursesShown }: { locale: Locale; owner: string | undefined; below: RefObject<HTMLElement | null>; coursesShown: boolean }) {
   const on = isAvailable(useModuleStatuses(), 'gamification');
   const { island, failure } = useStudy();
-  // Stays, so that an island that comes after all does not push the cards down again.
+  // Stays once the place is gone, so that an island that comes after all does not push the cards down again.
   const [gaveUp, setGaveUp] = useState(false);
   if (failure === 'failed' && !island && !gaveUp) setGaveUp(true);
   useEffect(() => {
@@ -33,6 +33,8 @@ export function IslandTop({ locale, owner, below, coursesShown }: { locale: Loca
   // The place goes away only when neither the pointer nor the focus is on what moves up.
   const gone = useHeld(!on || gaveUp, below);
   if (gone) return null;
+  // It came while its place was still there.
+  if (gaveUp && island) setGaveUp(false);
   return (
     <Contained fallback={null}>
       <div className="qm-dash-top">

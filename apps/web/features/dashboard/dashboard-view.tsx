@@ -11,6 +11,7 @@ import { useBundle } from '../lessons/use-bundle';
 import { tidy } from '../practice/review-set';
 import { ActiveCourses } from './courses/active-courses';
 import { IslandTop } from './island-top';
+import { dashboardMessages } from './messages';
 
 /** The island, the active courses and the insights (ADR-0068). The courses need neither of the other two. */
 export function DashboardView({ locale, owner }: { locale: Locale; owner: string | undefined }) {
@@ -36,7 +37,7 @@ export function DashboardView({ locale, owner }: { locale: Locale; owner: string
     <div className="qm-dash">
       <IslandTop locale={locale} owner={owner} below={courses} coursesShown={coursesShown} />
       <div className="qm-dash-courses" ref={courses}>
-        <Contained fallback={null}>
+        <Contained fallback={<a href={`/${locale}/courses`}>{dashboardMessages(locale).toCourses}</a>}>
           <ActiveCourses locale={locale} catalog={catalog} owner={owner} onSignedOut={onSignedOut} onSettled={onSettled} />
         </Contained>
       </div>

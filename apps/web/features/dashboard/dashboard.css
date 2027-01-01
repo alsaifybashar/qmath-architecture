@@ -88,7 +88,7 @@
 }
 
 /* On a low screen the island gives way, so that "Continue" is on the first screen. */
-@media (max-height: 41rem) {
+@media (max-height: 42rem) {
   .qm-dash-top .qm-hero,
   .qm-dash-sky {
     --qm-hero-height: 18rem;
@@ -169,7 +169,7 @@
   }
 }
 
-@media (min-width: 60rem) and (max-height: 41rem) {
+@media (min-width: 60rem) and (max-height: 42rem) {
   .qm-dash-top .qm-hero,
   .qm-dash-sky {
     --qm-hero-height: 17rem;

@@ -791,6 +791,21 @@ describe('the island on the dashboard', () => {
     expect(document.querySelector('.qm-dash-top')).toBeNull();
   });
 
+  it('shows an island that comes after all while the pointer still holds its place', async () => {
+    const { matches } = Element.prototype;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':hover' ? this.className === 'qm-dash-courses' : matches.call(this, selector);
+    });
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ matches: query === '(hover: hover)', addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList);
+    down = true;
+    await show(<Dashboard />);
+    expect(document.querySelector('.qm-dash-sky')).not.toBeNull();
+    down = false;
+    await after(60_000);
+    expect(document.querySelector('.qm-dash-top .qm-level-panel')).not.toBeNull();
+    vi.restoreAllMocks();
+  });
+
   it('does not take the dashboard with it when it cannot be drawn', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     island = { ...week, topics: undefined } as unknown as Island;
