@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import sharp from 'sharp';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { cleanSvg, convertImage } from '../src/image.js';
 
 const svg = (inner: string, more = '') => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="http://www.w3.org/1999/xlink" viewBox="0 0 20.4 10"${more}>${inner}</svg>`;
@@ -18,7 +20,7 @@ it('gives a drawing our look and leaves every place as it is', () => {
   const look = (inner: string, more = '') => cleanSvg(svg(inner, more)).svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\n$/, '');
   expect(cleanSvg(svg('<text>a</text>', ' style="vertical-align: middle;"')).svg).toContain('style="vertical-align: middle; background: #f6f7fc" fill="#1e2335"><text>a</text>');
   // Lines and areas of one colour differ, in an attribute as in a style.
-  expect(look('<g stroke="red" fill="#ff8080"/><g style="stroke: red; fill: none"/>')).toBe('<g stroke="#d63a50" fill="#ec94a3"/><g style="stroke: #d63a50; fill: none"/>');
+  expect(look('<g stroke="red" fill="#ff8080"/><g style="stroke: red; fill: none"/>')).toBe('<g stroke="#d63a50" fill="#f09fad"/><g style="stroke: #d63a50; fill: none"/>');
   // Axes are softer than the author's other black lines.
   expect(look('<g id="a-axes" stroke="black" stroke-width="2"><line x1="1" stroke="black"/></g><line stroke="black" stroke-width="2"/>')).toBe(
     '<g id="a-axes" stroke="#414a68" stroke-width="1.5"><line x1="1" stroke="#414a68"/></g><line stroke="#1e2335" stroke-width="2"/>',
@@ -34,11 +36,67 @@ it('gives a drawing our look and leaves every place as it is', () => {
 });
 
 it('makes an arrow larger around its tip', () => {
-  const head = (id: string) => cleanSvg(svg(`<marker id="${id}" markerWidth="20" markerHeight="10" refX="15" refY="5"/><line stroke-width="3" marker-end="url(#${id})"/>`)).svg;
+  const head = (id: string) => cleanSvg(svg(`<marker id="${id}" markerUnits="userSpaceOnUse" markerWidth="20" markerHeight="10" refX="15" refY="5"/><line stroke-width="3" marker-end="url(#${id})"/>`)).svg;
   // The tip stood 5 behind the end of the line, and 4 in units that are 1.25 as large is still 5.
   expect(head('a-arrow-head-end-1')).toContain('markerWidth="25" markerHeight="12.5" refX="16" refY="5" viewBox="0 0 20 10"/><line stroke-width="3.75"');
   expect(head('a-arrow-head-start-1')).toContain('markerWidth="25" markerHeight="12.5" refX="12"');
   expect(head('a-arrow-head-mid-1')).toContain('markerWidth="20" markerHeight="10" refX="15" refY="5"/>');
+  // In other units the tip would move with the width of the line.
+  expect(() => cleanSvg(svg('<marker id="a-arrow-head-end-1" markerWidth="20"/>'))).toThrow('a marker in other units');
+  expect(() => cleanSvg(svg('<marker markerUnits="userSpaceOnUse" viewBox="0 0 9 9"/>'))).toThrow('a marker in other units');
+});
+
+it('keeps a slanted grid that students read, and the axes in it', () => {
+  const drawn = (width: string, line: string, more = '') =>
+    cleanSvg(svg(`<g id="a-grid" stroke="#ccc" stroke-width="${width}"><line ${line}/></g><g id="a-axes" stroke="black" stroke-width="2"/>${more}`)).svg;
+  const slanted = 'x1="1" y1="1" x2="5" y2="6"';
+  const read = ['stroke="#838daa" stroke-width="1"', 'stroke="#414a68" stroke-width="2"'];
+  for (const part of read) expect(drawn('1', slanted)).toContain(part);
+  expect(drawn('1', 'x1="1" y1="1" x2="1" y2="6"')).toContain('stroke="#d5dbea" stroke-width="1"');
+  // Under the curves of a phase portrait the grid is 2 wide and only a background; with a square it shows what a matrix does.
+  expect(drawn('2', slanted)).toMatch(/stroke="#d5dbea" stroke-width="2".*stroke="#414a68" stroke-width="1.5"/);
+  expect(drawn('2', slanted, '<path id="a-square" d="M 1 1"/>')).toMatch(/stroke="#838daa" stroke-width="2".*stroke="#414a68" stroke-width="2"/);
+  expect(drawn('2', 'x1="1"', '<path id="a-grid" stroke="#808080" d="M 1 1 L 5 6"/>')).toMatch(/stroke="#d5dbea".*stroke="#414a68" stroke-width="2"/);
+  // The axes of the page differ from that grid.
+  expect(drawn('1', slanted, '<g stroke="gray"/>')).toContain('<g stroke="#717b99"/>');
+});
+
+describe('the labels on an area', () => {
+  const css = readFileSync(join(import.meta.dirname, '../../../apps/web/features/library/library.css'), 'utf8');
+  const chain = [...(/--qm-drawing-filter: (hue-rotate[^;]+)/.exec(css)?.[1] ?? '').matchAll(/([\w-]+)\(([\d.]+)/g)].map((m) => [m[1] ?? '', Number(m[2])] as const);
+  type Rgb = [number, number, number];
+  const turn = (rows: number[][], c: Rgb) => rows.map((row) => row.reduce((sum, k, i) => sum + k * (c[i] ?? 0), 0));
+  // The matrices of the standard (Filter Effects, 8.3).
+  const filters: Record<string, (c: Rgb, v: number) => number[]> = {
+    'hue-rotate': (c, v) => {
+      const [cos, sin] = [Math.cos((v * Math.PI) / 180), Math.sin((v * Math.PI) / 180)];
+      return turn([
+        [0.213 + cos * 0.787 - sin * 0.213, 0.715 - cos * 0.715 - sin * 0.715, 0.072 - cos * 0.072 + sin * 0.928],
+        [0.213 - cos * 0.213 + sin * 0.143, 0.715 + cos * 0.285 + sin * 0.14, 0.072 - cos * 0.072 - sin * 0.283],
+        [0.213 - cos * 0.213 - sin * 0.787, 0.715 - cos * 0.715 + sin * 0.715, 0.072 + cos * 0.928 + sin * 0.072],
+      ], c);
+    },
+    sepia: (c, v) => turn([[0.393, 0.769, 0.189], [0.349, 0.686, 0.168], [0.272, 0.534, 0.131]], c).map((s, i) => s * v + (c[i] ?? 0) * (1 - v)),
+    contrast: (c, v) => c.map((x) => x * v + 0.5 - v / 2),
+    invert: (c, v) => c.map((x) => x * (1 - 2 * v) + v),
+    brightness: (c, v) => c.map((x) => x * v),
+  };
+  const dark = (colour: Rgb) => chain.reduce((c, [name, v]) => (filters[name]?.(c, v) ?? []).map((x) => Math.min(1, Math.max(0, x))) as Rgb, colour);
+  const light = (colour: Rgb) => turn([[0.2126, 0.7152, 0.0722]], colour.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as Rgb)[0] ?? 0;
+  const contrast = (a: Rgb, b: Rgb) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+  const ours = (author: string) => (/<path fill="#(..)(..)(..)"/.exec(cleanSvg(svg(`<path fill="${author}"/>`)).svg) ?? []).slice(1).map((x) => parseInt(x, 16) / 255) as Rgb;
+
+  it('has the filter of the page', () => {
+    expect(chain.map(([name]) => name)).toEqual(['hue-rotate', 'contrast', 'sepia', 'invert', 'brightness']);
+    // Measured in a browser: the card becomes #171f30.
+    expect(dark(ours('white')).map((c) => Math.round(c * 255))).toEqual([0x17, 0x1f, 0x30]);
+  });
+
+  it.each(['#ff8080', '#f77', '#8080ff', '#ccccff', 'lightblue', 'yellow', '#ccc', '#ddd', 'white'])('have 4.5:1 on %s, light and dark', (area) => {
+    const [ink, colour] = [ours('black'), ours(area)];
+    expect(contrast(ink, colour)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(dark(ink), dark(colour))).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 it.each([

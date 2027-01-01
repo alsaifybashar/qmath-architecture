@@ -99,8 +99,8 @@ export const CONFIGS: Record<string, Config> = {
         sv: 'Utseendet, menyerna och sökningen är Formlas.',
       },
       {
-        en: 'The author’s drawings have the colours of Formla, paler grids, thinner and softer axes, and larger arrows; in the dark theme light and dark change places. Shapes, places, labels and numbers are the author’s. Photographs, drawings that show the colours of a photograph, and the Creative Commons button are unchanged.',
-        sv: 'Författarens teckningar har Formlas färger, ljusare rutnät, tunnare och mjukare axlar och större pilar; i det mörka temat byter ljust och mörkt plats. Former, lägen, beteckningar och tal är författarens. Fotografier, teckningar som visar färgerna i ett fotografi och Creative Commons-knappen är oförändrade.',
+        en: 'The author’s drawings have the colours of Formla, paler grids in the background, softer and mostly thinner axes, and larger heads at the ends of arrows; in the dark theme light and dark change places. Shapes, places, labels and numbers are the author’s. Photographs, drawings that show the colours of a photograph, and the Creative Commons button are unchanged.',
+        sv: 'Författarens teckningar har Formlas färger, ljusare rutnät i bakgrunden, mjukare och oftast tunnare axlar och större spetsar i slutet av pilarna; i det mörka temat byter ljust och mörkt plats. Former, lägen, beteckningar och tal är författarens. Fotografier, teckningar som visar färgerna i ett fotografi och Creative Commons-knappen är oförändrade.',
       },
       {
         en: 'The author’s interactive figures are links to the author’s page; caption, description and instructions are kept. Formla has added interactive figures of its own, each with a label that says so.',

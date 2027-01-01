@@ -139,7 +139,7 @@ it('compares each image with the author’s file', async () => {
 
 describe('a drawing in our look', () => {
   const author =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><marker id="a-arrow-head-end-1" markerWidth="20" markerHeight="10" refX="15" refY="5"><path fill="blue" d="M 0 0"/></marker>' +
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><marker id="a-arrow-head-end-1" markerUnits="userSpaceOnUse" markerWidth="20" markerHeight="10" refX="15" refY="5"><path fill="blue" d="M 0 0"/></marker>' +
     '<g id="a-axes" stroke="black" stroke-width="2"><line x1="1" x2="20"/></g><line id="a-v" stroke="blue" stroke-width="3" marker-end="url(#a-arrow-head-end-1)"/>' +
     '<path d="M 1 2 L 3 4" stroke="red" fill="#ff8080"/><g style="stroke: orange"/><text x="5">-2</text></svg>';
   const mine = cleanSvg(author).svg;
@@ -157,7 +157,7 @@ describe('a drawing in our look', () => {
     ['a missing element', '<g style="stroke: #b85c00"/>', '', 'elements for'],
     ['a colour with another name', 'stroke="#d63a50"', 'stroke="#2f5bea"', 'stroke is #2f5bea, not #d63a50'],
     ['a colour with another name in a style', 'stroke: #b85c00', 'stroke: #d63a50', 'style stroke is #d63a50'],
-    ['two colours that became one', 'fill="#ec94a3"', 'fill="#d63a50"', 'fill is #d63a50, not #ec94a3'],
+    ['two colours that became one', 'fill="#f09fad"', 'fill="#d63a50"', 'fill is #d63a50, not #f09fad'],
     ['a colour that was added', '<text x="5"', '<text fill="#d63a50" x="5"', 'fill is #d63a50, not undefined'],
     ['an axis as dark as a line', 'stroke="#414a68"', 'stroke="#1e2335"', 'stroke is #1e2335'],
     ['a line of another width', 'stroke-width="3.75"', 'stroke-width="6"', 'stroke-width is 6'],
@@ -170,8 +170,20 @@ describe('a drawing in our look', () => {
   it('finds two colours of the author that our table makes one, and a colour that is not in it', () => {
     const both = (a: string, b: string) => drawingDifference(`<svg fill="#1e2335" style="background: #f6f7fc"><g stroke="#838daa"/><g stroke="#838daa"/></svg>`, `<svg><g stroke="${a}"/><g stroke="${b}"/></svg>`);
     expect(both('#aaa', '#aaa')).toBeUndefined();
-    expect(both('#aaa', '#b3b3b3')).toContain('gray 67 and gray 70 have become one colour');
+    expect(both('#aaa', '#b3b3b3')).toContain('#aaaaaa and #b3b3b3 have become one colour');
     expect(both('teal', '#aaa')).toContain('the stroke teal is not in the table');
+    const areas = `<svg fill="#1e2335" style="background: #f6f7fc"><g fill="#f09fad"/><g fill="#f09fad"/></svg>`;
+    expect(drawingDifference(areas, '<svg><g fill="#ff8080"/><g fill="#f77"/></svg>')).toContain('#ff8080 and #ff7777 have become one colour');
+    expect(drawingDifference('<svg fill="#1e2335" style="background: #f6f7fc"><g stroke="#626c8a"/><g fill="#626c8a"/></svg>', '<svg><g stroke="#777"/><g fill="#808080"/></svg>')).toContain('have become one colour');
+  });
+
+  it('finds a slanted grid that became pale, and refuses a marker in other units', () => {
+    const grid = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><g id="a-grid" stroke="#ccc" stroke-width="1"><line x1="1" y1="1" x2="5" y2="6"/></g></svg>';
+    const ours = cleanSvg(grid).svg;
+    expect(drawingDifference(ours, grid)).toBeUndefined();
+    expect(drawingDifference(ours.replace('#838daa', '#d5dbea'), grid)).toContain('stroke is #d5dbea, not #838daa');
+    expect(drawingDifference(mine, author.replace(' markerUnits="userSpaceOnUse"', ''))).toContain('a marker in other units');
+    expect(drawingDifference(mine, author.replace('<marker', '<marker viewBox="0 0 9 9"'))).toContain('a marker in other units');
   });
 });
 

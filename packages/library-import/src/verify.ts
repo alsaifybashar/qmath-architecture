@@ -411,33 +411,36 @@ function captionsOf(fragment: Tree.DocumentFragment): string[] {
   return found;
 }
 
-/** The names of the author's colours, and the colours that each may have with us: lines and arrows first, then areas. */
-const COLOURS: Record<string, { author: string[]; line?: string; area?: string }> = {
-  black: { author: ['black', 'currentColor'], line: '#1e2335', area: '#1e2335' },
-  white: { author: ['white'], line: '#f6f7fc', area: '#f6f7fc' },
-  blue: { author: ['blue'], line: '#2f5bea', area: '#2f5bea' },
-  'light blue': { author: ['#8080ff'], line: '#6a86ee', area: '#9bb0f5' },
-  'sky blue': { author: ['lightblue'], area: '#98b3f8' },
-  'pale blue': { author: ['#ccccff'], area: '#b9c9fa' },
-  red: { author: ['red'], line: '#d63a50', area: '#d63a50' },
-  'light red': { author: ['#ff8080', '#f77'], area: '#ec94a3' },
-  orange: { author: ['orange'], line: '#b85c00', area: '#b85c00' },
-  yellow: { author: ['yellow'], area: '#f7dc3c' },
-  magenta: { author: ['magenta'], line: '#9c1d87' },
-  'gray 20': { author: ['#333'], line: '#333b55' },
-  'gray 33': { author: ['#555'], line: '#333b55' },
-  'gray 47': { author: ['#777'], line: '#626c8a', area: '#626c8a' },
-  'gray 50': { author: ['#808080'], line: '#626c8a', area: '#626c8a' },
-  'gray 50 of axes and squares': { author: ['gray'], line: '#838daa' },
-  'gray 60': { author: ['#999999'], line: '#717b99' },
-  'gray 67': { author: ['#aaa'], line: '#838daa', area: '#a5adc2' },
-  'gray 70': { author: ['#b3b3b3'], line: '#838daa', area: '#afb6c9' },
-  'gray 73': { author: ['#bbb'], line: '#b9c2d8', area: '#bcc2d2' },
-  'gray 78': { author: ['#c7c7c7'], area: '#c6cbd9' },
-  'gray 80': { author: ['#ccc', '#cccccc', 'lightgray'], line: '#d5dbea', area: '#cfd4e0' },
-  'gray 85': { author: ['#d9d9d9'], area: '#dadee8' },
-  'gray 87': { author: ['#ddd'], area: '#dfe3ec' },
-  'gray 90': { author: ['#e5e5e5', '#e6e6e6'], line: '#e3e7f2', area: '#e7eaf1' },
+/** What each colour of the author has become: in lines and arrows, and in areas. */
+const COLOURS: Record<string, { line?: string; area?: string }> = {
+  black: { line: '#1e2335', area: '#1e2335' },
+  white: { line: '#f6f7fc', area: '#f6f7fc' },
+  blue: { line: '#2f5bea', area: '#2f5bea' },
+  '#8080ff': { line: '#6a86ee', area: '#9bb0f5' },
+  lightblue: { area: '#98b3f8' },
+  '#ccccff': { area: '#b9c9fa' },
+  red: { line: '#d63a50', area: '#d63a50' },
+  '#ff8080': { area: '#f09fad' },
+  '#ff7777': { area: '#f09fad' },
+  orange: { line: '#b85c00', area: '#b85c00' },
+  yellow: { area: '#dbad2c' },
+  magenta: { line: '#9c1d87' },
+  '#333333': { line: '#333b55' },
+  '#555555': { line: '#333b55' },
+  '#777777': { line: '#626c8a', area: '#626c8a' },
+  '#808080': { line: '#626c8a', area: '#626c8a' },
+  gray: { line: '#838daa' },
+  '#999999': { line: '#717b99' },
+  '#aaaaaa': { line: '#838daa', area: '#a5adc2' },
+  '#b3b3b3': { line: '#838daa', area: '#afb6c9' },
+  '#bbbbbb': { line: '#b9c2d8', area: '#bcc2d2' },
+  '#c7c7c7': { area: '#c6cbd9' },
+  '#cccccc': { line: '#d5dbea', area: '#cfd4e0' },
+  lightgray: { line: '#d5dbea' },
+  '#d9d9d9': { area: '#dadee8' },
+  '#dddddd': { area: '#dfe3ec' },
+  '#e5e5e5': { area: '#e7eaf1' },
+  '#e6e6e6': { line: '#e3e7f2' },
 };
 
 interface Drawn {
@@ -446,6 +449,8 @@ interface Drawn {
   text: string;
   inAxes: boolean;
   inHead: boolean;
+  /** The group of grid lines that it belongs to. */
+  grid?: Drawn | undefined;
 }
 
 /** What a drawing draws: its elements with their attributes, and its text. */
@@ -471,6 +476,7 @@ function drawing(svg: string): Drawn[] {
       inAxes: parent?.inAxes === true || /-(?:axes|axis)(?:-[a-z\d]+)?$/.test(id),
       inHead: parent?.inHead === true || tag === 'marker',
     };
+    element.grid = parent?.grid ?? (tag === 'g' && id.endsWith('-grid') ? element : undefined);
     all.push(element);
     if (closed) all.push({ tag: `/${tag}`, attributes: new Map(), text: '', inAxes: false, inHead: false });
     else if (!end) open.push(element);
@@ -491,7 +497,19 @@ export function drawingDifference(mine: string, author: string): string | undefi
   const picture = theirs.find((e) => e.tag === 'rect')?.attributes;
   const [x = 0, y = 0, w = 0, h = 0] = ['x', 'y', 'width', 'height'].map((n) => Number(picture?.get(n)));
   const border = places([x, y, x + w, y, x, y + h, x + w, y + h].map(String));
-  const names = new Map<string, string>();
+  const authors = new Map<string, string>();
+  const has = (tag: string, end: string) => theirs.some((e) => e.tag === tag && e.attributes.get('id')?.endsWith(end));
+  // The grids that the text asks the reader to follow have slanted lines, 1 wide or around a square that is moved.
+  const followed = new Set(
+    theirs.flatMap(({ tag, attributes, grid }) => {
+      if (tag !== 'line' || !grid) return [];
+      const at = (n: string) => attributes.get(n) ?? grid.attributes.get(n);
+      const isThin = at('stroke-width') === '1';
+      if (!['#ccc', 'lightgray'].includes(at('stroke') ?? '')) return [];
+      return at('x1') !== at('x2') && at('y1') !== at('y2') && (isThin || has('path', '-square')) ? [grid] : [];
+    }),
+  );
+  const areAxesThinner = followed.size === 0 && !has('path', '-grid');
 
   for (const [i, a] of theirs.entries()) {
     const b = ours[i] as Drawn;
@@ -513,21 +531,22 @@ export function drawingDifference(mine: string, author: string): string | undefi
       const value = a.attributes.get(kind);
       if (value === undefined || value === 'none') continue;
       const isLine = kind.endsWith('stroke') || a.inHead;
-      const name = Object.keys(COLOURS).find((n) => COLOURS[n]?.author.includes(value));
-      let colour = name && COLOURS[name]?.[isLine ? 'line' : 'area'];
+      const written = value === 'currentColor' ? 'black' : value.replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
+      let colour = COLOURS[written]?.[isLine ? 'line' : 'area'];
       if (!colour) return `${where}: the ${kind} ${value} is not in the table`;
-      let called = name ?? '';
       if (kind === 'stroke' && value === 'black' && (a.inAxes || isBorder)) colour = a.inAxes ? '#414a68' : '#c3cbdf';
-      if (kind === 'stroke' && value === '#ccc' && isNamedLine) [colour, called] = ['#838daa', 'gray 80 with a name'];
-      const before = names.get(`${isLine} ${colour}`);
-      if (before !== undefined && before !== called) return `${where}: ${before} and ${called} have become one colour`;
-      names.set(`${isLine} ${colour}`, called);
+      if (kind === 'stroke' && ((written === '#cccccc' && isNamedLine) || (colour === '#d5dbea' && a.grid && followed.has(a.grid)))) colour = '#838daa';
+      if (written === 'gray' && followed.size > 0) colour = '#717b99';
+      const before = authors.get(colour);
+      if (before !== undefined && before !== written) return `${where}: ${before} and ${written} have become one colour`;
+      authors.set(colour, written);
       expected.set(kind, colour);
     }
 
     const [width, arrow] = [a.attributes.get('stroke-width'), a.attributes.has('marker-end')];
-    if (width === '2' && a.inAxes && a.attributes.get('stroke') === 'black') expected.set('stroke-width', '1.5');
+    if (width === '2' && a.inAxes && areAxesThinner && a.attributes.get('stroke') === 'black') expected.set('stroke-width', '1.5');
     if (width === '3' && arrow) expected.set('stroke-width', '3.75');
+    if (a.tag === 'marker' && (a.attributes.get('markerUnits') !== 'userSpaceOnUse' || a.attributes.has('viewBox'))) return `${where}: a marker in other units`;
     if (a.tag === 'marker' && !id.includes('-mid-')) {
       // The same picture in a larger window, whose tip is as far from the end of the line as before.
       const size = (e: Drawn) => ['markerWidth', 'markerHeight', 'refX'].map((n) => Number(e.attributes.get(n)));
