@@ -321,7 +321,8 @@ button[aria-disabled='true'] {
   color: var(--qm-text);
 }
 
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+/* Without color-mix() the background would be transparent, so it is asked for too. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (color: color-mix(in srgb, red, blue)) {
   .qm-frost {
     background: var(--qm-frost);
     -webkit-backdrop-filter: blur(14px) saturate(1.5);
