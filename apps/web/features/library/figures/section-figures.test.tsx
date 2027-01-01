@@ -1,0 +1,85 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Locale } from '../../../i18n/config';
+import { testBook, testSections } from '../test-book';
+import { Figures } from './section-figures';
+
+const EIGEN = { type: 'eigen', matrix: [[1, 2], [2, 1]] };
+const section = testSections.find((s) => s.id === 'sec-vectors');
+if (!section) throw new Error('the made-up book has no sec-vectors');
+let root: Root;
+let text: HTMLElement;
+let file: unknown;
+let near: (() => void)[];
+
+const open = async (figures: unknown, locale: Locale = 'en') => {
+  file = figures;
+  await act(async () => root.render(<Figures locale={locale} book={testBook} section={section} text={text} />));
+  await act(async () => undefined);
+};
+const hosts = () => [...text.querySelectorAll<HTMLElement>('.qm-book-figure')];
+const scrollNear = async (ready: () => boolean) => {
+  await act(async () => near.forEach((see) => see()));
+  await vi.waitFor(async () => {
+    await act(async () => undefined);
+    expect(ready()).toBe(true);
+  });
+};
+
+beforeEach(() => {
+  near = [];
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', async () => (file === undefined ? new Response('', { status: 404 }) : Response.json(file)));
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(seen: (entries: { isIntersecting: boolean }[]) => void) {
+        near.push(() => seen([{ isIntersecting: true }]));
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  text = Object.assign(document.createElement('div'), { innerHTML: section.html });
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  document.body.append(text);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('stands between the blocks, changes no node of the text, and loads the widget near the screen', async () => {
+  const nodes = [...text.querySelectorAll('*')];
+  await open({ figures: [{ after: 'fig-1', widget: EIGEN }, { after: 'p1', widget: EIGEN }, { after: 'gone', widget: EIGEN }] });
+  expect(hosts().map((h) => [h.previousElementSibling?.id, h.closest('[data-block]'), h.textContent])).toEqual([
+    ['p1', null, 'Interactive figure by Formla, with the numbers from the text around it.'],
+    ['fig-1', null, 'Interactive figure by Formla, based on Figure 1.1.5.'],
+  ]);
+  expect(text.querySelector('.qm-widget')).toBeNull();
+  expect(nodes.filter((n) => n.isConnected)).toEqual([...text.querySelectorAll('*')].filter((n) => !n.closest('.qm-book-figure')));
+  await scrollNear(() => text.querySelectorAll('.qm-book-figure [role="slider"]').length === 2);
+  await act(async () => root.render(null));
+  expect([...text.querySelectorAll('*')]).toEqual(nodes);
+});
+
+it('speaks the language of the page, not of the book', async () => {
+  await open({ figures: [{ after: 'fig-1', widget: EIGEN }] }, 'sv');
+  expect(hosts().map((h) => [h.lang, h.textContent])).toEqual([['sv', 'Interaktiv figur av Formla, baserad på figur 1.1.5.']]);
+});
+
+it('leaves out a figure that it does not understand, with its label', async () => {
+  vi.spyOn(console, 'error').mockReturnValue(undefined);
+  await open({ figures: [{ after: 'fig-1', widget: { type: 'later' } }, { after: 'p1', widget: EIGEN }] });
+  await scrollNear(() => hosts().some((h) => h.hidden) && text.querySelector('[role="slider"]') !== null);
+  expect(hosts().map((h) => [h.hidden, h.textContent === ''])).toEqual([[false, false], [true, true]]);
+});
+
+it.each([['missing', undefined], ['of another form', { figures: [{ after: 'a b' }] }]])('leaves the text alone when the file is %s', async (_, figures) => {
+  await open(figures);
+  expect(text.innerHTML).toBe(Object.assign(document.createElement('div'), { innerHTML: section.html }).innerHTML);
+});

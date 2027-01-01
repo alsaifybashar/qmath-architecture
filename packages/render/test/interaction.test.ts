@@ -6,6 +6,7 @@ import Combination from '../src/widgets/combination.js';
 import Eigen from '../src/widgets/eigen.js';
 import Matrix from '../src/widgets/matrix.js';
 import Projection from '../src/widgets/projection.js';
+import Singular from '../src/widgets/singular.js';
 import { parseWidget } from '../src/widgets/registry.js';
 
 // The student app's own packages, so that this one needs no further dependency.
@@ -240,6 +241,38 @@ describe('what the student finds', () => {
     expect(verdict()).toMatch(/^✓ /);
     key('ArrowUp');
     expect(verdict()).toBe('v and Av do not lie on the same line.');
+  });
+
+  it('the power method goes as in the text: (1, 1/2), then (1, 4/5), and never away from an eigenvector', () => {
+    open(Eigen, { type: 'eigen', matrix: [[2, 1], [1, 2]], vector: [1, 0], power: true });
+    const seen = Array.from({ length: 3 }, () => (press('Multiply v by A and scale'), vector()));
+    expect(seen).toEqual(['v = (1, 0.5)', 'v = (1, 0.8)', 'v = (1, 0.929)']);
+    expect(frames.size).toBe(0);
+  });
+
+  it('the longest and the shortest Ax can be reached with the arrow keys, and left again', () => {
+    open(Singular, { type: 'singular', matrix: [[1, 2], [-2, -1]], range: 3 });
+    const told = () => document.body.textContent ?? '';
+    const until = (name: string, text: string) => {
+      for (let i = 0; i < 40 && !told().includes(text); i++) key(name);
+      return told().includes(text);
+    };
+    expect(until('ArrowUp', 'largest length')).toBe(true);
+    key('ArrowUp');
+    expect(told()).not.toContain('largest length');
+    expect(until('ArrowLeft', 'smallest length')).toBe(true);
+    key('ArrowLeft');
+    expect(told()).not.toContain('smallest length');
+  });
+
+  it('each button keeps room for its other word', () => {
+    open(Eigen, EIGEN);
+    const words = () => Array.from(document.querySelectorAll<HTMLElement>('[data-room]')).map((b) => [b.textContent, b.dataset['room']]);
+    const first = words();
+    press('Turn v around');
+    press('Show the eigenvector lines');
+    expect(words()).toEqual(first.map(([word, other]) => [other, word]));
+    expect(first).toHaveLength(2);
   });
 
   it.each([[Eigen, { ...EIGEN, matrices: MATRICES }], [Matrix, { type: 'transform', matrix: [[1, 2], [2, 1]], matrices: MATRICES }], [Eigen, { ...EIGEN, matrices: MATRICES, fixedMatrix: true }]])('the matrices from the text can be chosen (%#)', (component, widget) => {

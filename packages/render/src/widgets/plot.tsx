@@ -5,6 +5,9 @@ import { axisAt, isInside, PLOT, sliderStops, type Plotted } from './compute.js'
 // Shapes carry their own fill and stroke, for the lines that widgets.css gives no colour; CSS overrides these attributes.
 export const LINE = { fill: 'none', stroke: 'currentColor', vectorEffect: 'non-scaling-stroke' } as const;
 
+/** A number as an index: F₀, v₁₂. */
+export const digits = (n: number) => String(n).replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'.charAt(Number(d)));
+
 /** How the curves of one graph differ, in this order: by pattern as well as colour. Dashes are in screen pixels. */
 export const CURVES: readonly SVGAttributes<SVGElement>[] = [
   {},

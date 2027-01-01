@@ -66,6 +66,9 @@ export const sectionSchema = z.strictObject({
   figures: z.array(z.strictObject({ id, number: z.string(), caption: text })),
 });
 
+/** Written by hand. `@qmath/render` checks each widget. */
+export const interactiveSchema = z.strictObject({ figures: z.array(z.strictObject({ after: id, widget: z.looseObject({ type: text }) })).min(1) });
+
 export type Book = z.infer<typeof bookSchema>;
 export type Section = z.infer<typeof sectionSchema>;
 export type Search = z.infer<typeof searchSchema>;

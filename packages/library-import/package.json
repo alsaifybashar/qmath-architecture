@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@qmath/eslint-config": "workspace:*",
+    "@qmath/render": "workspace:*",
     "@qmath/web": "workspace:*",
     "@types/node": "^26.6.11",
     "@xmldom/xmldom": "^0.9.8",

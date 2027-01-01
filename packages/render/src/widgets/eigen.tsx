@@ -33,6 +33,12 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   ];
   // The shorter of two arrows on one line lies on top, so that both are seen.
   const isShorter = Math.hypot(...state.image) < Math.hypot(...v);
+  /** One step of the power method. */
+  const multiply = () => {
+    const [x, y] = state.image;
+    const largest = Math.abs(y) > Math.abs(x) ? y : x;
+    if (largest !== 0) setV([x / largest + 0, y / largest + 0]);
+  };
   const turn = () => {
     if (isRunning) return stop();
     setBefore(said);
@@ -46,7 +52,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   };
   return (
     <figure className="qm-widget qm-widget-wide">
-      <p>{widget.fixedVectors ? m.eigenOf : `${m.eigenOf} ${m.eigenGoal}`}</p>
+      <p>{widget.fixedVectors ? m.eigenOf : `${m.eigenOf} ${widget.power ? m.powerOf : m.eigenGoal}`}</p>
       <div className="qm-widget-sides">
         <div>
           <Plane
@@ -67,12 +73,16 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
         </div>
         <div>
           <p className="qm-widget-control">
-            {widget.fixedVectors ? null : (
-              <button type="button" className="qm-button" onClick={turn}>
+            {widget.fixedVectors ? null : widget.power ? (
+              <button type="button" className="qm-button" onClick={multiply}>
+                {m.multiplyVector}
+              </button>
+            ) : (
+              <button type="button" className="qm-button" data-room={isRunning ? m.turnVector : m.pause} onClick={turn}>
                 {isRunning ? m.pause : m.turnVector}
               </button>
             )}
-            <button type="button" onClick={() => setShowsLines((shown) => !shown)}>
+            <button type="button" data-room={showsLines ? m.showLines : m.hideLines} onClick={() => setShowsLines((shown) => !shown)}>
               {showsLines ? m.hideLines : m.showLines}
             </button>
           </p>

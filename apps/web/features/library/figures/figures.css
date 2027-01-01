@@ -1,0 +1,83 @@
+/* --- our interactive figures between the blocks of a book --- */
+
+.qm-book-figure {
+  margin: 1.75rem 0;
+  padding: var(--qm-space-4);
+  border: 2px solid var(--qm-primary);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-bg);
+  font-size: calc(1rem * var(--qm-book-size));
+  line-height: 1.5;
+}
+
+/* Without a box of its own, so that the reader keeps the place by the figure and not by a part of it, whose ID differs after a reload (place.ts). */
+.qm-book-figure > div {
+  display: contents;
+}
+
+.qm-book-figure .qm-widget {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+}
+
+/* Room for the widget until it is there. */
+.qm-book-figure:not(:has(.qm-widget)) {
+  min-height: 44rem;
+}
+
+@supports (overflow-anchor: auto) {
+  .qm-book-text .bk-section > .qm-book-figure {
+    contain-intrinsic-size: auto 44rem;
+  }
+}
+
+/* library.css styles every paragraph and list of the text, and with more weight than the widgets have. */
+.qm-book-text .qm-book-figure .qm-widget p {
+  margin: 1em 0;
+}
+
+.qm-book-text .qm-book-figure .qm-widget > p:first-child,
+.qm-book-text .qm-book-figure .qm-widget-legend li {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.qm-book-text .qm-book-figure .qm-widget .qm-widget-ready p {
+  margin: 0;
+}
+
+.qm-book-text .qm-book-figure .qm-widget .qm-widget-control {
+  margin: var(--qm-space-2) 0 0;
+}
+
+.qm-book-text .qm-book-figure .qm-widget .qm-widget-values {
+  margin: var(--qm-space-3) 0 0;
+}
+
+.qm-book-text .qm-book-figure .qm-widget .qm-widget-legend {
+  margin: var(--qm-space-2) 0;
+  padding: 0;
+}
+
+.qm-book-text .qm-book-figure .qm-book-figure-by {
+  margin: var(--qm-space-4) 0 0;
+  color: var(--qm-muted);
+  font-size: 0.9375em;
+}
+
+/* On a phone a figure in a list takes the room beside the numbers too. */
+@media (max-width: 47.99rem) {
+  .qm-book-text li > .qm-book-figure {
+    margin-left: -1.5em;
+    padding: var(--qm-space-2);
+  }
+}
+
+@media print {
+  .qm-book-figure:not(:has(.qm-widget)) {
+    display: none;
+  }
+}

@@ -10,10 +10,12 @@ import { formatNumber, sayNumber, type RenderLocale } from '../src/messages.js';
 import Area from '../src/widgets/area.js';
 import Graph from '../src/widgets/graph.js';
 import Combination from '../src/widgets/combination.js';
+import Cosine from '../src/widgets/cosine.js';
 import Eigen from '../src/widgets/eigen.js';
 import Fourier from '../src/widgets/fourier.js';
 import Matrix from '../src/widgets/matrix.js';
 import Projection from '../src/widgets/projection.js';
+import Singular from '../src/widgets/singular.js';
 import Tangent from '../src/widgets/tangent.js';
 import { applyMatrix, arrowPath, axisAt, compileSecant, determinant, markPlaces, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
 import { describeArea, describeMatrix, describeSecant, describeTangent, describeValues } from '../src/widgets/describe.js';
@@ -21,7 +23,7 @@ import { curveNames, parseWidget, widgetKey } from '../src/widgets/registry.js';
 
 // The student app's own renderer, so that this package needs no further dependency.
 const { renderToStaticMarkup } = createRequire(new URL('../../../apps/web/package.json', import.meta.url))('react-dom/server') as { renderToStaticMarkup: (element: ReactElement) => string };
-const COMPONENTS = { area: Area, graph: Graph, matrix: Matrix, tangent: Tangent, eigen: Eigen, combination: Combination, transform: Matrix, projection: Projection, fourier: Fourier } as Record<string, ComponentType<{ widget: unknown; locale: RenderLocale }>>;
+const COMPONENTS = { area: Area, graph: Graph, matrix: Matrix, tangent: Tangent, eigen: Eigen, combination: Combination, transform: Matrix, projection: Projection, fourier: Fourier, singular: Singular, cosine: Cosine } as Record<string, ComponentType<{ widget: unknown; locale: RenderLocale }>>;
 const show = (raw: { type: string } & Record<string, unknown>, locale: RenderLocale = 'en') => {
   const parsed = parseWidget(raw);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed));
@@ -93,9 +95,16 @@ describe('parseWidget', () => {
     [{ type: 'eigen', matrix: [[1, 2], [2, 1]], vector: [6, 0] }, 'vector'],
     [{ type: 'eigen', matrix: [[1, 2], [2, 1]], fixedMatrx: true }, 'widget'],
     [{ type: 'eigen', matrix: [[1, 2], [2, 1]], range: 2.5 }, 'range'],
-    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], matrices: Array(7).fill([[1, 0], [0, 1]]) }, 'matrices'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], matrices: Array(9).fill([[1, 0], [0, 1]]) }, 'matrices'],
     [{ type: 'eigen', matrix: [[1, 2], [2, 1]], matrices: [[[11, 0], [0, 1]]] }, 'matrices.0.0.0'],
     [{ type: 'eigen', matrix: [[1, 2], [2, Infinity]] }, 'matrix.1.1'],
+    ...['eigen', 'transform', 'singular'].map((type): [unknown, string] => [{ type, matrix: [[1, 2], [2, 1]], matrices: [[[2, 1], [0, 2]]], fixedMatrix: true }, 'matrices: with fixedMatrix']),
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], power: true, fixedVectors: true }, 'power'],
+    [{ type: 'graph', fn: 'x', yMin: 1 }, 'yMax'],
+    [{ type: 'graph', fn: 'x', yMin: 1, yMax: 1 }, 'yMax'],
+    [{ type: 'cosine', term: 8 }, 'term'],
+    [{ type: 'combination', vectors: [[1, 2], [2, 1]], weightNames: ['c', '$'] }, 'weightNames.1'],
+    [{ type: 'projection', vector: [1, 2], onto: [[2, 1]], names: { p: 'b̂' } }, 'names.a'],
     [{ type: 'combination', vectors: [[1, 2]] }, 'vectors'],
     [{ type: 'combination', vectors: [[1, 2], [3, 1]], range: 2 }, 'vectors'],
     [{ type: 'combination', vectors: [[1, 2], [3, 1]], weights: [1] }, 'weights'],
@@ -802,7 +811,7 @@ describe('the figures for linear algebra as they are drawn', () => {
   const count = (html: string, text: string) => html.split(text).length - 1;
 
   it('fill defaults', () =>
-    expect(parseWidget(EIGEN)).toEqual({ ok: true, widget: { ...EIGEN, matrices: [], vector: [2, 1], fixedMatrix: false, fixedVectors: false, range: 5 } }));
+    expect(parseWidget(EIGEN)).toEqual({ ok: true, widget: { ...EIGEN, matrices: [], vector: [2, 1], fixedMatrix: false, fixedVectors: false, power: false, range: 5 } }));
 
   it.each([
     ['Ae₂', { type: 'transform', matrix: [[1, 1], [-1, 0.5]], vectors: [[2, 1]] }, '<polygon points="([^"]*)" stroke-dasharray'],
@@ -929,6 +938,26 @@ describe('the figures for linear algebra as they are drawn', () => {
     expect([Math.min(...wild) > 0, Math.max(...wild) < 360]).toEqual([true, true]);
   });
 
+  it('use the names of the text', () => {
+    const { seen, html } = show({ type: 'combination', vectors: [[2, 1], [1, 2]], weightNames: ['c', 'd'] });
+    expect(seen).toContain('s = cv + dw = (2, 1) + (1, 2) = (3, 3).');
+    expect(html).toContain('>dw</text>');
+    expect(seen).not.toMatch(/av|bw/);
+    const shown = show({ type: 'projection', vector: [2, 4], onto: [[2, 1]], names: { p: 'b\u0302', a: 'w' } });
+    expect(shown.seen).toContain('b\u0302 = (3.2, 1.6), b − b\u0302 = (-1.2, 2.4).\nb\u0302 is the point on the line');
+    expect(shown.html).toContain('>w</text>');
+  });
+
+  it('a cosine: the components of Fv, on a height that stays', () => {
+    const at = (value: number) => show({ type: 'cosine', term: 3, value });
+    // cos(3π/16), cos(9π/16), cos(15π/16), …
+    expect(at(1).seen).toContain('x = (0.831, -0.195, -0.981, -0.556, 0.556, 0.981, 0.195, -0.831)');
+    expect(at(1).html).toContain('\\cos\\frac{(2k+1) \\cdot 3\\pi}{16}');
+    const range = (html: string) => /y ∈ [^<]*/.exec(html)?.[0];
+    expect(range(at(2).html)).toBe(range(at(0).html));
+    expect(show({ type: 'cosine', term: 0, value: 0.5 }).seen).toContain('x = (0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)');
+  });
+
   it('tell above the picture what it shows, once', () => {
     const goal = 'Try to move v so that v and Av lie on the same line';
     const { seen, label } = show(EIGEN);
@@ -980,6 +1009,12 @@ describe('a graph as it is drawn', () => {
     expect(rest).toEqual({ dots: [], arrows: [], legend: [] });
     expect([label, announced, seen]).toEqual(['Graph of y = x', '', 'x ∈ [0, 1], y ∈ [0, 1]A line']);
     expect(html).not.toContain('<input');
+  });
+
+  it('keeps the height that the author chose', () => {
+    const { curves, legend } = drawn(show({ type: 'graph', fn: '3*x', xMin: -4, xMax: 4, yMin: -4, yMax: 4 }).html);
+    expect(show({ type: 'graph', fn: '3*x', xMin: -4, xMax: 4, yMin: -4, yMax: 4 }).seen).toContain('y ∈ [-4, 4]');
+    expect([curves, legend]).toEqual([plotPaths([compile('3*x', ['x'])], -4, 4, {}, [], [-4, 4]).paths, []]);
   });
 
   it('with three curves: three patterns, and a legend in the same order', () => {

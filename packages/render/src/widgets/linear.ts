@@ -39,6 +39,12 @@ export function eigen([[a, b], [c, d]]: Matrix): Eigen {
   return { values, lines, every: false };
 }
 
+/** The singular values, largest first, and the lines of the unit vectors x for which Ax is longest and shortest. */
+export function singularValues([[a, b], [c, d]]: Matrix): Eigen {
+  const found = eigen([[a * a + c * c, a * b + c * d], [a * b + c * d, b * b + d * d]]);
+  return { ...found, values: found.values.map((value) => Math.sqrt(Math.max(0, value))) };
+}
+
 export type EigenState = { image: Pair } & ({ kind: 'zero' } | { kind: 'on'; value: number } | { kind: 'off'; degrees: number });
 
 /** Whether v is an eigenvector: exactly, apart from rounding errors. */
@@ -142,12 +148,12 @@ export function seenFrom([x = 0, y = 0, z = 0]: readonly number[], degrees: numb
   return [x * cos - y * sin, z * Math.cos(Math.PI / 6) + (x * sin + y * cos) * Math.sin(Math.PI / 6)];
 }
 
-/** An angle to start from at which the plane with this basis is not seen from its edge. */
+/** An angle to start from at which the plane with this basis is not seen from its edge, and if possible no axis hides another. */
 export function openView([q = [], r = []]: readonly (readonly number[])[]): number {
-  return [240, 270, 210, 300, 180, 330, 150, 0, 120, 30, 90, 60].find((degrees) => Math.abs(cross(seenFrom(q, degrees), seenFrom(r, degrees))) > 0.35) ?? 240;
+  return [240, 300, 330, 210, 120, 150, 30, 60, 270, 180, 0, 90].find((degrees) => Math.abs(cross(seenFrom(q, degrees), seenFrom(r, degrees))) > 0.35) ?? 240;
 }
 
-const wave = (j: number, k: number, size: number) => Math.cos(((2 * k + 1) * j * Math.PI) / (2 * size));
+export const wave = (j: number, k: number, size: number) => Math.cos(((2 * k + 1) * j * Math.PI) / (2 * size));
 
 /** F₀, F₁, …: how much of each cosine cos((2k + 1)jπ/2N) the N values hold (the discrete cosine transform). */
 export const cosineParts = (values: readonly number[]) =>

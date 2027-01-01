@@ -154,15 +154,39 @@
   }
 }
 
-/* Room for the longest text, so that the sliders below stay put while v turns. */
+/* As wide as the other word it can show, so that no button moves to another line. */
+.qm-widget button[data-room] {
+  display: inline-grid;
+  align-content: center;
+  justify-items: center;
+}
+
+.qm-widget button[data-room]::after {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  content: attr(data-room) / '';
+}
+
+/* Room for the longest text in a column this wide, so that the sliders below stay put while v turns. */
+.qm-widget-sides > :last-child {
+  container-type: inline-size;
+}
+
 .qm-widget-now {
   display: block;
   min-height: 5lh;
 }
 
-@container (max-width: 17rem) {
+@container (max-width: 16em) {
   .qm-widget-now {
     min-height: 6lh;
+  }
+}
+
+@container (max-width: 14em) {
+  .qm-widget-now {
+    min-height: 8lh;
   }
 }
 

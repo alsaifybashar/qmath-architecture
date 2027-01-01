@@ -10,25 +10,26 @@ import { Caption } from './caption.js';
 import { Lines, Plane } from './plane.js';
 import { Slider, Values } from './plot.js';
 
-/** s = av + bw, tip to tail, over the grid of the whole multiples of v and w: that grid fills their span. */
+/** s = av + bw, or with other names for the weights, tip to tail, over the grid of the whole multiples of v and w: that grid fills their span. */
 export default function Combination({ widget, locale }: { widget: CombinationWidget; locale: RenderLocale }) {
   const [vectors, setVectors] = useState<readonly [Pair, Pair]>(widget.vectors);
   const [weights, setWeights] = useState(widget.weights);
   const [[v, w], [a, b]] = [vectors, weights];
   const av: Pair = [a * v[0], a * v[1]];
   const sum: Pair = [av[0] + b * w[0], av[1] + b * w[1]];
+  const [first, second] = widget.weightNames;
   const limit = Math.max(3, ...widget.weights.map((n) => Math.ceil(Math.abs(n))));
-  const said = describeCombination(vectors, weights, widget.range, locale, sayNumber);
+  const said = describeCombination(vectors, weights, widget.weightNames, widget.range, locale, sayNumber);
   return (
     <figure className="qm-widget">
-      <p>{renderMessages(locale).combinationOf}</p>
+      <p>{renderMessages(locale).combinationOf(first, second)}</p>
       <Plane
         extent={widget.range}
         locale={locale}
         label={said}
         arrows={[
-          { ...(isZero(av) ? {} : { name: 'av' }), to: av, className: 'qm-widget-vector', isDashed: true },
-          { ...(isZero([b * w[0], b * w[1]]) ? {} : { name: 'bw' }), isNamedInMiddle: true, from: av, to: sum, className: 'qm-widget-mark', isDashed: true },
+          { ...(isZero(av) ? {} : { name: `${first}v` }), to: av, className: 'qm-widget-vector', isDashed: true },
+          { ...(isZero([b * w[0], b * w[1]]) ? {} : { name: `${second}w` }), isNamedInMiddle: true, from: av, to: sum, className: 'qm-widget-mark', isDashed: true },
           { name: 'v', to: v, className: 'qm-widget-vector' },
           { name: 'w', to: w, className: 'qm-widget-mark' },
           { name: 's', to: sum, className: 'qm-widget-shape' },
@@ -41,9 +42,9 @@ export default function Combination({ widget, locale }: { widget: CombinationWid
           </g>
         )}
       </Plane>
-      <Slider name="a" locale={locale} min={-limit} max={limit} value={a} onChange={(value) => setWeights([value, b])} />
-      <Slider name="b" locale={locale} min={-limit} max={limit} value={b} onChange={(value) => setWeights([a, value])} />
-      <Values seen={describeCombination(vectors, weights, widget.range, locale)} said={said} />
+      <Slider name={first} locale={locale} min={-limit} max={limit} value={a} onChange={(value) => setWeights([value, b])} />
+      <Slider name={second} locale={locale} min={-limit} max={limit} value={b} onChange={(value) => setWeights([a, value])} />
+      <Values seen={describeCombination(vectors, weights, widget.weightNames, widget.range, locale)} said={said} />
       <Caption text={widget.caption} />
     </figure>
   );

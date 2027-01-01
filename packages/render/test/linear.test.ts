@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Matrix, Pair } from '../src/widgets/compute.js';
-import { describeAreaChange, describeCombination, describeEigen, describeEigenLines, describeFourier, describeMatrix, describeProjection } from '../src/widgets/describe.js';
+import { describeAreaChange, describeCombination, describeEigen, describeEigenLines, describeFourier, describeMatrix, describeProjection, describeSingular } from '../src/widgets/describe.js';
 import { placeNames } from '../src/widgets/names.js';
-import { cosineParts, cosineSum, eigen, eigenState, keyMove, lattice, openView, project, rank, seenFrom, tidy, toLine, turned, turnStep } from '../src/widgets/linear.js';
+import { cosineParts, cosineSum, eigen, eigenState, keyMove, lattice, openView, project, rank, seenFrom, singularValues, tidy, toLine, turned, turnStep } from '../src/widgets/linear.js';
 
 const near = (got: readonly number[], want: readonly number[]) => {
   expect(got).toHaveLength(want.length);
@@ -10,6 +10,7 @@ const near = (got: readonly number[], want: readonly number[]) => {
 };
 const sine = ([a, b]: Pair, [c, d]: Pair) => Math.abs(a * d - b * c) / (Math.hypot(a, b) * Math.hypot(c, d));
 const said = (matrix: Matrix, v: Pair) => describeEigen(matrix, v, 5, 'en');
+const NAMES = { p: 'p', a: 'a' };
 const GOLDEN: Matrix = [[1, 1], [1, 0]];
 
 describe('eigen', () => {
@@ -98,8 +99,8 @@ describe('a vector that leaves the picture', () => {
   it('is said to', () => {
     expect(said([[3, 0], [0, 1]], [2, 1])).toContain('Av = (6, 1) (outside the picture).');
     expect(said([[1, 0], [0, 5]], [2, 1])).toContain('Av = (2, 5).');
-    expect(describeCombination([[2, 1], [1, 2]], [3, 1], 5, 'sv')).toContain('= (6; 3) (utanför bilden) + (1; 2) = (7; 5) (utanför bilden).');
-    expect(describeProjection([5, 4], [[5, 1]], 5, 'en')).toContain('p = (5.577, 1.115) (outside the picture), b − p');
+    expect(describeCombination([[2, 1], [1, 2]], [3, 1], ['a', 'b'], 5, 'sv')).toContain('= (6; 3) (utanför bilden) + (1; 2) = (7; 5) (utanför bilden).');
+    expect(describeProjection([5, 4], [[5, 1]], NAMES, 5, 'en')).toContain('p = (5.577, 1.115) (outside the picture), b − p');
     expect(describeMatrix([[3, 0], [0, 1]], [[2, 1]], 'en', undefined, 5)).toContain('v₁ = (2, 1) → (6, 1) (outside the picture).');
     expect(describeMatrix([[3, 0], [0, 1]], [[2, 1]], 'en')).not.toContain('outside');
   });
@@ -214,11 +215,11 @@ describe('span', () => {
   });
 
   it('says the sum and the span', () => {
-    expect(describeCombination([[2, 1], [1, 2]], [1.5, -1], 5, 'en')).toBe('s = av + bw = (3, 1.5) + (-1, -2) = (2, -0.5).\nv and w do not lie on the same line. They are linearly independent, and their span is the whole plane.');
-    expect(describeCombination([[1, 2], [-2, -4]], [1, 1], 5, 'en')).toContain('(-1, -2).\nv and w lie on the same line. They are linearly dependent');
-    expect(describeCombination([[0, 0], [1, 2]], [1, 1], 5, 'en')).toContain('v is the zero vector. v and w are linearly dependent, and their span is only the line along w.');
-    expect(describeCombination([[1, 2], [0, 0]], [1, 1], 5, 'sv')).toContain('w är nollvektorn');
-    expect(describeCombination([[0, 0], [0, 0]], [1, 1], 5, 'en')).toContain('only the origin');
+    expect(describeCombination([[2, 1], [1, 2]], [1.5, -1], ['a', 'b'], 5, 'en')).toBe('s = av + bw = (3, 1.5) + (-1, -2) = (2, -0.5).\nv and w do not lie on the same line. They are linearly independent, and their span is the whole plane.');
+    expect(describeCombination([[1, 2], [-2, -4]], [1, 1], ['a', 'b'], 5, 'en')).toContain('(-1, -2).\nv and w lie on the same line. They are linearly dependent');
+    expect(describeCombination([[0, 0], [1, 2]], [1, 1], ['a', 'b'], 5, 'en')).toContain('v is the zero vector. v and w are linearly dependent, and their span is only the line along w.');
+    expect(describeCombination([[1, 2], [0, 0]], [1, 1], ['a', 'b'], 5, 'sv')).toContain('w är nollvektorn');
+    expect(describeCombination([[0, 0], [0, 0]], [1, 1], ['a', 'b'], 5, 'en')).toContain('only the origin');
   });
 });
 
@@ -251,13 +252,13 @@ describe('projection', () => {
   });
 
   it('says what it is, special cases included', () => {
-    expect(describeProjection([1, 3], [[3, 1]], 5, 'en')).toBe('b = (1, 3), p = (1.8, 0.6), b − p = (-0.8, 2.4).\np is the point on the line that is closest to b.\nDistance from b to the line: ≈ 2.53.');
-    expect(describeProjection([0.3, 0.9], [[0.1, 0.3]], 5, 'en')).toContain('b already lies on the line, so p = b.\nDistance from b to the line: 0.');
-    expect(describeProjection([-1, 3], [[3, 1]], 5, 'en')).toContain('p = (0, 0), b − p = (-1, 3).\nb is perpendicular to the line');
-    expect(describeProjection([1, 3], [[0, 0]], 5, 'en')).toBe('b = (1, 3), p = (0, 0), b − p = (1, 3).\nThe vector to project onto is zero. It spans only the origin, so p is the zero vector.');
-    expect(describeProjection([1, 2, 3], [[0, 0, 0], [0, 0, 0]], 5, 'en')).toContain('Both vectors to project onto are zero. They span only the origin');
-    expect(describeProjection([1, 2, 3], [[1, 0, 0], [-2, 0, 0]], 5, 'en')).toContain('p = (1, 0, 0), b − p = (0, 2, 3).\na₁ and a₂ are linearly dependent, so they span only a line and not a plane.\np is the point on the line');
-    expect(describeProjection([1, 2, 3], [[1, 0, 0], [0, 1, 0]], 5, 'sv')).toContain('Avstånd från b till planet: 3.');
+    expect(describeProjection([1, 3], [[3, 1]], NAMES, 5, 'en')).toBe('b = (1, 3), p = (1.8, 0.6), b − p = (-0.8, 2.4).\np is the point on the line that is closest to b.\nDistance from b to the line: ≈ 2.53.');
+    expect(describeProjection([0.3, 0.9], [[0.1, 0.3]], NAMES, 5, 'en')).toContain('b already lies on the line, so p = b.\nDistance from b to the line: 0.');
+    expect(describeProjection([-1, 3], [[3, 1]], NAMES, 5, 'en')).toContain('p = (0, 0), b − p = (-1, 3).\nb is perpendicular to the line');
+    expect(describeProjection([1, 3], [[0, 0]], NAMES, 5, 'en')).toBe('b = (1, 3), p = (0, 0), b − p = (1, 3).\nThe vector to project onto is zero. It spans only the origin, so p is the zero vector.');
+    expect(describeProjection([1, 2, 3], [[0, 0, 0], [0, 0, 0]], NAMES, 5, 'en')).toContain('Both vectors to project onto are zero. They span only the origin');
+    expect(describeProjection([1, 2, 3], [[1, 0, 0], [-2, 0, 0]], NAMES, 5, 'en')).toContain('p = (1, 0, 0), b − p = (0, 2, 3).\na₁ and a₂ are linearly dependent, so they span only a line and not a plane.\np is the point on the line');
+    expect(describeProjection([1, 2, 3], [[1, 0, 0], [0, 1, 0]], NAMES, 5, 'sv')).toContain('Avstånd från b till planet: 3.');
   });
 
   it('draws space right-handed, and starts where a plane is not seen from its edge', () => {
@@ -271,6 +272,29 @@ describe('projection', () => {
       const [[a, b], [c, d]] = [seenFrom(basis[0] ?? [], openView(basis)), seenFrom(basis[1] ?? [], openView(basis))];
       expect(Math.abs(a * d - b * c)).toBeGreaterThan(0.35);
     }
+  });
+});
+
+describe('the singular values', () => {
+  // Worked out by hand from AᵀA: [[5, 4], [4, 5]], [[2, 0], [0, 8]] and [[1, 1], [1, 1]].
+  it.each<[Matrix, Pair, Pair, Pair]>([
+    [[[1, 2], [-2, -1]], [3, 1], [1, 1], [1, -1]],
+    [[[1, 2], [-1, 2]], [Math.sqrt(8), Math.sqrt(2)], [0, 1], [1, 0]],
+    [[[1, 1], [0, 0]], [Math.SQRT2, 0], [1, 1], [1, -1]],
+  ])('%j', (matrix, sizes, ...directions) => {
+    const { values, lines } = singularValues(matrix);
+    near(values, sizes);
+    directions.forEach((direction, i) => expect(sine(lines[i] ?? [0, 0], direction)).toBeCloseTo(0, 9));
+  });
+
+  it('tells the longest and the shortest Ax, and nothing in between', () => {
+    const say = (matrix: Matrix, x: Pair) => describeSingular(matrix, x, singularValues(matrix).values, 3, 'en');
+    const half = Math.SQRT1_2;
+    expect(say([[1, 2], [-2, -1]], [half, half])).toMatch(/^\|Ax\| = 3 · the largest length there is/);
+    expect(say([[1, 2], [-2, -1]], [half, -half])).toMatch(/^\|Ax\| = 1 · the smallest length there is/);
+    expect(say([[1, 2], [-2, -1]], [1, 0])).toBe('|Ax| ≈ 2.236\nx = (1, 0), Ax = (1, -2).');
+    expect(say([[0, -1], [1, 0]], [1, 0])).toContain('|Ax| = 1 · the same length for every x');
+    expect(say([[0, 0], [0, 0]], [1, 0])).toContain('|Ax| = 0 · the same length for every x');
   });
 });
 

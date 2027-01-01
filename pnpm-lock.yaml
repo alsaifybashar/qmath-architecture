@@ -470,6 +470,9 @@ importers:
       '@qmath/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
+      '@qmath/render':
+        specifier: workspace:*
+        version: link:../render
       '@qmath/web':
         specifier: workspace:*
         version: link:../../apps/web

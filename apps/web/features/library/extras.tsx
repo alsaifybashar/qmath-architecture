@@ -1,5 +1,6 @@
 import type { Locale } from '../../i18n/config';
 import type { Book, Section } from './books';
+import { Figures } from './figures/section-figures';
 
 export interface ExtrasProps {
   locale: Locale;
@@ -12,5 +13,5 @@ export interface ExtrasProps {
 /** The place for the student's marks (LIB-05). */
 export const SectionMarks = (_: ExtrasProps) => null;
 
-/** The place for our interactive figures (LIB-08). */
-export const SectionFigures = (_: ExtrasProps) => null;
+/** Our interactive figures, between the blocks of the text. */
+export const SectionFigures = Figures;

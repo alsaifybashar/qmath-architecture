@@ -12,7 +12,8 @@ pnpm -C packages/library-import library verify austin-linear-algebra   # compare
 - `convert` stops at anything it does not know, with the section and the ID. Add a rule only after you have looked at the author's page.
 - `verify` shares no code with the converter. A difference that is right as it is goes into `src/reasons.ts` with its reason.
 - `test/books.test.ts` checks every committed book in CI. The dependency on `@qmath/web` is there so that a change of the book files alone runs it.
-- For a new edition, delete `.cache/{bookId}` and the folder of the old edition, change `edition` and `commit`, and run the three commands. `interactive.json` is written by hand and is not touched.
+- For a new edition, delete `.cache/{bookId}`, change `edition` and `commit`, and run the three commands. Then move `interactive.json` from the folder of the old edition to the new one and delete the old folder.
+- `interactive.json` holds our interactive figures ([format](../../docs/plans/library/format.md)). It is written by hand, and `convert` never touches it. `test/books.test.ts` checks each widget, and that each `after` still names an element between the blocks. It cannot know whether the numbers in the text have changed: read the text around each figure again.
 
 ## Pictures of others
 
