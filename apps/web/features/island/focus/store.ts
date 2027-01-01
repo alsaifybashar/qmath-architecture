@@ -123,18 +123,25 @@ export function knowStudent(id: string | undefined) {
   student ??= id;
 }
 
+/** A request says that the session has ended: the next return counts as another student, also when it is the same. */
+export function doubtStudent() {
+  unconfirmed = true;
+}
+
 /**
  * Back in the tab: a session can have started or ended elsewhere, and another student can have signed in. Only the server
  * knows who it is. `/me` is not asked on every page load, because a class can share its rate limit (README §8). An
- * unknown student is no proof of another: then the island stays until it is read again.
+ * unknown student is no proof of another: then the island stays until it is read again. Without `island`, as with
+ * gamification off, only who it is matters.
  */
-export async function reopenStudy() {
+export async function reopenStudy(island = true) {
   const who = await me();
   const same = who.ok && !unconfirmed && who.body.userId === student;
   unconfirmed = !who.ok;
   if (!same) set({ returns: (state.returns ?? 0) + 1 });
   if (!who.ok && who.problem.status === 401) return clear('signedOut');
   if (who.ok) {
+    if (state.failure === 'signedOut') set({ failure: undefined });
     if (student !== undefined && student !== who.body.userId) clear();
     student = who.body.userId;
   }
@@ -145,7 +152,7 @@ export async function reopenStudy() {
     // Without an answer it is still not known whose it is, so the next return asks again.
     else if (!mine.ok) unconfirmed = true;
   }
-  await loadIsland();
+  if (island) await loadIsland();
 }
 
 /** A result stays on the page, so from here on it must be known whose it is. */

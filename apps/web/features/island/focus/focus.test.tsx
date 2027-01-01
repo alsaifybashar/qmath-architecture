@@ -21,7 +21,7 @@ let pathname = '/en/island';
 // React in the browser cannot render its server component.
 vi.mock('../island-page', async () => ({ IslandPage: (await import('../island-view')).IslandView }));
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
-vi.mock('../scene', () => ({ createScene: () => ({ show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), dispose: vi.fn() }) }));
+vi.mock('../scene', () => ({ createScene: () => ({ show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), pause: vi.fn(), dispose: vi.fn() }) }));
 vi.mock('../../readiness/readiness', () => ({ Readiness: () => null }));
 
 const NOW = Date.parse('2027-01-06T12:00:00Z');
@@ -326,7 +326,7 @@ describe('the focus timer', () => {
     down = true;
     await back();
     expect(dock()).toBe('');
-    expect(document.querySelector('.qm-island-card')).toBeNull();
+    expect(document.querySelector('.qm-level-panel')).toBeNull();
     down = false;
     island = { ...week, focus: running(25) };
     await back();
@@ -334,10 +334,10 @@ describe('the focus timer', () => {
     user = undefined;
     await back();
     expect(clocks()).toHaveLength(0);
-    expect(document.querySelector('.qm-island-card')).toBeNull();
+    expect(document.querySelector('.qm-level-panel')).toBeNull();
     user = 'U3';
     await back();
-    expect(document.querySelector('.qm-island-card')).not.toBeNull();
+    expect(document.querySelector('.qm-level-panel')).not.toBeNull();
   });
 
   const cards = () => [...document.querySelectorAll('.qm-ins-two')].map((part) => part.textContent).join('');
@@ -761,38 +761,57 @@ describe('the XP after an answer', () => {
 });
 
 describe('the island on the dashboard', () => {
-  it('has a picture, the level and a link, and nothing more', async () => {
+  it('has the island, the level and a link, and asks for it once', async () => {
     pathname = '/en/dashboard';
     await show(<Dashboard />);
-    const card = document.querySelector('.qm-island-card');
-    expect(card?.querySelector('canvas')?.getAttribute('aria-label')).toBe(m.picture(3));
-    expect(card?.textContent).toBe(m.heading + m.level(3) + m.toIsland);
-    expect(card?.querySelector('a')?.getAttribute('href')).toBe('/en/island');
-    // One request for the card and the clock.
+    const top = document.querySelector('.qm-dash-top');
+    expect(top?.querySelector('[role=img]')?.getAttribute('aria-label')).toBe(m.picture(3));
+    expect(top?.querySelector('.qm-level-panel strong')?.textContent).toBe(m.level(3));
+    expect(top?.querySelector('a')?.getAttribute('href')).toBe('/en/island');
+    // One request for the page, the numbers and the clock.
     expect(count(ISLAND)).toBe(1);
-    const draw = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
-    island = { ...week, topics: [...week.topics], today: { ...week.today, xp: 25 } };
-    await back();
-    expect(count(ISLAND)).toBe(2);
-    expect(draw).not.toHaveBeenCalled();
-    draw.mockRestore();
   });
 
   it.each([['down', {}], ['off', { gamification: { enabled: false } }]])('is not there while gamification is %s, and the rest is', async (_, modules) => {
     down = true;
     await show(<Dashboard />, modules);
-    expect(document.querySelector('.qm-island-card')).toBeNull();
-    expect(document.querySelector('.qm-dash-path')).not.toBeNull();
+    expect(document.querySelector('.qm-dash-top')).toBeNull();
+    expect(document.querySelector('.qm-dash-courses')).not.toBeNull();
+    expect(document.querySelector('.qm-analytics')).not.toBeNull();
+  });
+
+  it('asks once more for an island that fails, and does not push the page down when it comes after all', async () => {
+    down = true;
+    await show(<Dashboard />);
+    // The page, the corner and the numbers asked together.
+    expect(count(ISLAND)).toBe(1);
+    down = false;
+    await after(60_000);
+    expect(count(ISLAND)).toBe(2);
+    expect(document.querySelector('.qm-dash-top')).toBeNull();
+  });
+
+  it('shows an island that comes after all while the pointer still holds its place', async () => {
+    const { matches } = Element.prototype;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':hover' ? this.className === 'qm-dash-courses' : matches.call(this, selector);
+    });
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ matches: query === '(hover: hover)', addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList);
+    down = true;
+    await show(<Dashboard />);
+    expect(document.querySelector('.qm-dash-sky')).not.toBeNull();
+    down = false;
+    await after(60_000);
+    expect(document.querySelector('.qm-dash-top .qm-level-panel')).not.toBeNull();
+    vi.restoreAllMocks();
   });
 
   it('does not take the dashboard with it when it cannot be drawn', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    island = { weekStart: '2027-01-04' } as Island;
-    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ putImageData: () => undefined } as never);
+    island = { ...week, topics: undefined } as unknown as Island;
     await show(<Dashboard />);
-    expect(document.querySelector('.qm-island-card')).toBeNull();
-    expect(document.querySelector('.qm-dash-path')).not.toBeNull();
-    canvas.mockRestore();
+    expect(document.querySelector('.qm-dash-top')).toBeNull();
+    expect(document.querySelector('.qm-dash-courses')).not.toBeNull();
     quiet.mockRestore();
   });
 

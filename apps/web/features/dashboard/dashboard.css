@@ -1,108 +1,178 @@
-/* Phone: streak, path, island. Wide screens: the path, with the other two beside it. */
+/* The island, the course cards over its lower edge, and the insights (ADR-0068). */
 .qm-dash {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--qm-space-6);
-  max-width: 34rem;
-  margin-inline: auto;
 }
 
-.qm-main .qm-dash-streak {
-  display: flex;
-  gap: var(--qm-space-3);
-  align-items: center;
-  margin: 0;
-  padding-block: var(--qm-space-3);
-  font-weight: 700;
-}
-
-.qm-dash-streak svg {
-  flex: none;
-  width: 2.25rem;
-  height: 2.25rem;
-  fill: var(--qm-accent);
-}
-
-.qm-dash-streak[data-none='true'] svg {
-  fill: var(--qm-muted);
-}
-
-.qm-dash-streak strong {
-  font-size: 1.75rem;
-  line-height: 1;
-}
-
-.qm-dash-path {
+/* From edge to edge on a phone. */
+.qm-dash-top {
   container-type: inline-size;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--qm-space-6);
-  align-content: start;
+  margin: calc(-1 * var(--qm-space-4)) calc(-1 * var(--qm-gutter)) 0;
 }
 
-/* With large text on a phone the wave gets lower and Pip leaves, so that nothing stands outside the page. */
-.qm-dash-path .qm-path {
-  grid-template-columns: minmax(0, 1fr);
+.qm-dash-top .qm-hero,
+.qm-dash-sky {
+  /* In rem too, so that the panels and the island fit with large text. */
+  --qm-hero-height: max(43svh, 22rem);
+  --qm-hero-inset: 8rem 0 2.5rem;
+  border-radius: 0 0 var(--qm-radius-lg) var(--qm-radius-lg);
 }
 
-.qm-dash-path .qm-path-nodes li {
-  max-width: 100%;
-  transform: translateX(clamp(min(0px, 5rem - 50cqw), var(--qm-shift), max(0px, 50cqw - 5rem)));
+.qm-dash-sky {
+  height: var(--qm-hero-height);
+  background: var(--qm-surface);
 }
 
-@container (max-width: 16rem) {
-  .qm-dash-path .qm-path-pip {
-    display: none;
-  }
+/* The island covers no card: the cards lie over its sky. */
+.qm-dash-courses {
+  position: relative;
+  min-width: 0;
 }
 
-.qm-dash-path .qm-path-banner {
-  padding-inline: var(--qm-space-4);
+.qm-dash-top + .qm-dash-courses {
+  margin-top: calc(-2.5rem - var(--qm-space-6));
 }
 
-.qm-dash-path .qm-path-banner > div {
-  hyphens: auto;
+.qm-dash-panels {
+  position: absolute;
+  top: var(--qm-space-4);
+  right: var(--qm-space-4);
+  left: var(--qm-space-4);
+  display: flex;
+  gap: var(--qm-space-2);
+  align-items: flex-start;
+  justify-content: space-between;
 }
 
-/* A little smaller beside very large text, so that a word such as "Gränsvärden" stays on one line. */
-.qm-dash-path .qm-path-banner h2 {
-  font-size: min(1.5rem, 14cqw);
+.qm-dash-panels .qm-level-panel {
+  flex: 0 1 17.5rem;
+  min-width: 0;
 }
 
-.qm-dash-path > .qm-card h2 {
-  font-size: min(1.25rem, 10cqw);
-}
-
-@container (min-width: 18rem) {
-  .qm-dash-path .qm-path-banner {
-    flex-wrap: nowrap;
-  }
-
-  .qm-dash-path .qm-path-banner > a {
-    flex: none;
-  }
-}
-
-.qm-dash-all {
+.qm-dash-to {
   display: inline-flex;
+  flex: none;
+  gap: var(--qm-space-1);
   align-items: center;
+  box-sizing: border-box;
   min-height: 2.75rem;
+  padding: 0 var(--qm-space-4);
+  border-radius: 999px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.qm-dash-to:hover {
+  text-decoration: underline;
+}
+
+/* The pause button stands below the link on a phone, and beside it from 40rem. */
+.qm-dash-top .qm-hero-tools {
+  top: calc(var(--qm-space-4) + 2.75rem + var(--qm-space-2));
+}
+
+/* Beside the pause button, which stands lower than the level here. */
+.qm-dash-top .qm-hero-news {
+  right: calc(44px + 2 * var(--qm-space-4));
+}
+
+@container (min-width: 40rem) {
+  .qm-dash-panels {
+    right: calc(44px + var(--qm-space-2) + var(--qm-space-4));
+  }
+
+  .qm-dash-top .qm-hero-tools {
+    top: var(--qm-space-4);
+  }
+}
+
+/* On a low screen the island gives way, so that "Continue" is on the first screen. */
+@media (max-height: 42rem) {
+  .qm-dash-top .qm-hero,
+  .qm-dash-sky {
+    --qm-hero-height: 18rem;
+  }
+}
+
+/* Large text on a narrow screen: the link goes below the level, and the level leaves room for the button. */
+@container (max-width: 21rem) {
+  .qm-dash-top .qm-hero {
+    --qm-hero-height: 20rem;
+    --qm-hero-inset: 12.25rem 0 2.5rem;
+  }
+
+  .qm-dash-sky {
+    --qm-hero-height: 20rem;
+  }
+
+  .qm-dash-panels {
+    flex-direction: column;
+  }
+
+  .qm-dash-panels .qm-level-panel {
+    flex: none;
+    width: calc(100% - 44px - var(--qm-space-2));
+  }
+
+  .qm-dash-top .qm-hero-tools {
+    top: var(--qm-space-4);
+  }
+
+  /* Below the level and the link, over the island. */
+  .qm-dash-top .qm-hero-news {
+    --qm-hero-news-top: 12.25rem;
+    right: var(--qm-space-4);
+  }
+}
+
+@media (min-width: 48rem) {
+  .qm-dash-top {
+    margin: 0;
+  }
+
+  .qm-dash-top .qm-hero,
+  .qm-dash-sky {
+    border-radius: var(--qm-radius-lg);
+  }
+
+  /* The cards and the insights stand inside the edges of the island, in one line. */
+  .qm-dash-top ~ .qm-dash-courses,
+  .qm-dash-top ~ .qm-analytics {
+    padding-inline: var(--qm-space-4);
+  }
 }
 
 @media (min-width: 60rem) {
-  .qm-dash {
-    grid-template: auto 1fr / minmax(0, 34rem) 18rem;
-    column-gap: 4rem;
-    max-width: 56rem;
+  .qm-dash-top .qm-hero,
+  .qm-dash-sky {
+    --qm-hero-height: max(20rem, 50svh);
+    --qm-hero-inset: 8rem 0 2.5rem;
   }
 
-  .qm-dash-path {
-    grid-row: 1 / span 2;
+  /* Below the level and the link, unless the next rule finds room between them. */
+  .qm-dash-top .qm-hero-news {
+    --qm-hero-news-top: 9rem;
+  }
+}
+
+/* Between the level and the link there is room for the island, and for the note. The width is in rem, so large text does not squeeze them there. */
+@container (min-width: 52rem) {
+  .qm-dash-top .qm-hero {
+    --qm-hero-inset: 0 0 2.5rem;
   }
 
-  .qm-dash > :not(.qm-dash-path) {
-    grid-column: 2;
-    align-self: start;
+  .qm-dash-top .qm-hero-news {
+    --qm-hero-news-top: var(--qm-space-4);
+    right: 16rem;
+    left: 20rem;
+  }
+}
+
+@media (min-width: 60rem) and (max-height: 42rem) {
+  .qm-dash-top .qm-hero,
+  .qm-dash-sky {
+    --qm-hero-height: 17rem;
   }
 }
 

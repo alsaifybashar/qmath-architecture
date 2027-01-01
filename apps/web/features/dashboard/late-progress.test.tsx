@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LessonPath } from '../../components/path/lesson-path';
 import { parseClientConfig } from '../../components/shell/client-config';
 import { ModuleStatusContext } from '../../components/shell/module-status';
-import { DashboardView } from './dashboard-view';
+import { catalogPath, isCatalog } from '../lessons/bundles';
+import { useBundle } from '../lessons/use-bundle';
 import { useLearning } from './learning';
-
-vi.mock('next/navigation', () => ({ usePathname: () => '/en/dashboard' }));
+import { useHeld } from './use-held';
 
 const catalog = (hasExercises: boolean) => ({ locale: 'en', courses: [{ courseId: 'C', title: 'C', premium: false, topics: [{ topicId: 'T', title: 'Limits', hasExercises }] }] });
 const outline = (...ids: string[]) => ({ courseId: 'C', title: 'C', chapters: [{ chapterId: 'K', title: 'K', lessons: ids.map((lessonId) => ({ lessonId, title: `Title ${lessonId}` })) }] });
@@ -15,12 +16,23 @@ const outline = (...ids: string[]) => ({ courseId: 'C', title: 'C', chapters: [{
 /** An answer after `ms`, or one that never comes. A path without one is a 404. */
 type Answer = { body?: unknown; ms?: number; hangs?: true };
 
-describe('the dashboard', () => {
+/** What the page does with the path: it follows what comes, but not under the pointer or the focus. */
+function Path() {
+  const area = useRef<HTMLDivElement>(null);
+  const path = useHeld(useLearning(useBundle(catalogPath('en'), isCatalog), 'en'), area)?.path;
+  return (
+    <div className="area" ref={area}>
+      {typeof path === 'object' ? <LessonPath {...path} locale="en" /> : path}
+    </div>
+  );
+}
+
+describe('the path of useLearning', () => {
   let root: Root;
   let answers: Record<string, Answer>;
   let asked: string[];
   const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-  const page = (settled: boolean) => <ModuleStatusContext value={{ statuses: parseClientConfig({}), settled }}><DashboardView locale="en" owner="U" /></ModuleStatusContext>;
+  const page = (settled: boolean) => <ModuleStatusContext value={{ statuses: parseClientConfig({}), settled }}><Path /></ModuleStatusContext>;
   /** `config`: when client.json answers. */
   const show = async (given: Record<string, Answer>, config = 0) => {
     answers = { 'catalog.json': { body: catalog(false) }, '/content/v1/progress': { body: { items: [] } }, '/progress/courses/C': { body: { lessons: [] } }, ...given };
@@ -71,11 +83,11 @@ describe('the dashboard', () => {
       expect(lessons()).toEqual(['Title L1', 'Title L2']);
     });
 
-    it('never answers, with several courses: links to them within 3 s', async () => {
+    it('never answers, with several courses: leaves the choice within 3 s', async () => {
       const courses = ['C', 'D'].map((courseId) => ({ courseId, title: courseId }));
       await show({ ...base, 'catalog.json': { body: { locale: 'en', courses } }, '/content/v1/progress': { hangs: true } });
       await after(3_000);
-      expect([...document.querySelectorAll('.qm-path-choose a')].map((a) => a.getAttribute('href'))).toEqual(['/en/courses/C', '/en/courses/D']);
+      expect(document.querySelector('.area')?.textContent).toBe('choose');
     });
 
     it('comes late: marks the lessons then', async () => {
@@ -105,7 +117,7 @@ describe('the dashboard', () => {
       vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
       await show(late);
       await after(3_000);
-      const area = document.querySelector('.qm-dash-path');
+      const area = document.querySelector('.area');
       const over = vi.spyOn(area as Element, 'matches').mockReturnValue(true);
       await after(3_000);
       expect(lessons()).toEqual(['Title L1', 'Title L2']);
@@ -119,7 +131,7 @@ describe('the dashboard', () => {
       vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
       await show(late);
       await after(3_000);
-      vi.spyOn(document.querySelector('.qm-dash-path') as Element, 'matches').mockReturnValue(true);
+      vi.spyOn(document.querySelector('.area') as Element, 'matches').mockReturnValue(true);
       await after(3_000);
       expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
     });
