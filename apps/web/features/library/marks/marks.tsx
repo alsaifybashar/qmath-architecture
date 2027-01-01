@@ -10,7 +10,7 @@ import { COLOURS, TIMEOUT_MS, marksApi, reasonOf, type Colour } from './api';
 import { Kind, MarkText } from './card';
 import './marks.css';
 import { markMessages } from './messages';
-import { blocksOf, locate, passageOf, quoteNodes, rangeOf, type Passage } from './passage';
+import { blockRangesOf, blocksOf, locate, passageOf, quoteNodes, rangeOf, type Passage } from './passage';
 import { isStored, isWaiting, newMark, stillWaiting, useMarks, waitingMarks, type MyMark } from './use-marks';
 
 /** Where the reader has room for what belongs to the marks. */
@@ -64,12 +64,12 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
   const bookmarkButton = useRef<HTMLButtonElement>(null);
 
   // The text and the place of a mark never change, so each is looked for once.
-  const places = useRef(new Map<string, { passage: Passage; range: Range; nodes: (string | Element)[] } | undefined>());
+  const places = useRef(new Map<string, { passage: Passage; range: Range; drawn: Range[]; nodes: (string | Element)[] } | undefined>());
   const placeOf = (mark: MyMark) => {
     if (!places.current.has(mark.key)) {
       const passage = locate(text, mark, book.edition);
       const range = passage && rangeOf(text, passage);
-      places.current.set(mark.key, passage && range && { passage, range, nodes: quoteNodes(text, passage) });
+      places.current.set(mark.key, passage && range && { passage, range, drawn: blockRangesOf(text, passage), nodes: quoteNodes(text, passage) });
     }
     return places.current.get(mark.key);
   };
@@ -282,7 +282,8 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
   }, [tapped]);
 
   // --- how the marks look, and what a screen reader hears of them ---
-  const openRange = current && placeOf(current)?.range;
+  const openPlace = current && placeOf(current);
+  const openRange = openPlace?.range;
   useEffect(() => {
     const blocks = blocksOf(text);
     const names = new Map<Element, Set<string>>();
@@ -299,14 +300,14 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
     // Without it the list of marks still works.
     if (!('highlights' in CSS)) return;
     for (const colour of COLOURS) {
-      const ranges = my.marks.filter((mark) => mark.colour === colour).flatMap((mark) => placeOf(mark)?.range ?? []);
+      const ranges = my.marks.filter((mark) => mark.colour === colour).flatMap((mark) => placeOf(mark)?.drawn ?? []);
       CSS.highlights.set(`qm-${colour}`, new Highlight(...ranges));
     }
-    CSS.highlights.set('qm-picked', Object.assign(new Highlight(...(openRange ? [openRange] : [])), { priority: 1 }));
+    CSS.highlights.set('qm-picked', Object.assign(new Highlight(...(openPlace?.drawn ?? [])), { priority: 1 }));
     return () => {
       for (const name of [...COLOURS, 'picked']) CSS.highlights.delete(`qm-${name}`);
     };
-  }, [text, my.marks.map((mark) => `${mark.key}${mark.colour}`).join(), openRange, m]);
+  }, [text, my.marks.map((mark) => `${mark.key}${mark.colour}`).join(), openPlace, m]);
 
   // --- where the choices stand ---
   useLayoutEffect(() => {

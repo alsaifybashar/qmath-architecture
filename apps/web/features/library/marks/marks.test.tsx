@@ -189,6 +189,22 @@ describe('marking', () => {
     expect($('#p1 > .qm-block-button')?.getAttribute('aria-label')).toContain(m.colours.unsure);
   });
 
+  it('draws only the words of the quote, not a figure or the title of a box between two paragraphs', async () => {
+    await read();
+    const figure = Object.assign(document.createElement('div'), { textContent: 'Turn v around' });
+    document.getElementById('p2')?.after(figure);
+    const between = [figure, document.querySelector('#def-multiple .bk-box-title') as Element];
+    const drawn = (name: string) => [...(highlights.get(name) ?? [])];
+    await select('p1', 'direction', 'def-multiple-p1', 'multiple');
+    const picked = drawn('qm-picked');
+    await pick(m.colours.learned);
+    for (const ranges of [picked, drawn('qm-learned')]) {
+      expect(ranges[0]?.toString()).toMatch(/^direction/);
+      expect(ranges.at(-1)?.toString()).toBe('A multiple');
+      for (const el of between) expect(ranges.some((range) => range.intersectsNode(el))).toBe(false);
+    }
+  });
+
   it('marks over several paragraphs, and the list still works without highlights in the browser', async () => {
     vi.stubGlobal('CSS', {});
     await read();
