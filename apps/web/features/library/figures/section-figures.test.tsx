@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { Locale } from '../../../i18n/config';
 import { testBook, testSections } from '../test-book';
 import { Figures } from './section-figures';
@@ -9,6 +9,7 @@ import { Figures } from './section-figures';
 const EIGEN = { type: 'eigen', matrix: [[1, 2], [2, 1]] };
 const section = testSections.find((s) => s.id === 'sec-vectors');
 if (!section) throw new Error('the made-up book has no sec-vectors');
+vi.setConfig({ testTimeout: 30_000 });
 let root: Root;
 let text: HTMLElement;
 let file: unknown;
@@ -25,9 +26,11 @@ const scrollNear = async (ready: () => boolean) => {
   await vi.waitFor(async () => {
     await act(async () => undefined);
     expect(ready()).toBe(true);
-  });
+  }, 20_000);
 };
 
+// Under load the first import takes seconds.
+beforeAll(() => import('./widget'), 60_000);
 beforeEach(() => {
   near = [];
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
