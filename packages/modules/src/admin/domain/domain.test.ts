@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '../../fake-db.test-helper.js';
-import { clientIp, truncateIp } from './audit.js';
+import { clientIp } from '@qmath/server';
+import { truncateIp } from './audit.js';
 import { collectHealth } from './health.js';
 import { mfaMethodFromClaims } from './me.js';
 import { parseAuditQuery } from './query.js';

@@ -347,7 +347,7 @@ describe('createScene', () => {
   });
 });
 
-it('three is loaded only by the scene, and the scene only on demand by the stage and the hero', () => {
+it('three and deck.gl are loaded only by their scenes, and the scenes only on demand', () => {
   const root = join(import.meta.dirname, '../..');
   const sources = ['app', 'components', 'features']
     .flatMap((dir) => readdirSync(join(root, dir), { recursive: true, withFileTypes: true }))
@@ -356,5 +356,6 @@ it('three is loaded only by the scene, and the scene only on demand by the stage
   const using = (pattern: RegExp) => sources.filter(([, text]) => pattern.test(text)).map(([name]) => name).sort();
   expect(using(/from 'three['/]/)).toEqual(['features/island/archive/map-scene.ts', 'features/island/pixel-art.ts', 'features/island/scene.ts', 'features/island/shapes.ts']);
   expect(using(/^import (?!type).* from '[^']*\/(scene|map-scene|shapes|pixel-art)'/m)).toEqual(['features/island/archive/map-scene.ts', 'features/island/scene.ts', 'features/island/shapes.ts']);
-  expect(using(/import\('[^']*\/(map-)?scene'\)/)).toEqual(['features/island/archive/map-stage.tsx', 'features/island/hero/hero.tsx']);
+  expect(using(/import\('[^']*\/(map-)?scene'\)/)).toEqual(['features/island/archive/map-stage.tsx', 'features/island/hero/hero.tsx', 'features/study-map/study-map.tsx']);
+  expect(using(/from '@deck\.gl\//)).toEqual(['features/study-map/scene.ts']);
 });

@@ -2,7 +2,8 @@
 
 The query is campus-liu.overpassql: send it to an Overpass server and save the answer as valla.json.
 
-python3 -I build-campus.py valla.json campus-liu.js
+python3 -I build-campus.py valla.json campus-liu.js                                     for the mockup
+python3 -I build-campus.py valla.json ../../../apps/web/public/content/campus/liu.json  for the app
 The routes are invented: closed walks between university buildings along real paths. They say nothing about a student.
 """
 import heapq, json, math, random, sys
@@ -128,5 +129,6 @@ while len(routes) < 60:
 KEEP = ['A-huset', 'B-huset', 'C-huset', 'Key-huset', 'Studenthuset', 'Kårallen', 'Fysikhuset', 'Zenit', 'Campushallen', 'T9', 'D-huset', 'I-huset', 'Vallfarten', 'Terra']
 data = {'at': [LON, LAT], 'buildings': buildings, 'ground': ground, 'trees': trees, 'roads': roads, 'routes': routes,
         'names': [{'n': n, 'at': deg(*names[n][0]), 'h': round(names[n][2], 1)} for n in KEEP if n in names]}
-open(sys.argv[2], 'w').write('// Map data © OpenStreetMap contributors, ODbL 1.0. Built by build-campus.py; the routes are invented.\nself.CAMPUS = ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n')
+text = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+open(sys.argv[2], 'w').write(text if sys.argv[2].endswith('.json') else '// Map data © OpenStreetMap contributors, ODbL 1.0. Built by build-campus.py; the routes are invented.\nself.CAMPUS = ' + text + ';\n')
 print({k: len(v) for k, v in data.items()}, 'stops', len(stops), 'net', len(net), [x['n'] for x in data['names']])

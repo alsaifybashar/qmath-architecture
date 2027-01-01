@@ -48,6 +48,14 @@ const en: Record<LegalKind, LegalDocument> = {
         ],
       },
       {
+        heading: 'Not switched on yet: the map of who is studying now',
+        blocks: [
+          'We plan to show, on the page of a course, how many others are studying it right now. We collect none of this until it is switched on. This happens only after our data protection officer has approved it.',
+          'Once it is switched on, we save which course you have open and when, and delete it within two hours. Others see only a rounded number, and no number at all below 10. They never see your name or that it is you.',
+          'If you choose it, we also count you at your university when you are on its network. We work out the university from your IP address and do not save the address. You can turn this off at any time, and the university is then removed at once. Where the dots on the map walk is made up. Legal basis: your consent for the university; for the number of students [to be decided by the data protection officer].',
+        ],
+      },
+      {
         heading: 'Not switched on yet: how sure you are, what went wrong and time in exams',
         blocks: [
           'We plan to add three things that help you see what to practise. We collect none of them until they are switched on. This happens only after our data protection officer has approved it.',
@@ -265,6 +273,14 @@ const sv: Record<LegalKind, LegalDocument> = {
             'Säkerhet och drift: tekniska loggar, där e-postadresser, namn, frågor till handledaren, svar och åtkomsttoken tas bort, och en granskningslogg över vad våra administratörer gör (berättigat intresse av att hålla tjänsten säker).',
           ],
           'Vi säljer inte personuppgifter och använder dem inte för reklam.',
+        ],
+      },
+      {
+        heading: 'Inte påslaget än: kartan över vilka som pluggar nu',
+        blocks: [
+          'Vi planerar att på en kurs sida visa hur många andra som pluggar den just nu. Vi samlar inte in något av detta förrän det är påslaget. Det sker först när vårt dataskyddsombud har godkänt det.',
+          'När det är påslaget sparar vi vilken kurs du har öppen och när, och raderar det inom två timmar. Andra ser bara ett avrundat antal, och inget antal alls under 10. De ser aldrig ditt namn eller att det är du.',
+          'Om du väljer det räknar vi dig också vid ditt universitet när du är på dess nätverk. Vi tar reda på universitetet från din IP-adress och sparar inte adressen. Du kan stänga av det när som helst, och då tas universitetet bort direkt. Var prickarna på kartan går är påhittat. Rättslig grund: ditt samtycke för universitetet; för antalet studenter [beslutas av dataskyddsombudet].',
         ],
       },
       {

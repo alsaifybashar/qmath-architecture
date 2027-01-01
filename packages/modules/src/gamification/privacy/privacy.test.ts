@@ -5,7 +5,7 @@ import { gamificationPrivacy } from './index.js';
 
 const USER = '01JTESTGAM1F1CAT10N0000P01';
 const OTHER = '01JTESTGAM1F1CAT10N0000P02';
-const TABLES = ['cities', 'placements', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals', 'idempotency_keys'];
+const TABLES = ['cities', 'placements', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals', 'presence', 'campus_sharing', 'idempotency_keys'];
 
 function recorder(respond: (text: string) => object[] = () => []) {
   const calls: { text: string; values: readonly unknown[] }[] = [];
@@ -33,9 +33,11 @@ describe('gamificationPrivacy.export', () => {
       islands: [{ t: 'islands' }],
       focusSessions: [{ t: 'focus_sessions' }],
       goal: { t: 'goals' },
+      presence: { t: 'presence' },
+      campusSharing: { t: 'campus_sharing' },
       idempotencyKeys: [{ t: 'idempotency_keys' }],
     });
-    expect(calls).toHaveLength(8);
+    expect(calls).toHaveLength(10);
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
       expect(c.text).toMatch(/where user_id = \$1/);
@@ -52,7 +54,7 @@ describe('gamificationPrivacy.erase', () => {
   it('deletes placements before the city, then the other tables, for the user only', async () => {
     const { tx, calls } = recorder(() => [{ n: 1 }]);
     const { deletedCounts } = await gamificationPrivacy.erase(tx, USER);
-    expect(Object.keys(deletedCounts)).toEqual(['placements', 'cities', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals', 'idempotency_keys']);
+    expect(Object.keys(deletedCounts)).toEqual(['placements', 'cities', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals', 'presence', 'campus_sharing', 'idempotency_keys']);
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
       expect(c.text).toMatch(/^with gone as \(delete from "?gamification"?\.\w+ where user_id = \$1/);

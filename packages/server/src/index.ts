@@ -2,6 +2,7 @@ export { matchesSecret } from './compare.js';
 export type { SharedSecrets } from './compare.js';
 export {
   CORRELATION_HEADER,
+  clientIp,
   lowerCaseHeaders,
   parseJsonBody,
   problemBaseUrl,

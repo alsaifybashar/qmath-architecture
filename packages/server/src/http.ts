@@ -114,3 +114,8 @@ export function problemResult(error: ProblemError, correlationId: string): HttpR
 export function problemResponse(error: ProblemError, correlationId: string): Response {
   return toResponse(problemResult(error, correlationId), correlationId);
 }
+
+/** The caller's address as the Vercel edge reports it. */
+export function clientIp(headers: Record<string, string>): string | undefined {
+  return headers['x-vercel-forwarded-for'] ?? headers['x-real-ip'] ?? headers['x-forwarded-for']?.split(',')[0];
+}
