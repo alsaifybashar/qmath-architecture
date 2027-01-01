@@ -12,23 +12,26 @@
 1. **The course page shows how many others are studying the course now, and a map with the universities they are at** *(PO)*. This replaces the first point under "Not done" in ADR-0069 for the course page. The dashboard still shows no such number. It is not a comparison of results, so ADR-0063 point 5 stays.
 2. **The place is the university, found from the IP address** *(PO)*. The server compares the address with a list of ranges in the code, each checked in RIPE. The address is never stored or logged. Students on another network count in the total only.
 3. **The place is used only after the student turns it on.** The switch is off by default. Turning it off removes the stored university at once. Everyone sees the map.
-4. **Nobody can be picked out.** The server hides a total and a university below 10 students, and rounds the others down to the nearest 5. A dot stands for a counted student, never for a position. The response has no ID, name or time.
+4. **Nobody can be picked out.** The server hides a total and a university below 10 students, and rounds the others down to the nearest 5. A dot stands for a counted student, never for a position (point 10). The response has no ID, name or time.
 5. **"Now" is the last 10 minutes.** The course, lesson and practice pages report when they open and every 5 minutes while the tab is visible. ADR-0059 rejected a heartbeat for the focus timer; that stays.
 6. **No history.** Gamification keeps one row per student, overwritten by each report, and an hourly job deletes rows older than one hour.
 7. **Gamification stores the choice** (when it was given and withdrawn, and the policy version), not the consent ledger of the profile module. The choice concerns one function in one module, and the consent banner and `user.consent.changed` do not change. The DPO confirms this.
 8. **Off in production until the DPO has signed the DPIA with this function.** `GAMIFICATION_STUDY_MAP` turns it on for each environment.
-9. **The map is drawn with deck.gl 10** *(PO)*, for its look and animation: a tilted map of Sweden on which a column rises for each counted student, with a slow camera and a pulse. Only `@deck.gl/core` and `@deck.gl/layers`, pinned and bundled by us, with WebGL 2. The outline is self-hosted (Natural Earth, public domain); there are no map tiles.
-10. **The scene is decoration.** The numbers stand beside it as text, also without WebGL. It loads on demand, only on the course page and only when a university is shown. It has a pause button and stands still under `prefers-reduced-motion`. It joins the island scene as an exception to the 5-second motion rule of the design profile. The height and place of a column say nothing about a student.
+9. **The map is a detailed 3D scene of the campus, drawn with deck.gl 10** *(PO)*, in the style of its "trips" example: the real buildings with shadows, the streets, paths, lawns and trees, and dots that walk along the paths with a trail. Only the parts of `@deck.gl/core`, `layers` and `geo-layers` that we need, pinned and bundled by us, with WebGL 2. There are no map tiles and no request to another host.
+10. **Every walk is invented.** One dot stands for one counted student, up to the rounded number. The routes are made beforehand from the map alone and are the same for everyone. The card says so in words, because a moving dot looks like tracking. A student who turned the switch on sees one dot of their own, "You"; its walk is invented too and no one else sees it.
+11. **Each campus is one static file**, built by `build-campus.py` from OpenStreetMap (ODbL: "© OpenStreetMap contributors" stands on the scene). The first is Campus Valla of Linköping University. A university without a file is shown as text only.
+12. **The scene is decoration.** The numbers stand beside it as text, also without WebGL. It loads on demand, only on the course page and only when its university is shown. It has a pause button and stands still under `prefers-reduced-motion`. It joins the island scene as an exception to the 5-second motion rule of the design profile.
 
 ## Alternatives
 - **One dot per student at the real place.** In a small group a dot and the moment it appears reveal who it is. Rejected.
 - **An inline SVG map.** The first mockup, with no dependency. The owner chose the animation and design of deck.gl instead.
+- **A tilted map of Sweden with a column for each student**, in deck.gl. The second mockup. Not detailed enough for the owner.
 - **The same scene in `three`**, which the islands already use. No new dependency and a smaller download, but we would build the map projection, columns and camera ourselves. Not chosen.
 - **The student picks a region, or the browser asks for the position.** Offered to the owner, who chose the IP address.
 - **The city from Vercel's location headers.** No accuracy is stated for them. Rejected.
 
 ## Consequences
-- deck.gl is a second 3D library. The parts we use are 605 KB compressed (measured 2027-01-01 with esbuild), against 120–140 KB for `three`. Speed and battery on real phones are checked before the release.
+- deck.gl is a second 3D library. The parts we use are 605 KB compressed (measured 2027-01-01 with esbuild), and the campus file 150 KB, against 120–140 KB for `three`. Speed and battery on real phones are checked before the release.
 - deck.gl 10.0.0 came out on 2026-12-25. It ran in Chromium under a policy like ours, without `unsafe-eval`.
 - Until 10 students share a course and a university within 10 minutes, the card shows a neutral line and no map.
 - Someone with several fake accounts can lift a small group over the limit. Rounding makes this harder, not impossible. The DPIA names this risk.
