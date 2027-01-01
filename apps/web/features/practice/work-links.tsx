@@ -6,7 +6,7 @@ import { mistakesHref } from '../mistakes/api';
 import { reviewHref, startReview } from './review-set';
 import './work-links.css';
 
-/** The review and the mistakes, on pages that show without the island page, which counts them. */
+/** The review and the mistakes, on pages that show without the dashboard's insights, which count them. */
 export function WorkLinks({ locale, owner }: { locale: Locale; owner: string | undefined }) {
   const m = insightMessages(locale);
   return (

@@ -1,0 +1,75 @@
+/* How far the student has come, below the island. */
+.qm-journey {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-4);
+}
+
+.qm-journey :is(h2, h3, p, ul) {
+  margin: 0;
+}
+
+.qm-journey ul {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-journey-sum {
+  color: var(--qm-muted);
+}
+
+.qm-journey-past {
+  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+  gap: var(--qm-space-4);
+}
+
+.qm-journey-past a {
+  display: grid;
+  justify-items: center;
+  color: var(--qm-text);
+  text-align: center;
+  text-decoration: none;
+}
+
+.qm-journey-past a:hover strong {
+  text-decoration: underline;
+}
+
+.qm-journey-past canvas {
+  width: 100%;
+  height: auto;
+  margin-bottom: var(--qm-space-2);
+  border-radius: var(--qm-radius-lg);
+  background: color-mix(in srgb, var(--qm-good) 16%, var(--qm-bg));
+  image-rendering: pixelated;
+}
+
+.qm-journey-past span {
+  font-size: var(--qm-text-sm);
+}
+
+.qm-journey-goals {
+  --qm-meter: var(--qm-accent);
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: var(--qm-space-4) var(--qm-space-6);
+}
+
+.qm-journey-goals li {
+  display: grid;
+  gap: var(--qm-space-1);
+  align-content: start;
+}
+
+.qm-journey-goals [data-done='true'] {
+  --qm-meter: var(--qm-good);
+}
+
+.qm-journey-goals progress {
+  width: 100%;
+}
+
+.qm-journey-goals span {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}

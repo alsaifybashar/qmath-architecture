@@ -93,13 +93,13 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
       await pump(stack);
       await page.goto('/en/dashboard');
       await expect(page.locator('.qm-analytics-numbers > div').filter({ hasText: 'day streak' })).toHaveText('day streak1');
+      await openMore(page);
+      await expect(page.getByRole('region', { name: 'Exam results' })).toContainText('% in your latest exam, passed');
       await page.getByRole('link', { name: 'To the island' }).click();
       await expect(page).toHaveURL(/\/en\/island$/);
       await openLandmarks(page);
-      await expect(page.getByRole('region', { name: 'The island of this week' }).getByRole('listitem').filter({ hasText: 'Limits' })).toContainText('Strong');
+      await expect(page.locator('details.qm-isle-marks').getByRole('listitem').filter({ hasText: 'Limits' })).toContainText('Strong');
     }).toPass(SETTLE);
-    await openMore(page);
-    await see(page.getByRole('region', { name: 'Exam results' })).toContainText('% in your latest exam, passed');
   });
 });
 

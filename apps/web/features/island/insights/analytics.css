@@ -47,11 +47,6 @@
   }
 }
 
-/* The next step stands alone here, not beside an island. */
-.qm-analytics .qm-ins-next {
-  grid-column: auto;
-}
-
 /* A long topic name stays inside its card with large text. */
 .qm-analytics .qm-ins-link {
   overflow-wrap: anywhere;

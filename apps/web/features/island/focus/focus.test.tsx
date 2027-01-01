@@ -7,6 +7,9 @@ import { parseClientConfig } from '../../../components/shell/client-config';
 import { shellMessages } from '../../../components/shell/messages';
 import { ModuleStatusContext } from '../../../components/shell/module-status';
 import { LOCALES, type Locale } from '../../../i18n/config';
+import { catalogPath, isCatalog } from '../../lessons/bundles';
+import { useBundle } from '../../lessons/use-bundle';
+import { Analytics } from '../insights/analytics';
 import { DashboardView } from '../../dashboard/dashboard-view';
 import { exerciseMessages } from '../../exercises/messages';
 import { LessonExercises } from '../../exercises/views';
@@ -80,7 +83,8 @@ const back = async () => {
   await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
   await after(0);
 };
-const leave = () => act(async () => root.unmount());
+// Also after a test that showed nothing, which in a shuffled order can be the first.
+const leave = () => act(async () => root?.unmount());
 const reload = async (page: ReactNode) => {
   await leave();
   await show(page);
@@ -305,6 +309,21 @@ describe('the focus timer', () => {
     expect(button(m.focusEnd)).toBeUndefined();
   });
 
+  it('puts the focus on "Start" when the time of a clock with the focus runs out', async () => {
+    await show(<IslandPage locale="en" />);
+    start = () => {
+      island = { ...week, focus: running(1) };
+      return Response.json(island.focus, { status: 201 });
+    };
+    button(m.focusStart)?.focus();
+    await press(m.focusStart);
+    expect(document.activeElement).toBe(button(m.focusEnd));
+    await after(60_000);
+    island = week;
+    await after(20_000);
+    expect(document.activeElement).toBe(button(m.focusStart));
+  });
+
   it('forgets an old problem when the session changes', async () => {
     await show(<IslandPage locale="en" />);
     start = () => new Response(null, { status: 503 });
@@ -340,6 +359,10 @@ describe('the focus timer', () => {
     expect(document.querySelector('.qm-level-panel')).not.toBeNull();
   });
 
+  /** The cards of the days stand in the insights, which are not on the island page. */
+  function Insights() {
+    return <Analytics locale="en" owner="U1" catalog={useBundle(catalogPath('en'), isCatalog)} />;
+  }
   const cards = () => [...document.querySelectorAll('.qm-ins-two')].map((part) => part.textContent).join('');
   const openMore = async () => {
     await act(async () => void ((document.querySelector('.qm-ins-more') as HTMLDetailsElement).open = true));
@@ -348,7 +371,7 @@ describe('the focus timer', () => {
   const SHOWN = /17 min of focus.*longest 9/;
   const showCards = async () => {
     [days, streak] = [[{ date: '2027-01-05', xp: 61, focusMin: 17 }], 9];
-    await show(<IslandPage locale="en" />);
+    await show(<Insights />);
     await openMore();
     expect(cards()).toMatch(SHOWN);
   };
@@ -360,7 +383,7 @@ describe('the focus timer', () => {
     user = 'U2';
     slowCards = true;
     await back();
-    expect(text()).toContain(m.focusHeading);
+    expect(document.querySelector('.qm-analytics')).not.toBeNull();
     expect(cards()).toBe('');
   });
 
@@ -395,7 +418,7 @@ describe('the focus timer', () => {
     user = 'U2';
     noMe = unanswered;
     await back();
-    expect(text()).toContain(m.focusHeading);
+    expect(document.querySelector('.qm-analytics')).not.toBeNull();
     expect(cards()).toBe('');
     noMe = false;
     if (!unanswered) await back();
@@ -428,7 +451,7 @@ describe('the focus timer', () => {
   });
 
   it.each([
-    ['the cards', () => <IslandPage locale="en" />, '.qm-ins-two'],
+    ['the cards', () => <Insights />, '.qm-ins-two'],
     ['the progress page', () => <ProgressPage locale="en" />, '.qm-progress'],
   ])('reads %s again for a student who comes back after another one whom nobody could name', async (_, page, part) => {
     const [first, other] = part === '.qm-progress' ? ['61', '77'] : ['11 min of focus', '27 min of focus'];

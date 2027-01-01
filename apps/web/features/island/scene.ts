@@ -251,11 +251,13 @@ export function createScene({ view, labels, interactive = true, sway = false, on
       },
       { signal },
     );
-    // Only after a click in the scene or with Ctrl (also a pinch on a trackpad), so that the page scrolls past it.
+    // Only with Ctrl or Cmd (also a pinch on a trackpad), so that the page scrolls past it, also after a click.
     view.addEventListener(
       'wheel',
       (e) => {
-        if ((e.ctrlKey || document.activeElement === view) && (zoom(1 - Math.sign(e.deltaY) * 0.08) || e.ctrlKey)) e.preventDefault();
+        if (!e.ctrlKey && !e.metaKey) return;
+        zoom(1 - Math.sign(e.deltaY) * 0.08);
+        e.preventDefault();
       },
       { signal, passive: false },
     );

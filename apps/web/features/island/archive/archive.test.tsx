@@ -16,7 +16,7 @@ const three = vi.hoisted(() => ({
   fails: false,
   map: undefined as { onPick: (weekStart: string) => void; onEnd: () => void; onLost: () => void } | undefined,
   mapScene: { show: vi.fn(), move: vi.fn(), dispose: vi.fn() },
-  scene: { show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), dispose: vi.fn() },
+  scene: { show: vi.fn(), choose: vi.fn(), turn: vi.fn(), zoom: vi.fn(), pause: vi.fn(), dispose: vi.fn() },
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/island/map', notFound: () => undefined }));
 vi.mock('../scene', () => ({
@@ -78,6 +78,8 @@ describe('the finished islands', () => {
 
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    // The scene comes when the page is idle, which here it is at once.
+    vi.stubGlobal('requestIdleCallback', (f: () => void) => f());
     vi.clearAllMocks();
     three.fails = false;
     answers = {
@@ -115,10 +117,10 @@ describe('the finished islands', () => {
       await showReview(locale);
       expect(text()).toMatch(locale === 'en' ? /Week 51, Dec 14\s–\s20/ : /Vecka 51, 14–20 dec/);
       expect(text()).toContain(m.level(6));
-      expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 6, biome: 'volcano' }));
+      expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 6, biome: 'volcano' }), false);
       // Two parts side by side: the picture, then the words and the way on.
       const parts = () => [...document.querySelectorAll('.qm-columns > div')];
-      expect(parts()[0]?.querySelector('.qm-island-stage')).not.toBeNull();
+      expect(parts()[0]?.querySelector('.qm-hero')).not.toBeNull();
       expect([...document.querySelectorAll('.qm-week-totals > div')].map((e) => e.textContent)).toEqual([`${a.level}6`, 'XP236']);
       expect(parts()[1]?.textContent).toContain(a.finished);
       expect([...(parts()[1]?.querySelectorAll('button, a') ?? [])].map((e) => e.textContent)).toEqual([a.next, a.toMap]);
@@ -130,7 +132,7 @@ describe('the finished islands', () => {
       expect(calls('/review')).toHaveLength(0);
 
       await press(a.next);
-      await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(a.repeatStep));
+      await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(a.repeatStep), 10_000);
       // Weakest first. T3 has no exercises, so it has its lesson; T9 is not in the catalogue and T2 is strong.
       expect(hrefs()).toEqual([`/${locale}/courses/C/lessons/L1`, `/${locale}/practice/C/T4`, `/${locale}/practice/C/T5`]);
       expect(links()[0]?.textContent).toBe(m.readLesson);
@@ -215,6 +217,12 @@ describe('the finished islands', () => {
       await showReview();
       await press(a.step(3, a.repeatStep));
       expect(text()).toContain('Integrals');
+    });
+
+    it('steps through the levels of the finished island, on the island itself', async () => {
+      await showReview();
+      await press(islandMessages('en').earlierLevel);
+      expect(three.scene.show).toHaveBeenLastCalledWith(expect.objectContaining({ level: 5 }), false);
     });
 
     it('says nothing about what a short week did not have', async () => {

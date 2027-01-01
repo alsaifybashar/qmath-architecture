@@ -45,7 +45,7 @@ test.describe('the island of the week (ADR-0059)', () => {
   test('the menu leads to it, and so does an old link to the city', async () => {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Island', exact: true }).click();
     await see(page).toHaveURL(/\/en\/island$/);
-    await see(page.getByRole('heading', { name: 'A new week, a new island' })).toBeVisible();
+    await see(page.getByRole('region', { name: 'Next on your island' })).toContainText('You have no XP this week yet.');
     for (const [locale, heading] of [['sv', 'Din ö'], ['en', 'Your island']] as const) {
       await page.goto(`/${locale}/city`);
       await see(page).toHaveURL(`/${locale}/island`);
@@ -56,7 +56,7 @@ test.describe('the island of the week (ADR-0059)', () => {
   test('a correct answer makes the island grow', async () => {
     await page.goto('/en/courses');
     await lessonWithExercise(page);
-    const landmark = page.getByRole('region', { name: 'The island of this week' }).getByRole('listitem').filter({ hasText: 'Limits' });
+    const landmark = page.locator('details.qm-isle-marks').getByRole('listitem').filter({ hasText: 'Limits' });
     await expect(async () => {
       await pump(stack, ['gamification']);
       await page.goto('/en/island');
@@ -68,11 +68,25 @@ test.describe('the island of the week (ADR-0059)', () => {
     await see(landmark.getByRole('link', { name: 'Practise: Limits' })).toHaveAttribute('href', `/en/practice/${COURSE}/${LIMITS_TOPIC}`);
     // Choosing it moves nothing, so a second click hits the same name.
     const name = landmark.getByRole('button', { name: 'Limits' });
-    await see(page.getByRole('region', { name: 'Study next' }).getByRole('link')).toBeVisible();
+    await see(page.getByRole('heading', { name: 'How far you have come' })).toBeVisible();
     const before = await landmark.evaluate((row) => row.getBoundingClientRect().top + window.scrollY);
     await name.click();
     await see(name).toHaveAttribute('aria-pressed', 'true');
     expect(await landmark.evaluate((row) => row.getBoundingClientRect().top + window.scrollY)).toBe(before);
+  });
+
+  test('the island of the dashboard can be paused on a phone', async () => {
+    const size = page.viewportSize() ?? { width: 1280, height: 720 };
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/en/dashboard');
+    const pause = page.getByRole('button', { name: 'Pause the movement' });
+    // A real click: nothing may lie over the button.
+    await pause.click();
+    await see(pause).toHaveAttribute('aria-pressed', 'true');
+    await pause.click();
+    await see(pause).toHaveAttribute('aria-pressed', 'false');
+    await page.setViewportSize(size);
+    await page.goto('/en/island');
   });
 
   test('a focus session goes on after a reload, until the student ends it', async () => {
@@ -106,7 +120,6 @@ test.describe('the island of the week (ADR-0059)', () => {
       [userId, LIMITS_TOPIC],
     );
     await page.goto('/en/island');
-    await openMore(page);
     await page.getByRole('link', { name: 'Open the week in review' }).click();
     await see(page).toHaveURL(`/en/island/review/${last?.week}`);
     const step = page.locator('h2#review-step');
@@ -141,7 +154,6 @@ test.describe('the island of the week (ADR-0059)', () => {
     await see(page).toHaveURL(/\/en\/island$/);
 
     await page.goto('/en/island');
-    await openMore(page);
     await see(page.getByRole('link', { name: 'Your islands' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open the week in review' })).toHaveCount(0);
   });
@@ -164,13 +176,13 @@ test.describe('the island of the week (ADR-0059)', () => {
     ],
   };
   for (const [width, height] of [[390, 844], [1440, 900]] as const) {
-    test.describe(`what the answers show at ${width} px`, () => {
+    test.describe(`what the answers show on the dashboard at ${width} px`, () => {
       const INSIGHTS = '**/api/adaptive/v1/insights';
       const finding = () => page.getByRole('region', { name: 'Quick answers go together with fewer right answers' });
       const open = async (answer: { status?: number; json: unknown }) => {
         await page.route(INSIGHTS, (route) => route.fulfill(answer));
         await page.setViewportSize({ width, height });
-        await page.goto('/en/island');
+        await page.goto('/en/dashboard');
       };
       test.afterEach(() => page.unroute(INSIGHTS));
       test.afterAll(() => page.setViewportSize({ width: 1280, height: 720 }));
@@ -179,7 +191,8 @@ test.describe('the island of the week (ADR-0059)', () => {
         await open({ json: insights });
         await see(finding()).toContainText('From 188 answers');
         await see(finding().getByRole('link', { name: 'Go through my mistakes' })).toHaveAttribute('href', '/en/mistakes');
-        await see(page.locator('main .qm-button:not(.qm-button-secondary):visible')).toHaveCount(1);
+        // The filled button of the page belongs to the courses (ADR-0061).
+        await see(page.locator('.qm-analytics .qm-button:not(.qm-button-secondary):visible')).toHaveCount(0);
         const numbers = page.getByRole('region', { name: 'Your numbers right now' });
         await see(numbers).toBeHidden();
         await page.getByText('Show more about my studies').focus();
@@ -213,8 +226,9 @@ test.describe('the island of the week (ADR-0059)', () => {
         const headings = await page.locator('.qm-ins-more h2').allTextContents();
         const from = headings.indexOf('Your numbers right now');
         expect(headings.slice(from, from + 3)).toEqual(['Your numbers right now', 'Your topics', 'Right on the first try over time']);
-        await see(page.locator('main .qm-button:not(.qm-button-secondary):visible')).toHaveCount(1);
-        // The narrowest page with the timer in the third column, and with the topic beside its list.
+        // The filled button of the page belongs to the courses (ADR-0061).
+        await see(page.locator('.qm-analytics .qm-button:not(.qm-button-secondary):visible')).toHaveCount(0);
+        // The narrowest wide page, and one with the topic beside its list.
         for (const wide of [1024, 1280]) {
           await page.setViewportSize({ width: wide, height: 800 });
           expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${wide} px`).toBeLessThanOrEqual(0);
@@ -229,13 +243,9 @@ test.describe('the island of the week (ADR-0059)', () => {
         await see(page.getByRole('region', { name: 'Your topics' })).toHaveCount(0);
       });
 
-      test('an outage leaves the island, the goal and the timer working', async () => {
+      test('an outage says so and can be tried again', async () => {
         await open({ status: 503, json: { status: 503, code: 'MAINTENANCE' } });
         await see(page.getByRole('region', { name: 'What your answers show' }).getByRole('button', { name: 'Try again' })).toBeVisible();
-        await see(page.getByRole('region', { name: 'The island of this week' })).toBeVisible();
-        await see(page.getByRole('region', { name: 'Today' })).toBeVisible();
-        await see(timer().getByRole('button', { name: 'Start focus' })).toBeVisible();
-        await see(page.locator('main .qm-button:not(.qm-button-secondary):visible')).toHaveCount(1);
       });
     });
   }

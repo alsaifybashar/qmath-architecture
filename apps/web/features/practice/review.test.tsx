@@ -152,7 +152,7 @@ describe('the exercises of a review', () => {
     await reload();
     expect(text()).toContain(m.nothingDue);
     const onward = document.querySelector('.qm-exam-state a');
-    expect([onward?.getAttribute('href'), onward?.textContent]).toEqual(['/en/island', m.toIsland]);
+    expect([onward?.getAttribute('href'), onward?.textContent]).toEqual(['/en/dashboard', m.toDashboard]);
   });
 
   it('keeps the set and its results over a reload in the middle, and takes the exercises of yesterday last', async () => {
@@ -673,7 +673,7 @@ describe('a review that cannot start', () => {
     expect(document.querySelector('a')?.getAttribute('href')).toBe('/en/sign-in?next=%2Fen%2Fpractice%2Freview');
   });
 
-  it('leads to the dashboard while the island is in maintenance', async () => {
+  it('leads to the dashboard, also while the island is in maintenance', async () => {
     const statuses = parseClientConfig({ modules: { gamification: { maintenance: true } } });
     api.due = [];
     await open(
@@ -696,7 +696,7 @@ describe('a review that cannot start', () => {
       const page = renderToStaticMarkup(
         <ModuleStatusContext value={{ statuses: parseClientConfig({ modules: { adaptive: { maintenance: true } } }), settled: true }}>{await Page({ params })}</ModuleStatusContext>,
       );
-      expect(page).toContain(`<a href="/${locale}/island">${practiceMessages(locale).backToIsland}</a></p><h1>${reviewTitle}</h1>`);
+      expect(page).toContain(`<a href="/${locale}/dashboard">${practiceMessages(locale).backToDashboard}</a></p><h1>${reviewTitle}</h1>`);
       expect(page).toContain(shellMessages(locale).maintenanceHeading);
       expect(page).not.toContain(exerciseMessages(locale).heading);
     }

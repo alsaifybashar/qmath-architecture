@@ -19,13 +19,13 @@ test.describe('review today: a practised topic returns when it is due', () => {
   let page: Page;
   let userId = '';
 
-  /** On the island page, behind "Show more" while the student has few answers. */
+  /** On the dashboard, behind "Show more" while the student has few answers. */
   const start = () => page.getByRole('link', { name: 'Start the review' }).first();
   const seeReview = () =>
     // The page gives up on the exercises of a due topic after 5 s, so a slow runner may need another load.
     expect(async () => {
       expect(await (await page.request.get('/api/adaptive/v1/insights')).json()).toMatchObject({ reviewToday: [{ topicId: LIMITS_TOPIC }] });
-      await page.goto('/en/island');
+      await page.goto('/en/dashboard');
       await openMore(page);
       await expect(start()).toBeVisible({ timeout: 15_000 });
     }).toPass(SETTLE);
@@ -40,7 +40,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
   /** The page shows the review some time after the rest, so the answer it comes from is checked too. */
   const seeNoReview = async () => {
     const answer = page.waitForResponse((res) => res.url().endsWith('/api/adaptive/v1/insights'));
-    await page.goto('/en/island');
+    await page.goto('/en/dashboard');
     expect(await (await answer).json()).toMatchObject({ reviewToday: [] });
     await openMore(page);
     await see(page.getByRole('region', { name: 'What you unlock' })).toBeVisible();
@@ -101,7 +101,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
     await start().click();
     await see(page).toHaveURL(/\/en\/practice\/review$/);
     await page.setViewportSize(PHONE);
-    await see(page.getByRole('link', { name: 'Back to your island' })).toHaveAttribute('href', '/en/island');
+    await see(page.getByRole('link', { name: 'Back to the dashboard' })).toHaveAttribute('href', '/en/dashboard');
     await see(page.getByRole('button', { name: 'Check answer' })).toBeInViewport({ ratio: 1 });
 
     await see(page.getByText(`0 of ${EXERCISES.length} answered`, { exact: true })).toBeVisible();
@@ -126,7 +126,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
     }).toPass(SETTLE);
     await page.getByRole('button', { name: 'Look for more to review' }).click();
     await see(page.getByText('There is nothing to review right now.')).toBeVisible();
-    await see(page.getByRole('link', { name: 'Go to your island' })).toHaveAttribute('href', '/en/island');
+    await see(page.getByRole('link', { name: 'Go to the dashboard' })).toHaveAttribute('href', '/en/dashboard');
     await page.setViewportSize(DESKTOP);
     await seeNoReview();
   });
