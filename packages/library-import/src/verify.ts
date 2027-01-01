@@ -411,20 +411,162 @@ function captionsOf(fragment: Tree.DocumentFragment): string[] {
   return found;
 }
 
-/** What a drawing draws: its elements with their attributes in one order, and its text. */
-function drawing(svg: string): string[] {
-  const tags = svg.replaceAll(/<!--[^]*?-->/g, '').matchAll(/<(\/?[\w:]+)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>([^<]*)/g);
-  return [...tags].flatMap(([, tag = '', attributes = '', closed = '', text = '']) => {
-    const kept = [...attributes.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)]
-      .filter(([, name = '']) => !/^(?:data-|focusable$|xmlns:)/.test(name))
-      .map(([, name = '', a, b]) => `${name.replace(/^\w+:href$/, 'href')}=${a ?? b}`);
-    const own = tag === 'text' ? text : text.trim();
-    return [[tag, ...kept.sort(), own].join(' '), ...(closed ? [`/${tag} `] : [])];
-  });
+/** What each colour of the author has become: in lines and arrows, and in areas. */
+const COLOURS: Record<string, { line?: string; area?: string }> = {
+  black: { line: '#1e2335', area: '#1e2335' },
+  white: { line: '#f6f7fc', area: '#f6f7fc' },
+  blue: { line: '#2f5bea', area: '#2f5bea' },
+  '#8080ff': { line: '#6a86ee', area: '#9bb0f5' },
+  lightblue: { area: '#98b3f8' },
+  '#ccccff': { area: '#b9c9fa' },
+  red: { line: '#d63a50', area: '#d63a50' },
+  '#ff8080': { area: '#f09fad' },
+  '#ff7777': { area: '#f09fad' },
+  orange: { line: '#b85c00', area: '#b85c00' },
+  yellow: { area: '#dbad2c' },
+  magenta: { line: '#9c1d87' },
+  '#333333': { line: '#333b55' },
+  '#555555': { line: '#333b55' },
+  '#777777': { line: '#626c8a', area: '#626c8a' },
+  '#808080': { line: '#626c8a', area: '#626c8a' },
+  gray: { line: '#838daa' },
+  '#999999': { line: '#717b99' },
+  '#aaaaaa': { line: '#838daa', area: '#a5adc2' },
+  '#b3b3b3': { line: '#838daa', area: '#afb6c9' },
+  '#bbbbbb': { line: '#b9c2d8', area: '#bcc2d2' },
+  '#c7c7c7': { area: '#c6cbd9' },
+  '#cccccc': { line: '#d5dbea', area: '#cfd4e0' },
+  lightgray: { line: '#d5dbea' },
+  '#d9d9d9': { area: '#dadee8' },
+  '#dddddd': { area: '#dfe3ec' },
+  '#e5e5e5': { area: '#e7eaf1' },
+  '#e6e6e6': { line: '#e3e7f2' },
+};
+
+interface Drawn {
+  tag: string;
+  attributes: Map<string, string>;
+  text: string;
+  inAxes: boolean;
+  inHead: boolean;
+  /** The group of grid lines that it belongs to. */
+  grid?: Drawn | undefined;
 }
 
-/** Compares each image with the author's file of that name, which must be there. */
-export async function verifyImages(folder: string, files: string, say: (line: string) => void): Promise<boolean> {
+/** What a drawing draws: its elements with their attributes, and its text. */
+function drawing(svg: string): Drawn[] {
+  const tags = svg.replaceAll(/<!--[^]*?-->/g, '').matchAll(/<(\/?)([\w:]+)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>([^<]*)/g);
+  const open: Drawn[] = [];
+  const all: Drawn[] = [];
+  for (const [, end = '', tag = '', inside = '', closed = '', text = ''] of tags) {
+    if (end) open.pop();
+    const attributes = new Map<string, string>();
+    for (const [, name = '', a, b] of inside.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+      const value = a ?? b ?? '';
+      if (/^(?:data-|focusable$|xmlns:)/.test(name)) continue;
+      if (name !== 'style') attributes.set(name.replace(/^\w+:href$/, 'href'), value);
+      else for (const [, property = '', v = ''] of value.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) attributes.set(`style ${property}`, v.trim());
+    }
+    const parent = open.at(-1);
+    const id = attributes.get('id') ?? '';
+    const element: Drawn = {
+      tag: end + tag,
+      attributes,
+      text: !end && tag === 'text' ? text : text.trim(),
+      inAxes: parent?.inAxes === true || /-(?:axes|axis)(?:-[a-z\d]+)?$/.test(id),
+      inHead: parent?.inHead === true || tag === 'marker',
+    };
+    element.grid = parent?.grid ?? (tag === 'g' && id.endsWith('-grid') ? element : undefined);
+    all.push(element);
+    if (closed) all.push({ tag: `/${tag}`, attributes: new Map(), text: '', inAxes: false, inHead: false });
+    else if (!end) open.push(element);
+  }
+  return all;
+}
+
+/** The corners of a shape, to know the line around a whole picture. */
+const places = (numbers: string[]) => {
+  const pairs = numbers.flatMap((n, i) => (i % 2 ? [] : [`${Number(n)},${Number(numbers[i + 1])}`]));
+  return new Set(pairs);
+};
+
+/** Says how our drawing differs from the author's in more than the look, by rules that do not come from the converter. */
+export function drawingDifference(mine: string, author: string): string | undefined {
+  const [ours, theirs] = [drawing(mine), drawing(author)];
+  if (ours.length !== theirs.length) return `${ours.length} elements for ${theirs.length}`;
+  const picture = theirs.find((e) => e.tag === 'rect')?.attributes;
+  const [x = 0, y = 0, w = 0, h = 0] = ['x', 'y', 'width', 'height'].map((n) => Number(picture?.get(n)));
+  const border = places([x, y, x + w, y, x, y + h, x + w, y + h].map(String));
+  const authors = new Map<string, string>();
+  const has = (tag: string, end: string) => theirs.some((e) => e.tag === tag && e.attributes.get('id')?.endsWith(end));
+  // The grids that the text asks the reader to follow have slanted lines, 1 wide or around a square that is moved.
+  const followed = new Set(
+    theirs.flatMap(({ tag, attributes, grid }) => {
+      if (tag !== 'line' || !grid) return [];
+      const at = (n: string) => attributes.get(n) ?? grid.attributes.get(n);
+      const isThin = at('stroke-width') === '1';
+      if (!['#ccc', 'lightgray'].includes(at('stroke') ?? '')) return [];
+      return at('x1') !== at('x2') && at('y1') !== at('y2') && (isThin || has('path', '-square')) ? [grid] : [];
+    }),
+  );
+  const areAxesThinner = followed.size === 0 && !has('path', '-grid');
+
+  for (const [i, a] of theirs.entries()) {
+    const b = ours[i] as Drawn;
+    const id = a.attributes.get('id') ?? '';
+    const where = `<${a.tag}> ${id}`;
+    if (a.tag !== b.tag || a.text !== b.text) return `${where} "${a.text}": now <${b.tag}> "${b.text}"`;
+    // What has no colour in an SVG image is black.
+    if (i === 0 && !a.attributes.has('fill')) a.attributes.set('fill', 'black');
+    const expected = new Map(a.attributes);
+    if (i === 0) expected.set('style background', '#f6f7fc');
+
+    const shape = places(a.attributes.get('d')?.match(/-?[\d.]+/g) ?? []);
+    const isBorder =
+      a.attributes.get('fill') === 'none' &&
+      /-__(?:path|use)-\d+$/.test(id) &&
+      (/-border$/.test(a.attributes.get('href') ?? '') || (shape.size === 4 && [...shape].every((p) => border.has(p))));
+    const isNamedLine = a.tag === 'line' && !id.includes('-__line-');
+    for (const kind of ['stroke', 'fill', 'style stroke', 'style fill']) {
+      const value = a.attributes.get(kind);
+      if (value === undefined || value === 'none') continue;
+      const isLine = kind.endsWith('stroke') || a.inHead;
+      const written = value === 'currentColor' ? 'black' : value.replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3');
+      let colour = COLOURS[written]?.[isLine ? 'line' : 'area'];
+      if (!colour) return `${where}: the ${kind} ${value} is not in the table`;
+      if (kind === 'stroke' && value === 'black' && (a.inAxes || isBorder)) colour = a.inAxes ? '#414a68' : '#c3cbdf';
+      if (kind === 'stroke' && ((written === '#cccccc' && isNamedLine) || (colour === '#d5dbea' && a.grid && followed.has(a.grid)))) colour = '#838daa';
+      if (written === 'gray' && followed.size > 0) colour = '#717b99';
+      const before = authors.get(colour);
+      if (before !== undefined && before !== written) return `${where}: ${before} and ${written} have become one colour`;
+      authors.set(colour, written);
+      expected.set(kind, colour);
+    }
+
+    const [width, arrow] = [a.attributes.get('stroke-width'), a.attributes.has('marker-end')];
+    if (width === '2' && a.inAxes && areAxesThinner && a.attributes.get('stroke') === 'black') expected.set('stroke-width', '1.5');
+    if (width === '3' && arrow) expected.set('stroke-width', '3.75');
+    if (a.tag === 'marker' && (a.attributes.get('markerUnits') !== 'userSpaceOnUse' || a.attributes.has('viewBox'))) return `${where}: a marker in other units`;
+    if (a.tag === 'marker' && !id.includes('-mid-')) {
+      // The same picture in a larger window, whose tip is as far from the end of the line as before.
+      const size = (e: Drawn) => ['markerWidth', 'markerHeight', 'refX'].map((n) => Number(e.attributes.get(n)));
+      const [aw = 0, ah = 0, ax = 0] = size(a);
+      const [bw = 0, bh = 0, bx = 0] = size(b);
+      const scale = bw / aw;
+      const tip = (ref: number) => (id.includes('-start-') ? ref : aw - ref);
+      if (Math.abs(scale - 1.25) > 0.001 || Math.abs(bh / ah - scale) > 0.001 || Math.abs(tip(bx) * scale - tip(ax)) > 0.002) return `${where}: the head of the arrow is at another place`;
+      expected.set('viewBox', `0 0 ${aw} ${ah}`);
+      for (const n of ['markerWidth', 'markerHeight', 'refX']) expected.set(n, b.attributes.get(n) ?? '');
+    }
+    for (const n of new Set([...expected.keys(), ...b.attributes.keys()])) {
+      if (expected.get(n) !== b.attributes.get(n)) return `${where}: ${n} is ${b.attributes.get(n)}, not ${expected.get(n)}`;
+    }
+  }
+  return undefined;
+}
+
+/** Compares each image with the author's file of that name, which must be there: a drawing but for its look, all others exactly. */
+export async function verifyImages(config: Pick<Config, 'pictures' | 'dataColours'>, folder: string, files: string, say: (line: string) => void): Promise<boolean> {
   const theirs = new Map(
     readdirSync(files, { recursive: true, encoding: 'utf8' })
       .filter((f) => /\.(?:svg|jpg|png)$/.test(f))
@@ -432,16 +574,23 @@ export async function verifyImages(folder: string, files: string, say: (line: st
   );
   const names = readdirSync(join(folder, 'images'));
   const points = async (file: string) => (await sharp(readFileSync(file)).ensureAlpha().raw().toBuffer()).toString('base64');
+  const unchanged = new Set([...Object.keys(config.dataColours), ...Object.keys(config.pictures).map((path) => basename(path))]);
+  const text = (file: string) =>
+    JSON.stringify(drawing(readFileSync(file, 'utf8')).map(({ tag, attributes, text: own }) => [tag, [...attributes].sort(([a], [b]) => (a < b ? -1 : 1)), own]));
+  const difference = async (name: string): Promise<string | undefined> => {
+    const [mine, author] = [join(folder, 'images', name), theirs.get(name)];
+    if (author === undefined) return 'the author has no such file';
+    if (extname(name) === '.svg' && !unchanged.has(name)) return drawingDifference(readFileSync(mine, 'utf8'), readFileSync(author, 'utf8'));
+    const same = extname(name) === '.svg' ? text(mine) === text(author) : extname(name) === '.webp' ? (await points(mine)) === (await points(author)) : readFileSync(mine).equals(readFileSync(author));
+    return same ? undefined : 'not as the author made it';
+  };
   const wrong: string[] = [];
   for (const name of names) {
-    const [mine, author] = [join(folder, 'images', name), theirs.get(name)];
-    const text = (file: string) => drawing(readFileSync(file, 'utf8')).join('\n');
-    const same =
-      author !== undefined &&
-      (extname(name) === '.svg' ? text(mine) === text(author) : extname(name) === '.webp' ? (await points(mine)) === (await points(author)) : readFileSync(mine).equals(readFileSync(author)));
-    if (!same) wrong.push(name);
+    const d = await difference(name);
+    if (d !== undefined) wrong.push(`${name}: ${d}`);
   }
-  say(`${names.length} images, ${wrong.length} that differ from the author's: ${wrong.join(', ')}`);
+  say(`${names.length} images, ${wrong.length} that differ from the author's in more than the look`);
+  wrong.forEach(say);
   return wrong.length === 0;
 }
 

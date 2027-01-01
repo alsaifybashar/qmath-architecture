@@ -4,6 +4,7 @@ import { parseWidget } from '@qmath/render';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { checkHtml } from '../src/check.js';
+import { CONFIGS, keepsColours, type Config } from '../src/config.js';
 import { cleanSvg } from '../src/image.js';
 import { bookSchema, indexSchema, interactiveSchema, searchSchema, sectionSchema } from '../src/schema.js';
 import { checkTex } from '../src/tex.js';
@@ -15,6 +16,14 @@ const { books } = indexSchema.parse(read('index.json'));
 it('holds the index and one edition of each book in it, and nothing else', () => {
   expect(readdirSync(root).sort()).toEqual(['index.json', ...books.map((b) => b.id)].sort());
   for (const b of books) expect(readdirSync(join(root, b.id))).toEqual([b.edition]);
+});
+
+it('has one list of the drawings that keep their colours, in the importer and in the page', () => {
+  const css = readFileSync(join(root, '../../../features/library/library.css'), 'utf8');
+  const inPage = [...css.matchAll(/\[src\$='\/([\w.-]+\.svg)'\]/g)].map((m) => m[1]);
+  const images = books.flatMap((b) => readdirSync(join(root, b.id, b.edition, 'images')).filter((name) => name.endsWith('.svg') && CONFIGS[b.id] !== undefined && keepsColours(CONFIGS[b.id] as Config, name)));
+  expect(inPage.sort()).toEqual(images.sort());
+  expect(inPage).toContain('license.svg');
 });
 
 describe.each(books)('$id', (entry) => {
@@ -79,7 +88,7 @@ expect(others, after).toEqual([]);
     for (const src of images) {
       if (!src.endsWith('.svg')) continue;
       const svg = readFileSync(join(root, folder, src), 'utf8');
-      expect(cleanSvg(svg).svg).toBe(svg);
+      expect(cleanSvg(svg, true).svg).toBe(svg);
     }
   }, 60_000);
 
