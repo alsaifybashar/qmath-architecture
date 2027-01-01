@@ -236,6 +236,7 @@ describe('TOTP', () => {
     [{ currentLevel: null, nextLevel: null }, [], 'sign-in'],
     [{ currentLevel: 'aal1', nextLevel: 'aal1' }, [], 'continue'],
     [{ currentLevel: 'aal1', nextLevel: 'aal2' }, [{ status: 'verified' }], 'verify'],
+    [{ currentLevel: 'aal1', nextLevel: 'aal1' }, [{ status: 'verified' }], 'verify'],
     [{ currentLevel: 'aal1', nextLevel: 'aal2' }, [{ status: 'unverified' }], 'continue'],
     [{ currentLevel: 'aal2', nextLevel: 'aal2' }, [{ status: 'verified' }], 'continue'],
   ])('sign-in step for %o with factors %o is %s', (level, factors, step) => {
@@ -270,8 +271,8 @@ describe('the gate of the account page with Auth down', () => {
     await expect(signInStep({ auth } as never)).rejects.toMatchObject(unavailable);
   });
 
-  it('asks for a new sign-in when Auth ended the session', async () => {
-    auth.mfa.listFactors.mockResolvedValue({ data: null, error: { name: 'AuthSessionMissingError' } });
+  it.each([{ name: 'AuthSessionMissingError', status: 400 }, { name: 'AuthApiError', status: 401 }, { name: 'AuthApiError', status: 403 }])('asks for a new sign-in when Auth answers %o', async (error) => {
+    auth.mfa.listFactors.mockResolvedValue({ data: null, error });
     await expect(requireSignedIn('en')).rejects.toThrow('REDIRECT /en/sign-in?next=%2Fen%2Faccount');
   });
 });

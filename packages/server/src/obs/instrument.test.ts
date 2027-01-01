@@ -36,11 +36,19 @@ describe('createInstrumentation', () => {
     instrumentation.register();
     const boom = new Error('boom');
     instrumentation.onRequestError(boom, request, context);
-    instrumentation.onRequestError(problems.dependencyUnavailable(), request, context);
     expect(calls).toEqual([
       { fn: 'init' },
       { fn: 'captureRequestError', tags: { method: 'POST', module: 'exams', correlationId: 'corr-12345678' }, error: boom },
     ]);
+  });
+
+  it('leaves out an expected outage on a page, and no other problem', () => {
+    const { sentry, calls } = fakeSentry();
+    const instrumentation = createInstrumentation({ app: 'web', sentry, env: { SENTRY_DSN: EU_DSN }, logger: quiet() });
+    instrumentation.register();
+    const sent = [problems.internal(), problems.tutorBusy(5)];
+    for (const error of [problems.dependencyUnavailable(), ...sent]) instrumentation.onRequestError(error, request, context);
+    expect(calls.slice(1).map(({ error }) => error)).toEqual(sent);
   });
 
   it('routes handled errors to Sentry through reportError with the correlation id', () => {

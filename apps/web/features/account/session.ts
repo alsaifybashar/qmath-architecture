@@ -70,29 +70,28 @@ export async function callRoute(
   return { status: response.status, body: typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : undefined };
 }
 
-interface AssuranceLevel {
-  currentLevel: string | null;
-  nextLevel: string | null;
-}
-
-/** Where the sign-in TOTP page sends the visitor: `sign-in` without a session, `continue` when no code is needed, else `verify`. */
-export function totpStep(level: AssuranceLevel | null, factors: { status: string }[] | undefined): 'sign-in' | 'continue' | 'verify' {
+/**
+ * Where the sign-in TOTP page sends the visitor: `sign-in` without a session, `continue` when no code is needed, else
+ * `verify`. The step follows the level in the session's token and the factors that Auth returns in this request.
+ */
+export function totpStep(level: { currentLevel: string | null } | null, factors: { status: string }[] | undefined): 'sign-in' | 'continue' | 'verify' {
   if (level === null || level.currentLevel === null) return 'sign-in';
   const verified = factors?.some((f) => f.status === 'verified') ?? false;
-  return level.nextLevel === 'aal2' && level.currentLevel !== 'aal2' && verified ? 'verify' : 'continue';
+  return level.currentLevel !== 'aal2' && verified ? 'verify' : 'continue';
 }
 
 /**
  * The step for this session, with its verified TOTP factors. Throws `503 DEPENDENCY_UNAVAILABLE` when Auth does not
- * answer or fails: an account must never pass as one without a second factor because its factors could not be read.
+ * return the factors.
  */
 export async function signInStep(client: SessionClient) {
   await sessionAccessToken(client);
   const { mfa } = client.auth;
   const [{ data: level }, { data: factors, error }] = await authAnswer(Promise.all([mfa.getAuthenticatorAssuranceLevel(), mfa.listFactors()]));
   const totp = factors?.totp ?? [];
-  // Auth ended the session, for example by a sign-out on another device.
-  const step = error?.name === 'AuthSessionMissingError' ? 'sign-in' : totpStep(level, totp);
+  // Auth ended the session (a sign-out on another device) or does not accept its token (a deleted account).
+  const ended = error?.name === 'AuthSessionMissingError' || error?.status === 401 || error?.status === 403;
+  const step = ended ? 'sign-in' : totpStep(level, totp);
   if (error !== null && step !== 'sign-in') throw problems.dependencyUnavailable();
   return { step, totp };
 }

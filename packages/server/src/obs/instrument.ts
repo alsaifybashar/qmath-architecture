@@ -25,6 +25,10 @@ export interface Instrumentation {
   onRequestError: (error: unknown, request: RequestInfoLike, context: { routerKind: string; routePath: string; routeType: string }) => void;
 }
 
+/** A page that says "unavailable" is expected while a service is down. By name: Next.js bundles the class more than once. */
+const isOutage = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'ProblemError' && 'status' in error && error.status === 503 && 'code' in error && error.code === 'DEPENDENCY_UNAVAILABLE';
+
 /**
  * Wiring for an app's `instrumentation.ts`: Sentry (EU only) with the module and correlation id as tags, and the
  * process-wide error reporter that `reportError` uses for errors a route handler turned into a 500.
@@ -58,8 +62,7 @@ export function createInstrumentation(options: InstrumentationOptions): Instrume
       });
     },
     onRequestError: (error, request, context) => {
-      // A page that says "unavailable" is expected while a service is down. By name: Next.js bundles the class more than once.
-      if (!enabled || (error instanceof Error && error.name === 'ProblemError' && 'status' in error && error.status === 503)) return;
+      if (!enabled || isOutage(error)) return;
       sentry.withScope((scope) => {
         scope.setTags(requestTags(request));
         sentry.captureRequestError(error, request, context);
