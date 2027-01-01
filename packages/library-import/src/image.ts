@@ -1,5 +1,6 @@
 import { DOMParser, XMLSerializer, type Element, type Node } from '@xmldom/xmldom';
 import sharp from 'sharp';
+import { restyle } from './look.js';
 
 export interface Image {
   /** The file name, whose extension can differ from the author's. */
@@ -19,10 +20,10 @@ const SVG_ATTRIBUTES = new Set(
 /** Speech and structure for the author's figure explorer, and prefixes; they draw nothing. */
 const SVG_DROPPED = /^(?:data-[\w-]+|focusable|xmlns:\w+)$/;
 const XLINK = 'http://www.w3.org/1999/xlink';
-const SVG_STYLE = /^\s*(?:(?:vertical-align|aspect-ratio|stroke|fill|fill-rule|fill-opacity)\s*:[\w#.,%() /-]+(?:;\s*|$))*$/;
+const SVG_STYLE = /^\s*(?:(?:vertical-align|aspect-ratio|background|stroke|fill|fill-rule|fill-opacity)\s*:[\w#.,%() /-]+(?:;\s*|$))*$/;
 
-/** The same drawing, or an error for anything that is not on the lists above. */
-export function cleanSvg(source: string): { svg: string; width: number; height: number } {
+/** The drawing in the look of Formla, or as it is, or an error for anything that is not on the lists above. */
+export function cleanSvg(source: string, asItIs = false): { svg: string; width: number; height: number } {
   const fail = (_level: string, message: string) => {
     throw new Error(`SVG: ${message}`);
   };
@@ -56,16 +57,17 @@ export function cleanSvg(source: string): { svg: string; width: number; height: 
     }
   };
   visit(root);
+  if (!asItIs) restyle(root);
 
   const [, , width, height] = (root.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number);
   if (!width || !height) throw new Error('SVG: no size');
   return { svg: `${new XMLSerializer().serializeToString(root)}\n`, width: Math.round(width), height: Math.round(height) };
 }
 
-/** An SVG image without what does not draw, a JPEG as it is, and a PNG as lossless WebP: the same points in half the bytes. */
-export async function convertImage(name: string, bytes: Buffer): Promise<Image> {
+/** An SVG image in our look and without what does not draw, a JPEG as it is, and a PNG as lossless WebP: the same points in half the bytes. */
+export async function convertImage(name: string, bytes: Buffer, asItIs = false): Promise<Image> {
   if (name.endsWith('.svg')) {
-    const { svg, width, height } = cleanSvg(bytes.toString('utf8'));
+    const { svg, width, height } = cleanSvg(bytes.toString('utf8'), asItIs);
     return { name, bytes: Buffer.from(svg), width, height };
   }
   const { format, width, height } = await sharp(bytes).metadata();

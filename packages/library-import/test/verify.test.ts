@@ -2,9 +2,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config.js';
-import { differences, verifyBook, verifyImages } from '../src/verify.js';
+import { cleanSvg } from '../src/image.js';
+import { differences, drawingDifference, verifyBook, verifyImages } from '../src/verify.js';
 import { config as plain } from './page.js';
 
 const XML = `<book xml:id="book"><macros>\\newcommand{\\vvec}{{\\mathbf v}}</macros><title>Test</title><chapter xml:id="chap1"><title>First</title><section xml:id="sec-a" xmlns:xi="http://www.w3.org/2001/XInclude"><title>Vectors</title>
@@ -114,6 +115,8 @@ it('compares each image with the author’s file', async () => {
   mkdirSync(files);
   const png = await sharp({ create: { width: 2, height: 1, channels: 3, background: 'red' } }).png().toBuffer();
   writeFileSync(join(files, 'a-diagcess.svg'), '<svg xmlns:x="y" data-a="1"><g fill="red" id="a"/><!-- c --><text>a b</text></svg>');
+  writeFileSync(join(files, 'e.svg'), '<svg><g fill="red"/></svg>');
+  writeFileSync(join(folder, 'images', 'e.svg'), '<svg><g fill="red"></g></svg>');
   writeFileSync(join(files, 'b.jpg'), 'b');
   writeFileSync(join(files, 'c.png'), png);
   const same = async (svg: string, jpg: string, color: string, more?: string) => {
@@ -121,14 +124,55 @@ it('compares each image with the author’s file', async () => {
     writeFileSync(join(folder, 'images', 'b.jpg'), jpg);
     writeFileSync(join(folder, 'images', 'c.webp'), await sharp({ create: { width: 2, height: 1, channels: 3, background: color } }).webp({ lossless: true }).toBuffer());
     if (more) writeFileSync(join(folder, 'images', more), 'x');
-    return verifyImages(folder, files, () => undefined);
+    return verifyImages({ pictures: {}, dataColours: { 'e.svg': 'its colours are data' } }, folder, files, () => undefined);
   };
-  const svg = '<svg><g id="a" fill="red"></g><text>a b</text></svg>';
+  const svg = '<svg style="background: #f6f7fc" fill="#1e2335"><g id="a" fill="#d63a50"></g><text>a b</text></svg>';
   expect(await same(svg, 'b', 'red')).toBe(true);
-  expect(await same(svg.replace('red', 'blue'), 'b', 'red')).toBe(false);
+  expect(await same(svg.replace('#d63a50', '#2f5bea'), 'b', 'red')).toBe(false);
   expect(await same(svg, 'c', 'red')).toBe(false);
   expect(await same(svg, 'b', 'blue')).toBe(false);
+  writeFileSync(join(folder, 'images', 'e.svg'), '<svg><g fill="#d63a50"></g></svg>');
+  expect(await same(svg, 'b', 'red')).toBe(false);
+  writeFileSync(join(folder, 'images', 'e.svg'), '<svg><g fill="red"></g></svg>');
   expect(await same(svg, 'b', 'red', 'd.jpg')).toBe(false);
+});
+
+describe('a drawing in our look', () => {
+  const author =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><marker id="a-arrow-head-end-1" markerWidth="20" markerHeight="10" refX="15" refY="5"><path fill="blue" d="M 0 0"/></marker>' +
+    '<g id="a-axes" stroke="black" stroke-width="2"><line x1="1" x2="20"/></g><line id="a-v" stroke="blue" stroke-width="3" marker-end="url(#a-arrow-head-end-1)"/>' +
+    '<path d="M 1 2 L 3 4" stroke="red" fill="#ff8080"/><g style="stroke: orange"/><text x="5">-2</text></svg>';
+  const mine = cleanSvg(author).svg;
+
+  it('is the author’s', () => {
+    expect(mine).not.toBe(author);
+    expect(drawingDifference(mine, author)).toBeUndefined();
+  });
+
+  it.each([
+    ['another coordinate', 'x2="20"', 'x2="21"', 'x2 is 21, not 20'],
+    ['another point of a shape', 'L 3 4', 'L 3 5', 'd is M 1 2 L 3 5'],
+    ['another number', '>-2<', '>2<', 'now <text> "2"'],
+    ['a label at another place', '<text x="5"', '<text x="6"', 'x is 6, not 5'],
+    ['a missing element', '<g style="stroke: #b85c00"/>', '', 'elements for'],
+    ['a colour with another name', 'stroke="#d63a50"', 'stroke="#2f5bea"', 'stroke is #2f5bea, not #d63a50'],
+    ['a colour with another name in a style', 'stroke: #b85c00', 'stroke: #d63a50', 'style stroke is #d63a50'],
+    ['two colours that became one', 'fill="#ec94a3"', 'fill="#d63a50"', 'fill is #d63a50, not #ec94a3'],
+    ['a colour that was added', '<text x="5"', '<text fill="#d63a50" x="5"', 'fill is #d63a50, not undefined'],
+    ['an axis as dark as a line', 'stroke="#414a68"', 'stroke="#1e2335"', 'stroke is #1e2335'],
+    ['a line of another width', 'stroke-width="3.75"', 'stroke-width="6"', 'stroke-width is 6'],
+    ['an arrow that ends at another place', 'refX="16"', 'refX="15"', 'the head of the arrow is at another place'],
+  ])('finds %s', (_, from, to, message) => {
+    expect(mine).toContain(from);
+    expect(drawingDifference(mine.replace(from, to), author)).toContain(message);
+  });
+
+  it('finds two colours of the author that our table makes one, and a colour that is not in it', () => {
+    const both = (a: string, b: string) => drawingDifference(`<svg fill="#1e2335" style="background: #f6f7fc"><g stroke="#838daa"/><g stroke="#838daa"/></svg>`, `<svg><g stroke="${a}"/><g stroke="${b}"/></svg>`);
+    expect(both('#aaa', '#aaa')).toBeUndefined();
+    expect(both('#aaa', '#b3b3b3')).toContain('gray 67 and gray 70 have become one colour');
+    expect(both('teal', '#aaa')).toContain('the stroke teal is not in the table');
+  });
 });
 
 it('sees a missing section and another title', () => {

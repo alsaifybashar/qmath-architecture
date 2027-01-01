@@ -20,6 +20,8 @@ export interface Config extends Omit<Book, 'chapters' | 'source'> {
   column: number;
   /** Every picture that is not a drawing of the author, by its path on his site. `convert` stops at one that is not here. */
   pictures: Record<string, Picture>;
+  /** Drawings of the author whose colours are data, and why. They stay as they are, in the dark theme too: library.css names them. */
+  dataColours: Record<string, string>;
   /** Words of the author's index that he mistyped, and how the search has them, so that a student who spells them right finds them. */
   indexWords: Record<string, string>;
   /** http addresses in the text that were tried by hand and also answer with https. */
@@ -27,6 +29,10 @@ export interface Config extends Omit<Book, 'chapters' | 'source'> {
   /** The author's source, for `verify`. */
   xml: { root: string; components: string[] };
 }
+
+/** An SVG image that is not the author's drawing, or whose colours are data. */
+export const keepsColours = (config: Pick<Config, 'pictures' | 'dataColours'>, name: string): boolean =>
+  name in config.dataColours || Object.keys(config.pictures).some((path) => path.endsWith(`/${name}`));
 
 export const CONFIGS: Record<string, Config> = {
   'austin-linear-algebra': {
@@ -78,6 +84,12 @@ export const CONFIGS: Record<string, Config> = {
         },
       },
     },
+    dataColours: {
+      'pf-jpeg-orig-block.svg': 'The pixels of a photograph in their own colours.',
+      'pf-jpeg-orig-block-2.svg': 'As pf-jpeg-orig-block.svg.',
+      'pf-jpeg-block-luminance.svg': 'The brightness of the same pixels, which the text calls gray.',
+      'pf-edges-grayscale.svg': 'Each point has the gray of its pixel: the dark ones are low.',
+    },
     indexWords: { 'Moore-Penrose psuedoinverse': 'Moore-Penrose pseudoinverse', 'othonormal set': 'orthonormal set' },
     https: ['http://activecalculus.org', 'http://timbaumann.info/', 'http://gvsu.edu/s/', 'http://creativecommons.org/licenses/'],
     xml: { root: 'src/ula.xml', components: ['production'] },
@@ -85,6 +97,10 @@ export const CONFIGS: Record<string, Config> = {
       {
         en: 'The look, the menus and the search are those of Formla.',
         sv: 'Utseendet, menyerna och sökningen är Formlas.',
+      },
+      {
+        en: 'The author’s drawings have the colours of Formla, paler grids, thinner and softer axes, and larger arrows; in the dark theme light and dark change places. Shapes, places, labels and numbers are the author’s. Photographs, drawings that show the colours of a photograph, and the Creative Commons button are unchanged.',
+        sv: 'Författarens teckningar har Formlas färger, ljusare rutnät, tunnare och mjukare axlar och större pilar; i det mörka temat byter ljust och mörkt plats. Former, lägen, beteckningar och tal är författarens. Fotografier, teckningar som visar färgerna i ett fotografi och Creative Commons-knappen är oförändrade.',
       },
       {
         en: 'The author’s interactive figures are links to the author’s page; caption, description and instructions are kept. Formla has added interactive figures of its own, each with a label that says so.',

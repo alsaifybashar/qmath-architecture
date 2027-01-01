@@ -579,7 +579,7 @@
   font-size: 0.95em;
 }
 
-/* The images are drawn for white paper, so the card is white in both themes. */
+/* Photographs, and drawings whose colours are data, keep their colours on a white card in both themes. */
 .qm-book-text img {
   display: block;
   box-sizing: border-box;
@@ -589,6 +589,28 @@
   padding: var(--qm-space-2);
   border-radius: var(--qm-radius);
   background: white;
+}
+
+/*
+ * A drawing of the author brings its own card, in the colours of the light theme (packages/library-import/src/look.ts).
+ * The names are the Creative Commons button and `dataColours` of the importer, whose test compares the two lists.
+ */
+.qm-book-text img[src$='.svg']:not([src$='/license.svg'], [src$='/pf-edges-grayscale.svg'], [src$='/pf-jpeg-block-luminance.svg'], [src$='/pf-jpeg-orig-block.svg'], [src$='/pf-jpeg-orig-block-2.svg']) {
+  padding: 0;
+  border-radius: var(--qm-space-1);
+  background: none;
+  filter: var(--qm-drawing-filter);
+}
+
+/* The dark theme turns light and dark around and keeps blue blue and red red: the card becomes the surface of the theme, and ink its text. */
+:root:is([data-theme='dark'], :not([data-theme])) {
+  --qm-drawing-filter: hue-rotate(187deg) contrast(0.78) sepia(0.19) invert(1) brightness(1.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --qm-drawing-filter: hue-rotate(187deg) contrast(0.78) sepia(0.19) invert(1) brightness(1.2);
+  }
 }
 
 /* Panels stand beside each other on every screen, because the text says "on the left" and "on the right". What does not fit scrolls in the row. */
@@ -817,6 +839,7 @@
     --qm-text: canvastext;
     --qm-muted: canvastext;
     --qm-link: canvastext;
+    --qm-drawing-filter: none;
 
     color-scheme: light;
   }

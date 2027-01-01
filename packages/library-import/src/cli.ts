@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { DOMParser } from '@xmldom/xmldom';
 import { convertBook, withBook } from './book.js';
-import { CONFIGS, type Config } from './config.js';
+import { CONFIGS, keepsColours, type Config } from './config.js';
 import { readContents } from './convert.js';
 import { fetchBook, filesOf } from './fetch.js';
 import { convertImage, type Image } from './image.js';
@@ -19,7 +19,7 @@ async function convert(config: Config, cache: string): Promise<void> {
     for (const path of sections.flatMap(({ id }) => filesOf(page(id)))) {
       if (path.endsWith('.xml') || images.has(path)) continue;
       const name = path.replace(/^.*\//, '').replace(/-diagcess\.svg$/, '.svg');
-      images.set(path, await convertImage(name, readFileSync(join(cache, 'files', path))));
+      images.set(path, await convertImage(name, readFileSync(join(cache, 'files', path)), keepsColours(config, name)));
     }
   }
   const describe = (path: string): string => {
@@ -56,6 +56,6 @@ if (!config || !['fetch', 'convert', 'verify'].includes(command)) {
 else if (command === 'convert') await convert(config, cache);
 else {
   const folder = join(books, config.id, config.edition);
-  const same = [verifyBook(config, folder, join(cache, 'source'), say), await verifyImages(folder, join(cache, 'files'), say)];
+  const same = [verifyBook(config, folder, join(cache, 'source'), say), await verifyImages(config, folder, join(cache, 'files'), say)];
   if (same.includes(false)) process.exitCode = 1;
 }
