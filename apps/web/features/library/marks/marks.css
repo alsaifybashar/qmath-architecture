@@ -1,0 +1,507 @@
+/* --- the marks in the text: the line under the words tells the three kinds apart, the colour only helps --- */
+
+::highlight(qm-important) {
+  background-color: color-mix(in srgb, var(--qm-primary) 22%, transparent);
+  color: var(--qm-text);
+  text-decoration: underline solid 2px var(--qm-link);
+}
+
+::highlight(qm-unsure) {
+  background-color: color-mix(in srgb, var(--qm-accent) 22%, transparent);
+  color: var(--qm-text);
+  text-decoration: underline dashed 2px var(--qm-accent);
+}
+
+::highlight(qm-learned) {
+  background-color: color-mix(in srgb, var(--qm-good) 22%, transparent);
+  color: var(--qm-text);
+  text-decoration: underline dotted 3px var(--qm-good);
+}
+
+/* What the open choices are about. */
+::highlight(qm-picked) {
+  background-color: color-mix(in srgb, var(--qm-primary) 30%, transparent);
+  color: var(--qm-text);
+}
+
+.qm-mark-kind {
+  display: inline-flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+  font-weight: 700;
+}
+
+.qm-mark-kind svg {
+  width: 1rem;
+  height: 1.25rem;
+  fill: currentcolor;
+}
+
+.qm-mark-sample {
+  flex: none;
+  box-sizing: border-box;
+  width: 1.25rem;
+  height: 1rem;
+  border-radius: 2px 2px 0 0;
+}
+
+.qm-mark-important {
+  border-bottom: 3px solid var(--qm-link);
+  background: color-mix(in srgb, var(--qm-primary) 22%, var(--qm-bg));
+}
+
+.qm-mark-unsure {
+  border-bottom: 3px dashed var(--qm-accent);
+  background: color-mix(in srgb, var(--qm-accent) 22%, var(--qm-bg));
+}
+
+.qm-mark-learned {
+  border-bottom: 3px dotted var(--qm-good);
+  background: color-mix(in srgb, var(--qm-good) 22%, var(--qm-bg));
+}
+
+/* --- the button of a paragraph: seen only with the focus --- */
+
+.qm-book-text [data-block] {
+  position: relative;
+}
+
+.qm-book-text .qm-block-button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  user-select: none;
+}
+
+.qm-book-text .qm-block-button:focus-visible {
+  width: auto;
+  height: auto;
+  padding: var(--qm-space-1) var(--qm-space-3);
+  border: 2px solid var(--qm-border);
+  clip-path: none;
+  box-shadow: none;
+  background: var(--qm-bg);
+  font-size: 1rem;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  transform: none;
+}
+
+/* Made here, so that neither the search of the browser nor a copied text has these words. */
+.qm-book-text .qm-block-button::before {
+  content: attr(aria-label);
+}
+
+.qm-book-text [data-block]:is([data-tapped], :has(> .qm-block-button:focus-visible)) {
+  border-radius: 2px;
+  outline: 2px solid var(--qm-focus);
+  outline-offset: 2px;
+}
+
+.qm-mark-tap-hint {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .qm-mark-tap-hint {
+    display: inline;
+  }
+}
+
+/* --- the choices for a selection or a mark --- */
+
+.qm-mark-picker,
+.qm-mark-notice,
+.qm-mark-tap {
+  --qm-tabs: calc(4rem + env(safe-area-inset-bottom));
+
+  /* Above the question for consent, which also stands at the bottom. */
+  z-index: 11;
+  box-sizing: border-box;
+  border: 2px solid var(--qm-border);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-bg);
+}
+
+.qm-mark-picker {
+  position: absolute;
+  top: var(--qm-y, 0);
+  left: var(--qm-x, 0);
+  display: grid;
+  gap: var(--qm-space-2);
+  width: min(25rem, 100vw - 2rem);
+  padding: var(--qm-space-3);
+}
+
+.qm-mark-picker p {
+  margin: 0;
+}
+
+.qm-mark-colours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-1);
+}
+
+.qm-mark-colours button,
+.qm-mark-picker .qm-actions button,
+.qm-mark-notice button,
+.qm-mark-tap {
+  min-height: 2.75rem;
+  padding: var(--qm-space-1) var(--qm-space-2);
+  font-size: 1rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.qm-mark-colours button,
+.qm-mark-picker .qm-actions button {
+  flex: 1 1 auto;
+}
+
+.qm-mark-colours .qm-mark-kind {
+  gap: var(--qm-space-1);
+}
+
+.qm-mark-colours button {
+  border-color: var(--qm-border);
+  color: var(--qm-text);
+}
+
+.qm-mark-colours button[aria-pressed='true'] {
+  border-color: var(--qm-primary);
+  background: var(--qm-surface);
+  outline: 2px solid var(--qm-primary);
+  outline-offset: -4px;
+}
+
+.qm-mark-colours button[aria-pressed='true']:focus-visible {
+  outline: 3px solid var(--qm-focus);
+  outline-offset: 2px;
+}
+
+.qm-mark-picker .qm-actions {
+  gap: var(--qm-space-2);
+}
+
+.qm-mark-picker .qm-note-form {
+  display: grid;
+  gap: var(--qm-space-2);
+}
+
+.qm-mark-picker .qm-note-form > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.qm-mark-picker .qm-note-form label {
+  font-weight: 700;
+}
+
+.qm-mark-picker textarea {
+  width: 100%;
+  min-height: 5rem;
+  resize: vertical;
+}
+
+.qm-mark-picker [role='status'] {
+  flex: 1 1 100%;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-mark-picker [role='status']:empty {
+  display: none;
+}
+
+.qm-mark-picker .qm-note-text {
+  max-height: 8rem;
+  margin: 0;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* On a phone the menu and the handles of a selection stand beside it, so the choices keep to the edge of the screen. Also in marks.tsx. */
+.qm-mark-picker[data-at='edge'] {
+  position: fixed;
+  inset: auto var(--qm-space-2) var(--qm-space-4) auto;
+}
+
+@media (max-width: 47.99rem), (pointer: coarse) {
+  .qm-mark-picker,
+  .qm-mark-picker[data-at='edge'] {
+    position: fixed;
+    inset: auto var(--qm-space-2) max(var(--qm-tabs) + var(--qm-space-2), var(--qm-keyboard, 0px) + var(--qm-space-2)) var(--qm-space-2);
+    width: auto;
+    max-width: 30rem;
+    max-height: 70vh;
+    margin-inline: auto;
+    overflow-y: auto;
+  }
+
+  .qm-mark-picker[data-at='top'] {
+    inset: calc(var(--qm-y) + var(--qm-space-2)) var(--qm-space-2) auto;
+  }
+}
+
+.qm-mark-tap {
+  position: fixed;
+  right: var(--qm-space-2);
+  bottom: calc(var(--qm-tabs) + var(--qm-space-2));
+  padding-inline: var(--qm-space-4);
+  box-shadow: none;
+}
+
+/* --- what is not saved, and what went wrong --- */
+
+.qm-mark-notice {
+  position: fixed;
+  right: var(--qm-space-4);
+  bottom: var(--qm-space-4);
+  width: min(25rem, 100vw - 2 * var(--qm-space-2));
+  padding: var(--qm-space-3) var(--qm-space-4);
+}
+
+.qm-mark-notice:empty {
+  display: contents;
+}
+
+.qm-mark-notice p {
+  margin: 0;
+}
+
+.qm-mark-notice .qm-actions {
+  margin-top: var(--qm-space-2);
+}
+
+.qm-mark-notice .qm-card {
+  padding: 0;
+  border: 0;
+}
+
+@media (max-width: 71.99rem) {
+  .qm-mark-notice {
+    right: var(--qm-space-2);
+    bottom: calc(var(--qm-tabs) + var(--qm-space-2));
+  }
+
+  .qm-mark-notice[data-open] {
+    visibility: hidden;
+  }
+}
+
+/* --- the bar of the reader --- */
+
+#qm-marks-tools {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--qm-space-2);
+}
+
+@media (min-width: 62rem) {
+  #qm-marks-tools {
+    flex: none;
+  }
+}
+
+.qm-reader-bar .qm-marks-open {
+  flex: 1 1 auto;
+  padding-inline: var(--qm-space-2);
+}
+
+.qm-reader-bar .qm-reader-bookmark {
+  padding-inline: var(--qm-space-3);
+  display: inline-flex;
+  gap: var(--qm-space-2);
+  align-items: center;
+  justify-content: center;
+}
+
+.qm-reader-bookmark svg {
+  width: 1rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.qm-reader-bar .qm-reader-bookmark[aria-pressed='true'] {
+  border-color: var(--qm-primary);
+  background: var(--qm-primary);
+  color: var(--qm-primary-text);
+}
+
+.qm-reader-bookmark[aria-pressed='true'] svg {
+  fill: currentcolor;
+}
+
+@media (max-width: 47.99rem) {
+  .qm-reader-bookmark span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* --- the list of the marks: a sheet behind a button, or beside the text where there is room --- */
+
+.qm-book-marks {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: auto;
+  max-width: none;
+  max-height: 75vh;
+  padding: 0 var(--qm-space-4) var(--qm-space-4);
+  border: 0;
+  border-top: 2px solid var(--qm-border);
+  border-radius: var(--qm-radius-lg) var(--qm-radius-lg) 0 0;
+  background: var(--qm-bg);
+  color: inherit;
+  overflow-y: auto;
+}
+
+.qm-book-marks > header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  padding-block: var(--qm-space-2);
+  background: var(--qm-bg);
+}
+
+.qm-book-marks h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+:is(.qm-book-marks, .qm-all-marks) ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-3);
+  margin: 0 0 var(--qm-space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.qm-mark-card {
+  display: grid;
+  gap: var(--qm-space-1);
+  justify-items: start;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  padding: var(--qm-space-3);
+  border: 2px solid var(--qm-hairline);
+  border-radius: var(--qm-radius);
+  background: var(--qm-bg);
+  box-shadow: none;
+  color: var(--qm-text);
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: none;
+  text-transform: none;
+}
+
+button.qm-mark-card:active:where(:not(:disabled)) {
+  transform: none;
+}
+
+a.qm-mark-card:hover {
+  background: var(--qm-surface);
+  color: var(--qm-text);
+}
+
+.qm-mark-card > :is(q, .qm-mark-comment) {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
+
+.qm-mark-card > q {
+  color: var(--qm-muted);
+}
+
+.qm-mark-card > .qm-mark-comment {
+  font-weight: 700;
+  white-space: pre-wrap;
+}
+
+.qm-mark-card > small {
+  font-size: var(--qm-text-sm);
+  font-weight: 700;
+  color: var(--qm-accent);
+}
+
+@media (min-width: 90rem) {
+  .qm-reader[data-marks] {
+    grid-template-columns: 16rem minmax(0, 1fr) 19rem;
+  }
+
+  .qm-book-marks {
+    position: sticky;
+    inset: 5rem auto auto;
+    display: block;
+    align-self: start;
+    margin: 0;
+    max-height: calc(100vh - 6rem);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .qm-book-marks > header > button,
+  .qm-reader-bar .qm-marks-open {
+    display: none;
+  }
+}
+
+/* Safari 16 has no popover: there the list stands below the text. */
+@supports not selector(:popover-open) {
+  @media (max-width: 89.99rem) {
+    .qm-reader-bar .qm-marks-open,
+    .qm-book-marks > header > button {
+      display: none;
+    }
+
+    .qm-book-marks {
+      position: static;
+      max-height: none;
+      padding: 0;
+      border: 0;
+    }
+  }
+}
+
+/* --- the page with all notes --- */
+
+.qm-all-marks {
+  max-width: 52rem;
+}
+
+.qm-all-marks .qm-mark-section {
+  color: var(--qm-link);
+  font-weight: 700;
+}

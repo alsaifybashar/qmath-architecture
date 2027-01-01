@@ -3,28 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { PageTop } from '../../components/shell/page-top';
 import type { Locale } from '../../i18n/config';
-import { INDEX_PATH, SUBJECTS, bookHref, isIndex, isSearch, libraryHref, loadBookFile, searchPath, sectionHref, type BookEntry, type Loaded, type SearchEntry, type Subject } from './books';
+import { INDEX_PATH, SUBJECTS, bookHref, isIndex, isSearch, libraryHref, loadBookFile, searchPath, sectionHref, type BookEntry, type Loaded, type SearchEntry } from './books';
+import { Cover } from './cover';
+import { ContinueReading } from './marks/continue';
 import { libraryMessages } from './messages';
 import { AboutBook, Pending, Sections, useTitle } from './parts';
 import { findInBooks } from './search';
 import { useBook, useBookFile } from './use-book-file';
 
 const SHOWN = 20;
-
-const VECTORS = 'M20 125L80 60M20 125L50 40M20 125L95 105';
-const CURVE = 'M8 120C35 120 40 45 62 45S85 90 112 30M25 62L108 30';
-const WAVE = 'M0 90Q15 40 30 90T60 90T90 90T120 90M0 110Q30 60 60 110T120 110';
-const ART: Record<Subject, string> = {
-  'linear-algebra': VECTORS,
-  calculus: CURVE,
-  'differential-equations': WAVE,
-  analysis: CURVE,
-  'numerical-analysis': CURVE,
-  'probability-statistics': 'M20 125V100M40 125V70M60 125V45M80 125V68M100 125V102',
-  'abstract-algebra': 'M60 51A34 34 0 1 0 60.1 51ZL89 102H31Z',
-  physics: WAVE,
-  electromagnetics: 'M15 60h20M50 60h20M85 60h20M15 85h20M50 85h20M85 85h20M15 110h20M50 110h20M85 110h20',
-};
 
 function Shelf({ books, locale }: { books: BookEntry[]; locale: Locale }) {
   const m = libraryMessages(locale);
@@ -33,9 +20,7 @@ function Shelf({ books, locale }: { books: BookEntry[]; locale: Locale }) {
       {books.map((b) => (
         <li key={b.id}>
           <a href={bookHref(locale, b.id)}>
-            <svg viewBox="0 0 120 160" aria-hidden="true">
-              <path d={ART[b.subject]} />
-            </svg>
+            <Cover subject={b.subject} />
             <b lang={b.lang}>{b.title}</b>
             <span>{b.authors.join(', ')}</span>
             <span>{m.inLanguage(b.lang)}</span>
@@ -113,7 +98,7 @@ function BookSearch({ books, locale }: { books: BookEntry[]; locale: Locale }) {
   );
 }
 
-export function LibraryView({ locale }: { locale: Locale }) {
+export function LibraryView({ locale, owner }: { locale: Locale; owner?: string | undefined }) {
   const m = libraryMessages(locale);
   const index = useBookFile(INDEX_PATH, isIndex);
   const books = index.state === 'ok' ? index.data.books : [];
@@ -126,7 +111,10 @@ export function LibraryView({ locale }: { locale: Locale }) {
         <p className="qm-card">{m.noBooks}</p>
       ) : (
         <>
-          <BookSearch books={books} locale={locale} />
+          <div className="qm-book-top">
+            {owner === undefined ? null : <ContinueReading books={books} owner={owner} locale={locale} />}
+            <BookSearch books={books} locale={locale} />
+          </div>
           {SUBJECTS.map((subject) => ({ subject, shelf: books.filter((b) => b.subject === subject) })).map(({ subject, shelf }) =>
             shelf.length === 0 ? null : (
               <section key={subject} aria-labelledby={`subject-${subject}`}>

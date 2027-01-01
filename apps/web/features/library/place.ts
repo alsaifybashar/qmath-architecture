@@ -6,7 +6,7 @@ export interface Place {
 }
 
 /** In a fold that is not open. */
-const FOLDED = 'details:not([open]) > :not(summary)';
+export const FOLDED = 'details:not([open]) > :not(summary)';
 const SETTLE_MS = 600;
 const FONTS_MS = 5000;
 

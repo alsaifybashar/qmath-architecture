@@ -1,8 +1,40 @@
 /* --- library --- */
 
+/* "Continue reading" beside the search, or above it on a narrow screen. */
+.qm-book-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-6) 2.5rem;
+  align-items: start;
+  margin-bottom: 2.5rem;
+}
+
+@media (min-width: 62rem) {
+  .qm-book-top {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.qm-book-go {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--qm-space-4);
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 12.5rem;
+}
+
+.qm-book-go h2 {
+  margin: 0;
+}
+
+.qm-book-go p {
+  margin: var(--qm-space-1) 0 var(--qm-space-3);
+  color: var(--qm-muted);
+}
+
 .qm-book-search {
   max-width: 52rem;
-  margin-bottom: 2.5rem;
 }
 
 .qm-book-search label {
@@ -66,9 +98,12 @@
 }
 
 .qm-book-shelf svg {
+  margin-bottom: var(--qm-space-2);
+}
+
+.qm-book-cover {
   box-sizing: border-box;
   width: 100%;
-  margin-bottom: var(--qm-space-2);
   border-left: 0.5rem solid var(--qm-primary-edge);
   border-radius: var(--qm-space-1) var(--qm-radius) var(--qm-radius) var(--qm-space-1);
   background: var(--qm-primary);

@@ -1,7 +1,35 @@
 import type { Locale } from '../../i18n/config';
 
-export interface NoteMessages {
+/** What the form for one text says (`TextEditor`). */
+export interface EditorMessages {
+  label: string;
+  hint?: string;
+  save: string;
+  saving: string;
+  saved: string;
+  removed: string;
+  unsaved: string;
+  tooLong: (count: string, max: string) => string;
+  saveFailed: string;
+  /** The lesson or the mark that the text belongs to is gone. */
+  saveGone: string;
+  signedOut: string;
+  /** Only when this tab does keep the text. */
+  kept: string;
+  notKept: string;
+  conflict: string;
+  conflictRemoved: string;
+  keepMine: string;
+  useOther: string;
+}
+
+export interface NoteMessages extends EditorMessages {
+  hint: string;
   pageTitle: string;
+  intro: string;
+  lessons: string;
+  /** Above the note of one lesson. */
+  lessonHeading: string;
   pageLink: string;
   empty: string;
   toCourses: string;
@@ -15,32 +43,17 @@ export interface NoteMessages {
   bookmarkFailed: string;
   bookmarkNoLesson: string;
   confirmLast: string;
-  label: string;
-  hint: string;
   edit: string;
   write: string;
-  save: string;
-  saving: string;
-  saved: string;
-  removed: string;
-  unsaved: string;
-  tooLong: (count: string, max: string) => string;
-  saveFailed: string;
-  saveNoLesson: string;
-  signedOut: string;
   bookmarkSignedOut: string;
-  /** Only when this tab does keep the text. */
-  kept: string;
-  notKept: string;
-  conflict: string;
-  conflictRemoved: string;
-  keepMine: string;
-  useOther: string;
 }
 
 const MESSAGES: Record<Locale, NoteMessages> = {
   en: {
-    pageTitle: 'Notes and bookmarks',
+    pageTitle: 'My notes',
+    intro: 'Your notes in lessons and your marks in books, in one place.',
+    lessons: 'Lessons',
+    lessonHeading: 'Notes and bookmarks',
     pageLink: 'Your notes and bookmarks',
     empty: 'You have no notes or bookmarks yet. You add them at the end of a lesson.',
     toCourses: 'Go to the courses',
@@ -64,7 +77,7 @@ const MESSAGES: Record<Locale, NoteMessages> = {
     unsaved: 'Not saved yet.',
     tooLong: (count, max) => `The note has ${count} characters. It can have at most ${max}, so shorten it and save again.`,
     saveFailed: 'The note could not be saved. Check your connection and try again.',
-    saveNoLesson: 'The lesson is no longer published, so a new note cannot be saved.',
+    saveGone: 'The lesson is no longer published, so a new note cannot be saved.',
     signedOut: 'You are signed out. Sign in again to save your note.',
     bookmarkSignedOut: 'You are signed out. Sign in again to set your bookmark.',
     kept: 'Your text is kept in this tab.',
@@ -75,7 +88,10 @@ const MESSAGES: Record<Locale, NoteMessages> = {
     useOther: 'Discard my text',
   },
   sv: {
-    pageTitle: 'Anteckningar och bokmärken',
+    pageTitle: 'Mina anteckningar',
+    intro: 'Dina anteckningar i lektioner och markeringar i böcker, på ett ställe.',
+    lessons: 'Lektioner',
+    lessonHeading: 'Anteckningar och bokmärken',
     pageLink: 'Dina anteckningar och bokmärken',
     empty: 'Du har inga anteckningar eller bokmärken än. Du lägger till dem i slutet av en lektion.',
     toCourses: 'Gå till kurserna',
@@ -99,7 +115,7 @@ const MESSAGES: Record<Locale, NoteMessages> = {
     unsaved: 'Inte sparat än.',
     tooLong: (count, max) => `Anteckningen har ${count} tecken. Den kan ha högst ${max}, så korta den och spara igen.`,
     saveFailed: 'Anteckningen kunde inte sparas. Kontrollera anslutningen och försök igen.',
-    saveNoLesson: 'Lektionen är inte längre publicerad, så en ny anteckning kan inte sparas.',
+    saveGone: 'Lektionen är inte längre publicerad, så en ny anteckning kan inte sparas.',
     signedOut: 'Du är utloggad. Logga in igen för att spara din anteckning.',
     bookmarkSignedOut: 'Du är utloggad. Logga in igen för att sätta ditt bokmärke.',
     kept: 'Din text finns kvar i den här fliken.',
