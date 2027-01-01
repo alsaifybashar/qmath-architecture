@@ -17,15 +17,19 @@
 6. **No history.** Gamification keeps one row per student, overwritten by each report, and an hourly job deletes rows older than one hour.
 7. **Gamification stores the choice** (when it was given and withdrawn, and the policy version), not the consent ledger of the profile module. The choice concerns one function in one module, and the consent banner and `user.consent.changed` do not change. The DPO confirms this.
 8. **Off in production until the DPO has signed the DPIA with this function.** `GAMIFICATION_STUDY_MAP` turns it on for each environment.
-9. **The map is an inline SVG** with a self-hosted outline (Natural Earth, public domain).
+9. **The map is drawn with deck.gl 10** *(PO)*, for its look and animation: a tilted map of Sweden on which a column rises for each counted student, with a slow camera and a pulse. Only `@deck.gl/core` and `@deck.gl/layers`, pinned and bundled by us, with WebGL 2. The outline is self-hosted (Natural Earth, public domain); there are no map tiles.
+10. **The scene is decoration.** The numbers stand beside it as text, also without WebGL. It loads on demand, only on the course page and only when a university is shown. It has a pause button and stands still under `prefers-reduced-motion`. It joins the island scene as an exception to the 5-second motion rule of the design profile. The height and place of a column say nothing about a student.
 
 ## Alternatives
 - **One dot per student at the real place.** In a small group a dot and the moment it appears reveal who it is. Rejected.
-- **deck.gl**, the first idea of the owner. Made for very large datasets; we have about ten places, and it would be a second 3D library beside `three`. Rejected.
+- **An inline SVG map.** The first mockup, with no dependency. The owner chose the animation and design of deck.gl instead.
+- **The same scene in `three`**, which the islands already use. No new dependency and a smaller download, but we would build the map projection, columns and camera ourselves. Not chosen.
 - **The student picks a region, or the browser asks for the position.** Offered to the owner, who chose the IP address.
 - **The city from Vercel's location headers.** No accuracy is stated for them. Rejected.
 
 ## Consequences
+- deck.gl is a second 3D library. The parts we use are 605 KB compressed (measured 2027-01-01 with esbuild), against 120–140 KB for `three`. Speed and battery on real phones are checked before the release.
+- deck.gl 10.0.0 came out on 2026-12-25. It ran in Chromium under a policy like ours, without `unsafe-eval`.
 - Until 10 students share a course and a university within 10 minutes, the card shows a neutral line and no map.
 - Someone with several fake accounts can lift a small group over the limit. Rounding makes this harder, not impossible. The DPIA names this risk.
 - The ranges can change. Each one is checked again in RIPE when the list is edited, and with a visit from the network itself where we can.
