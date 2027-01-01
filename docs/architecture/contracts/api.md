@@ -117,8 +117,8 @@ Vercel's CDN caches only responses whose `Cache-Control` allows it. API response
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/v1/me` | student | Profile: displayName, locale, timezone, theme, tier, consent summary, createdAt |
-| PATCH | `/v1/me` | student | Update displayName, locale (`en`/`sv`), timezone, theme. Emits `user.updated` |
+| GET | `/v1/me` | student | Profile: displayName, firstName, lastName, dateOfBirth, university, studyYear (1–6, 6 is year 6 or later), program, locale, timezone, theme, tier, consent summary, createdAt. The six student details are absent until given |
+| PATCH | `/v1/me` | student | Update displayName, the student details, locale (`en`/`sv`), timezone, theme. displayName, locale and timezone emit `user.updated` |
 | GET | `/v1/me/consent` | student | Current consent categories and policy version |
 | PUT | `/v1/me/consent` | student | `{analytics, deviceSignals, marketingEmail, policyVersion, bannerHash}`. Appends to the ledger. Emits `user.consent.changed` |
 | POST | `/v1/me/exports` | student (auth_time ≤ 5 min) | Request a GDPR export. Returns `202 {exportRequestId}` |

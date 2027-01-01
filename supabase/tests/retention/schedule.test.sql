@@ -1,7 +1,7 @@
 -- XCT-02: every period in the README retention schedule (§11.5) has a scheduled purge job that enforces it.
 -- Each check runs the job's own cron command, so a missing, renamed or inactive job fails here. S3 and logs: docs/operations/retention.md.
 begin;
-select plan(48);
+select plan(50);
 
 create function pg_temp.run_job(p_job text) returns void language plpgsql as $$
 declare
@@ -267,7 +267,26 @@ select results_eq($$select audit_id from admin.audit_log where audit_id like '01
 insert into profile.erased (user_id, erasure_request_id, erased_at) values
   ('01JXCT020000000000000000J1', '01JXCT020000000000000000J9', now() - interval '101 days'),
   ('01JXCT020000000000000000J2', '01JXCT020000000000000000J9', now() - interval '99 days');
+-- Accounts that were never confirmed: 30 days from the last link. 1 goes; 2 is recent, 3 got a new link, 4 is confirmed,
+-- 5 is invited, 6 has a profile.
+insert into auth.users (id, aud, role, email, created_at, confirmation_sent_at, email_confirmed_at, invited_at)
+select ('cccccccc-0000-4000-8000-00000000000' || n)::uuid, 'authenticated', 'authenticated', 'xct02-' || n || '@example.test', created, sent, confirmed, invited
+from (values (1, now() - interval '31 days', now() - interval '31 days', null::timestamptz, null::timestamptz),
+             (2, now() - interval '29 days', null, null, null),
+             (3, now() - interval '31 days', now() - interval '1 day', null, null),
+             (4, now() - interval '31 days', null, now(), null),
+             (5, now() - interval '31 days', null, null, now() - interval '31 days'),
+             (6, now() - interval '31 days', null, null, null)) v (n, created, sent, confirmed, invited);
+insert into profile.identity_map (auth_user_id, user_id) values ('cccccccc-0000-4000-8000-000000000006', '01JXCT020000000000000000J6');
+insert into auth.audit_log_entries (instance_id, id, payload)
+select '00000000-0000-0000-0000-000000000000', gen_random_uuid(),
+  json_build_object('action', 'user_confirmation_requested', 'actor_id', 'cccccccc-0000-4000-8000-00000000000' || n, 'actor_username', 'xct02-' || n || '@example.test')
+from generate_series(1, 2) n;
 select pg_temp.run_job('profile-retention');
+select results_eq($$select email::text from auth.users where email like 'xct02-%' order by 1$$,
+  $$select 'xct02-' || n || '@example.test' from generate_series(2, 6) n$$, 'profile: accounts not confirmed in 30 days are deleted, others stay');
+select results_eq($$select payload ->> 'actor_username' from auth.audit_log_entries where payload ->> 'actor_username' like 'xct02-%'$$,
+  $$values ('xct02-2@example.test')$$, 'profile: with the Auth log rows that name them');
 select results_eq($$select user_id from profile.erased where user_id like '01JXCT02%'$$,
   $$values ('01JXCT020000000000000000J2')$$, 'profile: erasure records past 100 days are purged');
 

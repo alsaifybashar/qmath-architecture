@@ -19,7 +19,8 @@ export const profilePrivacy: ProfilePrivacy = {
     const one = async (sql: string) => (await tx.query(sql, [userId])).rows;
     const identity = await one('select user_id, tenant_id, auth_user_id, created_at from profile.identity_map where user_id = $1');
     const user = await one(
-      `select user_id, tenant_id, display_name, locale, timezone, theme, tier, tier_changed_at, status, last_active_at,
+      `select user_id, tenant_id, display_name, first_name, last_name, date_of_birth::text as date_of_birth, university,
+              study_year, program, locale, timezone, theme, tier, tier_changed_at, status, last_active_at,
               inactivity_warned_at, created_at, updated_at
          from profile.users where user_id = $1`,
     );

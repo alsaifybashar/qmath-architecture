@@ -1,6 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { WEB_URL, type Stack } from './stack.js';
 
+/** As the sign-up form leaves them; the first sign-in on the site moves them to the profile. */
+const DETAILS = { firstName: 'Test', lastName: 'Student', dateOfBirth: '2004-02-29', university: 'Linköpings universitet', studyYear: 2, program: 'Applied Physics' };
+
 export interface Student {
   /** `qm:uid`, the qmathUserId. */
   userId: string;
@@ -30,7 +33,7 @@ export async function createStudent(stack: Stack): Promise<Student> {
   const created = await fetch(`${stack.apiUrl}/auth/v1/admin/users`, {
     method: 'POST',
     headers: { apikey: stack.serviceRoleKey, authorization: `Bearer ${stack.serviceRoleKey}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { displayName: 'Test Student', locale: 'en' } }),
+    body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { displayName: 'Test Student', locale: 'en', details: DETAILS } }),
   });
   if (!created.ok) throw new Error(`Auth admin create user answered ${created.status}`);
 
