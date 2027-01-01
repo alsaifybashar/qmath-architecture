@@ -32,9 +32,16 @@ function showPart() {
  * out is measured (library.css): asking for the size of the rest would lay out the whole section at once.
  */
 export function markScrollable(text: HTMLElement) {
-  const boxes = [...text.querySelectorAll<HTMLElement>('.katex-display, .bk-scroll, .bk-code')]
+  const inline = '.bk-fx:not(.bk-display) > .katex';
+  const isWide = (box: HTMLElement) => box.scrollWidth > box.clientWidth;
+  const boxes = [...text.querySelectorAll<HTMLElement>(`.katex-display, .bk-scroll, .bk-code, .bk-row, ${inline}`)]
     .filter((box) => box.checkVisibility?.({ contentVisibilityAuto: true }) ?? true)
-    .map((box) => ({ box, wide: box.scrollWidth > box.clientWidth }));
+    .map((box) => {
+      // A formula in a line becomes a box only as a stop (library.css). Until then it is a part of it that is too wide for the line.
+      if (box.matches(inline)) return { box, wide: isWide(box) || [...box.querySelectorAll<HTMLElement>('.katex-base')].some(isWide) };
+      // A row that puts its panels below each other does not scroll.
+      return { box, wide: isWide(box) && getComputedStyle(box).flexWrap !== 'wrap' };
+    });
   for (const { box, wide } of boxes) {
     if (wide) box.tabIndex = 0;
     else if (box.getAttribute('tabindex') === '0') box.removeAttribute('tabindex');

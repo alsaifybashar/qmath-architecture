@@ -22,8 +22,8 @@ const isInteractive = (v: unknown): v is Interactive => {
 };
 
 const LABEL = {
-  en: (number?: string) => `Interactive figure by Formla, ${number ? `based on Figure ${number}` : 'with the numbers from the text around it'}.`,
-  sv: (number?: string) => `Interaktiv figur av Formla, ${number ? `baserad på figur ${number}` : 'med talen från texten omkring'}.`,
+  en: (number?: string) => `Interactive figure by Formla, ${number ? `based on Figure ${number}` : 'for the text around it'}.`,
+  sv: (number?: string) => `Interaktiv figur av Formla, ${number ? `baserad på figur ${number}` : 'till texten omkring'}.`,
 };
 
 function Left({ host }: { host: HTMLElement }) {

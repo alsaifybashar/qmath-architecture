@@ -82,7 +82,9 @@ export function convertBook({ config, fetchedAt, page, images, describe }: Input
       files.set(`images/${image.name}`, image.bytes);
     }
   }
-  for (const { text, sectionId, anchor } of readIndex(page(config.index))) search.push({ kind: 'term', text, ...place('index', sectionId, anchor) });
+  const terms = readIndex(page(config.index));
+  for (const word of Object.keys(config.indexWords)) if (!terms.some((t) => t.text === word)) throw new Error(`The index has no "${word}" to correct`);
+  for (const { text, sectionId, anchor } of terms) search.push({ kind: 'term', text: config.indexWords[text] ?? text, ...place('index', sectionId, anchor) });
 
   const { id, edition, lang, title, authors, subject, licence, source: from, changes } = config;
   const book: Book = { id, edition, lang, title, authors, subject, licence, source: { ...from, fetchedAt }, changes, macros, chapters };
