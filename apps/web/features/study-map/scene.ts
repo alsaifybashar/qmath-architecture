@@ -33,6 +33,13 @@ const ease = (t: number) => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
 };
+/** The dots, their trails and the signs keep their colour in the shadow of a building: a darker dot would look like another kind of student. */
+class Sunlight extends LightingEffect {
+  override getShaderModuleProps(...args: Parameters<LightingEffect['getShaderModuleProps']>) {
+    const props: Record<string, object> = super.getShaderModuleProps(...args);
+    return /^(trails|walkers|you|names)/.test(args[0].id) ? { ...props, deckShadowMap: { ...props.deckShadowMap, color: [0, 0, 0, 0] } } : props;
+  }
+}
 /** Flat things share one height: they are drawn in order, without depth. */
 const inOrder = { parameters: { depthWriteEnabled: false, depthCompare: 'always' } } as const;
 const onTop = { parameters: { depthCompare: 'always' } } as const;
@@ -46,7 +53,7 @@ export function createCampusScene(options: { view: HTMLDivElement; map: CampusMa
   const wide = view.clientWidth > 560;
   const font = getComputedStyle(view).fontFamily;
 
-  const light = new LightingEffect({
+  const light = new Sunlight({
     ambient: new AmbientLight({ intensity: dark ? 0.9 : 1.15 }),
     sun: new DirectionalLight({ intensity: dark ? 1.9 : 1.5, direction: [1.3, -1, -1.5], castShadows: true }),
   });

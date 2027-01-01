@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useShown } from '../../components/shell/module-status';
 import type { Locale } from '../../i18n/config';
 import { Contained } from '../exercises/contained';
@@ -27,39 +27,44 @@ function Card({ locale, courseId }: { locale: Locale; courseId: string }) {
   const { presence, failed, share } = usePresence(courseId);
   const known = failed ? undefined : presence;
   const atLiu = known?.campuses.find((c) => c.campus === 'liu')?.students ?? 0;
+  const [broken, setBroken] = useState(false);
+  const onBroken = useCallback(() => setBroken(true), []);
   return (
     <section className="qm-card qm-study" aria-labelledby={id}>
       <h2 id={id}>{m.heading}</h2>
       <div className="qm-study-now">
-        <Scene students={atLiu} you={known?.campus === 'liu' ? m.you : undefined} m={m} />
+        {broken ? null : <Scene students={atLiu} you={known?.campus === 'liu' ? m.you : undefined} onBroken={onBroken} m={m} />}
         <div>
-          {known ? (
-            <>
-              <p className="qm-study-count">
+          <p role="status" className="qm-study-count">
+            {known ? (
+              <>
                 <strong>{known.others ? `${known.others}+` : m.fewer}</strong> {m.others}
-              </p>
-              {known.campuses.length > 0 ? (
-                <ul role="list">
-                  {known.campuses.map((c) => (
-                    <li key={c.campus}>
-                      <span>{m.campus[c.campus]}</span> <strong>{c.students}+</strong>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </>
-          ) : (
-            <p role="status">{failed ? m.failed : m.loading}</p>
-          )}
-          <p className="qm-study-hint">{atLiu > 0 ? m.dots : m.noDots}</p>
+              </>
+            ) : failed ? (
+              m.failed
+            ) : (
+              m.loading
+            )}
+          </p>
+          {known && known.campuses.length > 0 ? (
+            <ul role="list">
+              {known.campuses.map((c) => (
+                <li key={c.campus}>
+                  <span>{m.campus[c.campus]}</span> <strong>{c.students}+</strong>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {broken ? null : <p className="qm-study-hint">{atLiu > 0 ? m.dots : m.noDots}</p>}
         </div>
       </div>
-      {presence ? <Share sharing={presence.sharing} elsewhere={known !== undefined && known.campus === undefined} share={share} m={m} /> : null}
+      <Share sharing={presence?.sharing} place={known && (known.campus ? m.counted(m.campus[known.campus]) : m.elsewhere)} share={share} m={m} />
     </section>
   );
 }
 
-function Share({ sharing, elsewhere, share, m }: { sharing: boolean; elsewhere: boolean; share: (on: boolean) => Promise<boolean>; m: StudyMapMessages }) {
+/** Stands from the start, so that the lessons below do not move when the answer comes. */
+function Share({ sharing, place, share, m }: { sharing: boolean | undefined; place: string | undefined; share: (on: boolean) => Promise<boolean>; m: StudyMapMessages }) {
   const id = useId();
   const [wanted, setWanted] = useState<boolean>();
   const [failed, setFailed] = useState(false);
@@ -71,13 +76,13 @@ function Share({ sharing, elsewhere, share, m }: { sharing: boolean; elsewhere: 
   };
   return (
     <div className="qm-study-share">
-      <input id={id} type="checkbox" checked={wanted ?? sharing} aria-describedby={`${id}-hint`} onChange={(event) => void change(event.target.checked)} />
+      <input id={id} type="checkbox" disabled={sharing === undefined} checked={wanted ?? sharing ?? false} aria-describedby={`${id}-hint`} onChange={(event) => void change(event.target.checked)} />
       <label htmlFor={id}>{m.share}</label>
       <p id={`${id}-hint`} className="qm-study-hint">
         {m.shareHint}
       </p>
       <p role="status" className="qm-study-hint">
-        {failed ? m.shareFailed : sharing && elsewhere ? m.elsewhere : null}
+        {failed ? m.shareFailed : sharing ? place : null}
       </p>
     </div>
   );
@@ -88,11 +93,10 @@ const isDark = () => {
   return theme === 'dark' || (theme !== 'light' && !matchMedia('(prefers-color-scheme: light)').matches);
 };
 
-/** Decoration: the numbers stand beside it as text. Without WebGL or the file its room stays empty of it. */
-function Scene({ students, you, m }: { students: number; you: string | undefined; m: StudyMapMessages }) {
+/** Decoration: the numbers stand beside it as text. `onBroken`: no WebGL, or the file did not come. */
+function Scene({ students, you, onBroken, m }: { students: number; you: string | undefined; onBroken: () => void; m: StudyMapMessages }) {
   const view = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<CampusScene>();
-  const [broken, setBroken] = useState(false);
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
@@ -112,7 +116,7 @@ function Scene({ students, you, m }: { students: number; you: string | undefined
     const fail = () => {
       if (!live) return;
       end();
-      setBroken(true);
+      onBroken();
     };
     // The library and the campus are large: they load when the card comes near.
     const near = new IntersectionObserver(
@@ -131,15 +135,14 @@ function Scene({ students, you, m }: { students: number; you: string | undefined
     );
     near.observe(place);
     return end;
-  }, []);
+  }, [onBroken]);
 
   useLayoutEffect(() => scene?.show(students, you), [scene, students, you]);
   useLayoutEffect(() => scene?.pause(paused), [scene, paused]);
 
-  if (broken) return null;
   return (
     <div className="qm-study-scene">
-      <div ref={view} className="qm-study-view" aria-hidden="true" />
+      <div ref={view} className="qm-study-view" aria-hidden="true" inert />
       {scene ? (
         <button type="button" className="qm-button-quiet" aria-pressed={paused} aria-label={m.pause} onClick={() => setPaused(!paused)}>
           <span aria-hidden="true">{paused ? '▶' : '❚❚'}</span>

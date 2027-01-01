@@ -71,6 +71,7 @@ it('shows the numbers, a dot for each counted student, and "You" only on that ca
   await open();
   expect(text()).toContain('65+');
   expect([...document.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Linköping University 40+', 'KTH, Stockholm 15+']);
+  expect(text()).toContain('You are counted at Linköping University now.');
   expect(scene.show).toHaveBeenLastCalledWith(40, 'You');
 });
 
@@ -111,14 +112,15 @@ it('keeps the numbers without WebGL, and the map without the numbers', async () 
   await open();
   expect(text()).toContain('15+');
   expect(document.querySelector('.qm-study-scene')).toBeNull();
+  expect(text()).not.toContain('The map shows');
 });
 
-it('says so when the others cannot be counted, and offers no choice', async () => {
+it('says so when the others cannot be counted, and offers no choice yet', async () => {
   answer = undefined;
   await open();
   expect(text()).toContain('We cannot count the others right now.');
   expect(document.querySelector('.qm-study-scene')).not.toBeNull();
-  expect(document.querySelector('input')).toBeNull();
+  expect(document.querySelector('input')?.disabled).toBe(true);
 });
 
 it('keeps the switch when a later report fails, so that the choice can be taken back', async () => {

@@ -44,7 +44,14 @@
   font-size: var(--qm-text-sm);
 }
 
+.qm-study-scene a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
 .qm-study-count {
+  min-height: 6.25rem;
   margin: 0;
 }
 
@@ -99,6 +106,11 @@
 .qm-study-share p {
   grid-column: 2;
   margin-top: 0;
+}
+
+/* Room for its line before it says anything, so that the lessons below stay where they are. */
+.qm-study-share [role='status'] {
+  min-height: 1lh;
 }
 
 @container (min-width: 50rem) {
