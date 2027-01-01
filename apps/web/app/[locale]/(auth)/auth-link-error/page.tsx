@@ -18,7 +18,7 @@ export default async function AuthLinkErrorPage({ params, searchParams }: {
     <h1>{m.authLinkHeading}</h1>
     <p>{kind === 'reset' ? m.authLinkResetLead : kind === 'confirmation' ? m.linkFailed : m.authLinkSignInLead}</p>
     {kind === 'confirmation' ? (
-      <div className="qm-quiet qm-auth-reset">
+      <div className="qm-auth-reset">
         <h2>{m.resendHeading}</h2>
         <ActionForm action={resendConfirmation} submit={m.resend} results={m.results}>
           <input type="hidden" name="locale" value={locale} />
@@ -27,7 +27,7 @@ export default async function AuthLinkErrorPage({ params, searchParams }: {
         </ActionForm>
       </div>
     ) : kind === 'reset' ? (
-      <div className="qm-quiet qm-auth-reset">
+      <div className="qm-auth-reset">
         <h2>{m.forgotHeading}</h2>
         <ActionForm action={requestPasswordReset} submit={m.sendReset} results={m.results}>
           <input type="hidden" name="locale" value={locale} />

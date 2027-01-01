@@ -33,6 +33,7 @@ export interface AccountMessages {
   passwordHint: string;
   signIn: string;
   noAccount: string;
+  createOne: string;
   signUpHeading: string;
   signUp: string;
   signUpLead: string;
@@ -53,8 +54,11 @@ export interface AccountMessages {
   continueToApp: string;
   signupAdultLabel: string;
   haveAccount: string;
-  orContinueWith: string;
-  providers: Record<Provider, string>;
+  authLine: string;
+  continueWith: string;
+  or: string;
+  show: string;
+  hide: string;
   forgotHeading: string;
   sendReset: string;
   mfaHeading: string;
@@ -119,7 +123,8 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     password: 'Password',
     passwordHint: 'At least 12 characters.',
     signIn: 'Sign in',
-    noAccount: 'No account yet? Create one',
+    noAccount: 'No account yet?',
+    createOne: 'Create one',
     signUpHeading: 'Create an account',
     signUp: 'Create account',
     signUpLead: 'A few details, then you can start learning.',
@@ -138,9 +143,12 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     skipMfa: 'Skip for now',
     continueToApp: 'Continue to Formla',
     signupAdultLabel: 'I am 18 or older',
-    haveAccount: 'Already have an account? Sign in',
-    orContinueWith: 'Or continue with',
-    providers: { google: 'Continue with Google', azure: 'Continue with Microsoft', apple: 'Continue with Apple' },
+    haveAccount: 'Already have an account?',
+    authLine: 'Mathematics you understand, one step at a time.',
+    continueWith: 'Continue with',
+    or: 'or',
+    show: 'Show',
+    hide: 'Hide',
     forgotHeading: 'Forgot your password?',
     sendReset: 'Send reset link',
     mfaHeading: 'Two-step verification',
@@ -230,7 +238,8 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     password: 'Lösenord',
     passwordHint: 'Minst 12 tecken.',
     signIn: 'Logga in',
-    noAccount: 'Inget konto än? Skapa ett',
+    noAccount: 'Inget konto än?',
+    createOne: 'Skapa ett',
     signUpHeading: 'Skapa konto',
     signUp: 'Skapa konto',
     signUpLead: 'Några uppgifter, sedan kan du börja lära dig.',
@@ -249,9 +258,12 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     skipMfa: 'Hoppa över tills vidare',
     continueToApp: 'Fortsätt till Formla',
     signupAdultLabel: 'Jag är 18 år eller äldre',
-    haveAccount: 'Har du redan ett konto? Logga in',
-    orContinueWith: 'Eller fortsätt med',
-    providers: { google: 'Fortsätt med Google', azure: 'Fortsätt med Microsoft', apple: 'Fortsätt med Apple' },
+    haveAccount: 'Har du redan ett konto?',
+    authLine: 'Matematik du förstår, ett steg i taget.',
+    continueWith: 'Fortsätt med',
+    or: 'eller',
+    show: 'Visa',
+    hide: 'Dölj',
     forgotHeading: 'Glömt lösenordet?',
     sendReset: 'Skicka återställningslänk',
     mfaHeading: 'Tvåstegsverifiering',

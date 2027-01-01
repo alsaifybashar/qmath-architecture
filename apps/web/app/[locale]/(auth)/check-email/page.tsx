@@ -16,7 +16,7 @@ export default async function CheckEmailPage({ params, searchParams }: { params:
   return <>
     <h1>{m.checkEmailHeading}</h1>
     <p>{m.checkEmailLead}</p>
-    <div className="qm-quiet qm-auth-reset">
+    <div className="qm-auth-reset">
       <h2>{m.resendHeading}</h2>
       <ActionForm action={resendConfirmation} submit={m.resend} results={m.results}>
         <input type="hidden" name="locale" value={locale} />
@@ -25,6 +25,5 @@ export default async function CheckEmailPage({ params, searchParams }: { params:
         <input id="resend-email" name="email" type="email" autoComplete="email" required />
       </ActionForm>
     </div>
-    <p><a href={`/${locale}/sign-in`}>{m.haveAccount}</a></p>
   </>;
 }

@@ -12,6 +12,7 @@ A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR
 
 - **Colour carries one meaning each.** Violet (`--qm-primary`) for the main action, the current lesson and links. Green (`--qm-good`) for correct, done and strong. Red (`--qm-bad`) for wrong and overdue. Amber (`--qm-accent`) for XP, time, streak and "to work on". Never colour alone: add a word or an icon.
 - **Violet blocks** are for the landing page only (`.qm-home-band`): one around the sample question and one that closes the page. Text and focus rings on them use `--qm-primary-text`, the only colour tested on violet.
+- **Sign-in pages** (`app/[locale]/(auth)`) are a picture beside a short form (`features/account/auth.css`). The picture (`.qm-night`) has its own colours, the same in both themes, and is used nowhere else. The site's header shows only its logo there.
 - **Contrast.** Text 4.5:1, control edges and focus rings 3:1, in both themes (tested).
 - **Spacing** on the 4/8 px scale (`--qm-space-*`). Hero, question and result screens are centred on one axis; cards have the same padding on all sides; siblings have equal gaps.
 - **Page width.** Signed-in pages (`/dashboard`, `/courses` and the rest of `app/[locale]/(app)`) share one width, `--qm-page` (112rem, menu included), so the edges of the header, the content and the footer are the same on each of them. Public pages are 90rem. Paragraphs and lists of text are at most `70ch` wide.

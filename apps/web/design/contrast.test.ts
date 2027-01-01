@@ -64,6 +64,11 @@ describe.each(themes)('%s theme', (name) => {
   });
 });
 
+it('the night picture: its text is readable on the sky and on the hill (4.5:1)', () => {
+  const night = theme('night');
+  for (const behind of ['night-sky', 'night-behind', 'night-hill']) expect(contrast(night['night-text'] ?? '', night[behind] ?? '')).toBeGreaterThanOrEqual(4.5);
+});
+
 describe('the figures (packages/render)', () => {
   const figures = readFileSync(new URL('../../../packages/render/src/widgets/widgets.css', import.meta.url), 'utf8');
   /** The defaults for the admin console. A system colour is what Chromium draws for it; any other word, such as `currentColor`, has no value here and fails. */

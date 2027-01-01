@@ -36,7 +36,9 @@ test('password reset: the emailed link sets a new password, and only the new one
     await consentEssentialOnly(page);
     const change = form(page, 'Change password');
     await change.getByLabel('New password').fill(newPassword);
-    await change.getByRole('button').click();
+    await change.getByRole('button', { name: 'Show password' }).click();
+    await see(change.getByLabel('New password')).toHaveAttribute('type', 'text');
+    await change.getByRole('button', { name: 'Change password' }).click();
     await see(change.getByRole('status')).toHaveText('Your password was changed.');
 
     await page.goto('/en/account');
@@ -44,6 +46,7 @@ test('password reset: the emailed link sets a new password, and only the new one
     await see(page).not.toHaveURL(/\/account/);
     await signIn(page, email, password);
     await see(form(page, 'Sign in').getByRole('alert')).toContainText('Sign-in failed.');
+    await see(page.getByLabel('Email')).toHaveValue(email);
     await signIn(page, email, newPassword);
     await see(page).toHaveURL(/\/en\/dashboard$/);
   } finally {

@@ -1,6 +1,6 @@
 'use client';
 
-import { startTransition, useActionState, useEffect, useRef, type ReactNode } from 'react';
+import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from 'react';
 import { enrolTotp, verifyTotp, type ActionState, type TotpEnrolment } from './actions';
 import type { Locale } from '../../i18n/config';
 import type { AccountMessages } from './messages';
@@ -18,11 +18,11 @@ export function ActionForm({
   children,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
-  submit: string;
+  submit: ReactNode;
   results: AccountMessages['results'];
   /** An outcome to show from the start, when the action ended in a redirect to this form. */
   initial?: ActionState;
-  /** For saved settings. React resets a form after its action, and a select goes back to the value it was first drawn with. */
+  /** For saved settings, and so that a refused sign-in leaves the email in place. React resets a form after its action, and a select goes back to the value it was first drawn with. */
   keepValues?: boolean;
   successLink?: { href: string; label: string; result: string };
   children?: ReactNode;
@@ -57,6 +57,28 @@ export function ActionForm({
       )}
       {successLink && result === successLink.result ? <a href={successLink.href}>{successLink.label}</a> : null}
     </form>
+  );
+}
+
+/** A password that the student can read while typing it. */
+export function PasswordField({ id, label, isNew = false, forgot, m }: { id: string; label: string; isNew?: boolean; forgot?: string; m: Pick<AccountMessages, 'show' | 'hide' | 'password' | 'passwordHint' | 'forgotHeading'> }) {
+  const [isShown, setIsShown] = useState(false);
+  return (
+    <>
+      <div className="qm-field-top">
+        <label htmlFor={id}>{label}</label>
+        {forgot === undefined ? null : <a href={forgot}>{m.forgotHeading}</a>}
+      </div>
+      <div className="qm-password">
+        <input id={id} name="password" type={isShown ? 'text' : 'password'} autoComplete={isNew ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false} {...(isNew ? { minLength: 12, 'aria-describedby': `${id}-hint` } : {})} required />
+        {/* Not in an `aria-label`: that would make it a second field called "Password" for a label search. */}
+        <button type="button" onClick={() => setIsShown(!isShown)}>
+          {isShown ? m.hide : m.show}
+          <span className="qm-auth-hidden"> {m.password.toLowerCase()}</span>
+        </button>
+      </div>
+      {isNew ? <small id={`${id}-hint`}>{m.passwordHint}</small> : null}
+    </>
   );
 }
 
