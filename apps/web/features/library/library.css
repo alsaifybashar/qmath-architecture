@@ -688,7 +688,7 @@
   --qm-ground: inherit;
 }
 
-.qm-book-text :is(.katex-display, .bk-scroll, .bk-code, .bk-row)[tabindex='0'] {
+.qm-book-text :is(.katex-display, .bk-scroll, .bk-code, .bk-row, .bk-fx > .katex)[tabindex='0'] {
   --qm-shade: color-mix(in srgb, var(--qm-text) 45%, transparent);
 
   background:
@@ -744,6 +744,23 @@
     padding: 0.25em;
     overflow: auto hidden;
     baseline-source: first;
+  }
+
+  /* With a part that is too wide, the formula is the box that scrolls: the keyboard cannot stop at the part, which is hidden from screen readers. */
+  .qm-book-text .bk-fx > .katex[tabindex='0'] {
+    display: inline-block;
+    max-width: 100%;
+    margin-block: -0.25em;
+    padding-block: 0.25em;
+    overflow: auto hidden;
+    baseline-source: first;
+
+    .katex-base {
+      max-width: none;
+      margin: 0;
+      padding: 0;
+      overflow: visible;
+    }
   }
 }
 

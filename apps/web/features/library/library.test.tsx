@@ -375,6 +375,28 @@ describe('the reader', () => {
     expect(first.hasAttribute('tabindex')).toBe(false);
   });
 
+  it('makes a stop of a formula in a line when one of its parts is wider than the line', async () => {
+    await read();
+    const text = $('.qm-book-text') as HTMLElement;
+    const [wide, other] = [...text.querySelectorAll<HTMLElement>('.bk-fx:not(.bk-display) > .katex')];
+    const part = wide?.querySelector<HTMLElement>('.katex-base');
+    if (!wide || !other || !part) throw new Error('no formulas');
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    let widest: HTMLElement = part;
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this === widest ? 900 : 100;
+    });
+    markScrollable(text);
+    expect([wide, other].map((f) => f.getAttribute('tabindex'))).toEqual(['0', null]);
+    // As a box it scrolls itself, and stays a stop.
+    widest = wide;
+    markScrollable(text);
+    expect(wide.tabIndex).toBe(0);
+    widest = other.ownerDocument.body;
+    markScrollable(text);
+    expect(wide.hasAttribute('tabindex')).toBe(false);
+  });
+
   it('explains formulas that cannot be drawn', async () => {
     vi.spyOn(katex, 'renderToString').mockImplementation(() => {
       throw new Error('no KaTeX');

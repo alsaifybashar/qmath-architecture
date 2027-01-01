@@ -60,7 +60,7 @@ it('stands between the blocks, changes no node of the text, and loads the widget
   const nodes = [...text.querySelectorAll('*')];
   await open({ figures: [{ after: 'fig-1', widget: EIGEN }, { after: 'p1', widget: EIGEN }, { after: 'gone', widget: EIGEN }] });
   expect(hosts().map((h) => [h.previousElementSibling?.id, h.closest('[data-block]'), h.textContent])).toEqual([
-    ['p1', null, 'Interactive figure by Formla, with the numbers from the text around it.'],
+    ['p1', null, 'Interactive figure by Formla, for the text around it.'],
     ['fig-1', null, 'Interactive figure by Formla, based on Figure 1.1.5.'],
   ]);
   expect(text.querySelector('.qm-widget')).toBeNull();

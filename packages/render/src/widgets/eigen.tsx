@@ -5,7 +5,7 @@ import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../m
 import type { EigenWidget } from './registry.js';
 import type { Matrix, Pair } from './compute.js';
 import { describeEigen, describeEigenLines } from './describe.js';
-import { eigen, eigenState, isZero, rank, through, toLine, turned, turnStep } from './linear.js';
+import { eigen, eigenState, isZero, missedAfter, onlyNears, through, toLine, turned, turnStep } from './linear.js';
 import { Caption } from './caption.js';
 import { Lines, MatrixEntries, Plane, type ArrowShape } from './plane.js';
 import { Verdict } from './plot.js';
@@ -15,14 +15,15 @@ import { useRun } from './use-run.js';
 export default function Eigen({ widget, locale }: { widget: EigenWidget; locale: RenderLocale }) {
   const [matrix, setMatrix] = useState<Matrix>(widget.matrix);
   const [v, setV] = useState<Pair>(widget.vector);
-  /** Whether v came here by the power method from a vector that is not an eigenvector. */
-  const [comesClose, setComesClose] = useState(false);
+  /** Lines that v does not lie on, however close the power method has brought it. */
+  const [missed, setMissed] = useState<Pair[]>([]);
   const [showsLines, setShowsLines] = useState(false);
   const { isRunning, start, stop } = useRun();
   const m = renderMessages(locale);
   const { range } = widget;
   const goal = widget.intro?.[locale] ?? (widget.fixedVectors ? undefined : widget.power ? m.powerOf : m.eigenGoal);
   const found = useMemo(() => eigen(matrix), [matrix]);
+  const comesClose = onlyNears(v, found.lines, missed);
   const state = eigenState(matrix, v, comesClose);
   const linesText = (format: typeof formatNumber) => (showsLines ? describeEigenLines(found, locale, format) : '');
   const text = (format: typeof formatNumber) => describeEigen(matrix, v, range, locale, format, comesClose);
@@ -38,18 +39,13 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   const isShorter = Math.hypot(...state.image) < Math.hypot(...v);
   /** One step of the power method. */
   const multiply = () => {
-    const [x, y] = state.image;
+    if (isZero(state.image)) return;
+    // An eigenvector stays on its line. Scaling v itself keeps it there, where the rounding errors of Av would grow with each step.
+    const isOn = state.kind === 'on';
+    const [x, y] = isOn ? v : state.image;
     const largest = Math.abs(y) > Math.abs(x) ? y : x;
-    if (largest === 0) return;
     setV([x / largest + 0, y / largest + 0]);
-    // A matrix whose columns are dependent takes every vector to an eigenvector at once.
-    setComesClose(state.kind !== 'on' && rank([matrix[0][0], matrix[1][0]], [matrix[0][1], matrix[1][1]]) === 2);
-  };
-  const changeMatrix = (next: Matrix) => {
-    stop();
-    setMatrix(next);
-    // A step far from an eigenvector may be one of the next matrix, but one that was almost there never is.
-    setComesClose(comesClose && state.kind === 'off' && (state.degrees < 0.1 || state.degrees > 179.9));
+    if (!isOn) setMissed(missedAfter(matrix, found.lines, missed));
   };
   const turn = () => {
     if (isRunning) return stop();
@@ -72,7 +68,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
             locale={locale}
             label={said}
             arrows={isShorter ? arrows.reverse() : arrows}
-            handles={widget.fixedVectors ? [] : [{ name: 'v', at: v, onMove: (to, reach) => (stop(), setComesClose(false), setV(toLine(to, found.lines, reach, range))) }]}
+            handles={widget.fixedVectors ? [] : [{ name: 'v', at: v, onMove: (to, reach) => (stop(), setMissed([]), setV(toLine(to, found.lines, reach, range))) }]}
           >
             {(svg) =>
               showsLines ? (
@@ -99,7 +95,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
             </button>
           </p>
           <Verdict seen={text(formatNumber)} more={linesText(formatNumber)} said={said} isFound={state.kind === 'on'} />
-          <MatrixEntries matrix={matrix} first={widget.matrix} ready={widget.matrices} isFixed={widget.fixedMatrix} locale={locale} onChange={changeMatrix} />
+          <MatrixEntries matrix={matrix} first={widget.matrix} ready={widget.matrices} isFixed={widget.fixedMatrix} locale={locale} onChange={(next) => (stop(), setMatrix(next))} />
         </div>
       </div>
       <Caption text={widget.caption} />

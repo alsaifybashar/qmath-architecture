@@ -69,6 +69,7 @@ const point = (type: string, x: number, y: number, i = 0) => {
 const button = () => document.querySelector('button')?.textContent;
 const heard = () => document.querySelector('.qm-widget-said')?.textContent ?? '';
 const vector = () => document.querySelector('[role=slider]')?.getAttribute('aria-valuetext');
+const vectorAt = () => vector()?.match(/-?[\d.]+/g)?.map(Number);
 const key = (name: string) => {
   const event = new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
   act(() => document.querySelector('[role=slider]')?.dispatchEvent(event));
@@ -264,6 +265,57 @@ describe('what the student finds', () => {
     expect(close).toBeGreaterThan(1);
     for (const text of steps.slice(close)) expect(text).toMatch(/almost on the same line, but not quite\.\nv ≈ .*, Av ≈ .*\nAngle between them: (less than 0\.1|more than 179\.9)°/);
     expect(document.querySelector('.qm-widget-verdict.qm-widget-shape')).toBeNull();
+  });
+
+  const MULTIPLY = 'Multiply v by A and scale';
+  const start = (matrix: number[][], vector: number[], more = {}) => open(Eigen, { type: 'eigen', matrix, vector, power: true, ...more });
+  const choose = (rows: string) => press('', `The matrix with rows ${rows}`);
+
+  it.each([
+    [[[2, 1], [1, 2]], [1, 1], [1, -1]],
+    [[[0.7, 0.6], [0.3, 0.4]], [1, 0.5], [1, -1]],
+    [[[0.5, 0.2], [0.4, 0.7]], [0.5, 1], [1, -1]],
+    [[[-5.1, 5.7], [-3.8, 4.4]], [1, 1], [3, 2]],
+  ])('an eigenvector stays one through 40 steps of the power method, on each line: %j', (matrix, ...vectors) => {
+    for (const [i, vector] of vectors.entries()) {
+      if (i > 0) act(() => root.unmount());
+      start(matrix, vector);
+      const steps = Array.from({ length: 40 }, () => (press(MULTIPLY), heard()));
+      expect(new Set(steps).size).toBe(1);
+      expect(steps[0]).toMatch(/^v and Av lie on the same line\.[^]*so v is an eigenvector/);
+      const [x = 0, y = 0] = vector;
+      const largest = Math.abs(y) > Math.abs(x) ? y : x;
+      expect(vectorAt()).toEqual([x / largest, y / largest].map((n) => expect.closeTo(n, 3)));
+    }
+  });
+
+  it('a step that only came close gets no tick from a change of the matrix and back', () => {
+    start([[2, 1], [1, 2]], [1, 0], { matrices: [[[2, 1], [1, 2]], [[0.7, 0.6], [0.3, 0.4]], [[0, -1], [1, 0]], [[3, 0], [0, 3]]] });
+    for (let i = 0; i < 30; i++) press(MULTIPLY);
+    for (const other of ['(0.7, 0.6) and (0.3, 0.4)', '(3, 0) and (0, 3)']) {
+      choose(other);
+      choose('(2, 1) and (1, 2)');
+      expect(heard()).toContain('almost on the same line');
+    }
+    // A quarter turn takes it from one line of the first matrix to the other.
+    choose('(0, -1) and (1, 0)');
+    press(MULTIPLY);
+    expect(vectorAt()).toEqual([-1, 1]);
+    choose('(2, 1) and (1, 2)');
+    expect(heard()).toContain('almost on the same line');
+  });
+
+  it('a step is an eigenvector of another matrix when it lies on its line, or when every vector does', () => {
+    start([[2, 1], [1, 2]], [1, 0], { matrices: [[[0.7, 0.6], [0.3, 0.4]]] });
+    press(MULTIPLY);
+    choose('(0.7, 0.6) and (0.3, 0.4)');
+    expect(heard()).toContain('v = (1, 0.5), Av = (1, 0.5).\nAv = 1 · v, so v is an eigenvector');
+    act(() => root.unmount());
+    start([[3, 0], [0, 2]], [1, 1]);
+    for (let i = 0; i < 20; i++) press(MULTIPLY);
+    expect(heard()).toContain('almost');
+    slide(0, 50);
+    expect(heard()).toContain('Av = 2 · v, so v is an eigenvector');
   });
 
   it('the power method keeps a vector that is an eigenvector, and one step is enough when A takes the plane to a line', () => {

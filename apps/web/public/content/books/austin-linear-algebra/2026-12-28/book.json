@@ -23,8 +23,8 @@
    "sv": "Utseendet, menyerna och sökningen är Formlas."
   },
   {
-   "en": "The author’s interactive figures are links to his page; caption, description and instructions are kept. Formla has added interactive figures of its own, each with a label that says so.",
-   "sv": "Författarens interaktiva figurer är länkar till hans sida; bildtext, beskrivning och instruktioner är kvar. Formla har lagt till egna interaktiva figurer, var och en med en etikett som säger det."
+   "en": "The author’s interactive figures are links to the author’s page; caption, description and instructions are kept. Formla has added interactive figures of its own, each with a label that says so.",
+   "sv": "Författarens interaktiva figurer är länkar till författarens sida; bildtext, beskrivning och instruktioner är kvar. Formla har lagt till egna interaktiva figurer, var och en med en etikett som säger det."
   },
   {
    "en": "Sage cells are shown as code that cannot be run here. In the place of a cell that is empty on the author’s page, for the reader’s own code, is a link to that cell.",

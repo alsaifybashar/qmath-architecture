@@ -61,6 +61,25 @@ export function eigenState(matrix: Matrix, v: Pair, comesClose = false): EigenSt
   return { image, kind: 'off', degrees: (Math.atan2(Math.abs(cross(v, image)), dot(v, image)) * 180) / Math.PI };
 }
 
+/**
+ * The lines that a vector is not on after a step with `matrix` that began outside the eigenvector lines of that matrix, `lines`, and outside `missed`.
+ * An invertible matrix takes a vector off a line to one off the image of that line; any other takes every vector to an eigenvector at once.
+ */
+export function missedAfter(matrix: Matrix, lines: readonly Pair[], missed: readonly Pair[]): Pair[] {
+  if (rank([matrix[0][0], matrix[1][0]], [matrix[0][1], matrix[1][1]]) < 2) return [];
+  const moved = missed.map((line): Pair => {
+    const [x, y] = applyMatrix(matrix, line);
+    return [x / Math.hypot(x, y), y / Math.hypot(x, y)];
+  });
+  return [...lines, ...moved.filter((line) => !lines.some((own) => rank(own, line) === 1))];
+}
+
+/** Whether the eigenvector line nearest to v is one that v is known not to lie on. */
+export function onlyNears(v: Pair, lines: readonly Pair[], missed: readonly Pair[]): boolean {
+  const [nearest] = [...lines].sort((a, b) => Math.abs(cross(a, v)) - Math.abs(cross(b, v)));
+  return nearest !== undefined && missed.some((line) => rank(line, nearest) === 1);
+}
+
 const round = (n: number, perUnit: number) => Math.round(n * perUnit) / perUnit + 0;
 const clamp = (n: number, range: number) => Math.max(-range, Math.min(range, n));
 
