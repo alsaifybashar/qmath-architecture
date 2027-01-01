@@ -4,11 +4,19 @@
   box-sizing: border-box;
   margin: 1.75rem 0;
   padding: min(var(--qm-space-4), 4vw);
-  border: 2px solid var(--qm-primary);
   border-radius: var(--qm-radius-lg);
-  background: var(--qm-bg);
+  background: var(--qm-surface);
   font-size: calc(1rem * var(--qm-book-size));
   line-height: 1.5;
+}
+
+/* Between the blocks of the text a figure may be wider than the lines. Inside a list or a box it keeps to them. */
+.qm-book-text .bk-section > .qm-book-figure {
+  --qm-wide: min(60rem, 100vw - 2 * var(--qm-gutter));
+
+  width: var(--qm-wide);
+  max-width: none;
+  margin-inline: calc((100% - var(--qm-wide)) / 2);
 }
 
 /* Without a box of its own, so that the reader keeps the place by the figure and not by a part of it, whose ID differs after a reload (place.ts). */
@@ -28,12 +36,12 @@
   scroll-margin-top: 5rem;
 }
 
-/* A phone held upright has no room for both the picture and the sliders, so the picture stays under the bar while they pass. 2/3: the bar, a picture as wide as the screen, one slider and the tabs fit. */
+/* A phone held upright has no room for both the picture and the sliders, so the picture stays at the top while they pass. 2/3: a picture as wide as the screen, one slider and the tabs fit. */
 @media (max-width: 47.99rem) and (max-aspect-ratio: 2 / 3) and (min-height: 30rem) {
   /* Not while the cookie banner takes most of the screen. */
   :root:not(:has(.qm-consent)) .qm-book-figure .qm-widget-stage {
     position: sticky;
-    top: var(--qm-bar-height, 4rem);
+    top: 0;
     z-index: 2;
   }
 
@@ -42,13 +50,13 @@
     position: absolute;
     inset: 0 calc(50% - 50cqi - var(--qm-space-2));
     z-index: -1;
-    background: var(--qm-bg);
+    background: var(--qm-surface);
     content: '';
   }
 
   /* The key that reaches a control does not leave it under the picture. */
   .qm-book-text .qm-book-figure .qm-widget :is(button, input) {
-    scroll-margin-top: calc(var(--qm-bar-height, 4rem) + min(30rem, 100cqi) + var(--qm-space-2));
+    scroll-margin-top: calc(min(30rem, 100cqi) + var(--qm-space-2));
   }
 
   /* Its own column would take the picture with it. Two columns (widgets.css) stay as they are. */

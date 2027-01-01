@@ -16,6 +16,9 @@ import { isStored, isWaiting, newMark, stillWaiting, useMarks, waitingMarks, typ
 /** Where the reader has room for what belongs to the marks. */
 export const TOOLS_ID = 'qm-marks-tools';
 export const PANEL_ID = 'qm-book-marks';
+/** The panel that holds the list of the marks. */
+export const CONTENTS_ID = 'qm-book-contents';
+const contentsButton = () => document.querySelector<HTMLElement>('.qm-reader-contents');
 /** The same as in marks.css: the choices stand at the edge of the screen, away from the finger and the menu of the phone. */
 const DOCKED = '(max-width: 47.99rem), (pointer: coarse)';
 /** The handles below a selection, and the phone's own menu above it. */
@@ -60,7 +63,6 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
   const pressed = useRef<{ mark: MyMark | undefined } | undefined>(undefined);
   const picker = useRef<HTMLDivElement>(null);
   const undo = useRef<HTMLButtonElement>(null);
-  const marksButton = useRef<HTMLButtonElement>(null);
   const bookmarkButton = useRef<HTMLButtonElement>(null);
 
   // The text and the place of a mark never change, so each is looked for once.
@@ -102,7 +104,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
   /** The focus never falls to the page when what has it goes away. */
   const focusAt = (mark: MyMark | undefined, back: HTMLElement | null = null) => {
     const block = mark && document.getElementById(placeOf(mark)?.passage.startBlock ?? '');
-    [back, blockButton(block), marksButton.current, bookmarkButton.current].find(isShown)?.focus({ preventScroll: true });
+    [back, blockButton(block), contentsButton(), bookmarkButton.current].find(isShown)?.focus({ preventScroll: true });
   };
   const close = () => {
     if (!open) return;
@@ -137,8 +139,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
     });
   };
   const show = (mark: MyMark, back: HTMLElement | null) => {
-    const panel = document.getElementById(PANEL_ID);
-    panel?.hidePopover?.();
+    document.getElementById(CONTENTS_ID)?.hidePopover?.();
     const place = placeOf(mark);
     const block = document.getElementById(place?.passage.startBlock ?? '');
     if (place && block) {
@@ -315,7 +316,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
   useLayoutEffect(() => {
     const box = picker.current;
     if (!box) return;
-    // Below zero when the bar has scrolled away with the page.
+    // Below zero while the icons are away.
     const line = Math.max(0, document.querySelector('.qm-reader-bar')?.getBoundingClientRect().bottom ?? 0);
     const rects = openRange ? [...openRange.getClientRects()].filter((r) => r.width > 0 && r.bottom > line && r.top < window.innerHeight) : [];
     const [first, last] = [rects[0], rects.at(-1)];
@@ -454,15 +455,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
 
   const list = (
     <>
-      <header>
-        <h2>{m.yourMarks}</h2>
-        <button type="button" className="qm-button-quiet" popoverTarget={PANEL_ID} popoverTargetAction="hide">
-          {m.close}
-        </button>
-      </header>
-      <a className="qm-book-find" href={`/${locale}/notes`}>
-        {m.allNotes}
-      </a>
+      <h2>{m.yourMarks}</h2>
       {ordered.length > 0 ? (
         <ul>
           {ordered.map((mark) => (
@@ -486,6 +479,12 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
       ) : ordered.length === 0 ? (
         <p>{my.slow ? m.loadSlow : my.state === 'loading' ? m.loading : m.none}</p>
       ) : null}
+      <p>
+        {m.hint} <span className="qm-mark-tap-hint">{m.tapHint}</span>
+      </p>
+      <a className="qm-book-find" href={`/${locale}/notes`}>
+        {m.allNotes}
+      </a>
     </>
   );
   const tools = document.getElementById(TOOLS_ID);
@@ -496,17 +495,12 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
     <>
       {tools
         ? createPortal(
-            <>
-              <button ref={marksButton} type="button" className="qm-marks-open" popoverTarget={PANEL_ID}>
-                {m.marks(my.state === 'ok' || ordered.length > 0 ? ordered.length : undefined)}
-              </button>
-              <button ref={bookmarkButton} type="button" className="qm-reader-bookmark" aria-pressed={my.bookmark !== undefined} aria-disabled={sending || my.state === 'loading'} onClick={() => void (sending || my.state === 'loading' || toggleBookmark())}>
-                <svg aria-hidden="true" viewBox="0 0 16 20">
-                  <path d="M2 2h12v16l-6-5-6 5z" />
-                </svg>
-                <span>{m.bookmark}</span>
-              </button>
-            </>,
+            <button ref={bookmarkButton} type="button" className="qm-reader-icon" aria-pressed={my.bookmark !== undefined} aria-disabled={sending || my.state === 'loading'} onClick={() => void (sending || my.state === 'loading' || toggleBookmark())}>
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M7 4h10v16l-5-4-5 4z" />
+              </svg>
+              <span>{m.bookmark}</span>
+            </button>,
             tools,
           )
         : null}
@@ -624,7 +618,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
                   {m.undo}
                 </button>
               ) : flash || signIn || !notice || notice === m.loadSlow ? null : changedOne ? (
-                <button type="button" onClick={() => show(changedOne, marksButton.current)}>
+                <button type="button" onClick={() => show(changedOne, contentsButton())}>
                   {m.open}
                 </button>
               ) : waiting.length > 0 ? (

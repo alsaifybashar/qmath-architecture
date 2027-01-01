@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import { SUBJECTS, isBook, isIndex, isSearch, isSection, loadBookFile, type Book } from './books';
+import { markMessages } from './marks/messages';
 import { libraryMessages } from './messages';
 import { SectionView, markScrollable } from './reader';
 import { fontsOf } from './formula-fonts';
@@ -312,7 +313,10 @@ describe('the reader', () => {
     expect($('.qm-book-text')?.lang).toBe('en');
     expect($('h1')?.textContent).toBe('1.1 Vectors and their multiples');
     expect(document.title).toContain('1.1 Vectors and their multiples');
-    expect(hrefs('.qm-book-contents')[0]).toBe('/sv/library');
+    expect(hrefs('#qm-book-headings')).toEqual(['#sub-multiples', '#sub-pictures']);
+    expect(hrefs('.qm-contents-app')).toEqual(['/sv/library', '/sv/dashboard', '/sv/account']);
+    expect($('.qm-reader-bar a')?.getAttribute('href')).toBe('/sv/library');
+    expect(text()).toContain(markMessages('sv').visitor);
     expect(hrefs('.qm-book-about')).toEqual(['https://example.org/made-up/sec-vectors.html', testBook.licence.url]);
     expect(hrefs('.qm-book-pager')).toEqual(['/sv/library/made-up/ch-start-intro', '/sv/library/made-up/sec-lines']);
     expect($('.qm-book-contents [aria-current="page"]')?.textContent).toBe('1.1 Vectors and their multiples');
@@ -331,13 +335,46 @@ describe('the reader', () => {
     const press = (name: string) => act(async () => $(`button[aria-label="${name}"]`)?.click());
     await press(m.larger);
     expect($('.qm-reader > article')?.style.getPropertyValue('--qm-book-size')).toBe('1.1');
-    expect($('.qm-reader-bar [role="status"]')?.textContent).toBe(m.textSize(110));
+    expect($('.qm-contents-size [role="status"]')?.textContent).toBe(m.textSize(110));
     expect($('#p1')).toBe(first);
     for (let i = 0; i < 9; i += 1) await press(m.larger);
     expect($(`button[aria-label="${m.larger}"]`)?.getAttribute('aria-disabled')).toBe('true');
     await act(async () => root.render(null));
     await read();
     expect($('.qm-reader > article')?.style.getPropertyValue('--qm-book-size')).toBe('1.45');
+  });
+
+  it('searches in the book, and leaves the address alone', async () => {
+    await read();
+    const input = $<HTMLInputElement>('.qm-book-contents input');
+    const write = vi.spyOn(window.history, 'replaceState');
+    await act(async () => input?.focus());
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'multiple');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(hrefs('.qm-book-results')).toContain('/en/library/made-up/sec-vectors#sub-multiples');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(write.mock.calls.filter(([, , url]) => String(url ?? '').includes('q='))).toEqual([]);
+  });
+
+  it('takes the icons away on the way down, and brings them back on the way up', async () => {
+    await read();
+    const away = (y: number) => {
+      vi.stubGlobal('scrollY', y);
+      window.dispatchEvent(new Event('scroll'));
+      return $('.qm-reader-bar')?.hasAttribute('data-away');
+    };
+    expect([40, 400, 402, 300, 900].map(away)).toEqual([false, true, true, false, true]);
+  });
+
+  it('goes again to the part that the address already names', async () => {
+    await read();
+    window.location.hash = '#sub-multiples';
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('sub-multiples'));
+    (document.activeElement as HTMLElement).blur();
+    await act(async () => $('#qm-book-headings a')?.click());
+    expect(document.activeElement?.id).toBe('sub-multiples');
   });
 
   it('opens the part that the address names, also inside a folded hint', async () => {

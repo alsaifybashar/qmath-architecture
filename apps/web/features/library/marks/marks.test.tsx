@@ -879,10 +879,11 @@ describe('"Continue reading"', () => {
   it('goes to the section read last', async () => {
     session = 'A';
     await library('A');
-    expect([link(), start()]).toEqual([undefined, '/en/library/made-up']);
+    expect([link(), start(), $('.qm-book-shelf a')?.getAttribute('href')]).toEqual([undefined, '/en/library/made-up', '/en/library/made-up']);
     positions.set('A', 'sec-lines');
     await library('A');
     expect(link()).toBe('/en/library/made-up/sec-lines');
+    expect($('.qm-book-shelf a')?.getAttribute('href')).toBe('/en/library/made-up/sec-lines');
   });
 
   it('is not there for a visitor, and becomes "Start reading" when the answer does not come', async () => {
