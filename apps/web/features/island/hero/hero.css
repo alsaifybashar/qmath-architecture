@@ -231,22 +231,22 @@
   --qm-meter: var(--qm-accent);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 0 12px;
+  gap: 0 8px;
   align-items: center;
   box-sizing: border-box;
-  padding: 12px 16px;
+  padding: 12px;
 }
 
 .qm-level-badge {
   display: grid;
   place-items: center;
   grid-row: 1 / span 2;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--qm-accent);
   color: var(--qm-accent-text);
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   font-weight: 900;
   line-height: 1;
 }
@@ -254,7 +254,7 @@
 .qm-level-panel p {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--qm-space-3);
+  gap: 0 var(--qm-space-2);
   justify-content: space-between;
   margin: 0;
   font-size: var(--qm-text-sm);
@@ -270,6 +270,14 @@
   width: 100%;
   height: 0.625rem;
   margin-top: var(--qm-space-2);
+}
+
+/* The light edge and the soft shadow of the mockup. With more contrast the glass keeps its own edge. */
+@media not (prefers-contrast: more) {
+  .qm-hero .qm-frost {
+    border-color: color-mix(in srgb, white 25%, transparent);
+    box-shadow: 0 6px 24px color-mix(in srgb, black 14%, transparent);
+  }
 }
 
 /* However high the level gets with large text. */

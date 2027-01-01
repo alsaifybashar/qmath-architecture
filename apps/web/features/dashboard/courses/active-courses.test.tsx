@@ -332,6 +332,19 @@ describe('ActiveCourses', () => {
       await after(2_000);
       expect(action(0)).toEqual(['Continue', '/en/courses/A/lessons/A3']);
     });
+
+    it('keeps the progress it has when the read after a slow save fails', async () => {
+      await show({ '/content/v1/progress': started(['A', 'B']), '/profile/v1/me': { body: { userId: 'U' } }, '/progress/lessons/A2': { body: {}, ms: 2_000 } });
+      await after(1_500);
+      expect(action(0)).toEqual(['Continue', '/en/courses/A/lessons/A2']);
+      for (const path of ['/content/v1/progress', '/progress/courses/A', '/progress/courses/B']) answers[path] = { status: 404 };
+      const before = asked.length;
+      await after(3_000);
+      expect(asked.slice(before).filter((url) => url.endsWith('/progress/courses/A'))).toHaveLength(1);
+      expect(titles()).toEqual(['Course A', 'Course B']);
+      expect(action(0)).toEqual(['Continue', '/en/courses/A/lessons/A2']);
+      expect(card(0).querySelector('progress')?.value).toBe(1);
+    });
   });
 
   it('does not count a premium lesson as locked while it is not known, and offers it when it is', async () => {
