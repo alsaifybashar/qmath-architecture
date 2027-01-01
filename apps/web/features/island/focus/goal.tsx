@@ -8,10 +8,17 @@ import { saveGoal } from './store';
 
 const GOALS = [20, 40, 70] as const;
 
-/** The XP of today, and the goal for a day. The XP counts to the goal that this island has. */
-export function DailyGoal({ island, m, className }: { island: Island; m: IslandMessages; /** The look of the block: on glass or on the page. */ className: string }) {
+/** Held by the page: the block moves when the page gets narrow or wide, and it starts again where it lands. */
+export function useGoalState() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<boolean>();
+  const [open, setOpen] = useState(false);
+  return { busy, setBusy, saved, setSaved, open, setOpen };
+}
+
+/** The XP of today, and the goal for a day. The XP counts to the goal that this island has. */
+export function DailyGoal({ island, m, className, state }: { island: Island; m: IslandMessages; /** The look of the block: on glass or on the page. */ className: string; state: ReturnType<typeof useGoalState> }) {
+  const { busy, setBusy, saved, setSaved, open, setOpen } = state;
 
   async function choose(goal: Island['dailyGoal']) {
     if (goal === island.dailyGoal) return;
@@ -29,7 +36,7 @@ export function DailyGoal({ island, m, className }: { island: Island; m: IslandM
       </p>
       <progress value={Math.min(island.today.xp, island.xpPerLevel)} max={island.xpPerLevel} aria-label={m.today} />
       {/* Chosen once in a while, so it does not take room on the first screen. */}
-      <details>
+      <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary>
           {m.goalHeading}: {island.dailyGoal} XP
         </summary>

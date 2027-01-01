@@ -279,12 +279,10 @@ describe('createScene', () => {
     fire('pointerup', { pointerId: 2, clientX: 400, clientY: 100 });
     expect(onPick).not.toHaveBeenCalled();
 
-    expect(fire('wheel', { deltaY: 1 })).toBe(false);
+    // The page scrolls, also after a click in the scene.
     view.focus();
-    expect(changes(() => expect(fire('wheel', { deltaY: 1 })).toBe(true))).toBe(true);
-    for (let i = 0; i < 40; i++) fire('wheel', { deltaY: 1 });
-    // At the end of the range the page scrolls again.
-    expect(fire('wheel', { deltaY: 1 })).toBe(false);
+    expect(changes(() => expect(fire('wheel', { deltaY: 1 })).toBe(false))).toBe(false);
+    for (const key of ['ctrlKey', 'metaKey']) expect(changes(() => expect(fire('wheel', { deltaY: 1, [key]: true })).toBe(true)), key).toBe(true);
     scene.dispose();
   });
 

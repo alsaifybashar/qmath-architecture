@@ -228,10 +228,81 @@
 }
 
 /* The island page (ADR-0068): the living island fills the first screen, and how far the student has come stands below it. */
+/* The goal and the timer side by side on a phone, and below each other with large text. A wide page has them over the island. */
 .qm-isle {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: var(--qm-space-6) var(--qm-space-4);
+}
+
+.qm-isle[data-wide='true'] {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--qm-space-6);
+}
+
+.qm-isle > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.qm-isle > .qm-focus:not(.qm-isle-clock) {
+  grid-column: auto;
+}
+
+/* Alone below the island, it has the whole row. */
+.qm-isle > .qm-isle-clock ~ .qm-focus-goal {
+  grid-column: 1 / -1;
+}
+
+/* One compact row above the island while a clock has run: the time and its button. */
+.qm-isle > .qm-isle-clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qm-space-2) var(--qm-space-4);
+  padding-block: var(--qm-space-3);
+}
+
+.qm-isle-clock .qm-focus-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qm-space-2) var(--qm-space-4);
+}
+
+.qm-isle-clock button {
+  width: auto;
+}
+
+.qm-isle-clock :is(progress, .qm-focus-note, .qm-focus-topic) {
+  display: none;
+}
+
+/* Still read out. */
+.qm-isle-clock :is(h2, [role='status']:has(> .qm-focus-ends:only-child)) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.qm-isle > .qm-isle-review {
+  margin: 0;
+}
+
+.qm-isle-review a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+.qm-isle > .qm-isle-plain {
+  margin: 0;
+  color: var(--qm-muted);
 }
 
 /* The island says which page this is. The heading is still there for a screen reader. */
@@ -264,6 +335,25 @@
 /* The first child, so that it takes the place of the margin above the page. */
 .qm-isle > :first-child:is(.qm-hero, .qm-isle-hold) {
   margin-top: calc(-1 * var(--qm-space-4));
+}
+
+/* The level of the island page is higher than the level alone, for browsers without anchor positioning. */
+@supports not (top: anchor(bottom)) {
+  .qm-isle[data-wide='false'] {
+    --qm-hero-news-top: 13rem;
+  }
+}
+
+/* The news of a level spans a narrow page, below its panel. */
+.qm-isle[data-wide='false'] .qm-hero-news {
+  right: var(--qm-space-4);
+  left: var(--qm-space-4);
+}
+
+@supports (top: anchor(bottom)) {
+  .qm-isle[data-wide='false'] .qm-hero-news {
+    top: calc(anchor(--qm-level bottom, 13rem) + 8px);
+  }
 }
 
 .qm-main .qm-isle-hold {
@@ -413,58 +503,58 @@
 }
 
 @media (min-width: 60rem) {
-  .qm-isle .qm-hero,
   .qm-isle-hold {
-    min-height: max(34rem, 100svh - 8rem);
+    min-height: max(34rem, 100svh - 13.5rem);
+  }
+}
+
+/* The heading below peeks up, so that the student knows there is more. */
+.qm-isle[data-wide='true'] .qm-hero {
+  --qm-hero-inset: 0;
+  min-height: max(34rem, 100svh - 13.5rem);
+}
+
+/* With large text the side goes below the level and the next step. */
+.qm-isle[data-wide='true'] .qm-isle-panels {
+  flex-flow: row wrap;
+  align-items: stretch;
+}
+
+.qm-isle[data-wide='true'] .qm-isle-main {
+  flex: 0 1 17.5rem;
+  min-width: 0;
+}
+
+.qm-isle[data-wide='true'] :is(.qm-level-panel, .qm-isle-next) {
+  width: auto;
+  max-width: none;
+  align-self: stretch;
+}
+
+/* Below the buttons, which grow with the text. */
+.qm-isle-side {
+  display: flex;
+  flex: 0 1 18rem;
+  flex-direction: column;
+  gap: var(--qm-space-3);
+  min-width: 0;
+  padding-top: calc(max(44px, 2rem) + var(--qm-space-2));
+}
+
+/* Between the level and the side. */
+.qm-isle[data-wide='true'] .qm-hero-news {
+  --qm-hero-news-top: var(--qm-space-4);
+  right: calc(18rem + 2 * var(--qm-space-4));
+  left: calc(17.5rem + 2 * var(--qm-space-4));
+}
+
+/* Large text leaves no room between them. */
+@container (max-width: 56rem) {
+  .qm-isle[data-wide='true'] .qm-hero-news {
+    position: static;
   }
 
-  .qm-isle .qm-hero {
-    --qm-hero-inset: 0;
-  }
-
-  /* With large text the side goes below the level and the next step. */
-  .qm-isle-panels {
-    flex-flow: row wrap;
-    align-items: stretch;
-  }
-
-  .qm-isle-main {
-    flex: 0 1 17.5rem;
-    min-width: 0;
-  }
-
-  .qm-isle .qm-level-panel,
-  .qm-isle-next {
-    width: auto;
-    max-width: none;
-    align-self: stretch;
-  }
-
-  /* Below the buttons. */
-  .qm-isle-side {
-    display: flex;
-    flex: 0 1 18rem;
-    flex-direction: column;
-    gap: var(--qm-space-3);
-    min-width: 0;
-    padding-top: calc(44px + var(--qm-space-2));
-  }
-
-  /* Between the level and the side. */
-  .qm-isle .qm-hero-news {
-    --qm-hero-news-top: var(--qm-space-4);
-    right: calc(18rem + 2 * var(--qm-space-4));
-    left: calc(17.5rem + 2 * var(--qm-space-4));
-  }
-
-  /* Large text leaves no room between them. */
-  @container (max-width: 52rem) {
-    .qm-isle .qm-hero-news {
-      position: static;
-    }
-
-    .qm-isle .qm-hero-news:not(:empty) {
-      padding: 0 var(--qm-space-4) var(--qm-space-4);
-    }
+  .qm-isle[data-wide='true'] .qm-hero-news:not(:empty) {
+    padding: 0 var(--qm-space-4) var(--qm-space-4);
   }
 }

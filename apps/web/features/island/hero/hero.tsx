@@ -180,7 +180,7 @@ export function IslandHero({ island, shownLevel, interactive, topics: names, cho
           </div>
         </div>
       )}
-      {children}
+      {/* Before the panels, so that the keyboard reaches turn, zoom and pause first. */}
       <div className="qm-frost qm-hero-tools">
         {interactive && !broken ? (
           <div ref={keepFocus}>
@@ -207,6 +207,7 @@ export function IslandHero({ island, shownLevel, interactive, topics: names, cho
           </svg>
         </button>
       </div>
+      {children}
       <div role="status" className="qm-hero-news">
         {news ? (
           <p className="qm-frost">

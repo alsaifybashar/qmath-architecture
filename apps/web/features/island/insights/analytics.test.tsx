@@ -10,7 +10,6 @@ import type { Catalog, Loaded } from '../../lessons/bundles';
 import { dashboardMessages } from '../../dashboard/messages';
 import { loadIsland, reopenStudy } from '../focus/store';
 import type { Island } from '../layout';
-import { islandMessages } from '../messages';
 import { Analytics } from './analytics';
 import type { Insights } from './insights';
 import { insightMessages } from './messages';
@@ -351,6 +350,6 @@ describe('the learning insights as one block', () => {
     await show();
     await toggle(true);
     await vi.waitFor(() => act(async () => expect(fold().querySelector('.qm-ins-next')?.textContent).toContain('Practise a topic: Continuity')));
-    expect(document.body.textContent).not.toContain(islandMessages('en').focusStart);
+    expect(document.querySelector('.qm-focus')).toBeNull();
   });
 });

@@ -101,7 +101,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
     await start().click();
     await see(page).toHaveURL(/\/en\/practice\/review$/);
     await page.setViewportSize(PHONE);
-    await see(page.getByRole('link', { name: 'Back to your island' })).toHaveAttribute('href', '/en/island');
+    await see(page.getByRole('link', { name: 'Back to the dashboard' })).toHaveAttribute('href', '/en/dashboard');
     await see(page.getByRole('button', { name: 'Check answer' })).toBeInViewport({ ratio: 1 });
 
     await see(page.getByText(`0 of ${EXERCISES.length} answered`, { exact: true })).toBeVisible();
@@ -126,7 +126,7 @@ test.describe('review today: a practised topic returns when it is due', () => {
     }).toPass(SETTLE);
     await page.getByRole('button', { name: 'Look for more to review' }).click();
     await see(page.getByText('There is nothing to review right now.')).toBeVisible();
-    await see(page.getByRole('link', { name: 'Go to your island' })).toHaveAttribute('href', '/en/island');
+    await see(page.getByRole('link', { name: 'Go to the dashboard' })).toHaveAttribute('href', '/en/dashboard');
     await page.setViewportSize(DESKTOP);
     await seeNoReview();
   });

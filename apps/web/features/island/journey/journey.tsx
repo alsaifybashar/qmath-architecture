@@ -8,7 +8,7 @@ import { mapHref, reviewHref, type IslandPage, type IslandSummary } from '../arc
 import { loadIsland } from '../focus/store';
 import { Picture } from '../hero/hero';
 import { insightMessages } from '../insights/messages';
-import { layoutOf, weekNumber, type Island } from '../layout';
+import { BIOMES, layoutOf, weekNumber, type Island } from '../layout';
 import { islandMessages } from '../messages';
 import { progressMessages } from '../progress/messages';
 import { useAnswer } from '../progress/use-answer';
@@ -52,10 +52,15 @@ export function Journey({ locale, island }: { locale: Locale; island: Island }) 
     if (signedOut) void loadIsland();
   }, [signedOut]);
 
-  const total = typeof points === 'object' ? points.total : undefined;
-  const past = typeof islands === 'object' ? islands.items : undefined;
-  const goals = typeof achievements === 'object' ? achievements.items : [];
+  // An answer of another shape leaves out its own part, as a failed one does.
+  const total = typeof points === 'object' && typeof points?.total === 'number' ? points.total : undefined;
+  const past = typeof islands === 'object' && Array.isArray(islands?.items) ? islands.items.filter((i) => Object.hasOwn(BIOMES, i?.biome)) : undefined;
+  const earned = typeof achievements === 'object' && Array.isArray(achievements?.items) ? achievements.items : undefined;
+  const goals = (earned ?? []).filter((g) => g?.progress && g.title);
   const loading = answers.includes(undefined);
+  // A new student sees no zeros while the slowest read is on its way.
+  const waiting = loading && !island.xp;
+  const none = !loading && total === undefined && past === undefined && earned === undefined;
   // Nothing earned yet: a line in place of bars and numbers at zero.
   const fresh = !loading && !island.xp && (total !== undefined || past !== undefined) && !total && !past?.length && !goals.some((g) => g.unlockedAt || g.progress.current > 0);
   return (
@@ -66,6 +71,7 @@ export function Journey({ locale, island }: { locale: Locale; island: Island }) 
         {loading ? m.loading : null}
       </p>
       {fresh ? <p>{m.start}</p> : null}
+      {none ? <p>{insightMessages(locale).failed}</p> : null}
       {total ? <p className="qm-journey-sum">{m.totalXp(total.toLocaleString(locale))}</p> : null}
       {past?.length ? (
         <ul className="qm-journey-past" aria-label={m.islands}>
@@ -75,10 +81,10 @@ export function Journey({ locale, island }: { locale: Locale; island: Island }) 
             </li>
           ))}
         </ul>
-      ) : past && !fresh ? (
+      ) : past && !fresh && !waiting ? (
         <p className="qm-journey-sum">{a.mapEmpty}</p>
       ) : null}
-      {!fresh && goals.length > 0 ? (
+      {!fresh && !waiting && goals.length > 0 ? (
         <>
           <h3>{p.achievementsHeading}</h3>
           <ul className="qm-journey-goals">

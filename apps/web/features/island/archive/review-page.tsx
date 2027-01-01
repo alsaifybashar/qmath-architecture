@@ -35,9 +35,9 @@ function Picture({ review: { island, topics: studied }, topics, locale, m, a }: 
   return (
     <div className="qm-week-island">
       {broken ? (
-        <div role="status" className="qm-notice">
-          <p>{a.noScene}</p>
-        </div>
+        <p role="status" className="qm-isle-plain">
+          {a.noScene}
+        </p>
       ) : null}
       <IslandHero island={finished} shownLevel={shown} interactive topics={topics} chosen={chosen} onChoose={setChosen} onBroken={onBroken} locale={locale} words={{ section: m.heading, scene: a.scene }} />
       <LevelSteps level={island.level} shown={shown ?? island.level} onShow={setShown} m={{ ...m, levelNow: m.level }} />

@@ -12,7 +12,6 @@ export interface PracticeMessages {
   toCourse: string;
   /** The links at the top of practice and of the review. */
   backToCourse: string;
-  backToIsland: string;
   /** Instead, for a course that is no longer listed, and while the island is down. */
   backToCourses: string;
   backToDashboard: string;
@@ -23,7 +22,6 @@ export interface PracticeMessages {
   reviewTitle: string;
   reviewIntro: string;
   nothingDue: string;
-  toIsland: string;
   toDashboard: string;
   moreReview: string;
   practiseMore: string;
@@ -54,7 +52,6 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     onlyRepeatsTopic: 'There is nothing new to practise here: you have tried every exercise. You can repeat them below. That does not change your mastery, but it counts as review of the topic.',
     toCourse: 'Go to the lessons',
     backToCourse: 'Back to the course',
-    backToIsland: 'Back to your island',
     backToCourses: 'Back to the courses',
     backToDashboard: 'Back to the dashboard',
     toLesson: 'Go to the lesson',
@@ -64,7 +61,6 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     reviewTitle: 'Your review for today',
     reviewIntro: 'Mixed exercises on the topics that are due for review. After each answer you can open the solution. Repeating an exercise does not change your mastery, but it counts as review of its topic.',
     nothingDue: 'There is nothing to review right now.',
-    toIsland: 'Go to your island',
     toDashboard: 'Go to the dashboard',
     moreReview: 'Look for more to review',
     practiseMore: 'Practise more:',
@@ -92,7 +88,6 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     onlyRepeatsTopic: 'Det finns inget nytt att öva på här: du har provat alla övningar. Du kan göra om dem nedan. Det ändrar inte hur mycket du behärskar, men det räknas som repetition av ämnet.',
     toCourse: 'Till lektionerna',
     backToCourse: 'Tillbaka till kursen',
-    backToIsland: 'Tillbaka till din ö',
     backToCourses: 'Tillbaka till kurserna',
     backToDashboard: 'Tillbaka till översikten',
     toLesson: 'Till lektionen',
@@ -102,7 +97,6 @@ const MESSAGES: Record<Locale, PracticeMessages> = {
     reviewTitle: 'Dagens repetition',
     reviewIntro: 'Blandade övningar på de ämnen som det är dags att repetera. Efter varje svar kan du öppna lösningen. Att göra om en övning ändrar inte hur mycket du behärskar, men det räknas som repetition av ämnet.',
     nothingDue: 'Det finns inget att repetera just nu.',
-    toIsland: 'Till din ö',
     toDashboard: 'Till översikten',
     moreReview: 'Leta efter mer att repetera',
     practiseMore: 'Öva mer:',

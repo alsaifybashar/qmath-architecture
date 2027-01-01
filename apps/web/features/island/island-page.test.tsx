@@ -7,6 +7,8 @@ import { parseClientConfig } from '../../components/shell/client-config';
 import { shellMessages } from '../../components/shell/messages';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import Page from '../../app/[locale]/(app)/island/page';
+import { loadIsland } from './focus/store';
+import { insightMessages } from './insights/messages';
 import { archiveMessages } from './archive/messages';
 import type { Island } from './layout';
 import { heroMessages } from './hero/messages';
@@ -210,6 +212,8 @@ describe('the island page', () => {
     three.fails = true;
     await show();
     expect(text()).toContain(m.noScene);
+    // Nothing is wrong for the student: a plain line, not a warning.
+    expect(document.querySelector('.qm-notice')).toBeNull();
     expect(button(m.zoomIn)).toBeUndefined();
     // The still picture stays, and the level buttons work on it.
     expect(document.querySelector('canvas[role=img]')?.getAttribute('aria-label')).toBe(m.picture(4));
@@ -278,13 +282,37 @@ describe('the island page', () => {
   it.each(['en', 'sv'] as const)('points out a week that waits for its review (%s)', async (locale) => {
     answer = () => Response.json({ ...week, reviewWeek: '2026-12-28' });
     await show(locale);
+    // A row of its own below the island on a phone, so that the panel over the island stays low.
+    const row = document.querySelector('.qm-hero + .qm-isle-review');
+    expect(row?.textContent).toContain(islandMessages(locale).reviewWaits);
+    expect(row?.querySelector('a')?.getAttribute('href')).toBe(`/${locale}/island/review/2026-12-28`);
+    expect(row?.querySelector('a')?.textContent).toBe(archiveMessages(locale).openReview);
+    expect(nextPanel()).not.toContain(islandMessages(locale).reviewWaits);
+    await act(async () => root.unmount());
+    width(1200);
+    root = createRoot(document.body.firstElementChild as Element);
+    await show(locale);
     expect(nextPanel()).toContain(islandMessages(locale).reviewWaits);
-    expect(document.querySelector('.qm-isle-next a')?.getAttribute('href')).toBe(`/${locale}/island/review/2026-12-28`);
-    expect(document.querySelector('.qm-isle-next a')?.textContent).toBe(archiveMessages(locale).openReview);
+    expect(document.querySelector('.qm-isle-review')).toBeNull();
+    vi.restoreAllMocks();
   });
 
   const order = () => [...document.querySelectorAll('.qm-isle > :is(.qm-hero, .qm-focus), .qm-isle-panels .qm-focus')].map((part) => part.className.split(' ').at(-1));
-  const screen = (wide: boolean) => vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: wide, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as MediaQueryList);
+  /** The width of the page, in pixels. The returned function changes it, as a turned tablet does. */
+  const width = (start: number) => {
+    let now = start;
+    const seen = new Set<() => void>();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private read: () => void) {}
+      observe() { seen.add(this.read); }
+      disconnect() { seen.delete(this.read); }
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => now);
+    return (to: number) => act(async () => {
+      now = to;
+      for (const read of seen) read();
+    });
+  };
   const session = () => ({ sessionId: 'S1', startedAt: new Date().toISOString(), endsAt: new Date(Date.now() + 25 * 60_000).toISOString() });
 
   it.each([
@@ -294,7 +322,7 @@ describe('the island page', () => {
     [false, true, ['qm-focus', 'qm-hero', 'qm-focus-goal']],
   ])('has one order for the eye and the keyboard (wide: %s, a session runs: %s)', async (wide, running, expected) => {
     if (running) answer = () => Response.json({ ...week, focus: session() });
-    screen(wide);
+    width(wide ? 1200 : 360);
     await show();
     expect(order()).toEqual(expected);
     // On glass over the island, or as plain cards below it.
@@ -303,8 +331,8 @@ describe('the island page', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps the focus timer in its place on a phone when a session starts or ends, until the next visit', async () => {
-    screen(false);
+  it('moves the timer above the island on a phone when a session starts, and leaves it there until the next visit', async () => {
+    width(360);
     const m = islandMessages('en');
     const focus = session();
     cards['/api/gamification/v1/focus-sessions'] = () => Response.json(focus, { status: 201 });
@@ -315,22 +343,76 @@ describe('the island page', () => {
     const card = document.querySelector('.qm-focus:not(.qm-focus-goal)');
     button(m.focusStart)?.focus();
     await press(m.focusStart);
-    expect(button(m.focusEnd)).toBeDefined();
-    expect(order()).toEqual(idle);
-    expect(card?.contains(document.activeElement)).toBe(true);
-
-    await act(async () => root.unmount());
-    root = createRoot(document.body.firstElementChild as Element);
-    answer = () => Response.json({ ...week, focus });
-    await show();
     expect(order()).toEqual(running);
-    answer = () => Response.json(week);
-    button(m.focusEnd)?.focus();
+    // The same block, now one compact row, and the focus is still in it.
+    expect(card?.classList.contains('qm-isle-clock')).toBe(true);
+    expect(card?.contains(document.activeElement)).toBe(true);
     await press(m.focusEnd);
     await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
     expect(order()).toEqual(running);
-    expect(document.querySelector('.qm-focus:not(.qm-focus-goal)')?.textContent).toContain(m.focusResult(5, 1));
+    expect(card?.textContent).toContain(m.focusResult(5, 1));
     expect(document.activeElement?.id).toBe('qm-focus');
+
+    await act(async () => root.unmount());
+    // The store still has the island of the visit before, without a session.
+    root = createRoot(document.body.firstElementChild as Element);
+    await show();
+    expect(order()).toEqual(idle);
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the chosen minutes, topic and goal, and a failed save, when the page gets narrow or wide', async () => {
+    const turn = width(1200);
+    const m = islandMessages('en');
+    await show();
+    const timer = () => document.querySelector('.qm-focus:not(.qm-focus-goal)') as HTMLElement;
+    const pick = (scope: string, text: string) => act(async () => [...document.querySelectorAll<HTMLButtonElement>(`${scope} .qm-focus-choices button`)].find((b) => b.textContent?.startsWith(text))?.click());
+    let done: (r: Response) => void = () => undefined;
+    cards['/api/gamification/v1/goal'] = () => new Promise<Response>((r) => (done = r)) as unknown as Response;
+    await pick('.qm-focus:not(.qm-focus-goal)', '60');
+    await act(async () => {
+      const select = timer().querySelector('select') as HTMLSelectElement;
+      select.value = 'T2';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await pick('.qm-focus-goal', '70');
+    await turn(360);
+    expect(document.querySelector('.qm-isle-panels .qm-focus')).toBeNull();
+    await act(async () => done(new Response(null, { status: 503 })));
+    expect(timer().querySelector('.qm-number')?.textContent).toBe('1:00:00');
+    expect(timer().querySelector('select')?.value).toBe('T2');
+    expect(timer().querySelector('summary')?.textContent).toBe(`${m.focusMinutes}: 60 · Limits`);
+    expect(text()).toContain(m.goalFailed);
+    vi.restoreAllMocks();
+  });
+
+  it('shows the timer as a time and one button, with the daily limit only once focus or planner gave XP', async () => {
+    await show();
+    const timer = document.querySelector('.qm-focus:not(.qm-focus-goal)');
+    expect(timer?.querySelector('.qm-number')?.textContent).toBe('25:00');
+    expect(timer?.querySelector('details')?.open).toBe(false);
+    expect(timer?.querySelector('.qm-focus-note')).toBeNull();
+    // The days left stand at the level steps, once.
+    const m = islandMessages('en');
+    expect(document.querySelector('.qm-level-steps [role=status]')?.textContent).toBe(`${m.now} · ${m.daysLeft(4)}`);
+    expect(document.querySelector('.qm-level-panel')?.textContent.split(m.daysLeft(4))).toHaveLength(2);
+    // Turn, zoom and pause come first for the keyboard.
+    const tools = document.querySelector('.qm-hero-tools') as Element;
+    expect(tools.compareDocumentPosition(document.querySelector('.qm-isle-panels') as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('names the chosen landmark on the island', async () => {
+    await show();
+    await act(async () => three.options?.onPick('T2'));
+    expect(document.querySelector('.qm-hero-labels span')?.textContent).toBe('Limits');
+  });
+
+  it('loads again when Back restores the page as it was left', async () => {
+    const reload = vi.fn();
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, reload } as unknown as Location);
+    await show();
+    await act(async () => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
+    expect(reload).toHaveBeenCalled();
     vi.restoreAllMocks();
   });
 
@@ -361,6 +443,61 @@ describe('the island page', () => {
     answer = () => new Response(null, { status: 401 });
     await show();
     expect(text()).toContain(shellMessages('en').signedOut);
+  });
+
+  it('shows a new student no zeros while a read is still on its way', async () => {
+    answer = () => Response.json({ ...week, xp: 0, level: 1, topics: [], today: { ...week.today, xp: 0 } });
+    cards = { ...far({ total: 0, items: [], goals: [goal(0)] }), '/api/gamification/v1/points': () => new Promise(() => undefined) as unknown as Response };
+    await show();
+    expect(journey()).toContain(journeyMessages('en').loading);
+    expect(journey()).not.toContain(archiveMessages('en').mapEmpty);
+    expect(document.querySelector('.qm-journey-goals')).toBeNull();
+  });
+
+  it.each([
+    ['points', 'null'],
+    ['achievements', 'null'],
+    ['achievements', '{"items":null}'],
+    ['achievements', '{"items":[{"achievementId":"A","title":{"en":"x","sv":"y"}}]}'],
+    ['islands?limit=6', 'null'],
+    ['islands?limit=6', '{}'],
+    ['islands?limit=6', '{"items":[{"weekStart":"2026-12-28","biome":"new","xp":1,"xpPerLevel":40,"level":9,"focusMin":0}]}'],
+  ])('keeps the page when %s answers %s', async (path, body) => {
+    cards = { ...far({ total: 908, items: [], goals: [] }), [`/api/gamification/v1/${path}`]: () => new Response(body) };
+    await show();
+    expect(document.querySelector('.qm-focus')).not.toBeNull();
+    expect(document.querySelector('.qm-journey .qm-actions')).not.toBeNull();
+  });
+
+  it('has one calm line when nothing of how far the student has come can be read', async () => {
+    await show();
+    expect(journey()).toContain(insightMessages('en').failed);
+  });
+
+  it('asks a student whose session has ended to sign in, from what stands below the island too', async () => {
+    let gone = false;
+    answer = () => (gone ? new Response(null, { status: 401 }) : Response.json(week));
+    cards = {
+      ...far({ total: 908, items: [], goals: [] }),
+      '/api/gamification/v1/points': () => {
+        gone = true;
+        return new Response(null, { status: 401 });
+      },
+    };
+    await show();
+    await settle();
+    expect(text()).toContain(shellMessages('en').signedOut);
+  });
+
+  it('reads how far the student has come again after new XP', async () => {
+    cards = { ...far({ total: 908, items: [], goals: [] }) };
+    await show();
+    const reads = () => asked().filter((url) => url === '/api/gamification/v1/points').length;
+    expect(reads()).toBe(1);
+    answer = () => Response.json({ ...week, xp: 150, today: { ...week.today, xp: 39 } });
+    await act(async () => loadIsland());
+    await settle();
+    expect(reads()).toBe(2);
   });
 
   it('holds the place of the island while it loads', async () => {

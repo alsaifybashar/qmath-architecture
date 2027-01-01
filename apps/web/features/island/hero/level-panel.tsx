@@ -17,7 +17,8 @@ export function LevelPanel({ island, locale, children }: { island: Island; local
       </span>
       <p>
         <strong>{m.level(level)}</strong>
-        <span>{m.daysLeft(daysLeft(weekStart, today.date))}</span>
+        {/* With the level steps below, the days stand there. */}
+        {children ? null : <span>{m.daysLeft(daysLeft(weekStart, today.date))}</span>}
       </p>
       <p>{top ? m.highestLevel(xp) : m.toNextLevel(since, xpPerLevel, level + 1)}</p>
       <progress value={top ? xpPerLevel : since} max={xpPerLevel} aria-label={m.levelProgress} />

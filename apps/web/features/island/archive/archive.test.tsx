@@ -219,6 +219,12 @@ describe('the finished islands', () => {
       expect(text()).toContain('Integrals');
     });
 
+    it('steps through the levels of the finished island, on the island itself', async () => {
+      await showReview();
+      await press(islandMessages('en').earlierLevel);
+      expect(three.scene.show).toHaveBeenLastCalledWith(expect.objectContaining({ level: 5 }), false);
+    });
+
     it('says nothing about what a short week did not have', async () => {
       const a = archiveMessages('en');
       answers[REVIEW] = () => Response.json({ island: { ...island, xp: 3, level: 1, focusMin: 0 }, topics: [], bySource: [{ source: 'exercise.attempted', count: 1, xp: 3 }] });

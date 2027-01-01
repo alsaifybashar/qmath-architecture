@@ -29,6 +29,7 @@ export interface IslandMessages {
   earlierLevel: string;
   laterLevel: string;
   levelNow: (n: number) => string;
+  now: string;
   levelEarlier: (n: number) => string;
   landmarks: (n: number) => string;
   landmarksHint: string;
@@ -109,6 +110,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     earlierLevel: 'Earlier level',
     laterLevel: 'Later level',
     levelNow: (n) => `Level ${n}, now`,
+    now: 'Now',
     levelEarlier: (n) => `Level ${n}, earlier`,
     landmarks: (n) => `Landmarks this week (${n})`,
     landmarksHint: 'Choose a landmark on the island or in this list. It grows with your XP and turns gold when you are strong in the topic.',
@@ -124,7 +126,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     focusMinutes: 'Minutes',
     focusTopic: 'Topic (optional)',
     noTopic: 'No topic',
-    focusStart: 'Start focus',
+    focusStart: 'Start',
     focusEnd: 'End now',
     endsAt: (time) => `The session is running. It ends by itself at ${time}.`,
     timeUp: 'Time is up. Getting your XP…',
@@ -183,6 +185,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     earlierLevel: 'Tidigare nivå',
     laterLevel: 'Senare nivå',
     levelNow: (n) => `Nivå ${n}, nu`,
+    now: 'Nu',
     levelEarlier: (n) => `Nivå ${n}, tidigare`,
     landmarks: (n) => `Veckans landmärken (${n})`,
     landmarksHint: 'Välj ett landmärke på ön eller i listan. Det växer med dina XP och blir guld när du är stark i ämnet.',
@@ -198,7 +201,7 @@ const MESSAGES: Record<Locale, IslandMessages> = {
     focusMinutes: 'Minuter',
     focusTopic: 'Ämne (valfritt)',
     noTopic: 'Inget ämne',
-    focusStart: 'Starta fokus',
+    focusStart: 'Starta',
     focusEnd: 'Avsluta nu',
     endsAt: (time) => `Passet är i gång. Det slutar av sig självt ${time}.`,
     timeUp: 'Tiden är ute. Hämtar dina XP…',

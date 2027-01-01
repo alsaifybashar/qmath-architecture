@@ -121,13 +121,16 @@
   image-rendering: pixelated;
 }
 
-/* About as large as the scene that takes its place. */
+/*
+ * The island as large as in the scene that takes its place: the scene fits WIDE 13.36 by HIGH 9.2 units (scene.ts), and the
+ * picture is 168 by 128 pixels of 1/15 unit with the ground 4 pixels under its middle (focus/picture.ts).
+ */
 .qm-hero .qm-hero-picture {
   position: absolute;
-  top: -7%;
-  left: 1.5%;
-  width: 97%;
-  height: 108%;
+  top: 0.6%;
+  left: 8%;
+  width: 84%;
+  height: 93%;
   object-fit: contain;
   pointer-events: none;
 }
