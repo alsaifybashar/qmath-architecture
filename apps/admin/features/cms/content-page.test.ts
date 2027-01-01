@@ -81,6 +81,21 @@ describe('content page', () => {
     expect(html.slice(html.indexOf('aria-label="New topic"'), html.indexOf('aria-label="New lesson"'))).not.toContain('uildsOn');
   });
 
+  it('shows the sections of books of a topic, and marks one that is gone, also above the list', async () => {
+    const section = (sectionId: string, title: string) => ({ bookId: 'austin-linear-algebra', sectionId, title });
+    topics = [{ ...LIMITS, bookSections: [section('sec-span', 'Old title')] } as typeof LIMITS];
+    const good = await render({ topic: L1 });
+    topics = [{ ...LIMITS, bookSections: [section('sec-span', 'Old title'), section('sec-gone', '9.9 Gone')] } as typeof LIMITS];
+    const html = await render({ topic: L1 });
+    topics = [LIMITS];
+    expect(good).toContain('2.3 The span of a set of vectors</strong>');
+    expect(good).not.toContain('longer in');
+    expect(html).toContain('value="austin-linear-algebra/sec-span austin-linear-algebra/sec-gone"');
+    expect(html.match(/No longer in the book/g)).toHaveLength(1);
+    expect(html.indexOf('9.9 Gone')).toBeLessThan(html.indexOf('No longer in the book'));
+    expect(html).toContain('These topics point to a section that is no longer in its book.');
+  });
+
   it('groups lessons by chapter, then the rest, and ticks the chapter form with its own lessons', async () => {
     chapters = [{ title: { en: 'One', sv: 'Ett' }, lessonIds: [L2] }];
     const html = await render();

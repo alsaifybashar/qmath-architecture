@@ -61,7 +61,7 @@ describe.skipIf(url === undefined)('topics that build on others, against Postgre
       const b = await cms.createTopic(author, courseId, { title: name('B'), buildsOn: [a.topicId] });
       expect(contractErrors('CmsTopic', b)).toEqual([]);
       expect(await links()).toEqual({ A: [], B: ['A'] });
-      expect(await cms.renameTopic(author, courseId, b.topicId, { title: name('B2') })).toEqual({ topicId: b.topicId, title: name('B2'), buildsOn: [a.topicId] });
+      expect(await cms.renameTopic(author, courseId, b.topicId, { title: name('B2') })).toEqual({ topicId: b.topicId, title: name('B2'), buildsOn: [a.topicId], bookSections: [] });
       expect(await links()).toEqual({ A: [], B2: ['A'] });
       await expect(cms.renameTopic(author, courseId, a.topicId, { title: name('A2'), buildsOn: [b.topicId] })).rejects.toMatchObject(refused('buildsOn', cycle('A2', 'B2', 'A2')));
       await expect(cms.renameTopic(author, courseId, a.topicId, { title: name('A2'), buildsOn: [a.topicId] })).rejects.toMatchObject(refused('buildsOn', cycle('A2', 'A2')));

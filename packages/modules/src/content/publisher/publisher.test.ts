@@ -458,6 +458,27 @@ describe('content publisher', () => {
     expect(sql('pgmq.archive')[0]?.values).toEqual(['9']);
   });
 
+  it('writes the search files and the catalogues again when an author changed a topic, catalogues last, and no event', async () => {
+    const { publish, writes, purged, sql } = setup({ messages: [{ msg_id: 9, read_ct: 1, message: { catalog: true } }] });
+    expect(await publish()).toMatchObject({ read: 1, succeeded: 1, failed: 0 });
+    const files = ['en/search.json', 'sv/search.json', 'en/catalog.json', 'sv/catalog.json'];
+    expect(writes.map((w) => w.key)).toEqual(files);
+    expect(purged).toEqual([files.map((f) => `/content/v1/${f}`)]);
+    expect(sql('pgmq.archive')[0]?.values).toEqual(['9']);
+    expect(sql('.outbox (')).toEqual([]);
+  });
+
+  it('leaves that message in the queue when Storage fails or another publisher works', async () => {
+    const messages = [{ msg_id: 9, read_ct: 5, message: { catalog: true } }];
+    const down = setup({ messages }, { putPublic: async () => Promise.reject(new Error('storage down')) });
+    expect(await down.publish()).toMatchObject({ retried: 1, succeeded: 0 });
+    expect(down.sql('pgmq.archive')).toEqual([]);
+    expect(down.purged).toEqual([]);
+    const busy = setup({ messages, lock: false });
+    expect(await busy.publish()).toMatchObject({ busy: 1 });
+    expect(busy.sql('pgmq.archive')).toEqual([]);
+  });
+
   it('still succeeds when the cache purge fails', async () => {
     const { publish } = setup({}, {}, async () => { throw new Error('vercel down'); });
     expect((await publish()).succeeded).toBe(1);

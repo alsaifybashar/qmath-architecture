@@ -90,6 +90,15 @@ describe('CMS routes', () => {
       expect((await invoke(api.createCmsTopic, req(at, 'POST', { ...body, buildsOn }), ids)).status).toBe(400);
       expect((await invoke(api.updateCmsTopic, req(`${at}/${ITEM}`, 'PUT', { ...body, buildsOn }), ids)).status).toBe(400);
     }
+    const section = (n: number, more = {}) => ({ bookId: 'a-book', sectionId: `sec-${n}`, title: `${n} Title`, ...more });
+    const five = [1, 2, 3, 4, 5].map((n) => section(n));
+    for (const bookSections of [[], five]) {
+      expect((await invoke(api.updateCmsTopic, req(`${at}/${ITEM}`, 'PUT', { ...body, bookSections }), ids)).status).toBe(200);
+      expect(portCalls.splice(2)).toEqual([['renameTopic', COURSE, ITEM, { ...body, bookSections }]]);
+    }
+    for (const bookSections of [[...five, section(6)], null, [section(1, { bookId: '../x' })], [section(1, { sectionId: '' })], [section(1, { title: '' })], [section(1, { title: 'a\nb' })], [section(1, { title: 'x'.repeat(251) })], [section(1, { edition: '1' })]]) {
+      expect((await invoke(api.updateCmsTopic, req(`${at}/${ITEM}`, 'PUT', { ...body, bookSections }), ids)).status).toBe(400);
+    }
     for (const bad of [{ title: { en: 'Limits' } }, { title: { en: ' ', sv: 'x' } }, { title: { en: 'x'.repeat(201), sv: 'x' } }, { ...body, topicId: ITEM }]) {
       expect((await invoke(api.createCmsTopic, req(at, 'POST', bad), ids)).status).toBe(400);
       expect((await invoke(api.updateCmsTopic, req(`${at}/${ITEM}`, 'PUT', bad), ids)).status).toBe(400);

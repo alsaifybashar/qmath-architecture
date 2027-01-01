@@ -2,6 +2,7 @@ import type { AdminComponents } from '@qmath/contracts/api';
 import Link from 'next/link';
 import { StatusBadge } from '../../components/ui/ui';
 import { BATCH_MAX } from './batch-limits';
+import { findSection } from './books';
 import { entryTitle } from './error-text';
 import type { CmsMessages } from './messages';
 import {
@@ -39,6 +40,7 @@ export function Pipeline({ course, entries, more, roles, m, p }: Props) {
   const step: Step | undefined = next.kind === 'submit' || next.kind === 'approve' || next.kind === 'publish' ? next.kind : undefined;
   const allowed = step === undefined ? false : step === 'submit' ? roles.editor : roles.reviewer;
   const failed = failures(entries);
+  const broken = course.topics.filter((t) => t.bookSections?.some((s) => !findSection(s.bookId, s.sectionId)));
   const rows = lessonRows(course, entries);
   const stepSub = {
     create: p.stepSub.create,
@@ -142,6 +144,22 @@ export function Pipeline({ course, entries, more, roles, m, p }: Props) {
           <div className="qp-alert-actions">
             <Link href={reviewHref(course.courseId, 'publish')}>{p.failed.retry}</Link>
           </div>
+        </section>
+      )}
+
+      {broken.length === 0 ? null : (
+        <section className="qp-card" aria-labelledby="qp-books">
+          <h2 id="qp-books">{m.books.legend}</h2>
+          <p>
+            <StatusBadge tone="warn">{m.books.missingTitle}</StatusBadge>
+          </p>
+          <ul>
+            {broken.map((t) => (
+              <li key={t.topicId}>
+                <span lang="en">{t.title.en}</span> / <span lang="sv">{t.title.sv}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

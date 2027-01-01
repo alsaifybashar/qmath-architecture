@@ -138,6 +138,15 @@ components:
       properties:
         en: { type: string }
         sv: { type: string }
+    BookSection:
+      type: object
+      description: A section of a book in the library (docs/plans/library/format.md). The form of the IDs is checked, not that the section exists.
+      required: [bookId, sectionId, title]
+      additionalProperties: false
+      properties:
+        bookId: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_.-]{0,127}$' }
+        sectionId: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_.-]{0,127}$' }
+        title: { type: string, minLength: 1, maxLength: 250, description: 'Number and title in the language of the book, as they were when the author chose the section.' }
     NextCursor:
       type: [string, 'null']
       description: Opaque cursor, or null on the last page.

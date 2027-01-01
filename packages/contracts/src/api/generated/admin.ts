@@ -1006,6 +1006,13 @@ export interface components {
             en: string;
             sv: string;
         };
+        /** @description A section of a book in the library (docs/plans/library/format.md). The form of the IDs is checked, not that the section exists. */
+        BookSection: {
+            bookId: string;
+            sectionId: string;
+            /** @description Number and title in the language of the book, as they were when the author chose the section. */
+            title: string;
+        };
         Charge: {
             /** @description Minor unit. */
             amount: number;
@@ -1240,12 +1247,16 @@ export interface components {
         /** @enum {string} */
         CmsState: "draft" | "review" | "approved" | "published" | "unpublished";
         CmsTopic: {
+            /** @description The sections of the library that explain the topic. */
+            bookSections?: components["schemas"]["BookSection"][];
             /** @description The earlier topics of the course that this one builds on. */
             buildsOn?: components["schemas"]["Id"][];
             title: components["schemas"]["BilingualText"];
             topicId: components["schemas"]["Id"];
         };
         CmsTopicWrite: {
+            /** @description Sections of the library that explain the topic, each once. They count at once: the catalogue is written again. When absent, a new topic has none and a saved one keeps its own; an empty list removes them. */
+            bookSections?: components["schemas"]["BookSection"][];
             /** @description Earlier topics of the same course, without a cycle. They count at once. When absent, a new topic has none and a saved one keeps its own; an empty list removes them. */
             buildsOn?: components["schemas"]["Id"][];
             /** @description 1 to 200 characters in each language. */

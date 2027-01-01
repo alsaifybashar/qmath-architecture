@@ -20,6 +20,8 @@ export interface LessonMessages {
   /** The list of a lesson's headings. */
   contents: string;
   askTutor: string;
+  /** Above the links to sections of textbooks. */
+  readInBook: string;
   /** The section with questions from the lessons before this one. */
   earlier: string;
   earlierNote: string;
@@ -59,6 +61,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     chapters: 'Chapters',
     contents: 'In this lesson',
     askTutor: 'Ask the tutor about this lesson',
+    readInBook: 'Read about this in the book',
     earlier: 'Do you still remember?',
     earlierNote: 'Questions from the lessons before this one. They are only for you: nothing is saved or counted.',
     fromLesson: (title) => `From the lesson ${title}`,
@@ -94,6 +97,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     chapters: 'Kapitel',
     contents: 'I den här lektionen',
     askTutor: 'Fråga handledaren om den här lektionen',
+    readInBook: 'Läs om detta i boken',
     earlier: 'Kommer du fortfarande ihåg?',
     earlierNote: 'Frågor från lektionerna före den här. De är bara till för dig: inget sparas eller räknas.',
     fromLesson: (title) => `Från lektionen ${title}`,

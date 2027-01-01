@@ -3,6 +3,8 @@ import type { AdminComponents } from '@qmath/contracts/api';
 import { LessonBody, splitBody } from '@qmath/render';
 import Link from 'next/link';
 import { cmsAction } from './actions';
+import { BookSections } from './book-sections';
+import { findSection } from './books';
 import { publishText } from './error-text';
 import { topicCycle } from './import-plan';
 import type { CmsMessages } from './messages';
@@ -174,7 +176,7 @@ export function EditLessonForm({ item, course, m }: { item: S['CmsItem']; course
   );
 }
 
-/** A new topic of the course, or the names and the earlier topics of `topic`. */
+/** A new topic of the course, or the names, the earlier topics and the sections of books of `topic`. */
 export function TopicForm({ course, topic, cursor, m }: { course: S['CmsCourse']; topic?: S['CmsTopic']; cursor: string | undefined; m: CmsMessages }) {
   const ticked = topic?.buildsOn ?? [];
   const links = new Map(course.topics.map((t) => [t.topicId, t.buildsOn ?? []]));
@@ -217,6 +219,16 @@ export function TopicForm({ course, topic, cursor, m }: { course: S['CmsCourse']
             </label>
           ))}
         </fieldset>
+      )}
+      {topic === undefined ? null : (
+        <BookSections
+          key={JSON.stringify(topic.bookSections)}
+          m={m.books}
+          saved={(topic.bookSections ?? []).map((s) => {
+            const now = findSection(s.bookId, s.sectionId);
+            return { ...s, ...now, missing: now === undefined };
+          })}
+        />
       )}
       <button type="submit">{topic === undefined ? m.newTopic : m.saveTopic}</button>
     </form>

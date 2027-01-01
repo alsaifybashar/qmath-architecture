@@ -71,7 +71,7 @@ export interface ContentAdminPort {
   createTopic(admin: AdminIdentity, courseId: string, input: CmsTopicInput): Promise<CmsTopic>;
   /**
    * Students see a new name when the publisher next writes the catalogue (any publish except an exam template's). `buildsOn`
-   * counts at once; without it the links stay.
+   * and `bookSections` count at once, the latter by a new catalogue; without them the links stay.
    */
   renameTopic(admin: AdminIdentity, courseId: string, topicId: string, input: CmsTopicInput): Promise<CmsTopic>;
   getItem(admin: AdminIdentity, itemId: string): Promise<CmsItem>;
@@ -183,7 +183,7 @@ interface CourseRow {
 const COURSE_COLUMNS = `c.id, c.title, c.description, c.premium, c.chapters, c.updated_at,
   (select coalesce(jsonb_agg(jsonb_build_object('lessonId', l.id, 'title', coalesce(l.title, '{"en": "", "sv": ""}')) order by l.position, l.id), '[]')
      from content.items l where l.course_id = c.id and l.item_type = 'lesson') as lessons,
-  (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title, 'buildsOn', t.builds_on) order by t.id), '[]') from content.topics t where t.course_id = c.id) as topics,
+  (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title, 'buildsOn', t.builds_on, 'bookSections', t.book_sections) order by t.id), '[]') from content.topics t where t.course_id = c.id) as topics,
   exists (select 1 from content.items i where i.course_id = c.id and i.unpublished_at is null
           and (i.published_version_en is not null or i.published_version_sv is not null)) as published`;
 
@@ -827,6 +827,9 @@ async function addLesson(tx: Sql, admin: AdminIdentity, courseId: string, input:
   return toItem(await findItem(tx, id));
 }
 
+type BookSections = NonNullable<CmsTopic['bookSections']>;
+const eachOnce = (sections: BookSections): BookSections => [...new Map(sections.map((s) => [`${s.bookId}/${s.sectionId}`, s])).values()];
+
 async function addTopic(tx: Sql, admin: AdminIdentity, courseId: string, input: CmsTopicInput): Promise<CmsTopic> {
   assertSafeContent({ title: input.title });
   await findCourse(tx, courseId);
@@ -834,8 +837,12 @@ async function addTopic(tx: Sql, admin: AdminIdentity, courseId: string, input: 
   await assertCourseTopics(tx, courseId, input.buildsOn, 'buildsOn');
   const topicId = ulid();
   const buildsOn = [...new Set(input.buildsOn)];
-  await tx.query('insert into content.topics (id, course_id, title, created_by, builds_on) values ($1, $2, $3, $4, $5)', [topicId, courseId, input.title, admin.adminId, buildsOn]);
-  return { topicId, title: input.title, buildsOn };
+  const bookSections = eachOnce(input.bookSections ?? []);
+  // No item has the new topic yet, so the catalogue does not list it.
+  await tx.query('insert into content.topics (id, course_id, title, created_by, builds_on, book_sections) values ($1, $2, $3, $4, $5, $6)', [
+    topicId, courseId, input.title, admin.adminId, buildsOn, JSON.stringify(bookSections),
+  ]);
+  return { topicId, title: input.title, buildsOn, bookSections };
 }
 
 async function addVersion(tx: Sql, admin: AdminIdentity, itemId: string, input: CmsVersionInput): Promise<CmsVersion> {
@@ -1167,13 +1174,16 @@ export function createContentAdmin(
           await assertCourseTopics(tx, courseId, buildsOn, 'buildsOn');
           assertNoCycle(topics.map((t) => (t.topicId === topicId ? { topicId, title: input.title, buildsOn } : t)), topicId, 'buildsOn');
         }
-        return tx.query<{ builds_on: string[] }>(
-          'update content.topics set title = $3, builds_on = coalesce($4, builds_on) where id = $2 and course_id = $1 returning builds_on',
-          [courseId, topicId, input.title, buildsOn ?? null],
+        const saved = await tx.query<{ builds_on: string[]; book_sections: BookSections }>(
+          `update content.topics set title = $3, builds_on = coalesce($4, builds_on), book_sections = coalesce($5::jsonb, book_sections)
+            where id = $2 and course_id = $1 returning builds_on, book_sections`,
+          [courseId, topicId, input.title, buildsOn ?? null, input.bookSections ? JSON.stringify(eachOnce(input.bookSections)) : null],
         );
+        if (input.bookSections && saved.rows[0]) await tx.query(`select pgmq.send('content_publish', $1::jsonb)`, [JSON.stringify({ catalog: true })]);
+        return saved;
       });
       if (!rows[0]) throw problems.notFound();
-      return { topicId, title: input.title, buildsOn: rows[0].builds_on };
+      return { topicId, title: input.title, buildsOn: rows[0].builds_on, bookSections: rows[0].book_sections };
     },
 
     async getItem(admin, itemId) {
