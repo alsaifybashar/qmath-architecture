@@ -1,0 +1,13 @@
+{
+ "id": "frontmatter-4",
+ "number": "",
+ "title": "Colophon",
+ "html": "<p id=\"frontmatter-4.1\" data-block><strong>Edition</strong> 2026 Update</p><p id=\"frontmatter-4.2\" data-block><strong>Website</strong> <a href=\"https://understandinglinearalgebra.org/\" rel=\"noreferrer\"><code>understandinglinearalgebra.org</code></a></p><p id=\"frontmatter-4.3\" data-block>©2026 David Austin</p><p id=\"frontmatter-4.4\" data-block>This work is licensed under a <a href=\"https://creativecommons.org/licenses/by/4.0/\" rel=\"noreferrer\">Creative Commons Attribution 4.0 International License</a>.</p><img src=\"images/license.svg\" alt=\"Creative Commons logo\" width=\"150\" height=\"53\">",
+ "blocks": [
+  "frontmatter-4.1",
+  "frontmatter-4.2",
+  "frontmatter-4.3",
+  "frontmatter-4.4"
+ ],
+ "figures": []
+}
