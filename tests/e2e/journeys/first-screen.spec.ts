@@ -57,7 +57,7 @@ for (const [width, height] of [[390, 844], [1366, 768]] as const) {
     test(`dashboard at ${width}x${height}: the first course is on the first screen with ${courses} active courses`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await open(page, 'dashboard', 2, undefined, { courses });
-      await expect(page.getByRole('link', { name: 'Go to the island' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'To the island' })).toBeVisible();
       if (courses === 0) {
         await expect(page.getByRole('region', { name: 'Choose a course' }).getByRole('link')).toHaveCount(2);
         return;

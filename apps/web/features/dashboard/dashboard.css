@@ -87,15 +87,23 @@
   }
 }
 
+/* On a low screen the island gives way, so that "Continue" is on the first screen. */
+@media (max-height: 41rem) {
+  .qm-dash-top .qm-hero,
+  .qm-dash-sky {
+    --qm-hero-height: 18rem;
+  }
+}
+
 /* Large text on a narrow screen: the link goes below the level, and the level leaves room for the button. */
 @container (max-width: 21rem) {
   .qm-dash-top .qm-hero {
-    --qm-hero-height: 30rem;
-    --qm-hero-inset: 17rem 0 2.5rem;
+    --qm-hero-height: 20rem;
+    --qm-hero-inset: 12.25rem 0 2.5rem;
   }
 
   .qm-dash-sky {
-    --qm-hero-height: 30rem;
+    --qm-hero-height: 20rem;
   }
 
   .qm-dash-panels {
@@ -113,7 +121,7 @@
 
   /* Below the level and the link, over the island. */
   .qm-dash-top .qm-hero-news {
-    --qm-hero-news-top: 17rem;
+    --qm-hero-news-top: 12.25rem;
     right: var(--qm-space-4);
   }
 }
@@ -128,7 +136,9 @@
     border-radius: var(--qm-radius-lg);
   }
 
-  .qm-dash-top + .qm-dash-courses {
+  /* The cards and the insights stand inside the edges of the island, in one line. */
+  .qm-dash-top ~ .qm-dash-courses,
+  .qm-dash-top ~ .qm-analytics {
     padding-inline: var(--qm-space-4);
   }
 }
@@ -137,7 +147,7 @@
   .qm-dash-top .qm-hero,
   .qm-dash-sky {
     --qm-hero-height: max(20rem, 50svh);
-    --qm-hero-inset: 0 0 2.5rem;
+    --qm-hero-inset: 8rem 0 2.5rem;
   }
 
   /* Below the level and the link, unless the next rule finds room between them. */
@@ -146,12 +156,23 @@
   }
 }
 
-/* The note stands between the level and the link. The width is in rem, so large text does not squeeze it there. */
+/* Between the level and the link there is room for the island, and for the note. The width is in rem, so large text does not squeeze them there. */
 @container (min-width: 52rem) {
+  .qm-dash-top .qm-hero {
+    --qm-hero-inset: 0 0 2.5rem;
+  }
+
   .qm-dash-top .qm-hero-news {
     --qm-hero-news-top: var(--qm-space-4);
     right: 16rem;
     left: 20rem;
+  }
+}
+
+@media (min-width: 60rem) and (max-height: 41rem) {
+  .qm-dash-top .qm-hero,
+  .qm-dash-sky {
+    --qm-hero-height: 17rem;
   }
 }
 

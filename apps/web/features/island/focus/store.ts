@@ -123,6 +123,11 @@ export function knowStudent(id: string | undefined) {
   student ??= id;
 }
 
+/** A request says that the session has ended: the next return counts as another student, also when it is the same. */
+export function doubtStudent() {
+  unconfirmed = true;
+}
+
 /**
  * Back in the tab: a session can have started or ended elsewhere, and another student can have signed in. Only the server
  * knows who it is. `/me` is not asked on every page load, because a class can share its rate limit (README §8). An
@@ -136,6 +141,7 @@ export async function reopenStudy(island = true) {
   if (!same) set({ returns: (state.returns ?? 0) + 1 });
   if (!who.ok && who.problem.status === 401) return clear('signedOut');
   if (who.ok) {
+    if (state.failure === 'signedOut') set({ failure: undefined });
     if (student !== undefined && student !== who.body.userId) clear();
     student = who.body.userId;
   }

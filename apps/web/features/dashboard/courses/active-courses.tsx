@@ -29,10 +29,12 @@ interface Props {
   owner: string | undefined;
   /** The caller shows `SignInPrompt` then. Nothing is shown here. */
   onSignedOut: () => void;
+  /** Something else than the loading card stands here: what waits for the courses can start. */
+  onSettled?: () => void;
 }
 
 /** A card for each course the student is in the middle of, or what to do without one (ADR-0068). */
-export function ActiveCourses({ locale, catalog, owner, onSignedOut }: Props) {
+export function ActiveCourses({ locale, catalog, owner, onSignedOut, onSettled }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const active = useActiveCourses(catalog, locale);
   const shown = useHeld(active, area);
@@ -44,6 +46,10 @@ export function ActiveCourses({ locale, catalog, owner, onSignedOut }: Props) {
   useEffect(() => {
     if (signedOut) onSignedOut();
   }, [signedOut, onSignedOut]);
+  const settled = shown !== undefined;
+  useEffect(() => {
+    if (settled) onSettled?.();
+  }, [settled, onSettled]);
   if (signedOut || shown === 'signedOut') return null;
   const pm = pathMessages(locale);
   const courses = catalog.state === 'ok' ? catalog.data.courses : [];
@@ -51,12 +57,12 @@ export function ActiveCourses({ locale, catalog, owner, onSignedOut }: Props) {
     <div className="qm-active" ref={area}>
       {/* Always there, so that each change is read out. */}
       <p role="status" className="qm-active-sr">
-        {statusText(shown, pm)}
+        {shown === 'unknown' ? activeMessages(locale).unknown : statusText(shown, pm)}
       </p>
       {shown === undefined ? (
         <p className="qm-card qm-active-wait">{pm.loading}</p>
       ) : typeof shown === 'string' ? (
-        <Choose failed={shown === 'failed'} courses={courses} locale={locale} />
+        <Choose failed={shown === 'failed'} note={shown === 'unknown' ? activeMessages(locale).unknown : undefined} courses={courses} locale={locale} />
       ) : 'finished' in shown ? (
         <Finished {...shown} locale={locale} />
       ) : (
@@ -72,7 +78,7 @@ const statusText = (active: Exclude<Active, 'signedOut'> | undefined, m: ReturnT
 /** By course: its topics, and how many are strong; `done` is undefined until adaptive answers, and when it does not. */
 function strongTopics(catalog: Loaded<Catalog>, mastery: ReturnType<typeof useAnswer<MasteryList>>['answer']): ReadonlyMap<string, Partial<Counts>> {
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : new Map<string, { courseId: string }>();
-  const known = typeof mastery === 'object' && Array.isArray(mastery.items);
+  const known = typeof mastery === 'object' && Array.isArray(mastery?.items);
   const strong = new Set(known ? mastery.items.filter((t) => t.mastery >= STRONG).map((t) => t.topicId) : []);
   const counts = new Map<string, Counts>();
   for (const [id, { courseId }] of topics) {
@@ -100,10 +106,11 @@ function Finished({ finished, all, locale }: Extract<Active, { finished: unknown
   );
 }
 
-function Choose({ failed, courses, locale }: { failed: boolean; courses: Courses; locale: Locale }) {
+function Choose({ failed, note, courses, locale }: { failed: boolean; note: string | undefined; courses: Courses; locale: Locale }) {
   const m = pathMessages(locale);
   return (
     <section className="qm-card qm-active-choose" aria-labelledby="qm-choose">
+      {note ? <p>{note}</p> : null}
       <h2 id="qm-choose">{failed ? m.failed : courses.length === 0 ? m.noCourses : m.choose}</h2>
       {courses.length > 0 ? (
         <ul role="list">

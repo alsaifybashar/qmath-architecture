@@ -23,6 +23,8 @@ interface Props {
   onChoose?: (topicId: string | undefined) => void;
   /** There is no WebGL, its context is lost, or the scene did not load. The still picture stays. */
   onBroken?: () => void;
+  /** False: the scene is not loaded yet, because something on the page goes first. The still picture stands there. */
+  ready?: boolean;
   locale: Locale;
   /** The panels of the page. They lie over the island. */
   children?: ReactNode;
@@ -68,7 +70,7 @@ const CLOUD = 'M6 0h4v1h3v1h3v1h1v1h1v1H1V4H0V3h2V2h2V1h2z';
  * The living island of this week, with glass panels over it (ADR-0068). The page sets its height with `--qm-hero-height`, and
  * with `--qm-hero-inset` the room for the island when something covers an edge. three.js loads here, after the page.
  */
-export function IslandHero({ island, shownLevel, interactive, topics: names, chosen, onChoose, onBroken, locale, children }: Props) {
+export function IslandHero({ island, shownLevel, interactive, topics: names, chosen, onChoose, onBroken, ready = true, locale, children }: Props) {
   const m = islandMessages(locale);
   const h = heroMessages(locale);
   const { biome, weekStart, topics } = island;
@@ -86,6 +88,7 @@ export function IslandHero({ island, shownLevel, interactive, topics: names, cho
   on.current = { onChoose, onBroken };
 
   useEffect(() => {
+    if (!ready) return;
     let live = true;
     let created: IslandScene | undefined;
     const end = () => {
@@ -111,7 +114,7 @@ export function IslandHero({ island, shownLevel, interactive, topics: names, cho
         .catch(fail);
     });
     return end;
-  }, [interactive]);
+  }, [interactive, ready]);
 
   // Before the browser paints, so that there is always an island: the picture or the scene.
   useLayoutEffect(() => scene?.pause(paused), [scene, paused]);

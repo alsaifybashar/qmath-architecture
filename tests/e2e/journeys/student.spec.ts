@@ -93,7 +93,7 @@ test.describe('student journey: sign-up → lesson → tutor → exam → dashbo
       await pump(stack);
       await page.goto('/en/dashboard');
       await expect(page.locator('.qm-analytics-numbers > div').filter({ hasText: 'day streak' })).toHaveText('day streak1');
-      await page.getByRole('link', { name: 'Go to the island' }).click();
+      await page.getByRole('link', { name: 'To the island' }).click();
       await expect(page).toHaveURL(/\/en\/island$/);
       await openLandmarks(page);
       await expect(page.getByRole('region', { name: 'The island of this week' }).getByRole('listitem').filter({ hasText: 'Limits' })).toContainText('Strong');

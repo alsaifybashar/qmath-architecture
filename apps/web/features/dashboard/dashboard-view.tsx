@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import { Contained } from '../exercises/contained';
-import { useStudy } from '../island/focus/store';
+import { doubtStudent, useStudy } from '../island/focus/store';
 import { Analytics } from '../island/insights/analytics';
 import { catalogPath, isCatalog } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
@@ -20,15 +20,25 @@ export function DashboardView({ locale, owner }: { locale: Locale; owner: string
   const [signedOutAt, setSignedOutAt] = useState<number>();
   const now = useRef(returns);
   now.current = returns;
-  const onSignedOut = useCallback(() => setSignedOutAt(now.current), []);
+  const onSignedOut = useCallback(() => {
+    // The same student can sign in again in another tab, and the courses are then asked again.
+    doubtStudent();
+    setSignedOutAt(now.current);
+  }, []);
+  // The 3D scene loads after the courses (ADR-0068 point 7).
+  const [coursesShown, setCoursesShown] = useState(false);
+  const onSettled = useCallback(() => setCoursesShown(true), []);
+  const courses = useRef<HTMLDivElement>(null);
   useEffect(() => tidy(owner), [owner]);
 
   if (failure === 'signedOut' || signedOutAt === returns) return <SignInPrompt locale={locale} page />;
   return (
     <div className="qm-dash">
-      <IslandTop locale={locale} owner={owner} />
-      <div className="qm-dash-courses">
-        <ActiveCourses locale={locale} catalog={catalog} owner={owner} onSignedOut={onSignedOut} />
+      <IslandTop locale={locale} owner={owner} below={courses} coursesShown={coursesShown} />
+      <div className="qm-dash-courses" ref={courses}>
+        <Contained fallback={null}>
+          <ActiveCourses locale={locale} catalog={catalog} owner={owner} onSignedOut={onSignedOut} onSettled={onSettled} />
+        </Contained>
       </div>
       {/* An answer that breaks the numbers does not take the courses with it. */}
       <Contained fallback={null}>

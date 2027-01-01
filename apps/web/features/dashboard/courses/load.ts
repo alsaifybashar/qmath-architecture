@@ -36,8 +36,10 @@ export type Active =
   | { courses: ActiveCourse[]; more: number }
   /** Nothing is left of what was started. `all`: nor of any other course. */
   | { finished: Courses[number]; all: boolean }
-  /** None is started, or it is not known which. */
+  /** None is started. */
   | 'choose'
+  /** The progress could not be read, or not yet, so nobody knows which courses are started. */
+  | 'unknown'
   | 'failed'
   | 'signedOut';
 
@@ -86,7 +88,8 @@ async function loadActive(courses: Courses, load: Load): Promise<Active> {
   }
   if (cards.length > 0) return { courses: cards, more: unfinished.length - at };
   const last = begun.find((c) => finished.has(c.courseId));
-  return last ? { finished: last, all: finished.size === courses.length } : 'choose';
+  if (last) return { finished: last, all: finished.size === courses.length };
+  return started || only ? 'choose' : 'unknown';
 }
 
 /**

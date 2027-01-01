@@ -106,6 +106,7 @@
 }
 
 .qm-active-next > :last-child {
+  hyphens: auto;
   overflow-wrap: break-word;
 }
 

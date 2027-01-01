@@ -2616,7 +2616,7 @@ tasks:
       - apps/web/features/dashboard/courses/**
       - apps/web/features/dashboard/late-progress.test.tsx
       - apps/web/features/dashboard/next-step.test.tsx
-    inputs: [docs/architecture/adr/ADR-0068-dashboard-for-several-courses.md, docs/plans/dashboard-island/README.md, apps/web/design/README.md, apps/web/features/dashboard/learning.ts, apps/web/features/dashboard/dashboard-view.tsx, apps/web/features/dashboard/learn-path.tsx, apps/web/components/path/lesson-path.tsx, apps/web/features/lessons/progress.ts, packages/contracts/openapi/content.yaml]
+    inputs: [docs/architecture/adr/ADR-0068-dashboard-for-several-courses.md, docs/plans/dashboard-island/README.md, apps/web/design/README.md, apps/web/features/dashboard/learning.ts, apps/web/features/dashboard/dashboard-view.tsx, apps/web/components/path/lesson-path.tsx, apps/web/features/lessons/progress.ts, packages/contracts/openapi/content.yaml]
     srs: [FR-ADP-03, FR-LRN-01]
     adrs: [ADR-0068, ADR-0060, ADR-0061]
     description: >
@@ -2667,6 +2667,9 @@ tasks:
     owns_paths:
       - apps/web/features/dashboard/**
       - apps/web/features/island/focus/**
+      - apps/web/features/island/hero/**
+      - apps/web/features/island/insights/messages.ts
+      - apps/web/features/island/insights/analytics.css
       - apps/web/components/path/**
       - apps/web/features/legal/documents.ts
       - "apps/web/app/[locale]/(app)/dashboard/**"
