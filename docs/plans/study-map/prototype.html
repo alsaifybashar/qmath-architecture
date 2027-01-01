@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Study map mockup</title>
+<meta name="claude:search" content="Clickable mockup of a course page card that shows how many others are studying the same course now, with a small map of Sweden and groups of dots at universities. Controls switch between many, few and no students, light and dark, English and Swedish, and phone width. All numbers are examples.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overlock:wght@400;700;900&display=swap">
+<style>
+:root{--bg:#fff;--surface:#f3f5fa;--text:#1e2335;--muted:#586079;--border:#7a84a0;--hair:#dde2ee;--primary:#5546e0;--on:#fff;--edge:#3f31b5;--link:#4636cc;--good:#0b7f55;color-scheme:light}
+:root[data-theme=dark]{--bg:#0e1322;--surface:#171e33;--text:#edf0fa;--muted:#a5aecb;--border:#6c779a;--hair:#2b3556;--primary:#7b6cff;--on:#0b0a24;--edge:#5848e0;--link:#b5acff;--good:#3dd598;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Overlock,ui-rounded,system-ui,sans-serif}
+.tools{display:flex;flex-wrap:wrap;gap:12px 20px;padding:12px 16px;background:var(--surface);border-bottom:2px solid var(--hair)}
+.tools p{flex-basis:100%;margin:0;color:var(--muted);font-size:15px}
+.tools label{display:flex;align-items:center;gap:8px;font-size:15px}
+.tools select{min-height:44px;padding:0 10px;border:2px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);font:inherit}
+main{max-width:1180px;margin:auto;padding:24px 16px 48px;container-type:inline-size}
+main.phone{max-width:390px;border-inline:2px solid var(--hair)}
+a{color:var(--link)}
+h1{margin:12px 0 8px;font-size:clamp(32px,6cqi,44px);line-height:1.15;font-weight:900}
+h2{margin:0;font-size:24px;line-height:1.2;font-weight:900}
+.grid{display:grid;gap:24px;margin-top:24px}
+.card{padding:24px;border:2px solid var(--hair);border-radius:16px}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:8px 24px;border:2px solid var(--primary);border-radius:12px;background:var(--primary);box-shadow:0 4px 0 var(--edge);color:var(--on);font-size:15px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;text-decoration:none}
+.lessons{margin:16px 0 0;padding:0;list-style:none}
+.lessons li{display:flex;gap:12px;padding:12px 0;border-top:2px solid var(--hair)}
+.lessons li .done{color:var(--good);font-weight:700}
+.lessons span:last-child{margin-inline-start:auto;color:var(--muted);font-size:15px;white-space:nowrap}
+.now{display:grid;gap:16px 24px;margin-top:16px}
+.now.map{grid-template-columns:clamp(100px,34cqi,150px) minmax(0,1fr);align-items:center}
+.now svg{display:block;width:100%;height:auto;overflow:visible}
+.land{fill:var(--surface);stroke:var(--border);stroke-width:1.2;stroke-linejoin:round}
+.dot{fill:var(--primary)}
+.unis strong{flex:none}
+.big{margin:0;font-size:40px;line-height:1.1;font-weight:900}
+.big+p{margin:4px 0 0}
+.unis{margin:16px 0 0;padding:0;list-style:none}
+.unis li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:2px solid var(--hair)}
+.hint{margin:0;color:var(--muted);font-size:15px}
+.share{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin-top:20px;padding-top:16px;border-top:2px solid var(--hair)}
+.share input{width:24px;height:24px;margin:0;accent-color:var(--primary)}
+.share label{font-weight:700}
+.share .hint{grid-column:2}
+:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+@container (min-width:860px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+</style>
+</head>
+<body>
+<div class="tools">
+<p>Mockup. All numbers are examples. Change the situation here; the page below is what the student sees.</p>
+<label>Students <select id="state"><option value="many">Many</option><option value="few">Few, no university over 10</option><option value="none">Fewer than 10</option></select></label>
+<label>Theme <select id="theme"><option>light</option><option>dark</option></select></label>
+<label>Language <select id="lang"><option value="en">English</option><option value="sv">Svenska</option></select></label>
+<label>Width <select id="width"><option value="">Laptop</option><option value="phone">Phone</option></select></label>
+</div>
+<main id="main"></main>
+<script>
+{
+const LAND='M100.1 293.8L96.9 297.2L96.6 303.0L98.1 305.3L96.6 306.2L95.5 309.3L92.8 311.4L91.1 316.2L88.7 317.7L90.4 313.5L88.2 308.6L88.6 301.1L93.5 294.0L95.8 293.1L96.8 293.9L98.0 291.8ZM68.9 334.2L67.7 335.4L67.4 333.6L67.5 326.9L75.0 306.7L76.1 307.3ZM6.0 262.5L7.0 265.8L9.1 265.4L11.0 255.9L9.6 248.0L12.6 240.9L15.5 239.7L19.4 234.6L20.7 225.6L17.1 211.2L22.1 209.7L24.3 202.1L20.8 197.2L15.4 192.5L17.2 177.8L14.9 169.8L14.8 161.2L16.1 159.1L13.5 151.5L16.1 146.3L15.6 143.6L23.2 133.0L28.2 131.1L37.5 132.7L38.7 130.6L39.8 126.3L38.9 120.9L33.7 117.9L43.8 99.1L45.7 86.3L44.6 77.5L50.7 76.5L56.1 72.9L55.4 68.1L67.4 53.3L67.8 50.7L64.0 43.7L64.8 41.6L68.1 40.4L69.5 38.6L72.1 31.4L78.7 26.0L85.9 29.6L89.1 23.5L88.9 14.9L90.7 14.2L111.1 19.4L114.4 16.2L111.1 14.6L114.4 11.1L115.7 6.6L112.9 2.1L119.1 1.6L122.4 3.1L122.7 5.0L135.9 15.1L146.4 19.1L149.4 22.0L150.4 25.1L152.1 25.3L156.0 29.9L154.3 32.0L154.8 38.8L153.8 42.8L157.2 43.8L157.7 46.2L155.9 48.7L156.0 51.4L160.3 59.7L158.8 65.8L156.8 68.3L156.8 74.3L159.3 77.0L162.3 85.9L159.1 86.6L156.7 85.3L150.9 86.4L149.4 87.8L145.1 84.2L142.5 86.2L140.9 84.5L139.1 91.4L137.0 91.0L137.7 92.5L135.0 93.1L134.5 95.9L130.6 96.3L131.2 100.1L128.7 98.7L130.7 103.7L125.4 111.9L130.1 121.0L129.4 123.1L123.9 128.4L120.8 136.5L114.0 141.8L110.4 143.2L108.0 147.0L105.4 145.9L105.3 148.1L103.5 146.7L99.6 152.9L97.0 152.4L97.5 153.7L94.4 154.5L93.5 157.5L90.8 159.2L93.1 159.4L92.6 161.8L89.0 164.6L85.5 162.4L86.6 166.4L85.8 168.0L87.4 169.6L82.6 173.5L79.7 172.0L80.0 176.5L82.5 179.1L81.0 180.9L79.3 188.7L80.4 193.4L77.1 192.4L76.3 196.3L77.8 219.1L79.1 220.7L82.0 221.0L82.8 223.4L86.4 222.0L88.9 226.8L93.8 230.8L93.5 233.4L96.6 235.3L99.1 241.9L98.8 243.7L94.0 248.7L86.5 254.1L88.6 255.2L93.8 253.2L94.5 254.9L92.0 255.9L90.4 260.6L80.3 267.2L74.4 272.5L65.1 273.0L72.1 274.3L73.8 276.7L70.4 278.2L71.9 284.0L71.0 291.7L69.8 291.8L69.3 294.5L70.4 302.6L68.3 308.7L68.9 313.9L62.4 335.9L60.3 338.5L57.9 336.9L46.7 338.2L47.2 340.9L44.8 340.5L40.6 346.1L42.2 354.1L40.1 357.5L35.6 356.6L29.7 358.8L24.3 357.1L25.4 348.3L19.2 334.2L22.1 335.6L23.3 334.9L21.5 330.2L24.0 329.9L24.3 325.6L22.3 324.4L18.6 318.1L14.1 304.0L13.0 304.5L12.0 297.9L10.2 296.9L9.8 290.3L7.9 289.5L6.7 286.5L6.5 280.7L4.3 279.9L3.0 263.8L3.6 261.4L4.8 261.2ZM101.1 291.6L100.9 293.2L99.7 291.9L100.9 290.1L103.3 290.5ZM92.1 262.7L91.2 262.9L91.6 261.7L92.9 260.7ZM94.2 251.2L94.0 249.8L95.5 249.5Z',POS={"liu": [57.3, 279.2], "kth": [87.8, 254.4]},VIEW='-2 -2 166 364';
+const T={
+en:{back:'All courses',title:'Linear algebra',go:'Continue',ch:'Lessons',les:['Vectors','Lines and planes','Matrices','Determinants','Linear maps'],done:'Done',next:'Next',
+h:'Studying now',others:'others are studying this course now',liu:'Linköping University',kth:'KTH, Stockholm',
+few:'A university shows on a map here when at least 10 of its students are counted.',none:'You see here when at least 10 others are studying this course.',
+share:'Count me on the map when I am on a university network',hint:'Others see only a rounded number for the university, never you. We work out the university from your IP address and do not save the address.'},
+sv:{back:'Alla kurser',title:'Linjär algebra',go:'Fortsätt',ch:'Lektioner',les:['Vektorer','Linjer och plan','Matriser','Determinanter','Linjära avbildningar'],done:'Klar',next:'Nästa',
+h:'Pluggar nu',others:'andra pluggar den här kursen nu',liu:'Linköpings universitet',kth:'KTH, Stockholm',
+few:'Ett universitet syns på en karta här när minst 10 av dess studenter räknas med.',none:'Här ser du när minst 10 andra pluggar den här kursen.',
+share:'Räkna med mig på kartan när jag är på ett universitets nätverk',hint:'Andra ser bara ett avrundat antal för universitetet, aldrig dig. Vi tar reda på universitetet från din IP-adress och sparar inte adressen.'}};
+const S={many:{n:65,u:{liu:40,kth:15}},few:{n:15,u:{}},none:{n:0,u:{}}};
+const $=i=>document.getElementById(i);let shared=false;
+// One dot per counted student in a sunflower pattern: no dot is a real position.
+const dots=(id,n)=>Array.from({length:n},(_,i)=>{const r=2.9*Math.sqrt(i+.5),a=i*2.39996;return `<circle class="dot" cx="${(POS[id][0]+r*Math.cos(a)).toFixed(1)}" cy="${(POS[id][1]+r*Math.sin(a)).toFixed(1)}" r="1.9"/>`}).join('');
+function draw(){
+ const m=T[$('lang').value],s=S[$('state').value],u=Object.entries(s.u);
+ document.documentElement.dataset.theme=$('theme').value;document.documentElement.lang=$('lang').value;
+ $('main').className=$('width').value;
+ const text=s.n?`<div><p class="big">${s.n}+</p><p>${m.others}</p>${u.length?`<ul class="unis">${u.map(([k,n])=>`<li><span>${m[k]}</span><strong>${n}+</strong></li>`).join('')}</ul>`:`<p class="hint" style="margin-top:12px">${m.few}</p>`}</div>`:`<p class="hint">${m.none}</p>`;
+ $('main').innerHTML=`<a href="#main">${m.back}</a><h1>${m.title}</h1><a class="btn" href="#main">${m.go}</a>
+ <div class="grid"><section class="card"><h2>${m.ch}</h2><ul class="lessons">${m.les.map((l,i)=>`<li><span>${l}</span><span${i<2?' class="done"':''}>${i<2?'✓ '+m.done:i===2?m.next:''}</span></li>`).join('')}</ul></section>
+ <section class="card"><h2>${m.h}</h2><div class="now${u.length?' map':''}">${u.length?`<svg viewBox="${VIEW}" aria-hidden="true"><path class="land" d="${LAND}"/>${u.map(([k,n])=>dots(k,n)).join('')}</svg>`:''}${text}</div>
+ <div class="share"><input type="checkbox" id="share"${shared?' checked':''}><label for="share">${m.share}</label><p class="hint">${m.hint}</p></div></section></div>`;
+ $('share').onchange=e=>{shared=e.target.checked};
+}
+for(const i of['state','theme','lang','width'])$(i).onchange=draw;
+draw();
+}
+</script>
+</body>
+</html>
