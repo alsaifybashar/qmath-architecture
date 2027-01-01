@@ -9,7 +9,7 @@ const recentAmr = [{ method: 'password', timestamp: NOW.getTime() / 1000 - 60 }]
 const claims = { 'qm:uid': UID, 'qm:tenant': 'b2c', role: 'authenticated', amr: recentAmr };
 const userRow = { display_name: null, locale: 'sv', timezone: 'Europe/Stockholm', theme: 'system', tier: 'free', created_at: NOW };
 
-function setup(options: { rows?: (text: string) => unknown[]; claims?: Record<string, unknown>; maintenance?: boolean } = {}) {
+function setup(options: { rows?: (text: string) => unknown[]; claims?: Record<string, unknown>; maintenance?: boolean; factor?: () => Promise<boolean> } = {}) {
   const { db, calls } = fakeDb((text) => options.rows?.(text) ?? (text.includes('from profile.users') ? [userRow] : []));
   const idempotentCalls: IdempotentCall[] = [];
   const api = createProfileApi({
@@ -19,6 +19,7 @@ function setup(options: { rows?: (text: string) => unknown[]; claims?: Record<st
       return options.claims ?? claims;
     },
     token: async (request) => request.headers.get('authorization')?.replace('Bearer ', ''),
+    hasVerifiedFactor: options.factor ?? (async () => false),
     idempotency: async (call, fn) => (idempotentCalls.push(call), fn()),
     maintenance: new MaintenanceChecker({ module: 'profile', load: async () => ({ enabled: options.maintenance ?? false, until: null }) }),
     signExportUrl: async (userId, id, ttl) => `https://storage.example/${userId}/${id}?ttl=${ttl}`,
@@ -70,6 +71,24 @@ describe('profile routes', () => {
     });
     expect(calls[0]?.text).toContain('insert into profile.users');
     expect(calls.every((c) => c.actor.kind === 'student')).toBe(true);
+  });
+
+  it('asks for the second step before account data and deletion when the account has one', async () => {
+    const ready = { request_id: UID, status: 'READY', created_at: NOW, expires_at: new Date(NOW.getTime() + 60_000), execute_at: null };
+    const rows = (text: string) => (text.includes('dsr') ? [ready] : text.includes('from profile.users') ? [userRow] : []);
+    const attempts = (api: ReturnType<typeof setup>['api']) => [
+      api.requestExport(req('POST', '/me/exports'), ctx()),
+      api.getExport(req('GET', `/me/exports/${UID}`), UID),
+      api.deleteMe(req('DELETE', '/me', { confirm: 'DELETE' }), ctx()),
+    ];
+    const blocked = setup({ rows, factor: async () => true });
+    for (const attempt of attempts(blocked.api)) expect(await problem(attempt)).toBe('STEP_UP_REQUIRED');
+    const down = setup({ rows, factor: async () => Promise.reject(problems.dependencyUnavailable()) });
+    for (const attempt of attempts(down.api)) expect(await problem(attempt)).toBe('DEPENDENCY_UNAVAILABLE');
+    expect([...blocked.outbox(), ...down.outbox()]).toEqual([]);
+
+    const passed = setup({ rows, claims: { ...claims, aal: 'aal2' }, factor: async () => true });
+    expect((await passed.api.getExport(req('GET', `/me/exports/${UID}`), UID)).body).toHaveProperty('downloadUrl');
   });
 
   it('returns 503 MAINTENANCE except on health', async () => {

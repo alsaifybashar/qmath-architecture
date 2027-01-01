@@ -24,6 +24,7 @@ function profileApi(db: ModuleDb, signExportUrl?: (userId: string, id: string, t
     token: async (request) => bearerToken(request.headers.get('authorization')),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'profile') }),
     maintenance: new MaintenanceChecker({ module: 'profile', load: maintenanceSource(db, 'profile'), ttlMs: 0 }),
+    hasVerifiedFactor: async () => false,
     signExportUrl: signExportUrl ?? (async (_u, id, ttl) => `https://storage.example.invalid/exports/${id}?ttl=${ttl}`),
     version: 'it',
     now: () => new Date(NOW_MS),

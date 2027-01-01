@@ -25,6 +25,8 @@ export interface ProfileApiDeps {
   verify: TokenVerifier;
   /** The access token from `Authorization: Bearer` or the Supabase session cookie (api.md §2.1). */
   token: (request: Request) => Promise<string | undefined>;
+  /** Asks Auth whether the account behind this access token has a verified second factor. */
+  hasVerifiedFactor: (token: string) => Promise<boolean>;
   idempotency: IdempotencyRunner;
   maintenance: MaintenanceChecker;
   /** A 15-minute signed download URL for a READY export (Supabase Storage). */
@@ -42,6 +44,7 @@ interface Ctx {
 interface Caller {
   claims: Claims;
   student: StudentIdentity;
+  token: string;
 }
 
 function parse<S extends z.ZodType>(schema: S, raw: string): z.infer<S> {
@@ -65,8 +68,14 @@ export function createProfileApi(deps: ProfileApiDeps) {
   async function caller(request: Request): Promise<Caller> {
     const maintenance = await checkMaintenance(deps.maintenance, 'profile', request.method, new URL(request.url).pathname);
     if (maintenance) throw maintenance;
-    const claims = await deps.verify(await deps.token(request));
-    return { claims, student: studentFromClaims(claims) };
+    const token = await deps.token(request);
+    const claims = await deps.verify(token);
+    return { claims, student: studentFromClaims(claims), token: token as string };
+  }
+
+  /** For account data and deletion: an account with a second factor must have used it in this session. */
+  async function requireSecondStep(c: Caller): Promise<void> {
+    if (c.claims['aal'] !== 'aal2' && (await deps.hasVerifiedFactor(c.token))) throw problems.stepUpRequired();
   }
 
   /** Creates the profile row on first use; a user whose erasure was finalised is no longer a user. */
@@ -140,6 +149,7 @@ export function createProfileApi(deps: ProfileApiDeps) {
     async requestExport(request: Request, ctx: Ctx): Promise<HttpResult> {
       const c = await caller(request);
       requireRecentAuth(c.claims, { nowMs: now().getTime() });
+      await requireSecondStep(c);
       const { qmathUserId: uid, tenant } = c.student;
       return idempotent(c, ctx, '', async () => {
         const id = await asStudent(c, async (tx) => {
@@ -169,6 +179,7 @@ export function createProfileApi(deps: ProfileApiDeps) {
       if (!row) throw problems.notFound();
       const body = exportStatus(row);
       if (body['status'] === 'READY') {
+        await requireSecondStep(c);
         // A link never outlives the archive's 7-day window.
         const left = row.expires_at ? Math.ceil((row.expires_at.getTime() - now().getTime()) / 1000) : EXPORT_URL_TTL_SEC;
         body['downloadUrl'] = await deps.signExportUrl(c.student.qmathUserId, exportRequestId, Math.min(EXPORT_URL_TTL_SEC, left));
@@ -179,6 +190,7 @@ export function createProfileApi(deps: ProfileApiDeps) {
     async deleteMe(request: Request, ctx: Ctx): Promise<HttpResult> {
       const c = await caller(request);
       requireRecentAuth(c.claims, { nowMs: now().getTime() });
+      await requireSecondStep(c);
       const raw = await readBody(request);
       parse(erasureRequestSchema, raw);
       const { qmathUserId: uid, tenant } = c.student;
