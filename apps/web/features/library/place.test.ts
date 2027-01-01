@@ -23,7 +23,7 @@ const scrollTo = (y: number) => {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  document.body.innerHTML = `<div class="qm-reader-bar"></div><div class="qm-book-text"><p id="p1" data-block></p><section id="part"><p id="p2" data-block></p><p id="p3" data-block></p></section><p id="p4" data-block></p></div><a id="out" href="#p4">x</a>`;
+  document.body.innerHTML = `<div class="qm-reader-bar" style="position: sticky"></div><div class="qm-book-text"><p id="p1" data-block></p><section id="part"><p id="p2" data-block></p><p id="p3" data-block></p></section><p id="p4" data-block></p></div><a id="out" href="#p4">x</a>`;
   blocks = { p1: [100, 300], part: [400, 1000], p2: [400, 900], p3: [1300, 100], p4: [1400, 200] };
   scroll = 0;
   frames = [];
@@ -46,6 +46,18 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.clear();
+});
+
+describe('a bar that scrolls away with the page', () => {
+  it('covers nothing, so places count from the top of the screen', () => {
+    (document.querySelector('.qm-reader-bar') as HTMLElement).style.position = 'static';
+    scroll = 300;
+    expect(findPlace(text())).toEqual({ id: 'p2', offset: 100, height: 900 });
+    scroll = 0;
+    holdPlace({ id: 'p2', offset: 100, height: 900 });
+    settle();
+    expect(scroll).toBe(300);
+  });
 });
 
 describe('findPlace', () => {

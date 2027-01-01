@@ -4,7 +4,6 @@ export interface PathMessages {
   /** Stays on one line. */
   chapter: (n: number, total: number) => string;
   allLessons: string;
-  start: string;
   /** Read after a lesson's title. */
   done: string;
   notDone: string;
@@ -24,10 +23,9 @@ const MESSAGES: Record<Locale, PathMessages> = {
   en: {
     chapter: (n, total) => `Chapter\u00a0${n}\u00a0of\u00a0${total}`,
     allLessons: 'All lessons',
-    start: 'Start',
     done: 'done',
     notDone: 'not done yet',
-    upNext: (title) => `Up next: ${title}`,
+    upNext: (title) => `Next chapter: ${title}`,
     progressDown: 'We can’t show which lessons you have done right now. You can still open every lesson.',
     blocked: 'Your next lesson can’t be opened right now.',
     loading: 'Loading your lessons…',
@@ -39,10 +37,9 @@ const MESSAGES: Record<Locale, PathMessages> = {
   sv: {
     chapter: (n, total) => `Kapitel\u00a0${n}\u00a0av\u00a0${total}`,
     allLessons: 'Alla lektioner',
-    start: 'Börja',
     done: 'klar',
     notDone: 'inte klar än',
-    upNext: (title) => `Sedan: ${title}`,
+    upNext: (title) => `Nästa kapitel: ${title}`,
     progressDown: 'Vi kan inte visa vilka lektioner du är klar med just nu. Du kan ändå öppna alla lektioner.',
     blocked: 'Din nästa lektion går inte att öppna just nu.',
     loading: 'Laddar dina lektioner…',

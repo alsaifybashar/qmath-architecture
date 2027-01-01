@@ -83,16 +83,20 @@
   }
 }
 
-.qm-note-list :is(h2, .qm-note-text) {
+.qm-note-list :is(h3, .qm-note-text) {
   overflow-wrap: anywhere;
   hyphens: auto;
 }
 
-.qm-note-list h2 a {
+.qm-note-list h3 {
+  margin-top: 0;
+}
+
+.qm-note-list h3 a {
   padding-block: var(--qm-space-3);
 }
 
-.qm-note-list h2 + p:not(.qm-note-text) {
+.qm-note-list h3 + p:not(.qm-note-text) {
   color: var(--qm-muted);
 }
 

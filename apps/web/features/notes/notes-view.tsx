@@ -7,6 +7,7 @@ import { SignInPrompt } from '../../components/shell/sign-in-prompt';
 import type { Locale } from '../../i18n/config';
 import type { Problem } from '../exams/api';
 import { coursesHref, lessonHref } from '../lessons/bundles';
+import { BookMarks } from '../library/marks/book-marks';
 import { notesApi, type ListedNote } from './api';
 import { clearDrafts, loadDraft } from './drafts';
 import { noteMessages } from './messages';
@@ -27,9 +28,9 @@ function Item({ locale, owner, item }: { locale: Locale; owner: string; item: Li
   return (
     <li className="qm-card">
       <div>
-        <h2 id={heading} tabIndex={-1}>
+        <h3 id={heading} tabIndex={-1}>
           {item.lessonTitle === null ? m.noLesson : <a href={lessonHref(locale, item.courseId, item.lessonId)}>{item.lessonTitle}</a>}
-        </h2>
+        </h3>
         {item.courseTitle === null ? null : <p>{item.courseTitle}</p>}
         {note.text === '' ? null : <p className="qm-note-text">{note.text}</p>}
       </div>
@@ -116,7 +117,16 @@ function List({ locale, owner }: { locale: Locale; owner: string }) {
   );
 }
 
-/** `owner` comes from the session on the server; without one nothing is asked for. */
+/** Notes in lessons, then marks in books. `owner` comes from the session on the server; without one nothing is asked for. */
 export function NotesView({ locale, owner }: { locale: Locale; owner: string | undefined }) {
-  return owner === undefined ? <SignInPrompt locale={locale} page /> : <List locale={locale} owner={owner} />;
+  const m = noteMessages(locale);
+  if (owner === undefined) return <SignInPrompt locale={locale} page />;
+  return (
+    <>
+      <p>{m.intro}</p>
+      <h2>{m.lessons}</h2>
+      <List locale={locale} owner={owner} />
+      <BookMarks locale={locale} owner={owner} />
+    </>
+  );
 }

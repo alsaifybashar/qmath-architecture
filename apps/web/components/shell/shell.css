@@ -1,3 +1,8 @@
+:root {
+  /* The room that the tabs take at the bottom, for what stands on them. None beside the rail. */
+  --qm-tabs: 0px;
+}
+
 /* Phone: tabs along the bottom, with the rest behind "More". Wide screens: one flat rail at the left edge of the screen, under the logo. The same links in both. */
 .qm-app-nav {
   position: fixed;
@@ -87,7 +92,7 @@
   letter-spacing: normal;
 }
 
-@media (max-width: 71.99rem) {
+@media (max-width: 59.99rem) {
   .qm-nav-tabs {
     display: flex;
     flex: 4 1 auto;
@@ -175,10 +180,11 @@
   /* The banner stands on the tabs. With them it takes no more than 80% of the height (70% where the screen is narrow), and the page keeps that room free. */
   body:has(.qm-app-nav) {
     --qm-banner-share: 80vh;
+    --qm-tabs: calc(4rem + env(safe-area-inset-bottom));
   }
 
   body:has(.qm-app-nav) .qm-consent {
-    bottom: calc(4rem + env(safe-area-inset-bottom));
+    bottom: var(--qm-tabs);
     max-height: calc(var(--qm-banner-share) - 4.5rem);
   }
 
@@ -201,7 +207,7 @@
   }
 }
 
-@media (min-width: 72rem) {
+@media (min-width: 60rem) {
   /* The rail and #qm-content's margin are equally wide, so the content is centred in the room beside the rail. On :root, because browsers without :has() need them too. */
   :root {
     --qm-rail: 4.75rem;
@@ -303,11 +309,16 @@
   body:has(.qm-app-nav) .qm-consent {
     left: calc(var(--qm-rail-open) + var(--qm-space-4));
   }
+
+  /* As in consent.css. The exam pages keep room for the tabs up to 72rem, which is less (exams.css). */
+  :root:has(.qm-app-nav):has(.qm-consent) {
+    scroll-padding-bottom: min(29rem, 80vh);
+  }
 }
 
 /* Browsers without popover (Safari 16) cannot open the panel: every entry is in the bar, which scrolls sideways. */
 @supports not selector(:popover-open) {
-  @media (max-width: 71.99rem) {
+  @media (max-width: 59.99rem) {
     .qm-app-nav {
       overflow-x: auto;
     }

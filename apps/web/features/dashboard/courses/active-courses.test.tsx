@@ -105,6 +105,31 @@ describe('ActiveCourses', () => {
     expect(document.querySelector('details')).toBeNull();
     expect(document.querySelector('[aria-current=step]')?.getAttribute('href')).toBe('/en/courses/B/lessons/B2');
     expect(filled()).toEqual(['/en/courses/B/lessons/B2']);
+    // The course and how much is done stand there once.
+    for (const once of ['Course B', '1 of 3 lessons']) expect(card(0).textContent?.split(once)).toHaveLength(2);
+    expect(card(0).querySelector('.qm-active-next')?.textContent).toBe('Next lesson · studied todayLesson B2');
+  });
+
+  it.each([['B'], ['B', 'A']])('says with the button which lesson of which course it opens (%j)', async (...ids) => {
+    await show({ '/content/v1/progress': started(ids) });
+    const described = document.querySelector('.qm-active-main .qm-button')?.getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toEqual(['Course B', 'Lesson B2']);
+  });
+
+  it('says in the card of the only course that its lessons load, and then that they failed', async () => {
+    await show({ '/content/v1/progress': started(['A']), '/courses/A/outline.json': { hangs: true } });
+    await after(2_500);
+    const next = () => card(0).querySelector('.qm-active-next > span')?.textContent;
+    expect(next()).toBe(pathMessages('en').loading);
+    await after(10_000);
+    expect(next()).toBe(pathMessages('en').failed);
+    expect(action(0)).toEqual(['Open the course', '/en/courses/A']);
+  });
+
+  it.each([1, 3])('says in words how many topics are mastered (%i)', (total) => {
+    const [topic, amne] = total === 1 ? ['topic', 'ämne'] : ['topics', 'ämnen'];
+    expect(LOCALES.map((l) => activeMessages(l).strong(0, total))).toEqual([`0 of ${total} ${topic} mastered – yet`, `Du behärskar 0 av ${total} ${amne} – ännu`]);
+    expect(LOCALES.map((l) => activeMessages(l).strong(1, total))).toEqual([`You’ve mastered 1 of ${total} ${topic}`, `Du behärskar 1 av ${total} ${amne}`]);
   });
 
   it.each(LOCALES)('shows two with the progress, the next lesson, the day and the strong topics (%s)', async (locale) => {
@@ -219,7 +244,7 @@ describe('ActiveCourses', () => {
   it('shows a course whose done lessons fail, with the counts and the lessons unmarked', async () => {
     await show({ '/content/v1/progress': started(['A', 'B']), '/progress/courses/A': { status: 404 } });
     expect(card(0).textContent).toContain('1 of 3 lessons');
-    expect(card(0).textContent).toContain(pathMessages('en').progressDown);
+    expect(card(0).textContent).toContain(activeMessages('en').noProgress);
     expect(status()).toBe(pathMessages('en').progressDown);
     expect(action(0)).toEqual(['Open the course', '/en/courses/A']);
   });

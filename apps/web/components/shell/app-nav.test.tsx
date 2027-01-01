@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,5 +102,15 @@ describe('AppNav', () => {
     list.addEventListener('click', (e) => e.preventDefault());
     act(() => list.querySelector('a')?.click());
     expect(list.hidePopover).toHaveBeenCalled();
+  });
+
+  it('closes the panel at the width where the sidebar starts in shell.css', () => {
+    const asked = vi.spyOn(window, 'matchMedia');
+    render();
+    const css = readFileSync(`${import.meta.dirname}/shell.css`, 'utf8');
+    const sidebar = /@media (\(min-width: [\d.]+rem\)) \{[^@]*--qm-rail:/.exec(css)?.[1];
+    expect(sidebar).toBeDefined();
+    expect(asked.mock.calls).toEqual([[sidebar]]);
+    asked.mockRestore();
   });
 });

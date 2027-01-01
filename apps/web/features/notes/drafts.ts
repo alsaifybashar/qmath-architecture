@@ -17,7 +17,8 @@ function attempt<T>(use: () => T): T | undefined {
   }
 }
 
-export const keepDraft = (owner: string, lessonId: string, draft: Draft) => attempt(() => sessionStorage.setItem(keyOf(owner, lessonId), JSON.stringify(draft)));
+/** `lessonId` can also name a mark in a book (library/marks/use-marks.ts). */
+export const keepDraft = (owner: string, lessonId: string, draft: object) => attempt(() => sessionStorage.setItem(keyOf(owner, lessonId), JSON.stringify(draft)));
 
 export const dropDraft = (owner: string, lessonId: string) => attempt(() => sessionStorage.removeItem(keyOf(owner, lessonId)));
 
@@ -27,6 +28,14 @@ export function loadDraft(owner: string, lessonId: string): Draft | undefined {
     return typeof draft?.text === 'string' && (draft.version === null || typeof draft.version === 'string') ? { text: draft.text, version: draft.version } : undefined;
   });
 }
+
+/** What is stored for `owner` under the names that begin with `start`. */
+export const storedDrafts = (owner: string, start: string): unknown[] =>
+  attempt(() =>
+    Object.keys(sessionStorage)
+      .filter((key) => key.startsWith(keyOf(owner, start)))
+      .map((key) => JSON.parse(sessionStorage.getItem(key) ?? 'null') as unknown),
+  ) ?? [];
 
 /** Every draft in this tab except those of `owner`. Without an owner all of them: on sign-out and account deletion. */
 export const clearDrafts = (owner?: string) =>

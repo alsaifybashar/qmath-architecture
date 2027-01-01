@@ -1,122 +1,75 @@
+/* The path inside a course card: one line for each lesson. On a wide card with one course they stand side by side (courses.css). */
 .qm-path {
-  display: grid;
-  align-content: start;
-  gap: var(--qm-space-6);
   min-width: 0;
 }
 
-.qm-path-banner {
+.qm-path-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qm-space-3) var(--qm-space-4);
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--qm-space-4) var(--qm-space-6);
-  border-radius: var(--qm-radius-lg);
-  background: var(--qm-primary);
-  box-shadow: 0 4px 0 var(--qm-primary-edge);
-  color: var(--qm-primary-text);
+  gap: 0 var(--qm-space-3);
+  align-items: baseline;
 }
 
-.qm-path-banner > div {
-  flex: 1 1 12rem;
+.qm-path-head > :not(.qm-path-sr) {
   min-width: 0;
+  margin: 0 0 var(--qm-space-2);
   overflow-wrap: break-word;
 }
 
-.qm-path-banner p {
-  margin: 0;
+.qm-path-head h2 {
+  font-size: var(--qm-text-md);
+}
+
+.qm-path-head p {
+  color: var(--qm-muted);
   font-size: var(--qm-text-sm);
-  font-weight: 700;
-}
-
-.qm-path-banner h2 {
-  margin: var(--qm-space-1) 0;
-}
-
-.qm-path-banner a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  box-sizing: border-box;
-  padding: 0 var(--qm-space-4);
-  border: 2px solid currentcolor;
-  border-radius: var(--qm-radius);
-  color: inherit;
-  font-size: var(--qm-text-sm);
-  font-weight: 800;
-  text-decoration: none;
-}
-
-.qm-path-banner a:hover {
-  text-decoration: underline;
-}
-
-.qm-path-banner a:focus-visible {
-  outline-color: currentcolor;
-  outline-offset: -8px;
 }
 
 .qm-path-note {
-  margin: 0;
+  margin: 0 0 var(--qm-space-3);
   color: var(--qm-muted);
+}
+
+.qm-path-note > p:first-child {
+  margin-top: 0;
 }
 
 .qm-path-nodes {
   display: grid;
-  gap: var(--qm-space-6);
-  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* The wave: middle, right, middle, left. */
-.qm-path-nodes li {
-  --qm-shift: 0rem;
-
-  position: relative;
-  width: 10rem;
-  transform: translateX(var(--qm-shift));
-}
-
-.qm-path-nodes li:nth-child(4n + 2) {
-  --qm-shift: 2.5rem;
-}
-
-.qm-path-nodes li:nth-child(4n) {
-  --qm-shift: -2.5rem;
-}
-
 .qm-path-nodes a {
   display: flex;
-  flex-direction: column;
+  gap: var(--qm-space-3);
   align-items: center;
-  border-radius: var(--qm-radius-lg);
-  color: var(--qm-text);
-  font-weight: 700;
-  text-align: center;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding-block: var(--qm-space-1);
+  border-radius: var(--qm-radius);
   text-decoration: none;
 }
 
+/* To come: an open circle. */
 .qm-path-node {
-  position: relative;
   display: grid;
+  flex: none;
   place-items: center;
   box-sizing: border-box;
-  width: 4.5rem;
-  height: 4.5rem;
-  margin-bottom: var(--qm-space-4);
+  width: 2rem;
+  height: 2rem;
   border: 2px solid var(--qm-border);
   border-radius: 50%;
-  background: var(--qm-surface);
-  box-shadow: 0 6px 0 var(--qm-hairline);
+  background: var(--qm-bg);
   color: var(--qm-muted);
 }
 
 .qm-path-node svg {
-  width: 2rem;
-  height: 2rem;
+  width: 1.125rem;
+  height: 1.125rem;
   fill: none;
   stroke: currentcolor;
   stroke-linecap: round;
@@ -125,22 +78,9 @@
 }
 
 [data-state='done'] > .qm-path-node {
-  border: 0;
+  border-color: var(--qm-good);
   background: var(--qm-good);
   color: var(--qm-bg);
-  box-shadow: none;
-}
-
-/* The edge of a done lesson: the same green, darker. */
-[data-state='done'] > .qm-path-node::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: 50%;
-  background: var(--qm-good);
-  filter: brightness(0.7);
-  transform: translateY(6px);
 }
 
 [data-state='done'] > .qm-path-node svg {
@@ -148,141 +88,61 @@
 }
 
 [data-state='current'] > .qm-path-node {
-  border: 0;
+  border-color: var(--qm-primary);
   background: var(--qm-primary);
-  box-shadow:
-    0 6px 0 var(--qm-primary-edge),
-    0 3px 0 12px var(--qm-hairline);
   color: var(--qm-primary-text);
-}
-
-/* Three pulses, then still: movement that goes on for more than 5 seconds needs a pause button. */
-[data-state='current'] > .qm-path-node::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 4px solid var(--qm-primary);
-  border-radius: 50%;
-  opacity: 0;
-  pointer-events: none;
-  animation: qm-path-pulse 1500ms ease-out 3;
-}
-
-@keyframes qm-path-pulse {
-  from {
-    opacity: 0.8;
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(1.5);
-  }
 }
 
 [data-state='current'] > .qm-path-node svg {
   fill: currentcolor;
 }
 
-.qm-path-nodes a:active > .qm-path-node {
-  transform: translateY(4px);
-}
-
-.qm-path-nodes a:active > .qm-path-node::before {
-  display: none;
-}
-
 .qm-path-title {
-  max-width: 100%;
+  min-width: 0;
   font-size: var(--qm-text-sm);
   line-height: 1.3;
+  hyphens: auto;
   overflow-wrap: break-word;
-  text-wrap: balance;
 }
 
 [data-state='current'] > .qm-path-title {
   font-size: var(--qm-text-md);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .qm-path-nodes a:hover > .qm-path-title {
-  color: var(--qm-link);
   text-decoration: underline;
 }
 
-.qm-path-start {
-  position: relative;
-  margin-bottom: 1.25rem;
-  padding: var(--qm-space-1) var(--qm-space-4);
-  border: 2px solid var(--qm-hairline);
-  border-radius: var(--qm-radius);
+.qm-path .qm-badge {
+  display: block;
+  color: var(--qm-muted);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.qm-path-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-4);
+  align-items: center;
+}
+
+.qm-path-end h3 {
+  margin: 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  font-weight: 400;
+}
+
+.qm-path-end a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-left: auto;
   color: var(--qm-link);
   font-size: var(--qm-text-sm);
-  font-weight: 800;
-}
-
-.qm-path-start::after {
-  content: '';
-  position: absolute;
-  bottom: -8px;
-  left: calc(50% - 7px);
-  width: 0.75rem;
-  height: 0.75rem;
-  border: solid var(--qm-hairline);
-  border-width: 0 2px 2px 0;
-  background: var(--qm-bg);
-  transform: rotate(45deg);
-}
-
-/* Beside the node, on the side with room. */
-.qm-path-pip {
-  position: absolute;
-  top: 2.5rem;
-  left: 9rem;
-  pointer-events: none;
-}
-
-.qm-path-nodes li:nth-child(4n + 2) .qm-path-pip {
-  right: 9rem;
-  left: auto;
-}
-
-.qm-path-pip svg {
-  display: block;
-  width: 4rem;
-  height: auto;
-}
-
-@media (min-width: 48rem) {
-  .qm-path-pip {
-    top: 1.5rem;
-    left: 10rem;
-  }
-
-  .qm-path-nodes li:nth-child(4n + 2) .qm-path-pip {
-    right: 10rem;
-  }
-
-  .qm-path-pip svg {
-    width: 6rem;
-  }
-}
-
-.qm-path-divider {
-  display: flex;
-  gap: var(--qm-space-4);
-  align-items: center;
-  margin: var(--qm-space-4) 0 0;
-  color: var(--qm-muted);
-  font-size: var(--qm-text-md);
-  text-align: center;
-}
-
-.qm-path-divider::before,
-.qm-path-divider::after {
-  content: '';
-  flex: 1 0 1rem;
-  height: 2px;
-  background: var(--qm-hairline);
+  font-weight: 700;
 }
 
 .qm-path-sr {
@@ -291,8 +151,4 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-}
-
-.qm-path-note > p:first-child {
-  margin-top: 0;
 }

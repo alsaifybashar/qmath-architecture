@@ -61,7 +61,7 @@ export function AppNav({ locale, messages }: { locale: Locale; messages: NavMess
   // An open panel would lie over the page as an unplaced list once the window gets the sidebar.
   const panel = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    const wide = window.matchMedia('(min-width: 72rem)');
+    const wide = window.matchMedia('(min-width: 60rem)');
     const close = () => panel.current?.hidePopover?.();
     wide.addEventListener('change', close);
     return () => wide.removeEventListener('change', close);
