@@ -2719,3 +2719,63 @@ tasks:
       - pnpm turbo run lint typecheck --filter=@qmath/e2e
     done_when: "The island page shows no learning insights, works by keyboard and without WebGL, keeps the focus timer, goal, landmarks, map, review and progress page, shows how far the student has come, and its unit tests and journeys pass at 390 and 1366 px in both languages."
     deploys_dev: true
+
+  - id: LRN-103
+    title: "The dashboard starts with studying"
+    wave: 24
+    role: frontend
+    depends_on: [LRN-101]
+    owns_paths:
+      - apps/web/features/dashboard/**
+      - apps/web/components/path/**
+      - apps/web/components/shell/app-nav.tsx
+      - apps/web/components/shell/shell.css
+      - apps/web/components/shell/language-switch.tsx
+      - apps/web/components/shell/app-nav.test.tsx
+      - apps/web/design/**
+      - tests/e2e/journeys/first-screen.spec.ts
+      - tests/e2e/journeys/shell.spec.ts
+    inputs: [docs/architecture/adr/ADR-0069-dashboard-starts-with-studying.md, docs/architecture/adr/ADR-0068-dashboard-for-several-courses.md, apps/web/design/README.md, apps/web/components/path/lesson-path.tsx, apps/web/features/dashboard/courses/active-courses.tsx, apps/web/features/dashboard/dashboard.css]
+    srs: [FR-ADP-03, FR-LRN-01]
+    adrs: [ADR-0069, ADR-0068, ADR-0061]
+    description: >
+      The part of ADR-0069 outside `features/island` (LRN-104 has the rest).
+      Island: about 40 % of the height from 40rem (`--qm-hero-height` and the inset), without a panel over the island. The cards and "Continue" move up with it. A phone keeps at least the room that the panels need.
+      Path in a card (`LessonPath`, used only here): the last done lesson, the current one and the next three, then the link to all lessons. Coming lessons get a quiet open circle, not the star of the current one; a locked premium lesson a lock with its word. Leave out the name of the course, which the card has, "Chapter 1 of 1", and the title of the chapter when it is the name of the course. Keep the heading for screen readers.
+      One course: no empty area under "Continue". Strong topics as "You master 2 of 8 topics" / "Du behärskar 2 av 8 ämnen"; with none, "0 of 8 topics mastered yet" / "ännu". One line, in all cards the same height.
+      Shell: the sidebar starts at 60rem instead of 72rem in `app-nav.tsx` and `shell.css`; check the pages whose own styles count on 72rem (exercises, exams, focus) at 960 to 1152 px and name what they need in the PR. The active language is marked by more than weight. The links in the footer are small and quiet, still 24 px high with room between them. Do not edit `sections.ts` (LIB-07 changes the menu).
+      Meters: the empty part of a bar is easy to see in both themes (`--qm-track`, 3:1 against the card, or an edge with that contrast).
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "At 1150x800 and 1366x768 the first Continue ends at most at 75 % of the height with one course, nothing is named twice in a card, the sidebar stands at 1000 px, and unit tests and journeys pass in both languages and themes."
+    deploys_dev: true
+
+  - id: LRN-104
+    title: "Numbers, streak and goal that say what they mean"
+    wave: 25
+    role: frontend
+    depends_on: [LRN-102, LRN-103]
+    owns_paths:
+      - apps/web/features/island/**
+      - apps/web/features/dashboard/**
+      - tests/e2e/**
+      - docs/architecture/README.md
+    inputs: [docs/architecture/adr/ADR-0069-dashboard-starts-with-studying.md, docs/architecture/adr/ADR-0059-weekly-study-islands.md, docs/architecture/adr/ADR-0063-insights-on-the-island.md, apps/web/design/README.md, packages/contracts/openapi/gamification.yaml, packages/contracts/openapi/planner.yaml]
+    srs: [FR-ADP-03, FR-GAM-01]
+    adrs: [ADR-0069, ADR-0068, ADR-0063, ADR-0059]
+    description: >
+      The part of ADR-0069 inside `features/island`.
+      Level panel: "2 days left" says of what: "2 days left of this week's island" / "2 dagar kvar på veckans ö", short enough for 390 px.
+      Key numbers: one that has no value is left out once its answer is there; while it loads the row keeps its height. The streak has an icon and a quiet line: "Done today" when today counts, else "Study today to keep it. One missed day is fine." The study days stand as thirty small dots with the number as text, only where `planner/v1/habits` has the days; otherwise the number alone.
+      Today's goal: "26 of 40 XP today" with a tick when reached, and a link to `/island` to change it. It comes from the answer of the island that the page has already; without gamification it is left out.
+      Before 10 first tries the bar "So far" is amber, as all progress towards something in the game, and a row with no answers is not shown.
+      "Show more about my studies" becomes "Statistics, topics and habits" / "Statistik, ämnen och vanor", and looks like a button with an arrow.
+      The rules of ADR-0063 points 3 to 8 stay.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+      - pnpm turbo run lint typecheck --filter=@qmath/e2e
+    done_when: "A new student sees no dash and no unexplained number, the streak says whether today counts, today's goal stands on the dashboard, nothing jumps while parts load, and unit tests and journeys pass in both languages and themes at 390 and 1366 px."
+    deploys_dev: true
