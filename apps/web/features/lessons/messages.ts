@@ -2,6 +2,8 @@ import type { Locale } from '../../i18n/config';
 
 export interface LessonMessages {
   coursesHeading: string;
+  continueHeading: string;
+  allCourses: string;
   noCourses: string;
   premiumBadge: string;
   loading: string;
@@ -45,6 +47,8 @@ export interface LessonMessages {
 const MESSAGES: Record<Locale, LessonMessages> = {
   en: {
     coursesHeading: 'Courses',
+    continueHeading: 'Continue learning',
+    allCourses: 'All courses',
     noCourses: 'No courses are published yet.',
     premiumBadge: 'Premium',
     loading: 'Loading…',
@@ -81,6 +85,8 @@ const MESSAGES: Record<Locale, LessonMessages> = {
   },
   sv: {
     coursesHeading: 'Kurser',
+    continueHeading: 'Fortsätt lära dig',
+    allCourses: 'Alla kurser',
     noCourses: 'Inga kurser är publicerade än.',
     premiumBadge: 'Premium',
     loading: 'Laddar…',
