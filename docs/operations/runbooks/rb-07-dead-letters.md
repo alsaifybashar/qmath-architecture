@@ -66,7 +66,7 @@ A message goes to the dead-letter queue when it has failed 5 times, or at once w
 | `exams_symbolic` | job `exams-symbolic` | `symbolic grade` | The answer is graded. One handed in more than 7 days ago stays `NOT_GRADED`; the message is dropped |
 | `exams_ai_requests` | job `exams-ai-requests` | `ai grading request` | The answers of the attempt that still wait for AI are sent to grading |
 | `billing_stripe` | job `billing-stripe` | `stripe event` | The event is read from Stripe again. One that was already processed changes nothing |
-| `content_publish` | job `content-publish` | `publish job` (`errorCode`) | The version is published only if its publish job is still open. If it was refused or failed, publish it again in the CMS |
+| `content_publish` | job `content-publish` | `publish job` (`errorCode`) | The version is published only if its publish job is still open. If it was refused or failed, publish it again in the CMS. `{"catalog": true}` only writes the search files and catalogues again: safe at any time ([after a rollback](#after-a-rollback-of-web)) |
 
 4. **A lost inactivity warning.** In block 2, check `notifications_events_dlq` for the type `user.inactivity.warned`. The erasure of an inactive account starts about 30 days after the warning, so a lost warning lets it run unannounced. The purge deletes dead letters at `deleted_after` in block 1 (14 days), so put the message back with block 3 (`types` = `user.inactivity.warned`) before that time.
 
@@ -127,6 +127,10 @@ A message goes to the dead-letter queue when it has failed 5 times, or at once w
    If the messages wait and `reads` stays 0, nobody reads the queue. Either the service behind it is down, and reading starts again when it answers (`exams_symbolic`: the grader; `exams_ai_requests`: Storage; `tutor_ai_grading`: Bedrock, RB-08). Or the module of the job is in maintenance (RB-02). If neither, run blocks 8 and 9.
 
 6. After 10 minutes (25 for `tutor_ai_grading`), run block 1 again. Good: the queue is not in the list. The alert stops at the next check.
+
+### After a rollback of web
+
+A `{"catalog": true}` in `content_publish_dlq` has no `type` in block 2. An older version of web does not know it and moves it to the dead-letter queue at once. So after a rollback of web alone (RB-03), wait until web is on the new version again, then put it back with block 3 and `types` = `all`. Until then, links to books that an author changed can be missing for students; the next publish of a lesson, exercise or exam question by the new version also writes them.
 
 ## Replay events
 

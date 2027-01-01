@@ -9,6 +9,7 @@ import type { Locale } from '../../i18n/config';
 import type { ApiResult, Problem } from '../exams/api';
 import { exerciseMessages, problemText } from '../exercises/messages';
 import { topicsById } from '../dashboard/api';
+import { BookLinks, sectionsOf, useTitles } from '../lessons/book-links';
 import { catalogPath, courseHref, coursesHref, isCatalog, practiceHref } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { useTopicLessons, type TopicLesson } from '../search/topic-lessons';
@@ -71,8 +72,11 @@ export function PracticeView({ locale, owner, courseId, topicId }: Props) {
   const course = loaded?.courses.find((c) => c.courseId === courseId)?.title;
   // The catalogue lists only courses with a lesson in this language.
   const unlisted = loaded !== undefined && course === undefined;
-  const name = topicId === undefined ? practiceMessages(locale).wholeCourse : loaded && topicsById(loaded).get(topicId)?.title;
+  const listed = topicId === undefined || loaded === undefined ? undefined : topicsById(loaded).get(topicId);
+  const name = topicId === undefined ? practiceMessages(locale).wholeCourse : listed?.title;
   const topic = topicId === undefined ? undefined : name;
+  const sections = sectionsOf(listed ? [listed] : []);
+  const titles = useTitles(sections);
   const lessons = useTopicLessons(locale, set?.ok === true && topic !== undefined)(courseId, topic);
   return (
     <div className="qm-set">
@@ -80,6 +84,8 @@ export function PracticeView({ locale, owner, courseId, topicId }: Props) {
         {[course, name].filter(Boolean).join(': ') || exerciseMessages(locale).heading}
       </h2>
       <PracticeBody {...{ locale, owner, courseId, topicId, unlisted, set, lessons }} onRetry={() => reload(load.fresh)} onNew={() => reload(true)} />
+      {/* Also without a set: the links need no API. */}
+      {set === undefined ? null : <BookLinks {...{ locale, sections, titles }} />}
     </div>
   );
 }

@@ -30,7 +30,8 @@ export async function catalogRows(tx: Sql, locale: Locale): Promise<CatalogRow[]
        select distinct e.course_id, unnest(e.topic_ids) as topic_id from exercises e join lessons l on l.id = e.lesson_id and l.course_id = e.course_id)
      select c.id as course_id, c.slug, c.title ->> $1::text as title, bool_or(i.premium) as premium,
        (select coalesce(jsonb_agg(jsonb_build_object('topicId', t.id, 'title', t.title ->> $1::text,
-            'hasExercises', exists (select 1 from exercise_topics e where e.course_id = t.course_id and e.topic_id = t.id)) order by t.id), '[]')
+            'hasExercises', exists (select 1 from exercise_topics e where e.course_id = t.course_id and e.topic_id = t.id))
+            || case when t.book_sections = '[]' then '{}' else jsonb_build_object('bookSections', t.book_sections) end order by t.id), '[]')
           from content.topics t where t.course_id = c.id and exists (
             select 1 from content.items i where i.course_id = t.course_id and t.id = any(i.topic_ids) and ${LIVE_IN_ANY_LOCALE})) as topics
      ${PUBLISHED_LESSON} group by c.id, c.slug order by c.slug`,

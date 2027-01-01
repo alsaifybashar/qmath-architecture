@@ -30,6 +30,7 @@ import { DIFFICULTY_LEVELS } from '@qmath/contracts/events/difficulty';
 import { callAdmin, requireSection } from '../ops/admin-call';
 import { QUESTION_TYPES, TEMPLATE_MAX_MINUTES } from './template';
 import { BATCH_BUDGET_MS, BATCH_MAX } from './batch-limits';
+import { findSection, searchSections, type BookSection, type FoundSection } from './books';
 import { ruleErrors, type RuledQuestion } from './answer-rules';
 import { ambiguousKeyError, importErrorText, isGrid, readRule, readTypical, symbolicKeyError, type ImportFile } from './import-file';
 import { errorText, fieldName, formField, HINT_FIELDS, TYPICAL_FIELDS } from './error-text';
@@ -105,6 +106,14 @@ const missingOf = (extra: Record<string, unknown> | undefined): string[] => {
   return Array.isArray(missing) ? MISSING.filter((k) => missing.includes(k)) : [];
 };
 
+const changed = (shown: string[], now: string[]) => ({ added: now.filter((id) => !shown.includes(id)), removed: shown.filter((id) => !now.includes(id)) });
+
+/** The sections of the books for the topic form. */
+export async function searchBooks(query: string): Promise<FoundSection[]> {
+  await requireSection('content');
+  return searchSections(String(query).slice(0, 100));
+}
+
 /**
  * The review workflow, creating courses and lessons, and editing a course, its chapters and topics and a lesson's title and place. Server Actions can be
  * called directly, so each checks the section first; the route checks the role (editor or reviewer), the state,
@@ -161,7 +170,7 @@ export async function cmsAction(formData: FormData): Promise<void> {
     if (!ULID.test(courseId) || (topicId !== '' && !ULID.test(topicId)) || !buildsOn.every((id) => ULID.test(id))) redirect('/content?error=VALIDATION_FAILED');
     const cursor = field(formData, 'cursor');
     const back = `${cursor === '' ? '' : `&cursor=${encodeURIComponent(cursor)}`}${topicId === '' ? '' : `&topic=${topicId}`}`;
-    let links: { buildsOn?: string[] } = {};
+    let links: { buildsOn?: string[]; bookSections?: BookSection[] } = {};
     if (topicId !== '') {
       // Another author can have saved the topic since the form was opened, so only what this one changed is applied.
       // shortcut: a save between this read and the PUT is lost; send a version of the topic when that happens to authors.
@@ -172,9 +181,22 @@ export async function cmsAction(formData: FormData): Promise<void> {
       if (saved && title.en === field(formData, 'shownTitleEn')) title.en = saved.title.en;
       if (saved && title.sv === field(formData, 'shownTitleSv')) title.sv = saved.title.sv;
       const shown = field(formData, 'shownBuildsOn').split(' ').filter(Boolean);
-      const [added, removed] = [buildsOn.filter((id) => !shown.includes(id)), shown.filter((id) => !buildsOn.includes(id))];
+      const { added, removed } = changed(shown, buildsOn);
       if (formData.has('shownBuildsOn') && added.length + removed.length > 0) {
         links = { buildsOn: [...new Set([...(saved?.buildsOn ?? []).filter((id) => !removed.includes(id)), ...added])] };
+      }
+      const keyOf = (s: BookSection) => `${s.bookId}/${s.sectionId}`;
+      const books = new Map((saved?.bookSections ?? []).map((s) => [keyOf(s), s]));
+      const shownBooks = field(formData, 'shownBookSections');
+      const nowBooks = formData.getAll('bookSection').map(String);
+      if (formData.has('shownBookSections') && shownBooks !== nowBooks.join(' ')) {
+        const own = changed(shownBooks.split(' ').filter(Boolean), nowBooks);
+        // The form's list in its order, unless another author saved one since.
+        const keys = [...books.keys()].join(' ') === shownBooks ? nowBooks : [...new Set([...[...books.keys()].filter((key) => !own.removed.includes(key)), ...own.added])];
+        const sections = keys.map((key) => findSection(...(key.split('/', 2) as [string, string])) ?? books.get(key));
+        // A new version of the admin app can have another edition of the book than the open form.
+        if (sections.includes(undefined)) redirect(`/content?error=VALIDATION_FAILED${back}`);
+        links.bookSections = sections.flatMap((s) => (s ? [{ bookId: s.bookId, sectionId: s.sectionId, title: s.title }] : []));
       }
     }
     const path = `/cms/courses/${courseId}/topics`;
@@ -182,8 +204,9 @@ export async function cmsAction(formData: FormData): Promise<void> {
       topicId === ''
         ? await callAdmin(createTopicRoute as Handler, path, { method: 'POST', body: { title } }, { params: Promise.resolve({ courseId }) })
         : await callAdmin(updateTopicRoute as Handler, `${path}/${topicId}`, { method: 'PUT', body: { title, ...links } }, { params: Promise.resolve({ courseId, topicId }) });
-    const refusedLinks = !r.ok && Array.isArray(r.extra?.['errors']) && (r.extra['errors'] as { path?: unknown }[]).some((e) => String(e.path).startsWith('buildsOn'));
-    redirect(`/content?${r.ok ? 'done=topicSaved' : `error=${refusedLinks ? 'TOPIC_LINKS' : encodeURIComponent(r.code)}`}${back}${refOf(r.correlationId)}`);
+    const errors = !r.ok && Array.isArray(r.extra?.['errors']) ? (r.extra['errors'] as { path?: unknown }[]) : [];
+    const refused = (path: string) => errors.some((e) => String(e.path).startsWith(path));
+    redirect(`/content?${r.ok ? 'done=topicSaved' : `error=${refused('buildsOn') ? 'TOPIC_LINKS' : refused('bookSections') ? 'TOPIC_BOOKS' : encodeURIComponent(r.code)}`}${back}${refOf(r.correlationId)}`);
   }
   if (name === 'lesson') {
     const courseId = field(formData, 'courseId');

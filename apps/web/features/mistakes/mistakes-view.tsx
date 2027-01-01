@@ -12,6 +12,7 @@ import { dashboardMessages } from '../dashboard/messages';
 import { drawnOf } from '../exercises/api';
 import { exerciseMessages } from '../exercises/messages';
 import { ExerciseItem } from '../exercises/views';
+import { BookLinks, sectionsOf, useTitles } from '../lessons/book-links';
 import { catalogPath, coursesHref, isCatalog } from '../lessons/bundles';
 import { useBundle } from '../lessons/use-bundle';
 import { clearOthers } from '../practice/practice-set';
@@ -33,6 +34,9 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
   const status = useRef<HTMLDivElement>(null);
   const catalog = useBundle(catalogPath(locale), isCatalog);
   const topics = catalog.state === 'ok' ? topicsById(catalog.data) : undefined;
+  const groups = byTopic(read?.entries ?? []);
+  const inBooks = (ids: readonly string[]) => sectionsOf(ids.flatMap((id) => topics?.get(id) ?? []));
+  const titles = useTitles(inBooks([...groups.map(([topicId]) => topicId), ...(read?.topicIds ?? [])]));
 
   // Before the exercises, which read their drafts.
   useEffect(() => clearOthers(owner), [owner]);
@@ -59,14 +63,14 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
   }, [brought]);
 
   if (read === undefined) return <p role="status">{e.loading}</p>;
-  const { entries, next, problem } = read;
+  const { entries, next, problem, topicIds = [] } = read;
   const more = () => void (busy || setRequest({ from: next, pressed: true }));
   const nothing = entries.length === 0 || (brought !== undefined && brought.exerciseId === undefined);
   const none = entries.length === 0 && next === null && !problem;
   return (
     <div className="qm-mistakes">
       {entries.length > 0 ? <p>{m.intro}</p> : null}
-      {byTopic(entries).map(([topicId, group], i) => (
+      {groups.map(([topicId, group], i) => (
         <section key={topicId} aria-labelledby={`qm-mistakes-${i}`}>
           <h2 id={`qm-mistakes-${i}`}>{topics?.get(topicId)?.title ?? dashboardMessages(locale).topic(i + 1)}</h2>
           <ol className="qm-exercises">
@@ -75,6 +79,7 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
               <ExerciseItem key={exercise.exerciseId} student={owner === undefined ? undefined : { id: owner, since: 0 }} exercise={exercise} n={j + 1} locale={locale} m={e} latest={undefined} first={drawnOf(mistake)} />
             ))}
           </ol>
+          <BookLinks locale={locale} sections={inBooks([topicId])} titles={titles} />
         </section>
       ))}
       <div ref={status} tabIndex={-1} className={none ? 'qm-card qm-pip-card' : undefined}>
@@ -98,6 +103,8 @@ export function MistakesView({ locale, owner }: { locale: Locale; owner: string 
           </>
         )}
       </div>
+      {/* Content is down, and the links need no API. */}
+      {entries.length === 0 ? <BookLinks locale={locale} sections={inBooks(topicIds)} titles={titles} /> : null}
     </div>
   );
 }

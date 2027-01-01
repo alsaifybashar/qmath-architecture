@@ -458,6 +458,27 @@ describe('content publisher', () => {
     expect(sql('pgmq.archive')[0]?.values).toEqual(['9']);
   });
 
+  it('writes the search files and the catalogues again when an author changed a topic, catalogues last, and no event', async () => {
+    const { publish, writes, purged, sql } = setup({ messages: [{ msg_id: 9, read_ct: 1, message: { catalog: true } }] });
+    expect(await publish()).toMatchObject({ read: 1, succeeded: 1, failed: 0 });
+    const files = ['en/search.json', 'sv/search.json', 'en/catalog.json', 'sv/catalog.json'];
+    expect(writes.map((w) => w.key)).toEqual(files);
+    expect(purged).toEqual([files.map((f) => `/content/v1/${f}`)]);
+    expect(sql('pgmq.archive')[0]?.values).toEqual(['9']);
+    expect(sql('.outbox (')).toEqual([]);
+  });
+
+  it('leaves that message in the queue when Storage fails or another publisher works', async () => {
+    const messages = [{ msg_id: 9, read_ct: 5, message: { catalog: true } }];
+    const down = setup({ messages }, { putPublic: async () => Promise.reject(new Error('storage down')) });
+    expect(await down.publish()).toMatchObject({ retried: 1, succeeded: 0 });
+    expect(down.sql('pgmq.archive')).toEqual([]);
+    expect(down.purged).toEqual([]);
+    const busy = setup({ messages, lock: false });
+    expect(await busy.publish()).toMatchObject({ busy: 1 });
+    expect(busy.sql('pgmq.archive')).toEqual([]);
+  });
+
   it('still succeeds when the cache purge fails', async () => {
     const { publish } = setup({}, {}, async () => { throw new Error('vercel down'); });
     expect((await publish()).succeeded).toBe(1);
@@ -470,8 +491,8 @@ describe('content publisher', () => {
   it('publishes both locales of an exam question version as one private grading pack with the answer key and solutions', async () => {
     const { publish, writes, sql } = setup({ job: examJob, version: both });
     expect((await publish()).succeeded).toBe(1);
-    // The catalogues follow, as the question can bring a topic they do not name yet; the outlines hold lessons only.
-    expect(writes.map((w) => `${w.bucket}:${w.key}`)).toEqual([`private:grading-packs/${ITEM}/2.json`, 'public:en/catalog.json', 'public:sv/catalog.json']);
+    // The search files and catalogues follow, as the question can bring a topic they do not name yet; the outlines hold lessons only.
+    expect(writes.map((w) => `${w.bucket}:${w.key}`)).toEqual([`private:grading-packs/${ITEM}/2.json`, 'public:en/search.json', 'public:sv/search.json', 'public:en/catalog.json', 'public:sv/catalog.json']);
     expect(sql('from content.questions')[0]?.values).toEqual([ITEM, 2]);
     const pack = JSON.parse(writes[0]?.json ?? '');
     expect(pack.bodies).toEqual({ en: { markdown: 'What is 2+2?' }, sv: { markdown: 'Vad är 2+2?' } });
@@ -493,8 +514,8 @@ describe('content publisher', () => {
     }
   });
 
-  it('rewrites the search files for an exercise, which gives its lesson its topics', async () => {
-    const { publish, writes } = setup({ job: { ...examJob, item_type: 'exercise' }, version: both });
+  it.each(['exercise', 'examQuestion'])('rewrites the search files with the catalogues for an %s, so that both have the same names of topics', async (item_type) => {
+    const { publish, writes } = setup({ job: { ...examJob, item_type }, version: both });
     expect((await publish()).succeeded).toBe(1);
     expect(writes.map((w) => w.key)).toEqual([`grading-packs/${ITEM}/2.json`, 'en/search.json', 'sv/search.json', 'en/catalog.json', 'sv/catalog.json']);
   });

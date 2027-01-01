@@ -185,7 +185,7 @@ async function catalogFiles(tx: Sql): Promise<PublicFile[]> {
 }
 
 /**
- * The content publisher (README §5.2, events.md §3): drains `content_publish`, one `{jobId}` at a time under an advisory
+ * The content publisher (README §5.2, events.md §3): drains `content_publish`, one `{jobId}` (or `{catalog: true}`, see `rewriteCatalog`) at a time under an advisory
  * lock taken before the first read, so only one publisher runs and the others use up no reads. A job runs in one transaction: it marks the version published, writes the immutable
  * bundle and packs, then the outlines, search files, formula sheets and catalogues, then emits `content.published` and archives the message. Any error
  * rolls the database back, so the job stays as it was, and after the last attempt the public files are written again from it; Storage keys are content-hashed or
@@ -292,10 +292,12 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
 
     const lessonCourse = job.item_type === 'lesson' ? [job.course_id] : [];
     const purge = await putPublicFiles(deps.store, await outlineFiles(tx, lessonCourse));
-    if (job.item_type === 'lesson' || job.item_type === 'exercise') purge.push(...(await putPublicFiles(deps.store, await listingFiles(tx, lessonCourse))));
-    // Catalogues last (README §5.2): until they change, readers keep the previous, still valid, set.
-    // An exercise or exam question can bring the first live use of a topic, or take away the last one.
-    if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) purge.push(...(await putPublicFiles(deps.store, await catalogFiles(tx))));
+    // An exercise or exam question can bring the first live use of a topic, or take away the last one. Pages match lessons to topics
+    // by name, so the search files always come with the catalogues. Those last (README §5.2): until they change, readers keep the previous, still valid, set.
+    if (job.item_type === 'lesson' || GRADED_ITEM_TYPES.includes(job.item_type)) {
+      purge.push(...(await putPublicFiles(deps.store, await listingFiles(tx, lessonCourse))));
+      purge.push(...(await putPublicFiles(deps.store, await catalogFiles(tx))));
+    }
     await tx.query(`update content.publish_jobs set status = 'succeeded', error_code = null, finished_at = now() where id = $1`, [jobId]);
     if (locales.length > 0) {
       await emitContentPublished(
@@ -343,9 +345,30 @@ export function createContentPublisher(deps: ContentPublisherDeps) {
     }
   }
 
+  /**
+   * An author changed what the catalogue says of a topic (`{catalog: true}`), and nothing else changed. The search files name
+   * topics too and are read together with the catalogue, so they are written with it.
+   */
+  async function rewriteCatalog(msgId: string): Promise<PublishOutcome> {
+    const purge = await system(async (tx) => {
+      const lock = await tx.query<{ ok: boolean }>(JOB_LOCK);
+      if (!lock.rows[0]?.ok) return undefined;
+      const paths = [...(await putPublicFiles(deps.store, await listingFiles(tx, []))), ...(await putPublicFiles(deps.store, await catalogFiles(tx)))];
+      await archive(tx, msgId);
+      return paths;
+    });
+    if (!purge) return 'busy';
+    await deps.purge(purge).catch(() => undefined);
+    return 'succeeded';
+  }
+
   async function handle(msg: QueueMessage): Promise<{ outcome: PublishOutcome; jobId?: string; errorCode?: string }> {
     const msgId = String(msg.msg_id);
     const jobId = jobIdOf(msg.message);
+    if ((msg.message as { catalog?: unknown } | null)?.catalog === true) {
+      // `content.read_events` dead-letters it after the last read.
+      return rewriteCatalog(msgId).then((outcome) => ({ outcome }), () => ({ outcome: 'retried', errorCode: 'PUBLISH_ERROR' }));
+    }
     if (!jobId) {
       await system((tx) => deadLetter(tx, msg));
       return { outcome: 'failed', errorCode: 'INVALID_MESSAGE' };

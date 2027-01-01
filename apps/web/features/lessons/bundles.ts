@@ -56,8 +56,8 @@ export function findLesson(outline: Outline, lessonId: string): OutlineLesson | 
  * and retries once. The cookie also comes for the free tier, which the bundle then refuses with 403. A 401 then means that the cookie did not arrive or is not valid, which says nothing about the tier.
  */
 export async function loadBundle<T>(path: string, guard: (v: unknown) => v is T, fetchImpl: typeof fetch = fetch): Promise<Loaded<T>> {
-  // Only our own static bundles: the outline names the path, so it is checked before any fetch.
-  if (!path.startsWith('/content/v1/')) return { state: 'error' };
+  // Only our own static files: the outline names the path, so it is checked before any fetch.
+  if (!/^\/content\/(v1|books)\//.test(path)) return { state: 'error' };
   try {
     let response = await fetchImpl(path);
     if ((response.status === 401 || response.status === 403) && path.startsWith('/content/v1/premium/')) {
