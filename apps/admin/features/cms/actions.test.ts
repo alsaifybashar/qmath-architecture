@@ -415,6 +415,46 @@ describe('topics', () => {
     expect(calls).toHaveLength(1);
   });
 
+  describe('and the sections of books', () => {
+    const [SPAN, EIGEN] = ['austin-linear-algebra/sec-span', 'austin-linear-algebra/sec-eigen-intro'];
+    const section = (key: string, title: string) => ({ bookId: key.split('/')[0], sectionId: key.split('/')[1], title });
+    const span = section(SPAN, '2.3 The span of a set of vectors');
+    const gone = section('austin-linear-algebra/sec-gone', '9.9 Gone');
+    const saving = { ...fields, topicId: ID, shownBookSections: '' };
+    /** What is sent when the topic has `saved` sections by now. */
+    const sentBooks = async (saved: object[], shown: string, now: string[]) => {
+      reply = { ok: true, body: { topics: [{ topicId: ID, title: body.title, bookSections: saved }] } };
+      await expect(cmsAction(form({ ...saving, shownBookSections: shown, bookSection: now }))).rejects.toThrow('done=topicSaved');
+      return (calls.at(-1)?.init.body as { bookSections?: unknown }).bookSections;
+    };
+
+    it('sends a new one with its title in the book, and nothing when they did not change', async () => {
+      expect(await sentBooks([], '', [SPAN])).toEqual([span]);
+      expect(await sentBooks([span], SPAN, [SPAN])).toBeUndefined();
+      expect(await sentBooks([span], SPAN, [])).toEqual([]);
+    });
+
+    it('keeps what another author saved meanwhile, and one that is gone from its book until it is removed', async () => {
+      expect(await sentBooks([span, gone], 'austin-linear-algebra/sec-gone', ['austin-linear-algebra/sec-gone', EIGEN])).toMatchObject([span, gone, { title: '4.1 An introduction to eigenvalues and eigenvectors' }]);
+      expect(await sentBooks([span, gone], `${SPAN} austin-linear-algebra/sec-gone`, [SPAN])).toEqual([span]);
+      expect(await sentBooks([span], '', [SPAN])).toEqual([span]);
+    });
+
+    it('saves a new order, unless another author has changed the list', async () => {
+      const eigen = section(EIGEN, '4.1 An introduction to eigenvalues and eigenvectors');
+      expect(await sentBooks([span, eigen], `${SPAN} ${EIGEN}`, [EIGEN, SPAN])).toEqual([eigen, span]);
+      expect(await sentBooks([gone, span, eigen], `${SPAN} ${EIGEN}`, [EIGEN, SPAN])).toEqual([gone, span, eigen]);
+    });
+
+    it('saves nothing when a new one is in no book, and says when there are too many', async () => {
+      reply = { ok: true, body: { topics: [] } };
+      for (const bookSection of ['austin-linear-algebra/sec-gone', 'x']) await expect(cmsAction(form({ ...saving, bookSection }))).rejects.toThrow('error=VALIDATION_FAILED');
+      expect(calls.every((c) => c.init.method === undefined)).toBe(true);
+      replies = [reply, { ok: false, status: 400, code: 'VALIDATION_FAILED', extra: { errors: [{ path: 'bookSections', message: 'x' }] } }];
+      await expect(cmsAction(form({ ...saving, bookSection: SPAN }))).rejects.toThrow(`error=TOPIC_BOOKS&topic=${ID}`);
+    });
+  });
+
   it('creates a topic, and renames the one it names', async () => {
     reply = { ok: true, body: { topics: [] } };
     await expect(cmsAction(form(fields))).rejects.toThrow('redirect:/content?done=topicSaved&ref=corr-1');

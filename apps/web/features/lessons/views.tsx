@@ -11,6 +11,7 @@ import { formulasHref } from '../formulas/formulas';
 import { formulaMessages } from '../formulas/messages';
 import { noteMessages } from '../notes/messages';
 import { LessonSearch } from '../search/views';
+import { LessonBookLinks } from './book-links';
 import { EarlierQuestions } from './earlier';
 import { catalogPath, courseHref, coursesHref, findLesson, isCatalog, isLesson, isOutline, lessonHref, notesHref, outlinePath, practiceHref, tutorHref, type Loaded, type Outline } from './bundles';
 import { TickIcon } from './icons';
@@ -374,6 +375,11 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
         {lesson.state === 'ok' && shown ? (
           <Contained fallback={null}>
             <LessonNote locale={locale} lessonId={lessonId} />
+          </Contained>
+        ) : null}
+        {lesson.state === 'ok' && shown ? (
+          <Contained fallback={null}>
+            <LessonBookLinks locale={locale} courseId={courseId} lessonId={lessonId} />
           </Contained>
         ) : null}
       </article>

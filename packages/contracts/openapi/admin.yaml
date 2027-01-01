@@ -1284,6 +1284,7 @@ components:
         topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
         title: { $ref: 'shared.yaml#/components/schemas/BilingualText' }
         buildsOn: { type: array, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: The earlier topics of the course that this one builds on. }
+        bookSections: { type: array, maxItems: 5, items: { $ref: 'shared.yaml#/components/schemas/BookSection' }, description: The sections of the library that explain the topic. }
     CmsTopicWrite:
       type: object
       required: [title]
@@ -1291,6 +1292,7 @@ components:
       properties:
         title: { $ref: 'shared.yaml#/components/schemas/BilingualText', description: '1 to 200 characters in each language.' }
         buildsOn: { type: array, maxItems: 10, items: { $ref: 'shared.yaml#/components/schemas/Id' }, description: 'Earlier topics of the same course, without a cycle. They count at once. When absent, a new topic has none and a saved one keeps its own; an empty list removes them.' }
+        bookSections: { type: array, maxItems: 5, items: { $ref: 'shared.yaml#/components/schemas/BookSection' }, description: 'Sections of the library that explain the topic, each once. They count at once: the catalogue is written again. When absent, a new topic has none and a saved one keeps its own; an empty list removes them.' }
     CmsCoursePage:
       type: object
       required: [items, nextCursor]

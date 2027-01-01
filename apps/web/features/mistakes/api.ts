@@ -17,6 +17,8 @@ export interface Read {
   next: string | null | undefined;
   /** Why the reading stopped before that. `next` is then the page that failed. */
   problem?: Problem;
+  /** With a `problem`, the topics of the mistakes whose exercises did not load. */
+  topicIds?: string[];
 }
 
 export const mistakesHref = (locale: string) => `/${locale}/mistakes`;
@@ -40,7 +42,7 @@ export async function readMistakes(from: string | null | undefined, api = mistak
     const { items } = page.body;
     if (items.length > 0) {
       const found = await retryUntil(limit, (init) => api.exercises(items.map((i) => i.exerciseId), init));
-      if (!found.ok) return { entries: [], next, problem: found.problem };
+      if (!found.ok) return { entries: [], next, problem: found.problem, topicIds: items.flatMap((i) => i.topicIds.slice(0, 1)) };
       const exercises = new Map(found.body.items.map((e) => [e.exerciseId, e]));
       const entries = items.flatMap((mistake) => {
         const exercise = exercises.get(mistake.exerciseId);

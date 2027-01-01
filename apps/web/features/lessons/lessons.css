@@ -440,3 +440,30 @@ span.qm-mark-open::before {
     flex-basis: 100%;
   }
 }
+
+/* A quiet help below the work: links to sections of textbooks. */
+.qm-book-links {
+  margin-top: var(--qm-space-6);
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-book-links p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.qm-book-links ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-book-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}

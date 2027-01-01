@@ -338,6 +338,7 @@ components:
               topicId: { $ref: 'shared.yaml#/components/schemas/Id' }
               title: { type: string }
               hasExercises: { type: boolean, description: 'Whether a free exercise on the topic is live in this locale, in a free live lesson of the course, so every student can open it. Absent in a file written before the field existed: then it is not known.' }
+              bookSections: { type: array, maxItems: 5, items: { $ref: 'shared.yaml#/components/schemas/BookSection' }, description: 'Sections of the library that explain the topic. Absent when there are none. A section can be gone from its book: remove its link once book.json is read and does not list it, or cannot be read.' }
     Catalog:
       type: object
       required: [locale, courses]
