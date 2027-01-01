@@ -35,7 +35,7 @@ const en: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Your account: email address, first and last name, display name, sign-in details (a password or, when it is offered, sign-in with Google, Microsoft or Apple), language, time zone and theme. We need them to give you an account (contract).',
-            'About you and your studies: date of birth, university, programme and year of study. We ask for them when you create your account, and you can change them there (contract).',
+            'About you and your studies: date of birth, university, programme and year of study. We ask for them when you create your account, and you can change them in Account (contract).',
             'Your learning: lesson progress, exercise answers with the time you spent on each one (only while the page was open on screen) and how many hints you opened, exam attempts and their feedback, study plans, your study island for each week, your daily goal and your focus sessions (when each one started and ended, and the topic if you chose one). We need them to teach you and show your progress (contract).',
             'Your notes and bookmarks in lessons: the text of each note (up to 4,000 characters) and which lessons you have bookmarked, each linked to the lesson. A note is free text, so do not write about other people in it. Other students and staff cannot see your notes in the app; we read them only to return, export or delete them. We keep them to show them to you again (contract).',
             'Your marks in the books of the library: highlights (marked as Important, Unsure or Understood, with their place and up to 500 characters of the marked text), comments (up to 4,000 characters), bookmarks and the last section you opened in each book, with the times when you made or last changed them. A comment is free text, so do not write about other people in it. Other students and staff cannot see any of this in the app; we read it only to return, export or delete it. We keep it to show it to you again (contract).',
@@ -92,6 +92,7 @@ const en: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Account, profile and learning data: as long as you have an account. We may delete accounts after a long period of inactivity; we will tell you first.',
+            'An account that you never confirm by email: 30 days after we last sent you a link.',
             'Notes and bookmarks: as long as you have an account, also for a lesson we later unpublish. When you delete a note or remove a bookmark, it is deleted.',
             'Marks in books and the last section read: as long as you have an account, also when a book gets a new edition. When you remove a mark, it is deleted with its comment.',
             'Completed study plan items: 12 months.',
@@ -256,7 +257,7 @@ const sv: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Ditt konto: e-postadress, för- och efternamn, visningsnamn, inloggningsuppgifter (ett lösenord eller, när det erbjuds, inloggning med Google, Microsoft eller Apple), språk, tidszon och tema. Vi behöver dem för att ge dig ett konto (avtal).',
-            'Om dig och dina studier: födelsedatum, universitet eller högskola, program och årskurs. Vi frågar efter dem när du skapar kontot, och du kan ändra dem där (avtal).',
+            'Om dig och dina studier: födelsedatum, universitet eller högskola, program och årskurs. Vi frågar efter dem när du skapar kontot, och du kan ändra dem under Konto (avtal).',
             'Ditt lärande: framsteg i lektioner, svar på övningar med tiden du la på varje (bara medan sidan var öppen på skärmen) och hur många ledtrådar du öppnade, provförsök och deras återkoppling, studieplaner, din studieö för varje vecka, ditt dagliga mål och dina fokuspass (när varje pass började och slutade, och ämnet om du valde ett). Vi behöver dem för att undervisa dig och visa dina framsteg (avtal).',
             'Dina anteckningar och bokmärken i lektioner: texten i varje anteckning (högst 4 000 tecken) och vilka lektioner du har bokmärkt, var och en kopplad till sin lektion. En anteckning är fri text, så skriv inte om andra personer i den. Andra elever och personal kan inte se dina anteckningar i appen; vi läser dem bara för att lämna tillbaka, exportera eller radera dem. Vi sparar dem för att visa dem för dig igen (avtal).',
             'Dina markeringar i bibliotekets böcker: understrykningar (märkta Viktigt, Osäker eller Förstått, med plats och högst 500 tecken av den markerade texten), kommentarer (högst 4 000 tecken), bokmärken och det senaste avsnitt du öppnade i varje bok, med tiderna då du gjorde eller senast ändrade dem. En kommentar är fri text, så skriv inte om andra personer i den. Andra elever och personal kan inte se något av detta i appen; vi läser det bara för att lämna tillbaka, exportera eller radera det. Vi sparar det för att visa det för dig igen (avtal).',
@@ -312,6 +313,7 @@ const sv: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Konto, profil och lärandedata: så länge du har ett konto. Vi kan radera konton efter en lång tid utan aktivitet; vi meddelar dig först.',
+            'Ett konto som du aldrig bekräftar via e-post: 30 dagar efter att vi senast skickade en länk.',
             'Anteckningar och bokmärken: så länge du har ett konto, också för en lektion som vi senare tar bort från publicering. När du raderar en anteckning eller tar bort ett bokmärke raderas det.',
             'Markeringar i böcker och senast lästa avsnitt: så länge du har ett konto, också när en bok kommer i en ny utgåva. När du tar bort en markering raderas den med sin kommentar.',
             'Avklarade punkter i studieplanen: 12 månader.',

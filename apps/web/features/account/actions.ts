@@ -133,6 +133,7 @@ export async function completeProfile(_: ActionState, formData: FormData): Promi
   if (details === undefined) return { result: 'detailsInvalid' };
   const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', { ...details, displayName: text(formData, 'displayName') || details.firstName });
   if (status !== 200) return failure(status);
+  await moveSignUpDetails();
   // A new provider account lacks these details, so this is where it is offered MFA.
   redirect(next.startsWith(`/${locale}/setup-mfa`) ? next : setupMfaPath(locale, next));
 }
@@ -181,6 +182,7 @@ export async function saveProfile(_: ActionState, formData: FormData): Promise<A
   };
   const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', update);
   if (status !== 200) return failure(status);
+  await moveSignUpDetails();
   if (theme !== undefined) await setThemeCookie(theme);
   if (isLocale(language) && language !== locale) redirect(`${accountPath(language)}?saved=1`);
   revalidatePath(accountPath(locale));

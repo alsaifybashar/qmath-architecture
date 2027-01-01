@@ -11,7 +11,6 @@ const auth = {
   updateUser: vi.fn(),
   signOut: vi.fn(),
   getSession: vi.fn(),
-  getUser: vi.fn(),
   mfa: { challengeAndVerify: vi.fn(), listFactors: vi.fn(), enroll: vi.fn(), unenroll: vi.fn(), getAuthenticatorAssuranceLevel: vi.fn() },
 };
 const route = { PATCH: vi.fn(), DELETE: vi.fn(), GET: vi.fn() };
@@ -126,7 +125,8 @@ describe('email sign-in, sign-up and password reset', () => {
 
   it('moves the details of sign-up from Auth to the profile at the first sign-in, and never over newer ones', async () => {
     auth.signInWithPassword.mockResolvedValue(ok);
-    auth.getUser.mockResolvedValue({ data: { user: { user_metadata: { details: DETAILS } } }, error: null });
+    accessToken.mockResolvedValue(`h.${Buffer.from(JSON.stringify({ user_metadata: { details: DETAILS } })).toString('base64url')}.s`);
+    auth.updateUser.mockResolvedValue(ok);
     const signIn = () => expect(actions.signInWithPassword({}, form({ locale: 'en' }))).rejects.toThrow('REDIRECT');
     route.GET.mockImplementation(async () => json(200, { theme: 'system' }));
     route.PATCH.mockResolvedValueOnce(json(503, {}));
@@ -141,6 +141,7 @@ describe('email sign-in, sign-up and password reset', () => {
     await signIn();
     expect(route.PATCH).not.toHaveBeenCalled();
     expect(auth.updateUser).toHaveBeenCalledTimes(2);
+    accessToken.mockResolvedValue('access-token');
   });
 
   it('reports a failed sign-in without saying which part was wrong', async () => {
@@ -373,6 +374,7 @@ describe('profile settings and account deletion', () => {
 
   it('refuses a name of only spaces, which would not be saved', async () => {
     expect(await actions.saveProfile({}, form({ locale: 'sv', displayName: '  ', language: 'sv', timezone: 'UTC' }))).toEqual({ result: 'nameBlank' });
+    expect(await actions.saveProfile({}, form({ locale: 'sv', language: 'sv', timezone: 'UTC', firstName: 'Ada' }))).toEqual({ result: 'detailsInvalid' });
     expect(route.PATCH).not.toHaveBeenCalled();
   });
 
