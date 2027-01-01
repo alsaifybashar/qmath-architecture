@@ -7,6 +7,7 @@ import { LOCALES } from '../../i18n/config';
 import { SUBJECTS, isBook, isIndex, isSearch, isSection, loadBookFile, type Book } from './books';
 import { libraryMessages } from './messages';
 import { SectionView, markScrollable } from './reader';
+import { fontsOf } from './formula-fonts';
 import { findInBooks } from './search';
 import { buildSection } from './section-html';
 import { testBook, testFiles, testIndex, testSearch, testSections } from './test-book';
@@ -120,10 +121,41 @@ describe('search', () => {
     expect(findInBooks([{ book, entries }], ' BASIS ').map((h) => h.text)).toEqual(['Basis', 'basis', 'Change of basis', 'basis of a space']);
   });
 
+  it('lets singular and plural find each other', () => {
+    if (!book) throw new Error('no book');
+    const pairs = [['basis', 'bases'], ['matrix', 'matrices'], ['vertex', 'vertices'], ['axis', 'axes'], ['property', 'properties'], ['eigenvalue', 'eigenvalues']];
+    const entries = [...pairs.flat(), 'homogeneous', 'gauss'].map((text) => ({ kind: 'term' as const, text, sectionId: 's' }));
+    const texts = (query: string) => findInBooks([{ book, entries }], query).map((h) => h.text);
+    for (const [one = '', many = ''] of pairs) {
+      expect(texts(one)).toEqual([one, many]);
+      expect(texts(many)).toEqual([many, one]);
+    }
+    expect(texts('homogeneous')).toEqual(['homogeneous']);
+    expect(texts('gauss')).toEqual(['gauss']);
+    expect(texts('bias')).toEqual([]);
+    entries.push(...['line', 'linear', 'summary', 'sum', 'form', 'transformation', 'subspace basis'].map((text) => ({ kind: 'term' as const, text, sectionId: 's' })));
+    expect(['lines', 'sums', 'forms'].map(texts)).toEqual([['line'], ['sum'], ['form']]);
+    expect(texts('bases')).toEqual(['bases', 'basis', 'subspace basis']);
+  });
+
   it('allows for accents and curly apostrophes, wants every word, and finds nothing for spaces', () => {
     expect(find("vector hopital's")).toEqual([['Hôpital’s vector', 'Lines through the origin']]);
     expect(find('multiple line')).toEqual([]);
     expect(find('  ')).toEqual([]);
+  });
+});
+
+describe('fontsOf', () => {
+  it('names the fonts of the formulas that are there, and passes over a sheet that cannot be read', () => {
+    const style = document.head.appendChild(document.createElement('style'));
+    style.textContent = '.katex{font-family:KaTeX_Main}.katex .mathbb{font-family:KaTeX_AMS}.katex .mathbf{font-family:KaTeX_Main;font-weight:700}.katex .mathfrak{font-family:KaTeX_Fraktur}.katex .vlist{display:block}';
+    const text = document.body.appendChild(document.createElement('div'));
+    text.innerHTML = '<span class="katex"><span class="mathbb">R</span><span class="mathbf">v</span></span>';
+    const closed = { get cssRules(): never { throw new Error('SecurityError'); } };
+    vi.spyOn(document, 'styleSheets', 'get').mockReturnValue([closed, style.sheet] as unknown as StyleSheetList);
+    expect(fontsOf(text)).toEqual(['normal 400 1em KaTeX_Main', 'normal 400 1em KaTeX_AMS', 'normal 700 1em KaTeX_Main']);
+    vi.restoreAllMocks();
+    style.remove();
   });
 });
 
@@ -192,6 +224,7 @@ describe('the library page', () => {
     await search('multiple');
     expect($('[role="search"] [role="status"]')?.textContent).toBe('3 ställen hittades.');
     expect(hrefs('.qm-book-search')).toEqual(['/sv/library/made-up/sec-vectors', '/sv/library/made-up/sec-vectors#sub-multiples', '/sv/library/made-up/sec-vectors#def-multiple']);
+    expect(document.getElementById($('input[type="search"]')?.getAttribute('aria-describedby') ?? '')?.textContent).toBe(m.searchHint);
     await search('zzz');
     expect($('[role="search"] [role="status"]')?.textContent).toBe(m.found(0, 20));
   });

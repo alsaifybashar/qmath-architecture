@@ -406,6 +406,23 @@ describe('when something is wrong', () => {
     expect(notice()).toBe('');
   });
 
+  it('tells after one time limit that the marks are late, and goes on trying', async () => {
+    const answer = holdAll();
+    await read();
+    expect(notice()).toBe('');
+    await settle(15_000);
+    expect(notice()).toBe(`${m.loadSlow}${m.close}`);
+    expect($('.qm-book-marks')?.textContent).toContain(m.loadSlow);
+    await answer();
+    expect(notice()).toBe('');
+    expect($('.qm-book-marks')?.textContent).toContain(m.none);
+  });
+
+  it('leads from the list to all marks and notes', async () => {
+    await read();
+    expect([...document.querySelectorAll('.qm-book-marks a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([[m.allNotes, '/en/notes']]);
+  });
+
   it('gives the words of the server for a limit, and does not ask again by itself', async () => {
     await read();
     const message = { en: 'The book is full.', sv: 'Boken är full.' };
