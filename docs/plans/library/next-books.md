@@ -15,6 +15,15 @@ What the trial does not prove:
 - **`verify` needs the XML**, which is not published: someone runs the author's script, in a sandbox.
 - **Lists in columns** become one column, and answers are folded as on his pages.
 
+## Active Calculus, single variable
+
+LIB-14, 2027-01-01. The whole book is converted: 57 sections and 325 drawings, 13.5 MB. The two books together take 27 MB of the 150 MB.
+
+- **It is on `/library` as soon as it is merged**, as the first book is; the menu has no entry for the library yet. The owner approves it before that entry appears, or it leaves `index.json`.
+- **The drawings keep the authors' colours**, on a white card in both themes. Their curves are pure blue, red and green, and their shaded solids have hundreds of shades, so a look of ours needs the owner's choice of colours.
+- **The online exercises (WeBWorK) are links.** Most come from the Open Problem Library, whose licence (CC BY-NC-SA 3.0) does not allow commercial use.
+- **Four pictures are links**: three screenshots of an applet and one photograph. No licence for them could be read.
+
 ## What every new drawing needs
 
 The rules of `src/look.ts` follow the drawings of the first book. Look at each drawing of a new book in both themes:

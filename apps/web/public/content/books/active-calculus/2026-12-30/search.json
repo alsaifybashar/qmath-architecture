@@ -1,0 +1,2941 @@
+{
+ "entries": [
+  {
+   "kind": "heading",
+   "text": "Colophon",
+   "sectionId": "frontmatter-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Acknowledgements",
+   "sectionId": "frontmatter-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Active Calculus: Our Goals",
+   "sectionId": "frontmatter-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Features of the Text",
+   "sectionId": "frontmatter-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Students! Read this!",
+   "sectionId": "preface-for-students"
+  },
+  {
+   "kind": "heading",
+   "text": "Instructors! Read this!",
+   "sectionId": "preface-for-instructors"
+  },
+  {
+   "kind": "heading",
+   "text": "How do we measure velocity?",
+   "sectionId": "sec-1-1-vel"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-1-1-vel",
+   "anchor": "sec-1-1-vel-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Position and average velocity",
+   "sectionId": "sec-1-1-vel",
+   "anchor": "sec-1-1-vel-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Instantaneous Velocity",
+   "sectionId": "sec-1-1-vel",
+   "anchor": "sec-1-1-vel-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-1-1-vel",
+   "anchor": "sec-1-1-vel-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-1-1-vel",
+   "anchor": "ez-1-1"
+  },
+  {
+   "kind": "heading",
+   "text": "The notion of limit",
+   "sectionId": "sec-1-2-lim"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-1-2-lim",
+   "anchor": "sec-1-2-lim-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The Notion of Limit",
+   "sectionId": "sec-1-2-lim",
+   "anchor": "sec-1-2-lim-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Instantaneous Velocity",
+   "sectionId": "sec-1-2-lim",
+   "anchor": "sec-1-2-lim-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-1-2-lim",
+   "anchor": "sec-1-2-lim-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-1-2-lim",
+   "anchor": "ez-1-2"
+  },
+  {
+   "kind": "heading",
+   "text": "The derivative of a function at a point",
+   "sectionId": "sec-1-3-derivative-pt"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-1-3-derivative-pt",
+   "anchor": "sec-1-3-derivative-pt-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The Derivative of a Function at a Point",
+   "sectionId": "sec-1-3-derivative-pt",
+   "anchor": "sec-1-3-derivative-pt-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-1-3-derivative-pt",
+   "anchor": "sec-1-3-derivative-pt-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-1-3-derivative-pt",
+   "anchor": "ez-1-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The derivative function",
+   "sectionId": "sec-1-4-derivative-fxn"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-1-4-derivative-fxn",
+   "anchor": "sec-1-4-derivative-fxn-3"
+  },
+  {
+   "kind": "heading",
+   "text": "How the derivative is itself a function",
+   "sectionId": "sec-1-4-derivative-fxn",
+   "anchor": "sec-1-4-derivative-fxn-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-1-4-derivative-fxn",
+   "anchor": "sec-1-4-derivative-fxn-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-1-4-derivative-fxn",
+   "anchor": "ez-1-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Interpreting, estimating, and using the derivative",
+   "sectionId": "sec-1-5-units"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-1-5-units",
+   "anchor": "sec-1-5-units-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Units of the derivative function",
+   "sectionId": "sec-1-5-units",
+   "anchor": "SS-1-5a-units-fprime"
+  },
+  {
+   "kind": "heading",
+   "text": "Toward more accurate derivative estimates",
+   "sectionId": "sec-1-5-units",
+   "anchor": "sec-1-5-units-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-1-5-units",
+   "anchor": "sec-1-5-units-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-1-5-units",
+   "anchor": "ez-1-5"
+  },
+  {
+   "kind": "heading",
+   "text": "The second derivative",
+   "sectionId": "sec-1-6-second-d"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Increasing or decreasing",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The Second Derivative",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Concavity",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "ez-1-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Limits, continuity, and differentiability",
+   "sectionId": "sec-1-7-lim-cont-diff"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Having a limit at a point",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Being continuous at a point",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Being differentiable at a point",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "ez-1-7"
+  },
+  {
+   "kind": "heading",
+   "text": "The tangent line approximation",
+   "sectionId": "sec-1-8-tan-line-approx"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-1-8-tan-line-approx",
+   "anchor": "sec-1-8-tan-line-approx-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The tangent line",
+   "sectionId": "sec-1-8-tan-line-approx",
+   "anchor": "sec-1-8-tan-line-approx-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The local linearization",
+   "sectionId": "sec-1-8-tan-line-approx",
+   "anchor": "sec-1-8-tan-line-approx-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-1-8-tan-line-approx",
+   "anchor": "sec-1-8-tan-line-approx-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-1-8-tan-line-approx",
+   "anchor": "ez-1-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Elementary derivative rules",
+   "sectionId": "sec-2-1-elem-rules"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "sec-2-1-elem-rules-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Some Key Notation",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "sec-2-1-elem-rules-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Constant, Power, and Exponential Functions",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "subsec-const-power-exp-rules"
+  },
+  {
+   "kind": "heading",
+   "text": "Constant Multiples and Sums of Functions",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "sec-2-1-elem-rules-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "sec-2-1-elem-rules-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "ez-2-1"
+  },
+  {
+   "kind": "heading",
+   "text": "The sine and cosine functions",
+   "sectionId": "sec-2-2-sin-cos"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-2-2-sin-cos",
+   "anchor": "sec-2-2-sin-cos-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The sine and cosine functions",
+   "sectionId": "sec-2-2-sin-cos",
+   "anchor": "sec-2-2-sin-cos-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-2-2-sin-cos",
+   "anchor": "sec-2-2-sin-cos-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-2-2-sin-cos",
+   "anchor": "ez-2-2"
+  },
+  {
+   "kind": "heading",
+   "text": "The product and quotient rules",
+   "sectionId": "sec-2-3-prod-quot"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-2-3-prod-quot",
+   "anchor": "sec-2-3-prod-quot-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The product rule",
+   "sectionId": "sec-2-3-prod-quot",
+   "anchor": "sec-2-3-prod-quot-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The quotient rule",
+   "sectionId": "sec-2-3-prod-quot",
+   "anchor": "sec-2-3-prod-quot-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Combining rules",
+   "sectionId": "sec-2-3-prod-quot",
+   "anchor": "sec-2-3-prod-quot-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-2-3-prod-quot",
+   "anchor": "sec-2-3-prod-quot-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-2-3-prod-quot",
+   "anchor": "ez-2-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Derivatives of other trigonometric functions",
+   "sectionId": "sec-2-4-other-trig"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "sec-2-4-other-trig-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Derivatives of the cotangent, secant, and cosecant functions",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "sec-2-4-other-trig-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "sec-2-4-other-trig-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "ez-2-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The chain rule",
+   "sectionId": "sec-2-5-chain"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-2-5-chain",
+   "anchor": "sec-2-5-chain-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The chain rule",
+   "sectionId": "sec-2-5-chain",
+   "anchor": "sec-2-5-chain-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Using multiple rules simultaneously",
+   "sectionId": "sec-2-5-chain",
+   "anchor": "sec-2-5-chain-5"
+  },
+  {
+   "kind": "heading",
+   "text": "The composite version of basic function rules",
+   "sectionId": "sec-2-5-chain",
+   "anchor": "sec-2-5-chain-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-2-5-chain",
+   "anchor": "sec-2-5-chain-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-2-5-chain",
+   "anchor": "ez-2-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Derivatives of inverse functions",
+   "sectionId": "sec-2-6-inverse"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Basic facts about inverse functions",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The derivative of the natural logarithm function",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Inverse trigonometric functions and their derivatives",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-6"
+  },
+  {
+   "kind": "heading",
+   "text": "The link between the derivative of a function and the derivative of its inverse",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "ez-2-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Derivatives of functions given implicitly",
+   "sectionId": "sec-2-7-implicit"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-2-7-implicit",
+   "anchor": "sec-2-7-implicit-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Implicit Differentiation",
+   "sectionId": "sec-2-7-implicit",
+   "anchor": "sec-2-7-implicit-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-2-7-implicit",
+   "anchor": "sec-2-7-implicit-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-2-7-implicit",
+   "anchor": "ez-2-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Related rates",
+   "sectionId": "sec-3-1-rel-rates"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-3-1-rel-rates",
+   "anchor": "sec-3-1-rel-rates-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Related Rates Problems",
+   "sectionId": "sec-3-1-rel-rates",
+   "anchor": "sec-3-1-rel-rates-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-3-1-rel-rates",
+   "anchor": "sec-3-1-rel-rates-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-3-1-rel-rates",
+   "anchor": "ez-3-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Using derivatives to evaluate limits",
+   "sectionId": "sec-3-2-LHR"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "sec-3-2-LHR-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Using derivatives to evaluate indeterminate limits of the form 0/0.",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "sec-3-2-LHR-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Limits involving ∞",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "sec-3-2-LHR-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "sec-3-2-LHR-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "ez-2-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Using derivatives to identify extreme values",
+   "sectionId": "sec-3-3-tests"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Critical numbers and the first derivative test",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The second derivative test",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "ez-3-1"
+  },
+  {
+   "kind": "heading",
+   "text": "Using derivatives to describe families of functions",
+   "sectionId": "sec-3-4-families"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-3-4-families",
+   "anchor": "sec-3-4-families-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Describing families of functions in terms of parameters",
+   "sectionId": "sec-3-4-families",
+   "anchor": "sec-3-4-families-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-3-4-families",
+   "anchor": "sec-3-4-families-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-3-4-families",
+   "anchor": "ez-3-2"
+  },
+  {
+   "kind": "heading",
+   "text": "Global optimization",
+   "sectionId": "sec-3-5-optimization"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-3-5-optimization",
+   "anchor": "sec-3-5-optimization-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Global Optimization",
+   "sectionId": "sec-3-5-optimization",
+   "anchor": "sec-3-5-optimization-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Moving toward applications",
+   "sectionId": "sec-3-5-optimization",
+   "anchor": "sec-3-5-optimization-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-3-5-optimization",
+   "anchor": "sec-3-5-optimization-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-3-5-optimization",
+   "anchor": "ez-3-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Applied optimization",
+   "sectionId": "sec-3-6-applied-opt"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-3-6-applied-opt",
+   "anchor": "sec-3-6-applied-opt-3"
+  },
+  {
+   "kind": "heading",
+   "text": "More applied optimization problems",
+   "sectionId": "sec-3-6-applied-opt",
+   "anchor": "sec-3-6-applied-opt-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-3-6-applied-opt",
+   "anchor": "sec-3-6-applied-opt-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-3-6-applied-opt",
+   "anchor": "ez-3-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Determining distance traveled from velocity",
+   "sectionId": "sec-4-1-velocity-distance"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-4-1-velocity-distance",
+   "anchor": "sec-4-1-velocity-distance-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Area under the graph of the velocity function",
+   "sectionId": "sec-4-1-velocity-distance",
+   "anchor": "sec-4-1-velocity-distance-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Two approaches: area and antidifferentiation",
+   "sectionId": "sec-4-1-velocity-distance",
+   "anchor": "sec-4-1-velocity-distance-5"
+  },
+  {
+   "kind": "heading",
+   "text": "When velocity is negative",
+   "sectionId": "sec-4-1-velocity-distance",
+   "anchor": "sec-4-1-velocity-distance-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-4-1-velocity-distance",
+   "anchor": "sec-4-1-velocity-distance-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-4-1-velocity-distance",
+   "anchor": "ez-4-1"
+  },
+  {
+   "kind": "heading",
+   "text": "Riemann sums",
+   "sectionId": "sec-4-2-Riemann"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sec-4-2-Riemann-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Sigma Notation",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sigma-notation"
+  },
+  {
+   "kind": "heading",
+   "text": "Riemann Sums",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sec-4-2-Riemann-5"
+  },
+  {
+   "kind": "heading",
+   "text": "When the function is sometimes negative",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sec-4-2-Riemann-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sec-4-2-Riemann-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "ez-4-2"
+  },
+  {
+   "kind": "heading",
+   "text": "The definite integral",
+   "sectionId": "sec-4-3-definite-integral"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The definition of the definite integral",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Some properties of the definite integral",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-5"
+  },
+  {
+   "kind": "heading",
+   "text": "How the definite integral is connected to a function’s average value",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "ez-4-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The Fundamental Theorem of Calculus",
+   "sectionId": "sec-4-4-FTC"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "sec-4-4-FTC-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The Fundamental Theorem of Calculus",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "sec-4-4-FTC-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Basic antiderivatives",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "sec-4-4-FTC-5"
+  },
+  {
+   "kind": "heading",
+   "text": "The total change theorem",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "sec-4-4-FTC-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "sec-4-4-FTC-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "ez-4-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Constructing accurate graphs of antiderivatives",
+   "sectionId": "sec-5-1-antid-graphs"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-5-1-antid-graphs",
+   "anchor": "sec-5-1-antid-graphs-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Constructing the graph of an antiderivative",
+   "sectionId": "sec-5-1-antid-graphs",
+   "anchor": "sec-5-1-antid-graphs-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Multiple antiderivatives of a single function",
+   "sectionId": "sec-5-1-antid-graphs",
+   "anchor": "sec-5-1-antid-graphs-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Functions defined by integrals",
+   "sectionId": "sec-5-1-antid-graphs",
+   "anchor": "sec-5-1-antid-graphs-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-5-1-antid-graphs",
+   "anchor": "sec-5-1-antid-graphs-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-5-1-antid-graphs",
+   "anchor": "ez-5-1"
+  },
+  {
+   "kind": "heading",
+   "text": "The Second Fundamental Theorem of Calculus",
+   "sectionId": "sec-5-2-FTC2"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-5-2-FTC2",
+   "anchor": "sec-5-2-FTC2-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The Second Fundamental Theorem of Calculus",
+   "sectionId": "sec-5-2-FTC2",
+   "anchor": "sec-5-2-FTC2-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Understanding Integral Functions",
+   "sectionId": "sec-5-2-FTC2",
+   "anchor": "sec-5-2-FTC2-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Differentiating an Integral Function",
+   "sectionId": "sec-5-2-FTC2",
+   "anchor": "sec-5-2-FTC2-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-5-2-FTC2",
+   "anchor": "sec-5-2-FTC2-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-5-2-FTC2",
+   "anchor": "ez-5-2"
+  },
+  {
+   "kind": "heading",
+   "text": "Integration by substitution",
+   "sectionId": "sec-5-3-substitution"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-5-3-substitution",
+   "anchor": "sec-5-3-substitution-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Reversing the Chain Rule: First Steps",
+   "sectionId": "sec-5-3-substitution",
+   "anchor": "sec-5-3-substitution-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Reversing the Chain Rule: u-substitution",
+   "sectionId": "sec-5-3-substitution",
+   "anchor": "sec-5-3-substitution-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Evaluating Definite Integrals via u-substitution",
+   "sectionId": "sec-5-3-substitution",
+   "anchor": "sec-5-3-substitution-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-5-3-substitution",
+   "anchor": "sec-5-3-substitution-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-5-3-substitution",
+   "anchor": "ez-5-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Integration by parts",
+   "sectionId": "sec-5-4-parts"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-5-4-parts",
+   "anchor": "sec-5-4-parts-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Reversing the Product Rule: Integration by Parts",
+   "sectionId": "sec-5-4-parts",
+   "anchor": "sec-5-4-parts-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Some Subtleties with Integration by Parts",
+   "sectionId": "sec-5-4-parts",
+   "anchor": "sec-5-4-parts-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Using Integration by Parts Multiple Times",
+   "sectionId": "sec-5-4-parts",
+   "anchor": "sec-5-4-parts-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Evaluating Definite Integrals Using Integration by Parts",
+   "sectionId": "sec-5-4-parts",
+   "anchor": "sec-5-4-parts-7"
+  },
+  {
+   "kind": "heading",
+   "text": "When u-substitution and Integration by Parts Fail to Help",
+   "sectionId": "sec-5-4-parts",
+   "anchor": "sec-5-4-parts-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-5-4-parts",
+   "anchor": "sec-5-4-parts-9"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-5-4-parts",
+   "anchor": "ez-5-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Other options for finding algebraic antiderivatives",
+   "sectionId": "sec-5-5-other-opt"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-5-5-other-opt",
+   "anchor": "sec-5-5-other-opt-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The Method of Partial Fractions",
+   "sectionId": "sec-5-5-other-opt",
+   "anchor": "sec-5-5-other-opt-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Using an Integral Table",
+   "sectionId": "sec-5-5-other-opt",
+   "anchor": "sec-5-5-other-opt-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Using Computer Algebra Systems",
+   "sectionId": "sec-5-5-other-opt",
+   "anchor": "sec-5-5-other-opt-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-5-5-other-opt",
+   "anchor": "sec-5-5-other-opt-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-5-5-other-opt",
+   "anchor": "ez-5-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Numerical integration",
+   "sectionId": "sec-5-6-num-int"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "sec-5-6-num-int-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The Trapezoid Rule",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "sec-5-6-num-int-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Comparing the Midpoint and Trapezoid Rules",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "sec-5-6-num-int-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Simpson’s Rule",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "sec-5-6-num-int-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Overall observations regarding Ln, Rn, Tn, Mn, and S2n.",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "sec-5-6-num-int-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "sec-5-6-num-int-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "ez-5-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Using definite integrals to find area and length",
+   "sectionId": "sec-6-1-area"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-6-1-area",
+   "anchor": "sec-6-1-area-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The Area Between Two Curves",
+   "sectionId": "sec-6-1-area",
+   "anchor": "sec-6-1-area-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding Area with Horizontal Slices",
+   "sectionId": "sec-6-1-area",
+   "anchor": "sec-6-1-area-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding the length of a curve",
+   "sectionId": "sec-6-1-area",
+   "anchor": "sec-6-1-area-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-6-1-area",
+   "anchor": "sec-6-1-area-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-6-1-area",
+   "anchor": "ez-6-1"
+  },
+  {
+   "kind": "heading",
+   "text": "Using definite integrals to find volume",
+   "sectionId": "sec-6-2-volume"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-6-2-volume",
+   "anchor": "sec-6-2-volume-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The Volume of a Solid of Revolution",
+   "sectionId": "sec-6-2-volume",
+   "anchor": "sec-6-2-volume-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Revolving about the y-axis",
+   "sectionId": "sec-6-2-volume",
+   "anchor": "sec-6-2-volume-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Revolving about horizontal and vertical lines other than the coordinate axes",
+   "sectionId": "sec-6-2-volume",
+   "anchor": "sec-6-2-volume-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-6-2-volume",
+   "anchor": "sec-6-2-volume-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-6-2-volume",
+   "anchor": "ez-6-2"
+  },
+  {
+   "kind": "heading",
+   "text": "Density, mass, and center of mass",
+   "sectionId": "sec-6-3-mass"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "sec-6-3-mass-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Density",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "sec-6-3-mass-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Weighted Averages",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "sec-6-3-mass-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Center of Mass",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "sec-6-3-mass-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "sec-6-3-mass-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "ez-6-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Physics applications: work, force, and pressure",
+   "sectionId": "sec-6-4-physics"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "sec-6-4-physics-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Work",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "sec-6-4-physics-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Work: Pumping Liquid from a Tank",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "sec-6-4-physics-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Force due to Hydrostatic Pressure",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "sec-6-4-physics-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "sec-6-4-physics-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "ez-6-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Improper integrals",
+   "sectionId": "sec-6-5-improper"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "sec-6-5-improper-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Improper Integrals Involving Unbounded Intervals",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "sec-6-5-improper-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Convergence and Divergence",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "sec-6-5-improper-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Improper Integrals Involving Unbounded Integrands",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "sec-6-5-improper-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "sec-6-5-improper-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "ez-6-5"
+  },
+  {
+   "kind": "heading",
+   "text": "An introduction to differential equations",
+   "sectionId": "sec-7-1-diff-eq-intro"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "sec-7-1-diff-eq-intro-3"
+  },
+  {
+   "kind": "heading",
+   "text": "What is a differential equation?",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "sec-7-1-diff-eq-intro-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Differential equations in the world around us",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "sec-7-1-diff-eq-intro-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Solving a differential equation",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "sec-7-1-diff-eq-intro-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "sec-7-1-diff-eq-intro-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "ez-7-1"
+  },
+  {
+   "kind": "heading",
+   "text": "Qualitative behavior of solutions to differential equations",
+   "sectionId": "sec-7-2-qualitative"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "sec-7-2-qualitative-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Slope fields",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "sec-7-2-qualitative-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Equilibrium solutions and stability",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "sec-7-2-qualitative-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "sec-7-2-qualitative-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "ez-7-2"
+  },
+  {
+   "kind": "heading",
+   "text": "Euler’s method",
+   "sectionId": "sec-7-3-euler"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-7-3-euler",
+   "anchor": "sec-7-3-euler-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Euler’s Method",
+   "sectionId": "sec-7-3-euler",
+   "anchor": "sec-7-3-euler-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The error in Euler’s method",
+   "sectionId": "sec-7-3-euler",
+   "anchor": "sec-7-3-euler-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-7-3-euler",
+   "anchor": "sec-7-3-euler-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-7-3-euler",
+   "anchor": "ez-7-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Separable differential equations",
+   "sectionId": "sec-7-4-separable"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-7-4-separable",
+   "anchor": "sec-7-4-separable-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Solving separable differential equations",
+   "sectionId": "sec-7-4-separable",
+   "anchor": "sec-7-4-separable-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-7-4-separable",
+   "anchor": "sec-7-4-separable-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-7-4-separable",
+   "anchor": "ez-7-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Modeling with differential equations",
+   "sectionId": "sec-7-5-modeling"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-7-5-modeling",
+   "anchor": "sec-7-5-modeling-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Developing a differential equation",
+   "sectionId": "sec-7-5-modeling",
+   "anchor": "sec-7-5-modeling-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-7-5-modeling",
+   "anchor": "sec-7-5-modeling-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-7-5-modeling",
+   "anchor": "ez-7-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Population growth and the logistic equation",
+   "sectionId": "sec-7-6-logistic"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-7-6-logistic",
+   "anchor": "sec-7-6-logistic-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The earth’s population",
+   "sectionId": "sec-7-6-logistic",
+   "anchor": "sec-7-6-logistic-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Solving the logistic differential equation",
+   "sectionId": "sec-7-6-logistic",
+   "anchor": "sec-7-6-logistic-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-7-6-logistic",
+   "anchor": "sec-7-6-logistic-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-7-6-logistic",
+   "anchor": "ez-7-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Extending local linearization",
+   "sectionId": "sec-8-1-linear-poly"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-8-1-linear-poly",
+   "anchor": "sec-8-1-linear-poly-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding a quadratic approximation",
+   "sectionId": "sec-8-1-linear-poly",
+   "anchor": "sec-8-1-linear-poly-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Over and over again",
+   "sectionId": "sec-8-1-linear-poly",
+   "anchor": "sec-8-1-linear-poly-5"
+  },
+  {
+   "kind": "heading",
+   "text": "As the degree of the approximation increases",
+   "sectionId": "sec-8-1-linear-poly",
+   "anchor": "sec-8-1-linear-poly-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-8-1-linear-poly",
+   "anchor": "sec-8-1-linear-poly-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-8-1-linear-poly",
+   "anchor": "ez-8-1"
+  },
+  {
+   "kind": "heading",
+   "text": "Taylor polynomials",
+   "sectionId": "sec-8-2-taylor-poly"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-8-2-taylor-poly",
+   "anchor": "sec-8-2-taylor-poly-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Taylor polynomials",
+   "sectionId": "sec-8-2-taylor-poly",
+   "anchor": "sec-8-2-taylor-poly-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Taylor polynomial approximations centered at an arbitrary value a",
+   "sectionId": "sec-8-2-taylor-poly",
+   "anchor": "sec-8-2-taylor-poly-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-8-2-taylor-poly",
+   "anchor": "sec-8-2-taylor-poly-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-8-2-taylor-poly",
+   "anchor": "ez-8-2"
+  },
+  {
+   "kind": "heading",
+   "text": "Geometric sums",
+   "sectionId": "sec-8-3-geometric"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-8-3-geometric",
+   "anchor": "sec-8-3-geometric-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Finite Geometric Series",
+   "sectionId": "sec-8-3-geometric",
+   "anchor": "sec-8-3-geometric-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Infinite Geometric Series",
+   "sectionId": "sec-8-3-geometric",
+   "anchor": "sec-8-3-geometric-5"
+  },
+  {
+   "kind": "heading",
+   "text": "How geometric series naturally connect to Taylor polynomials",
+   "sectionId": "sec-8-3-geometric",
+   "anchor": "sec-8-3-geometric-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-8-3-geometric",
+   "anchor": "sec-8-3-geometric-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-8-3-geometric",
+   "anchor": "ez-8-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Taylor series",
+   "sectionId": "sec-8-4-taylor-series"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-8-4-taylor-series",
+   "anchor": "sec-8-4-taylor-series-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Taylor series and the Ratio Test",
+   "sectionId": "sec-8-4-taylor-series",
+   "anchor": "sec-8-4-taylor-series-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Taylor series of several important functions",
+   "sectionId": "sec-8-4-taylor-series",
+   "anchor": "sec-8-4-taylor-series-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-8-4-taylor-series",
+   "anchor": "sec-8-4-taylor-series-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-8-4-taylor-series",
+   "anchor": "ez-8-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding and using Taylor series",
+   "sectionId": "sec-8-5-finding-using-taylor-series"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-8-5-finding-using-taylor-series",
+   "anchor": "sec-8-5-finding-using-taylor-series-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Using substitution and algebra to find new Taylor series expressions",
+   "sectionId": "sec-8-5-finding-using-taylor-series",
+   "anchor": "sec-8-5-finding-using-taylor-series-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Differentiating and integrating Taylor series",
+   "sectionId": "sec-8-5-finding-using-taylor-series",
+   "anchor": "sec-8-5-finding-using-taylor-series-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-8-5-finding-using-taylor-series",
+   "anchor": "sec-8-5-finding-using-taylor-series-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-8-5-finding-using-taylor-series",
+   "anchor": "ez-8-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Quantifying the accuracy of approximations",
+   "sectionId": "sec-8-6-accuracy-of-approx"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-8-6-accuracy-of-approx",
+   "anchor": "sec-8-6-accuracy-of-approx-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Alternating series of real numbers",
+   "sectionId": "sec-8-6-accuracy-of-approx",
+   "anchor": "sec-8-6-accuracy-of-approx-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Error Approximations for Taylor Polynomials",
+   "sectionId": "sec-8-6-accuracy-of-approx",
+   "anchor": "sec-8-6-accuracy-of-approx-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-8-6-accuracy-of-approx",
+   "anchor": "sec-8-6-accuracy-of-approx-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-8-6-accuracy-of-approx",
+   "anchor": "ez-8-6"
+  },
+  {
+   "kind": "heading",
+   "text": "A Short Table of Integrals",
+   "sectionId": "integral-table"
+  },
+  {
+   "kind": "heading",
+   "text": "Answers to Activities",
+   "sectionId": "activities-answers"
+  },
+  {
+   "kind": "heading",
+   "text": "Answers to Selected Exercises",
+   "sectionId": "exercises-answers"
+  },
+  {
+   "kind": "term",
+   "text": "u-substitution",
+   "sectionId": "sec-5-3-substitution",
+   "anchor": "sec-5-3-substitution-5"
+  },
+  {
+   "kind": "term",
+   "text": "acceleration",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "act-1-6-1"
+  },
+  {
+   "kind": "term",
+   "text": "antiderivative",
+   "sectionId": "sec-4-1-velocity-distance",
+   "anchor": "sec-4-1-velocity-distance-5-13"
+  },
+  {
+   "kind": "term",
+   "text": "antiderivative, general",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "sec-4-4-FTC-5-6"
+  },
+  {
+   "kind": "term",
+   "text": "antiderivative, general",
+   "sectionId": "sec-5-1-antid-graphs",
+   "anchor": "sec-5-1-antid-graphs-5-9"
+  },
+  {
+   "kind": "term",
+   "text": "antiderivative, graph",
+   "sectionId": "sec-5-1-antid-graphs",
+   "anchor": "sec-5-1-antid-graphs-4"
+  },
+  {
+   "kind": "term",
+   "text": "antidifferentiation",
+   "sectionId": "sec-4-1-velocity-distance",
+   "anchor": "sec-4-1-velocity-distance-5"
+  },
+  {
+   "kind": "term",
+   "text": "arc length",
+   "sectionId": "sec-6-1-area",
+   "anchor": "sec-6-1-area-6"
+  },
+  {
+   "kind": "term",
+   "text": "arc length",
+   "sectionId": "sec-6-1-area",
+   "anchor": "sec-6-1-area-6-10"
+  },
+  {
+   "kind": "term",
+   "text": "arcsine",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-6"
+  },
+  {
+   "kind": "term",
+   "text": "area",
+   "sectionId": "sec-6-1-area",
+   "anchor": "sec-6-1-area-4"
+  },
+  {
+   "kind": "term",
+   "text": "area, under velocity function",
+   "sectionId": "sec-4-1-velocity-distance",
+   "anchor": "sec-4-1-velocity-distance-4"
+  },
+  {
+   "kind": "term",
+   "text": "asymptote",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "sec-3-2-LHR-5-8"
+  },
+  {
+   "kind": "term",
+   "text": "asymptote, horizontal",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "sec-3-2-LHR-5-8"
+  },
+  {
+   "kind": "term",
+   "text": "asymptote, vertical",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "sec-3-2-LHR-5-8"
+  },
+  {
+   "kind": "term",
+   "text": "autonomous",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "sec-7-1-diff-eq-intro-6-22"
+  },
+  {
+   "kind": "term",
+   "text": "average rate of change",
+   "sectionId": "sec-1-3-derivative-pt",
+   "anchor": "def-1-3-aroc"
+  },
+  {
+   "kind": "term",
+   "text": "average value",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "average-value"
+  },
+  {
+   "kind": "term",
+   "text": "average value of a function",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-6"
+  },
+  {
+   "kind": "term",
+   "text": "average velocity",
+   "sectionId": "sec-1-1-vel",
+   "anchor": "sec-1-1-vel-4-5"
+  },
+  {
+   "kind": "term",
+   "text": "average velocity",
+   "sectionId": "sec-1-1-vel",
+   "anchor": "p-derived-sec-1-1-vel-6-2-1-1"
+  },
+  {
+   "kind": "term",
+   "text": "backward difference",
+   "sectionId": "sec-1-5-units",
+   "anchor": "sec-1-5-units-5-5"
+  },
+  {
+   "kind": "term",
+   "text": "carrying capacity",
+   "sectionId": "sec-7-6-logistic",
+   "anchor": "sec-7-6-logistic-5-4"
+  },
+  {
+   "kind": "term",
+   "text": "center of mass (continuous mass distribution)",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "sec-6-3-mass-6-7"
+  },
+  {
+   "kind": "term",
+   "text": "center of mass (point-masses",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "sec-6-3-mass-6-3"
+  },
+  {
+   "kind": "term",
+   "text": "central difference",
+   "sectionId": "sec-1-5-units",
+   "anchor": "def-1-5-central-difference"
+  },
+  {
+   "kind": "term",
+   "text": "chain rule",
+   "sectionId": "sec-2-5-chain",
+   "anchor": "chain-rule"
+  },
+  {
+   "kind": "term",
+   "text": "codomain",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-4-2"
+  },
+  {
+   "kind": "term",
+   "text": "composition",
+   "sectionId": "sec-2-5-chain",
+   "anchor": "sec-2-5-chain-3-5"
+  },
+  {
+   "kind": "term",
+   "text": "concave down",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-6-12"
+  },
+  {
+   "kind": "term",
+   "text": "concave up",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-6-12"
+  },
+  {
+   "kind": "term",
+   "text": "concavity",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-6-8"
+  },
+  {
+   "kind": "term",
+   "text": "constant multiple rule",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "const-mult-rule"
+  },
+  {
+   "kind": "term",
+   "text": "continuous",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-5"
+  },
+  {
+   "kind": "term",
+   "text": "continuous at x = a",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-5-7"
+  },
+  {
+   "kind": "term",
+   "text": "cosecant",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "sec-2-4-other-trig-4"
+  },
+  {
+   "kind": "term",
+   "text": "cotangent",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "sec-2-4-other-trig-4"
+  },
+  {
+   "kind": "term",
+   "text": "critical number",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-4-5"
+  },
+  {
+   "kind": "term",
+   "text": "critical point",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-4-7"
+  },
+  {
+   "kind": "term",
+   "text": "critical value",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-4-7"
+  },
+  {
+   "kind": "term",
+   "text": "cusp",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "cont-diff-summary-2-1-2-1"
+  },
+  {
+   "kind": "term",
+   "text": "decreasing",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-3-3"
+  },
+  {
+   "kind": "term",
+   "text": "definite integral, constant multiple rule",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-5-16"
+  },
+  {
+   "kind": "term",
+   "text": "definite integral, definition",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-4"
+  },
+  {
+   "kind": "term",
+   "text": "definite integral, definition",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "D-4-3-DefInt"
+  },
+  {
+   "kind": "term",
+   "text": "definite integral, sum rule",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-5-20"
+  },
+  {
+   "kind": "term",
+   "text": "density",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "sec-6-3-mass-4"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, arcsine",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "inverse-sine"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, constant function",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "const-fxns"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, cosine",
+   "sectionId": "sec-2-2-sin-cos",
+   "anchor": "sine-cosine-fxns"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, cotangent",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "cotangent-rule"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, definition",
+   "sectionId": "sec-1-3-derivative-pt",
+   "anchor": "def-derivative"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, definition",
+   "sectionId": "sec-1-4-derivative-fxn",
+   "anchor": "sec-1-4-derivative-fxn-4-9"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, exponential function",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "exp-fxns"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, inverse",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "inverse-function"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, logarithm",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "natural-log"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, power function",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "power-fxns"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, sine",
+   "sectionId": "sec-2-2-sin-cos",
+   "anchor": "sine-cosine-fxns"
+  },
+  {
+   "kind": "term",
+   "text": "derivative, tangent",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "tangent-rule"
+  },
+  {
+   "kind": "term",
+   "text": "difference quotient",
+   "sectionId": "sec-1-5-units",
+   "anchor": "sec-1-5-units-5-2"
+  },
+  {
+   "kind": "term",
+   "text": "differentiable",
+   "sectionId": "sec-1-3-derivative-pt",
+   "anchor": "p-derived-sec-1-3-derivative-pt-4-5-1-1-2"
+  },
+  {
+   "kind": "term",
+   "text": "differentiable",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-6"
+  },
+  {
+   "kind": "term",
+   "text": "differential equation",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "sec-7-1-diff-eq-intro-4"
+  },
+  {
+   "kind": "term",
+   "text": "differential equation, autonomous",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "sec-7-1-diff-eq-intro-6-22"
+  },
+  {
+   "kind": "term",
+   "text": "differential equation, first order",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "sec-7-1-diff-eq-intro-6-21"
+  },
+  {
+   "kind": "term",
+   "text": "differential equation, solution",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "sec-7-1-diff-eq-intro-6"
+  },
+  {
+   "kind": "term",
+   "text": "disk method",
+   "sectionId": "sec-6-2-volume",
+   "anchor": "sec-6-2-volume-4-7"
+  },
+  {
+   "kind": "term",
+   "text": "distance traveled",
+   "sectionId": "sec-4-1-velocity-distance",
+   "anchor": "sec-4-1-velocity-distance-5"
+  },
+  {
+   "kind": "term",
+   "text": "domain",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-4-2"
+  },
+  {
+   "kind": "term",
+   "text": "dominates",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "ez-2-8-14"
+  },
+  {
+   "kind": "term",
+   "text": "equilibrium solution",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "sec-7-2-qualitative-5-4"
+  },
+  {
+   "kind": "term",
+   "text": "equilibrium solution, stable",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "act-7-2-2"
+  },
+  {
+   "kind": "term",
+   "text": "equilibrium solution, unstable",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "act-7-2-2"
+  },
+  {
+   "kind": "term",
+   "text": "error",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "act-5-6-1"
+  },
+  {
+   "kind": "term",
+   "text": "error function",
+   "sectionId": "sec-5-2-FTC2",
+   "anchor": "sec-5-2-FTC2-5-4"
+  },
+  {
+   "kind": "term",
+   "text": "error function",
+   "sectionId": "sec-5-5-other-opt",
+   "anchor": "sec-5-5-other-opt-6-19"
+  },
+  {
+   "kind": "term",
+   "text": "Euler’s Method",
+   "sectionId": "sec-7-3-euler",
+   "anchor": "sec-7-3-euler-4"
+  },
+  {
+   "kind": "term",
+   "text": "Euler’s Method, error",
+   "sectionId": "sec-7-3-euler",
+   "anchor": "sec-7-3-euler-5"
+  },
+  {
+   "kind": "term",
+   "text": "extreme value",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-3-8"
+  },
+  {
+   "kind": "term",
+   "text": "extreme value theorem",
+   "sectionId": "sec-3-5-optimization",
+   "anchor": "extreme-value-theorem"
+  },
+  {
+   "kind": "term",
+   "text": "first derivative test",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-4-7"
+  },
+  {
+   "kind": "term",
+   "text": "first derivative test",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "First-D-Test"
+  },
+  {
+   "kind": "term",
+   "text": "folium of Descartes",
+   "sectionId": "sec-2-7-implicit",
+   "anchor": "sec-2-7-implicit-3-6"
+  },
+  {
+   "kind": "term",
+   "text": "foot-pound",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "sec-6-4-physics-3-8"
+  },
+  {
+   "kind": "term",
+   "text": "forward difference",
+   "sectionId": "sec-1-5-units",
+   "anchor": "sec-1-5-units-5-5"
+  },
+  {
+   "kind": "term",
+   "text": "FTC",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "sec-4-4-FTC-4-11"
+  },
+  {
+   "kind": "term",
+   "text": "function",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-4-2"
+  },
+  {
+   "kind": "term",
+   "text": "function-derivative pair",
+   "sectionId": "sec-5-3-substitution",
+   "anchor": "sec-5-3-substitution-5-7"
+  },
+  {
+   "kind": "term",
+   "text": "Fundamental Theorem of Calculus, First",
+   "sectionId": "sec-5-2-FTC2",
+   "anchor": "sec-5-2-FTC2-3-2"
+  },
+  {
+   "kind": "term",
+   "text": "Fundamental Theorem of Calculus, Second",
+   "sectionId": "sec-5-2-FTC2",
+   "anchor": "sec-5-2-FTC2-4"
+  },
+  {
+   "kind": "term",
+   "text": "fundamental theorem of calculus",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "sec-4-4-FTC-4"
+  },
+  {
+   "kind": "term",
+   "text": "fundamental theorem of calculus",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "FTC"
+  },
+  {
+   "kind": "term",
+   "text": "Hooke’s Law",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "act-6-4-1"
+  },
+  {
+   "kind": "term",
+   "text": "implicit function",
+   "sectionId": "sec-2-7-implicit",
+   "anchor": "sec-2-7-implicit-3-5"
+  },
+  {
+   "kind": "term",
+   "text": "improper integral",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "sec-6-5-improper-4"
+  },
+  {
+   "kind": "term",
+   "text": "improper integral, converges",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "sec-6-5-improper-5-3"
+  },
+  {
+   "kind": "term",
+   "text": "improper integral, diverges",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "sec-6-5-improper-5-3"
+  },
+  {
+   "kind": "term",
+   "text": "improper integral, unbounded integrand",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "sec-6-5-improper-6-4"
+  },
+  {
+   "kind": "term",
+   "text": "improper integral, unbounded region of integration",
+   "sectionId": "sec-6-5-improper",
+   "anchor": "sec-6-5-improper-4-6"
+  },
+  {
+   "kind": "term",
+   "text": "increasing",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-3-3"
+  },
+  {
+   "kind": "term",
+   "text": "indefinite integral",
+   "sectionId": "sec-5-3-substitution",
+   "anchor": "sec-5-3-substitution-4-6"
+  },
+  {
+   "kind": "term",
+   "text": "indefinite integral, evaluate",
+   "sectionId": "sec-5-3-substitution",
+   "anchor": "sec-5-3-substitution-4-7"
+  },
+  {
+   "kind": "term",
+   "text": "indeterminate form",
+   "sectionId": "sec-1-2-lim",
+   "anchor": "Ex-1-2-Limits"
+  },
+  {
+   "kind": "term",
+   "text": "infinity",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "sec-3-2-LHR-5-2"
+  },
+  {
+   "kind": "term",
+   "text": "inflection point",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-5-10"
+  },
+  {
+   "kind": "term",
+   "text": "initial condition",
+   "sectionId": "sec-5-1-antid-graphs",
+   "anchor": "sec-5-1-antid-graphs-5-10"
+  },
+  {
+   "kind": "term",
+   "text": "instantaneous rate of change",
+   "sectionId": "sec-1-3-derivative-pt",
+   "anchor": "sec-1-3-derivative-pt-4-2"
+  },
+  {
+   "kind": "term",
+   "text": "instantaneous rate of change",
+   "sectionId": "sec-1-5-units",
+   "anchor": "SS-1-5a-units-fprime-3"
+  },
+  {
+   "kind": "term",
+   "text": "instantaneous velocity",
+   "sectionId": "sec-1-1-vel",
+   "anchor": "sec-1-1-vel-5-3"
+  },
+  {
+   "kind": "term",
+   "text": "instantaneous velocity",
+   "sectionId": "sec-1-2-lim",
+   "anchor": "sec-1-2-lim-5-2"
+  },
+  {
+   "kind": "term",
+   "text": "integral function",
+   "sectionId": "sec-5-1-antid-graphs",
+   "anchor": "sec-5-1-antid-graphs-6-3"
+  },
+  {
+   "kind": "term",
+   "text": "integral sign",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-4-6"
+  },
+  {
+   "kind": "term",
+   "text": "integrand",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-4-6"
+  },
+  {
+   "kind": "term",
+   "text": "integration by parts",
+   "sectionId": "sec-5-4-parts",
+   "anchor": "sec-5-4-parts-4"
+  },
+  {
+   "kind": "term",
+   "text": "Lagrange error bound",
+   "sectionId": "sec-8-6-accuracy-of-approx",
+   "anchor": "sec-8-6-accuracy-of-approx-5-8-1"
+  },
+  {
+   "kind": "term",
+   "text": "left limit",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "limit, definition",
+   "sectionId": "sec-1-2-lim",
+   "anchor": "sec-1-2-lim-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "limit, one-sided",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "limits of integration",
+   "sectionId": "sec-4-3-definite-integral",
+   "anchor": "sec-4-3-definite-integral-4-6"
+  },
+  {
+   "kind": "term",
+   "text": "local linearization",
+   "sectionId": "sec-1-8-tan-line-approx",
+   "anchor": "sec-1-8-tan-line-approx-5"
+  },
+  {
+   "kind": "term",
+   "text": "locally linear",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-6-8"
+  },
+  {
+   "kind": "term",
+   "text": "logistic",
+   "sectionId": "sec-7-6-logistic",
+   "anchor": "sec-7-6-logistic-5"
+  },
+  {
+   "kind": "term",
+   "text": "logistic equation",
+   "sectionId": "sec-7-6-logistic",
+   "anchor": "sec-7-6-logistic-5-3"
+  },
+  {
+   "kind": "term",
+   "text": "logistic equation, solution",
+   "sectionId": "sec-7-6-logistic",
+   "anchor": "sec-7-6-logistic-5-18"
+  },
+  {
+   "kind": "term",
+   "text": "L’Hôpital’s rule",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "sec-3-2-LHR-4-7"
+  },
+  {
+   "kind": "term",
+   "text": "L’Hôpital’s rule (at infinity)",
+   "sectionId": "sec-3-2-LHR",
+   "anchor": "sec-3-2-LHR-5-18"
+  },
+  {
+   "kind": "term",
+   "text": "mass",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "sec-6-3-mass-4-3"
+  },
+  {
+   "kind": "term",
+   "text": "maximum, absolute",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-3-5"
+  },
+  {
+   "kind": "term",
+   "text": "maximum, global",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-3-5"
+  },
+  {
+   "kind": "term",
+   "text": "maximum, local",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-3-7"
+  },
+  {
+   "kind": "term",
+   "text": "maximum, relative",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-3-7"
+  },
+  {
+   "kind": "term",
+   "text": "midpoint rule, error",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "act-5-6-1"
+  },
+  {
+   "kind": "term",
+   "text": "minimum, absolute",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-3-5"
+  },
+  {
+   "kind": "term",
+   "text": "minimum, global",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-3-5"
+  },
+  {
+   "kind": "term",
+   "text": "minimum, local",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-3-7"
+  },
+  {
+   "kind": "term",
+   "text": "minimum, relative",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-3-7"
+  },
+  {
+   "kind": "term",
+   "text": "net signed area",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sec-4-2-Riemann-6-6"
+  },
+  {
+   "kind": "term",
+   "text": "Newton-meter",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "sec-6-4-physics-3-8"
+  },
+  {
+   "kind": "term",
+   "text": "Newton’s Law of Cooling",
+   "sectionId": "sec-7-1-diff-eq-intro",
+   "anchor": "ez-7-1-7"
+  },
+  {
+   "kind": "term",
+   "text": "one-to-one",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-4-5-1-2-1-1"
+  },
+  {
+   "kind": "term",
+   "text": "onto",
+   "sectionId": "sec-2-6-inverse",
+   "anchor": "sec-2-6-inverse-4-5-1-2-1-1"
+  },
+  {
+   "kind": "term",
+   "text": "partial fractions",
+   "sectionId": "sec-5-5-other-opt",
+   "anchor": "sec-5-5-other-opt-4"
+  },
+  {
+   "kind": "term",
+   "text": "per capita growth rate",
+   "sectionId": "sec-7-6-logistic",
+   "anchor": "sec-7-6-logistic-4-6"
+  },
+  {
+   "kind": "term",
+   "text": "position",
+   "sectionId": "sec-1-1-vel",
+   "anchor": "sec-1-1-vel-4-2"
+  },
+  {
+   "kind": "term",
+   "text": "product rule",
+   "sectionId": "sec-2-3-prod-quot",
+   "anchor": "sec-2-3-prod-quot-4-11"
+  },
+  {
+   "kind": "term",
+   "text": "product rule",
+   "sectionId": "sec-2-3-prod-quot",
+   "anchor": "prod-rule"
+  },
+  {
+   "kind": "term",
+   "text": "quotient rule",
+   "sectionId": "sec-2-3-prod-quot",
+   "anchor": "quot-rule"
+  },
+  {
+   "kind": "term",
+   "text": "related rates",
+   "sectionId": "sec-3-1-rel-rates",
+   "anchor": "sec-3-1-rel-rates-4-2"
+  },
+  {
+   "kind": "term",
+   "text": "Riemann sum",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sec-4-2-Riemann-5-10"
+  },
+  {
+   "kind": "term",
+   "text": "Riemann sum, left",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sec-4-2-Riemann-5-10"
+  },
+  {
+   "kind": "term",
+   "text": "Riemann sum, middle",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sec-4-2-Riemann-5-16"
+  },
+  {
+   "kind": "term",
+   "text": "Riemann sum, right",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sec-4-2-Riemann-5-14"
+  },
+  {
+   "kind": "term",
+   "text": "right limit",
+   "sectionId": "sec-1-7-lim-cont-diff",
+   "anchor": "sec-1-7-lim-cont-diff-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "secant",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "sec-2-4-other-trig-4"
+  },
+  {
+   "kind": "term",
+   "text": "secant line",
+   "sectionId": "sec-1-3-derivative-pt",
+   "anchor": "sec-1-3-derivative-pt-4-8"
+  },
+  {
+   "kind": "term",
+   "text": "second derivative",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-5"
+  },
+  {
+   "kind": "term",
+   "text": "second derivative",
+   "sectionId": "sec-1-6-second-d",
+   "anchor": "sec-1-6-second-d-5-4"
+  },
+  {
+   "kind": "term",
+   "text": "second derivative test",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "Second-D-Test"
+  },
+  {
+   "kind": "term",
+   "text": "second fundamental theorem of calculus",
+   "sectionId": "sec-5-2-FTC2",
+   "anchor": "FTC-2"
+  },
+  {
+   "kind": "term",
+   "text": "separable",
+   "sectionId": "sec-7-4-separable",
+   "anchor": "sec-7-4-separable-3-3"
+  },
+  {
+   "kind": "term",
+   "text": "separable",
+   "sectionId": "sec-7-4-separable",
+   "anchor": "sec-7-4-separable-4"
+  },
+  {
+   "kind": "term",
+   "text": "sigma notation",
+   "sectionId": "sec-4-2-Riemann",
+   "anchor": "sigma-notation-2"
+  },
+  {
+   "kind": "term",
+   "text": "sign chart",
+   "sectionId": "sec-3-3-tests",
+   "anchor": "sec-3-3-tests-4-9"
+  },
+  {
+   "kind": "term",
+   "text": "Simpson’s rule",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "sec-5-6-num-int-6"
+  },
+  {
+   "kind": "term",
+   "text": "slope field",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "sec-7-2-qualitative-4"
+  },
+  {
+   "kind": "term",
+   "text": "slope field",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "sec-7-2-qualitative-4-10"
+  },
+  {
+   "kind": "term",
+   "text": "solid of revolution",
+   "sectionId": "sec-6-2-volume",
+   "anchor": "sec-6-2-volume-4"
+  },
+  {
+   "kind": "term",
+   "text": "stable",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "act-7-2-2"
+  },
+  {
+   "kind": "term",
+   "text": "sum rule",
+   "sectionId": "sec-2-1-elem-rules",
+   "anchor": "sum-rule"
+  },
+  {
+   "kind": "term",
+   "text": "tangent",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "p-derived-sec-2-4-other-trig-3-5-1-1"
+  },
+  {
+   "kind": "term",
+   "text": "tangent line",
+   "sectionId": "sec-1-3-derivative-pt",
+   "anchor": "sec-1-3-derivative-pt-4-8"
+  },
+  {
+   "kind": "term",
+   "text": "tangent line, equation",
+   "sectionId": "sec-1-8-tan-line-approx",
+   "anchor": "sec-1-8-tan-line-approx-4"
+  },
+  {
+   "kind": "term",
+   "text": "total change theorem",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "sec-4-4-FTC-6"
+  },
+  {
+   "kind": "term",
+   "text": "total change theorem",
+   "sectionId": "sec-4-4-FTC",
+   "anchor": "total-change-theorem"
+  },
+  {
+   "kind": "term",
+   "text": "trapezoid rule",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "sec-5-6-num-int-4"
+  },
+  {
+   "kind": "term",
+   "text": "trapezoid rule, error",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "act-5-6-1"
+  },
+  {
+   "kind": "term",
+   "text": "trigonometry",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "sec-2-4-other-trig-3-2"
+  },
+  {
+   "kind": "term",
+   "text": "trigonometry, fundamental trigonometric identity",
+   "sectionId": "sec-2-4-other-trig",
+   "anchor": "sec-2-4-other-trig-3-4"
+  },
+  {
+   "kind": "term",
+   "text": "unstable",
+   "sectionId": "sec-7-2-qualitative",
+   "anchor": "act-7-2-2"
+  },
+  {
+   "kind": "term",
+   "text": "washer method",
+   "sectionId": "sec-6-2-volume",
+   "anchor": "sec-6-2-volume-4-11"
+  },
+  {
+   "kind": "term",
+   "text": "weighted average",
+   "sectionId": "sec-5-6-num-int",
+   "anchor": "sec-5-6-num-int-6-5"
+  },
+  {
+   "kind": "term",
+   "text": "weighted average",
+   "sectionId": "sec-6-3-mass",
+   "anchor": "sec-6-3-mass-5-3"
+  },
+  {
+   "kind": "term",
+   "text": "work",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "sec-6-4-physics-3-7"
+  },
+  {
+   "kind": "term",
+   "text": "work",
+   "sectionId": "sec-6-4-physics",
+   "anchor": "sec-6-4-physics-4"
+  }
+ ]
+}

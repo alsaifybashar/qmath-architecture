@@ -23,8 +23,10 @@ it('holds the index and one edition of each book in it, and nothing else', () =>
 it.skipIf(trial)('has one list of the drawings that keep their colours, in the importer and in the page', () => {
   const css = readFileSync(join(root, '../../../features/library/library.css'), 'utf8');
   const inPage = [...css.matchAll(/\[src\$='\/([\w.-]+\.svg)'\]/g)].map((m) => m[1]);
-  const images = books.flatMap((b) => readdirSync(join(root, b.id, b.edition, 'images')).filter((name) => name.endsWith('.svg') && CONFIGS[b.id] !== undefined && keepsColours(CONFIGS[b.id] as Config, name)));
+  const byFolder = books.filter((b) => CONFIGS[b.id]?.authorColours);
+  const images = books.flatMap((b) => (byFolder.includes(b) ? [] : readdirSync(join(root, b.id, b.edition, 'images')).filter((name) => name.endsWith('.svg') && CONFIGS[b.id] !== undefined && keepsColours(CONFIGS[b.id] as Config, name))));
   expect(inPage.sort()).toEqual(images.sort());
+  expect([...css.matchAll(/\[src\*='\/books\/([\w-]+)\/'\]/g)].map((m) => m[1])).toEqual(byFolder.map((b) => b.id));
   expect(inPage).toContain('license.svg');
 });
 
