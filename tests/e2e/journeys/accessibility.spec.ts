@@ -98,7 +98,7 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
     await expect(page.locator('.ML__keyboard')).toHaveCount(0);
   });
 
-  test('island, all open', async () => {
+  test('dashboard, all open', async () => {
     // A new student has no numbers yet, so the browser gets the answers of the routes instead (ADR-0063).
     const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
     const topic = (topicId: string, mastery: number) => ({ topicId, mastery, reviewOn: day(1), lastPractisedOn: day(9), answers: 14, firstTries: 12, right: 5, rightWithHint: 2, mistakes: { open: 3, repaired: 4 }, lastFive: [true, false, true] });
@@ -127,18 +127,18 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
     for (const [url, json] of Object.entries(answers)) await page.route(url, (route) => route.fulfill({ json }));
     // The tables are read at the narrow width; from 60rem on the charts stand open and their tables are closed again.
     await page.setViewportSize({ width: 390, height: 800 });
-    await page.goto('/sv/island');
+    await page.goto('/sv/dashboard');
     await page.getByText('Visa mer om mina studier').click();
     const topics = page.getByRole('region', { name: 'Dina ämnen' });
     await topics.getByRole('button').first().click();
     await see(topics.getByRole('link')).toBeVisible();
     for (const name of ['Visa detaljer', 'Visa som tabell']) for (const line of await page.getByText(name, { exact: true }).all()) await line.click();
     await see(page.getByRole('table').first()).toBeVisible();
-    await audit('island, all open');
+    await audit('dashboard, all open');
     for (const url of Object.keys(answers)) await page.unroute(url);
   });
 
-  // A new student has nothing on most of these, so the browser gets the answers of the routes instead, as for the island.
+  // A new student has nothing on most of these, so the browser gets the answers of the routes instead, as above.
   const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
   const at = (ago: number) => `${day(ago)}T12:00:00Z`;
   const id = (n: number) => `01JE2EA11Y000000000000000${n}`;

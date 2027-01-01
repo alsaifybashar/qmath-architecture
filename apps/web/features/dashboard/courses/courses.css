@@ -44,7 +44,7 @@
 .qm-active-list > li[data-wide='true'] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--qm-space-6);
+  gap: var(--qm-space-4);
 }
 
 .qm-active-main {
@@ -67,22 +67,15 @@
   font-size: var(--qm-text-sm);
 }
 
-.qm-active-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--qm-space-2);
-  align-content: start;
-  justify-content: space-between;
-}
-
-/* The bar takes the whole first row, and the words stand in the next one beside the topics. */
-.qm-active-counts label {
-  display: contents;
+/* One line each, so that the cards are as high whatever the numbers are, and while the topics load. */
+.qm-active-counts :is(label, span) {
+  display: block;
 }
 
 .qm-active-counts progress {
   --qm-meter: var(--qm-good);
 
+  display: block;
   width: 100%;
   height: 0.625rem;
   margin-bottom: var(--qm-space-2);
@@ -157,99 +150,6 @@
   text-transform: none;
 }
 
-/* The path in a card: one line for each lesson and no second violet block beside "Continue". */
-.qm-active-path .qm-path,
-.qm-active-path .qm-path-nodes {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.qm-active-path .qm-path {
-  gap: var(--qm-space-3);
-}
-
-.qm-active-path .qm-path-banner {
-  padding: 0;
-  background: none;
-  box-shadow: none;
-  color: inherit;
-}
-
-.qm-active-path .qm-path-banner h2 {
-  font-size: var(--qm-text-md);
-}
-
-.qm-active-path .qm-path-banner p {
-  color: var(--qm-muted);
-  font-weight: 400;
-}
-
-.qm-active-path .qm-path-banner a {
-  padding: 0;
-  border: 0;
-  color: var(--qm-link);
-}
-
-.qm-active-path .qm-path-banner a:focus-visible {
-  outline-color: var(--qm-focus);
-  outline-offset: 2px;
-}
-
-.qm-active-path .qm-path-nodes {
-  gap: 0;
-  justify-items: stretch;
-}
-
-.qm-active-path .qm-path-nodes li {
-  width: auto;
-  transform: none;
-}
-
-.qm-active-path .qm-path-nodes a {
-  flex-direction: row;
-  gap: var(--qm-space-3);
-  min-height: 2.75rem;
-  font-weight: 400;
-  text-align: start;
-}
-
-.qm-active-path .qm-path-node {
-  flex: none;
-  width: 2rem;
-  height: 2rem;
-  margin: 0;
-  box-shadow: none;
-}
-
-.qm-active-path .qm-path-node svg {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
-.qm-active-path .qm-path-node::before,
-.qm-active-path .qm-path-node::after,
-.qm-active-path .qm-path-start,
-.qm-active-path .qm-path-pip {
-  display: none;
-}
-
-.qm-active-path .qm-path-title {
-  min-width: 0;
-  hyphens: auto;
-  text-wrap: wrap;
-}
-
-.qm-active-path .qm-path-divider {
-  margin: 0;
-  font-size: var(--qm-text-sm);
-  font-weight: 400;
-  text-align: start;
-}
-
-.qm-active-path .qm-path-divider::before,
-.qm-active-path .qm-path-divider::after {
-  display: none;
-}
-
 /* Side by side. The rows of the cards line up, so a path that opens makes only the last one higher. */
 @container (min-width: 38rem) {
   .qm-active-list:not([data-count='1']) {
@@ -272,8 +172,57 @@
     grid-column: 1 / -1;
   }
 
-  .qm-active-list > li[data-wide='true'] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* One course: the numbers, and the next lesson with "Continue" beside them. Below, the path from edge to edge. */
+  [data-wide='true'] .qm-active-main {
+    grid-template:
+      'title next' auto
+      'counts next' 1fr
+      'counts go' auto / minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: var(--qm-space-6);
+  }
+
+  [data-wide='true'] .qm-active-main > h2 {
+    grid-area: title;
+  }
+
+  [data-wide='true'] .qm-active-counts {
+    grid-area: counts;
+  }
+
+  [data-wide='true'] .qm-active-next {
+    grid-area: next;
+  }
+
+  [data-wide='true'] .qm-active-main > .qm-button {
+    grid-area: go;
+  }
+
+  [data-wide='true'] .qm-path-nodes {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-template-columns: none;
+  }
+
+  [data-wide='true'] .qm-path-nodes li {
+    position: relative;
+  }
+
+  /* From one lesson to the next. */
+  [data-wide='true'] .qm-path-nodes li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    top: 1rem;
+    right: var(--qm-space-2);
+    left: calc(2rem + var(--qm-space-2));
+    height: 2px;
+    background: var(--qm-hairline);
+  }
+
+  [data-wide='true'] .qm-path-nodes a {
+    flex-direction: column;
+    gap: var(--qm-space-2);
+    align-items: start;
+    padding: 0 var(--qm-space-3) 0 0;
   }
 }
 

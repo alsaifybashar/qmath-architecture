@@ -62,13 +62,15 @@
 
 .qm-focus-choices {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--qm-space-1);
   width: 100%;
 }
 
 .qm-focus-choices button {
   display: grid;
-  flex: 1;
+  flex: 1 0 auto;
+  min-width: 2.75rem;
   place-content: center;
   padding: var(--qm-space-1) 0;
   font-size: var(--qm-text-md);

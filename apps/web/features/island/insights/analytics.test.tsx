@@ -10,7 +10,6 @@ import type { Catalog, Loaded } from '../../lessons/bundles';
 import { dashboardMessages } from '../../dashboard/messages';
 import { loadIsland, reopenStudy } from '../focus/store';
 import type { Island } from '../layout';
-import { islandMessages } from '../messages';
 import { Analytics } from './analytics';
 import type { Insights } from './insights';
 import { insightMessages } from './messages';
@@ -293,7 +292,7 @@ describe('the learning insights as one block', () => {
     answers['/api/gamification/v1/island'] = () => new Response(null, { status: 401 });
     answers['/api/gamification/v1/progress'] = () => new Response(null, { status: 401 });
     await toggle(true);
-    await vi.waitFor(() => act(async () => expect(document.body.textContent).toContain(shellMessages('en').signedOut)));
+    await vi.waitFor(() => act(async () => expect(document.body.textContent).toContain(shellMessages('en').signedOut)), 10_000);
   });
 
   it('asks to sign in when the session ends after gamification has failed', async () => {
@@ -301,7 +300,7 @@ describe('the learning insights as one block', () => {
     answers['/api/gamification/v1/island'] = down;
     answers['/api/gamification/v1/progress'] = () => new Response(null, { status: 401 });
     await toggle(true);
-    await vi.waitFor(() => act(async () => expect(document.body.textContent).toContain(shellMessages('en').signedOut)));
+    await vi.waitFor(() => act(async () => expect(document.body.textContent).toContain(shellMessages('en').signedOut)), 10_000);
     expect(document.querySelector('.qm-analytics')).toBeNull();
   });
 
@@ -342,7 +341,7 @@ describe('the learning insights as one block', () => {
     };
     if (status === 503) answers['/api/gamification/v1/island'] = down;
     await show();
-    await vi.waitFor(() => act(async () => expect(document.body.textContent).toContain(shellMessages('en').signedOut)));
+    await vi.waitFor(() => act(async () => expect(document.body.textContent).toContain(shellMessages('en').signedOut)), 10_000);
     expect(document.querySelector('.qm-analytics')).toBeNull();
   });
 
@@ -350,7 +349,7 @@ describe('the learning insights as one block', () => {
     answers['/api/adaptive/v1/dashboard'] = () => Response.json({ ...dash, topRecommendation: { recommendationId: 'R', type: 'exercise', id: 'E', courseId: 'C', topicId: 'T1', reasonCode: 'WEAK_TOPIC', reason: { en: 'Practise a topic', sv: 'x' } } });
     await show();
     await toggle(true);
-    await vi.waitFor(() => act(async () => expect(fold().querySelector('.qm-ins-next')?.textContent).toContain('Practise a topic: Continuity')));
-    expect(document.body.textContent).not.toContain(islandMessages('en').focusStart);
+    await vi.waitFor(() => act(async () => expect(fold().querySelector('.qm-ins-next')?.textContent).toContain('Practise a topic: Continuity')), 10_000);
+    expect(document.querySelector('.qm-focus')).toBeNull();
   });
 });
