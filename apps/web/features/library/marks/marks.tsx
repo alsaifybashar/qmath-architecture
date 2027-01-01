@@ -336,11 +336,26 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
       return box.style.setProperty('--qm-room', `${Math.max(atTop ? over : under, ROW_PX)}px`);
     }
     const under = last.bottom + 10;
-    const y = under + height < window.innerHeight ? under : first.top - 10 - height > line ? first.top - 10 - height : window.innerHeight - height - 10;
+    const isUnder = under + height < window.innerHeight;
+    const y = isUnder ? under : first.top - 10 - height > line ? first.top - 10 - height : window.innerHeight - height - 10;
     const base = (box.offsetParent ?? document.body).getBoundingClientRect();
     box.style.setProperty('--qm-x', `${Math.max(8, Math.min(window.innerWidth - width - 16, last.left)) - base.left}px`);
     box.style.setProperty('--qm-y', `${y - base.top}px`);
-  }, [openRange, writing]);
+    // A figure that comes late, or another size of the text, moves the words on the page. The box goes with the block beside it, by no more than
+    // that: it is not placed anew, as it would then jump when the student has scrolled since.
+    const edge = isUnder ? last : first;
+    const isBeside = (range: Range) => {
+      const r = range.getBoundingClientRect();
+      return r.top < edge.bottom && r.bottom > edge.top;
+    };
+    const beside = (isUnder ? openPlace?.drawn.findLast(isBeside) : openPlace?.drawn.find(isBeside)) ?? openRange;
+    if (!beside) return;
+    const onPage = () => beside.getBoundingClientRect()[isUnder ? 'bottom' : 'top'] - (box.offsetParent ?? document.body).getBoundingClientRect().top;
+    const gap = y - base.top - onPage();
+    const size = new ResizeObserver(() => box.style.setProperty('--qm-y', `${onPage() + gap}px`));
+    size.observe(text);
+    return () => size.disconnect();
+  }, [openPlace, writing, text]);
   // The keyboard of a phone lies over the page, and over what stands at its bottom.
   const isOpen = open !== undefined;
   useEffect(() => {
@@ -425,7 +440,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
           ? `${changedOne ? m.commentChanged : failedOne.problem.status === 404 ? m.gone : problemText(failedOne.problem, locale, m.failed(waiting.length))} ${kept}`
           : waiting.length > 0
             ? `${m.waiting(waiting.length)} ${kept}`
-            : loadProblem && problemText(loadProblem, locale, m.loadFailed);
+            : loadProblem ? problemText(loadProblem, locale, m.loadFailed) : my.slow && m.loadSlow;
   const more = flash || elsewhere === 0 ? undefined : m.elsewhere(elsewhere);
   const all = [notice, more].filter(Boolean).join(' ');
   const noticed = all !== '' && (flash || all !== dismissed);
@@ -445,6 +460,9 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
           {m.close}
         </button>
       </header>
+      <a className="qm-book-find" href={`/${locale}/notes`}>
+        {m.allNotes}
+      </a>
       {ordered.length > 0 ? (
         <ul>
           {ordered.map((mark) => (
@@ -466,7 +484,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
           )}
         </>
       ) : ordered.length === 0 ? (
-        <p>{my.state === 'loading' ? m.loading : m.none}</p>
+        <p>{my.slow ? m.loadSlow : my.state === 'loading' ? m.loading : m.none}</p>
       ) : null}
     </>
   );
@@ -605,7 +623,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
                 >
                   {m.undo}
                 </button>
-              ) : flash || signIn || !notice ? null : changedOne ? (
+              ) : flash || signIn || !notice || notice === m.loadSlow ? null : changedOne ? (
                 <button type="button" onClick={() => show(changedOne, marksButton.current)}>
                   {m.open}
                 </button>

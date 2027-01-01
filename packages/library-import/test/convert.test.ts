@@ -43,7 +43,7 @@ it('keeps boxes, figures, code and footnotes', () => {
     '<p id="sec-a-1" data-block>One<sup><a href="/library/test-book/sec-a#note">1</a></sup>.</p><details class="bk-more"><summary>Footnote 1.1.1</summary><p id="note" data-block>Two</p></details>' +
       '<div class="bk-box" data-kind="definition" id="def-a"><p class="bk-box-title">Definition 1.1.2.</p></div><figure class="bk-figure" id="fig-a"><img src="images/a.svg" alt="A vector" width="300" height="150">' +
       '<figcaption id="fig-a.1" data-block>Figure 1.1.1. A <span class="bk-fx">\\vvec</span></figcaption></figure><pre class="bk-code" id="sage-a" data-block>if a &lt; 1:\n    b</pre>' +
-      '<p class="bk-cell"><a href="https://example.org/sec-a.html#sage-b" rel="noreferrer">Empty Sage cell: open it on the author’s page</a></p>',
+      '<p class="bk-cell"><a href="https://example.org/sec-a.html#sage-b" rel="noreferrer">Calculate this on the author’s page (Sage)</a></p>',
   );
   expect(figures).toEqual([{ id: 'fig-a', number: '1.1.1', caption: 'A v' }]);
 });
@@ -86,6 +86,14 @@ it('gives an image the size it has on the author’s page', () => {
   const { html } = section(text('One') + `<article class="activity project-like" id="act-a"><h3 class="heading"><span class="type">Activity</span></h3><ol class="lower-alpha" id="ol-a"><li id="li-a">${row}</li></ol></article>`);
   // 600 less 12 for the box and 44 for the list, 90 % for the row, 60 or 30 % for the column, half for the image.
   expect([...html.matchAll(/ width="(\d+)" height="(\d+)"/g)].map((m) => [m[1], m[2]])).toEqual([['147', '73'], ['73', '37']]);
+});
+
+it('corrects a mistyped word of the index in the search only, and stops when it is not there', () => {
+  const content = text('A vector');
+  const { files } = convert(content, { config: { ...config, indexWords: { vector: 'vectors' } } });
+  expect(JSON.parse(String(files.get('search.json'))).entries.at(-1)).toMatchObject({ kind: 'term', text: 'vectors', anchor: 'sec-a-1' });
+  expect(String(files.get('sections/sec-a.json'))).toContain('A vector<');
+  expect(() => convert(content, { config: { ...config, indexWords: { gone: 'x' } } })).toThrow('The index has no "gone" to correct');
 });
 
 it('gives the same bytes for the same input', () => {

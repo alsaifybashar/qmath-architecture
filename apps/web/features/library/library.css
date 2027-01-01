@@ -31,8 +31,29 @@
   }
 }
 
+/* A large text on a phone: no room for the name beside the cover. */
+@media (max-width: 15rem) {
+  .qm-book-go {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--qm-space-3);
+  }
+
+  .qm-book-go .qm-book-cover {
+    max-width: 6rem;
+  }
+
+  .qm-book-go h2 {
+    font-size: 1.125rem;
+  }
+
+  .qm-book-go .qm-button {
+    padding-inline: var(--qm-space-2);
+  }
+}
+
 .qm-book-go h2 {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .qm-book-go p {
@@ -56,7 +77,7 @@
   font-weight: 700;
 }
 
-.qm-book-search [role='status'] {
+.qm-book-search > p {
   margin: var(--qm-space-2) 0 0;
   color: var(--qm-muted);
 }
@@ -297,6 +318,11 @@
   font-weight: 700;
   line-height: 1.5;
   cursor: pointer;
+}
+
+/* The heading of the list covers its top. */
+.qm-book-contents :is(summary, li a) {
+  scroll-margin-top: 4.5rem;
 }
 
 .qm-book-contents li a {
@@ -565,16 +591,48 @@
   background: white;
 }
 
+/* Panels stand beside each other on every screen, because the text says "on the left" and "on the right". What does not fit scrolls in the row. */
 .qm-book-text .bk-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 1.25rem;
+  gap: clamp(var(--qm-space-2), 3%, 1.25rem);
+  overflow-x: auto;
 }
 
 .qm-book-text .bk-row > * {
-  flex: 1 1 14rem;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: 5.5rem;
   margin: 0;
+}
+
+/* Of three or more panels, only the pictures share the room: an arrow or a number between them is as wide as it is. */
+.qm-book-text .bk-row:has(> :nth-child(3)) > :not(:empty, :has(> img)) {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.qm-book-text .bk-row:has(> :nth-child(3)) > :has(> .bk-display) {
+  align-self: center;
+}
+
+/* Empty panels keep the pictures of a row under those of the row above. */
+.qm-book-text .bk-row > :empty {
+  min-width: 0;
+}
+
+.qm-book-text .bk-row > :empty:not(:last-child) {
+  flex: 0 0 auto;
+}
+
+/* Text beside one picture or other text goes above it on a phone, unless the row holds the links to two left out pictures or is one of the two that say "on the right". */
+.qm-book-text .bk-row:has(> div > :is(p, ul, .bk-display, .bk-figure)):not(.bk-figure > :not(:has(img)), :has(> :nth-child(3), #sec-jpeg-5-13-1, #sec-subspaces-8-10-1-2-2-2-1-1)) {
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  overflow-x: visible;
+
+  > * {
+    flex: 1 1 14rem;
+    min-width: 0;
+  }
 }
 
 .qm-book-text .bk-more > summary {
@@ -656,7 +714,7 @@
   --qm-ground: inherit;
 }
 
-.qm-book-text :is(.katex-display, .bk-scroll, .bk-code)[tabindex='0'] {
+.qm-book-text :is(.katex-display, .bk-scroll, .bk-code, .bk-row, .bk-fx > .katex)[tabindex='0'] {
   --qm-shade: color-mix(in srgb, var(--qm-text) 45%, transparent);
 
   background:
@@ -713,6 +771,23 @@
     overflow: auto hidden;
     baseline-source: first;
   }
+
+  /* With a part that is too wide, the formula is the box that scrolls: the keyboard cannot stop at the part, which is hidden from screen readers. */
+  .qm-book-text .bk-fx > .katex[tabindex='0'] {
+    display: inline-block;
+    max-width: 100%;
+    margin-block: -0.25em;
+    padding-block: 0.25em;
+    overflow: auto hidden;
+    baseline-source: first;
+
+    .katex-base {
+      max-width: none;
+      margin: 0;
+      padding: 0;
+      overflow: visible;
+    }
+  }
 }
 
 /* Safari: the whole paragraph. Goes away when Safari has `baseline-source`. */
@@ -729,5 +804,46 @@
 
   .qm-book-text .bk-box {
     padding: var(--qm-space-4) var(--qm-space-4) 0;
+  }
+}
+
+/* --- on paper: the text, and the figures as they stand --- */
+
+@media print {
+  /* The dark theme too: its page would be dark, or its light text pale. Twice, to win over the themes of tokens.css. */
+  :root:root:has(.qm-reader) {
+    --qm-bg: canvas;
+    --qm-surface: canvas;
+    --qm-text: canvastext;
+    --qm-muted: canvastext;
+    --qm-link: canvastext;
+
+    color-scheme: light;
+  }
+
+  .qm-reader {
+    display: block;
+  }
+
+  /* Nobody can scroll to the end of a line. */
+  .qm-book-text .bk-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .qm-reader > article {
+    max-width: none;
+  }
+
+  .qm-reader :is(.qm-skip-link, .qm-reader-bar, .qm-book-contents, .qm-marks-ui, .qm-block-button, .qm-back, .qm-reader-language, .qm-book-pager) {
+    display: none;
+  }
+
+  .qm-book-text .bk-section > :not(.bk-section) {
+    content-visibility: visible;
+  }
+
+  .qm-book-text :is(figure, .qm-book-figure) {
+    break-inside: avoid;
   }
 }

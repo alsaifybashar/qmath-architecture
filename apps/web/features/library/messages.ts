@@ -14,6 +14,8 @@ export interface LibraryMessages {
   inLanguage: (lang: string) => string;
   bookIn: (lang: string) => string;
   search: string;
+  /** What the search looks in: the books are long, so their text is not in its files. */
+  searchHint: string;
   results: string;
   /** Only the first `shown` are on the page. */
   found: (count: number, shown: number) => string;
@@ -62,8 +64,9 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     inLanguage: (lang) => `In ${language('en', lang)}`,
     bookIn: (lang) => `The book is in ${language('en', lang)}.`,
     search: 'Search in the books',
+    searchHint: 'Looks in headings and index words, not in all of the text. Use the language of the book.',
     results: 'Search results',
-    found: (count, shown) => (count === 0 ? 'Nothing found. Try a shorter word, in the language of the book.' : count > shown ? `The first ${shown} of ${count} places. Add a word to find fewer.` : count === 1 ? '1 place found.' : `${count} places found.`),
+    found: (count, shown) => (count === 0 ? 'Nothing found in headings or index words. Try a shorter word, or search inside a section with your browser.' : count > shown ? `The first ${shown} of ${count} places. Add a word to find fewer.` : count === 1 ? '1 place found.' : `${count} places found.`),
     searchFailed: 'Not every book could be searched. Check your connection and reload the page.',
     term: 'Index',
     startReading: 'Start reading',
@@ -103,8 +106,9 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     inLanguage: (lang) => `På ${language('sv', lang)}`,
     bookIn: (lang) => `Boken är på ${language('sv', lang)}.`,
     search: 'Sök i böckerna',
+    searchHint: 'Söker i rubriker och registerord, inte i hela texten. Använd bokens språk.',
     results: 'Sökresultat',
-    found: (count, shown) => (count === 0 ? 'Inget hittades. Prova ett kortare ord, på bokens språk.' : count > shown ? `De första ${shown} av ${count} ställen. Lägg till ett ord för att hitta färre.` : count === 1 ? '1 ställe hittades.' : `${count} ställen hittades.`),
+    found: (count, shown) => (count === 0 ? 'Inget hittades i rubriker eller registerord. Prova ett kortare ord, eller sök i ett avsnitt med webbläsaren.' : count > shown ? `De första ${shown} av ${count} ställen. Lägg till ett ord för att hitta färre.` : count === 1 ? '1 ställe hittades.' : `${count} ställen hittades.`),
     searchFailed: 'Alla böcker kunde inte sökas igenom. Kontrollera anslutningen och ladda om sidan.',
     term: 'Register',
     startReading: 'Börja läsa',

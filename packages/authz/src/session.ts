@@ -1,3 +1,4 @@
+import { problems } from '@qmath/server';
 import { createServerClient, parseCookieHeader, serializeCookieHeader, type CookieOptions } from '@supabase/ssr';
 
 export interface SessionConfig {
@@ -20,6 +21,30 @@ function configFromEnv(): SessionConfig {
   return { supabaseUrl, anonKey, secure: supabaseUrl.startsWith('https://') };
 }
 
+/** Before a page or route starts. Lessons and the library are static and render with Auth down (CLAUDE.md §2.10). */
+const MIDDLEWARE_WAIT_MS = 1_000;
+/** In the route itself: with the wait above and the 5 s of the grader it stays inside the 10 s of api.md §2.8. */
+const TOKEN_WAIT_MS = 2_000;
+
+/**
+ * supabase-js repeats a failed renewal for up to 30 s, also when nobody waits for it any more, and ends the session on a
+ * 429. Here the renewals of one client (one request) stop after `TOKEN_WAIT_MS` or a 429, and both count as an outage,
+ * which keeps the session. Any other refusal still ends it.
+ */
+function authFetch(): typeof fetch {
+  let stopAt = Infinity;
+  return async (input, init) => {
+    if (!String(input).includes('grant_type=refresh_token')) return fetch(input, init);
+    if (Date.now() < stopAt) {
+      stopAt = Math.min(stopAt, Date.now() + TOKEN_WAIT_MS);
+      const response = await fetch(input, init);
+      if (response.status !== 429) return response;
+      stopAt = 0;
+    }
+    return new Response(null, { status: 503 });
+  };
+}
+
 /**
  * Server-side Supabase client whose session lives in `HttpOnly`, `SameSite=Lax` cookies (api.md §2.1). The browser
  * never holds the tokens: sign-in, callback and sign-out run on the server.
@@ -32,6 +57,7 @@ export function createSessionClient(store: CookieStore, config: SessionConfig = 
         for (const { name, value, options } of list) store.set(name, value, options);
       },
     },
+    global: { fetch: authFetch() },
     cookieOptions: { httpOnly: true, sameSite: 'lax', secure: config.secure ?? true, path: '/' },
   });
 }
@@ -56,9 +82,31 @@ export async function sendAuthLink<T extends { error: unknown }>(store: CookieSt
   return result;
 }
 
-/** The access token from the session cookies, still to be checked with `createTokenVerifier`. */
+/**
+ * Waits for an Auth call, and throws `503 DEPENDENCY_UNAVAILABLE` when the answer takes too long. Giving up on a
+ * renewal changes no cookie. When Auth did rotate the refresh token, the browser still has its parent, and Auth answers
+ * the parent of the active token with the active one (https://supabase.com/docs/guides/auth/sessions). That ends when
+ * the active token is itself renewed: from then on the old one works only for the 10 s reuse interval. So a client
+ * stops its renewals soon after (`authFetch`).
+ */
+export async function authAnswer<T>(call: Promise<T>, waitMs = TOKEN_WAIT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(problems.dependencyUnavailable()), waitMs);
+  });
+  try {
+    return await Promise.race([call, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The access token from the session cookies, still to be checked with `createTokenVerifier`. Throws
+ * `503 DEPENDENCY_UNAVAILABLE` when Auth does not renew an expired one in time: the student is not signed out.
+ */
 export async function sessionAccessToken(client: SessionClient): Promise<string | undefined> {
-  const { data } = await client.auth.getSession();
+  const { data } = await authAnswer(client.auth.getSession());
   return data.session?.access_token;
 }
 
@@ -72,7 +120,8 @@ export interface SessionRefresh {
 /**
  * Supabase's SSR middleware refresh. A page cannot write cookies, so a token refreshed while it renders is lost and the
  * old refresh token is reused, which Supabase's reuse detection answers by revoking the session. Returns `undefined`
- * when there is no session cookie or nothing changed. Nothing here is trusted: handlers still verify the token.
+ * when there is no session cookie or nothing changed, and rejects when Auth does not answer within a second. Nothing
+ * here is trusted: handlers still verify the token.
  */
 export async function refreshSession(request: Request, config?: SessionConfig): Promise<SessionRefresh | undefined> {
   const header = request.headers.get('cookie') ?? '';
@@ -91,7 +140,7 @@ export async function refreshSession(request: Request, config?: SessionConfig): 
     config ?? configFromEnv(),
   );
   // getSession refreshes an expired access token without a network call for a valid one; the result is not trusted.
-  await client.auth.getSession();
+  await authAnswer(client.auth.getSession(), MIDDLEWARE_WAIT_MS);
   if (setCookie.length === 0) return undefined;
   return { cookie: [...jar].map(([name, value]) => serializeCookieHeader(name, value, {})).join('; '), setCookie };
 }

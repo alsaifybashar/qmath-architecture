@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { renderInline } from '../markdown.js';
 import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { FourierWidget } from './registry.js';
-import { describeFourier } from './describe.js';
+import { describeFourier, equals } from './describe.js';
 import { cosineParts, cosineSum } from './linear.js';
 import { Caption } from './caption.js';
 import { digits, Legend, Said, StepSlider, Values } from './plot.js';
@@ -22,10 +22,11 @@ export default function Fourier({ widget, locale }: { widget: FourierWidget; loc
   const [yMin, yMax] = useMemo(() => {
     const all = values.flatMap((_, n) => xs.map((x) => cosineSum(parts, n + 1, x)));
     const [low, high] = [Math.min(...values, ...all), Math.max(...values, ...all)];
-    const pad = (high - low) * 0.05 || 1;
-    return [low - pad, high + pad];
+    // To a round number beyond the lowest and the highest point.
+    const unit = 10 ** Math.floor(Math.log10((high - low) / 2 || 1));
+    return [(Math.ceil(low / unit) - 1) * unit, (Math.floor(high / unit) + 1) * unit];
   }, [values, parts, xs]);
-  const list = (format: typeof formatNumber) => parts.slice(0, terms).map((part, j) => `F${digits(j)} = ${format(part, locale)}`).join(locale === 'sv' ? '; ' : ', ');
+  const list = (format: typeof formatNumber) => parts.slice(0, terms).map((part, j) => `F${digits(j)} ${equals(part)} ${format(part, locale)}`).join(locale === 'sv' ? '; ' : ', ');
   const said = describeFourier(values, terms, locale, sayNumber);
   return (
     <figure className="qm-widget">

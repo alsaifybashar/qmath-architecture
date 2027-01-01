@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SIGN_IN_FAILED_PATH, completeSignIn, createSessionClient, refreshSession, safeNextPath, sendAuthLink } from '../src/index.js';
+import { SIGN_IN_FAILED_PATH, completeSignIn, createSessionClient, refreshSession, safeNextPath, sendAuthLink, sessionAccessToken } from '../src/index.js';
 
 describe('safeNextPath', () => {
   it('keeps same-site paths and replaces anything else', () => {
@@ -90,7 +90,10 @@ describe('refreshSession', () => {
   const request = (cookie?: string) => new Request('https://admin.example/overview', cookie === undefined ? {} : { headers: { cookie } });
   const authCookie = (value: unknown) => `other=1; sb-127-auth-token=${encodeURIComponent(JSON.stringify(value))}`;
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it('does nothing without a session cookie or with a fresh token', async () => {
     const fetch = vi.fn();
@@ -108,5 +111,61 @@ describe('refreshSession', () => {
     expect(result?.cookie).toContain('other=1');
     expect(result?.cookie).toContain('sb-127-auth-token=');
     expect(result?.setCookie.join('\n')).toMatch(/sb-127-auth-token=.*HttpOnly.*SameSite=Lax/s);
+  });
+
+  const down: Record<string, () => Promise<Response>> = {
+    refuses: () => Promise.reject(new TypeError('fetch failed')),
+    'never answers': () => new Promise(() => {}),
+  };
+
+  it.each(Object.entries(down))('lets the page go after a second when Auth %s, and keeps the session', async (_, auth) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(auth));
+    const refresh = expect(refreshSession(request(authCookie(session('old', 1_000))), config)).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await refresh;
+  });
+
+  it.each(Object.entries(down))('a route answers 503, not 401, when Auth %s, and deletes no cookie', async (_, auth) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(auth));
+    const set = vi.fn();
+    const client = createSessionClient({ getAll: () => [{ name: 'sb-127-auth-token', value: JSON.stringify(session('old', 1_000)) }], set }, config);
+    const token = expect(sessionAccessToken(client)).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await token;
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it.each(Object.entries(down))('stops calling Auth soon after giving up when it %s', async (_, auth) => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(auth);
+    vi.stubGlobal('fetch', fetch);
+    const refresh = expect(refreshSession(request(authCookie(session('old', 1_000))), config)).rejects.toBeDefined();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await refresh;
+    const calls = fetch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetch).toHaveBeenCalledTimes(calls);
+  });
+
+  it('keeps the session on a 429 and does not ask again', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(async () => Response.json({ code: 429, error_code: 'over_request_rate_limit', msg: 'wait' }, { status: 429 }));
+    vi.stubGlobal('fetch', fetch);
+    const set = vi.fn();
+    const client = createSessionClient({ getAll: () => [{ name: 'sb-127-auth-token', value: JSON.stringify(session('old', 1_000)) }], set }, config);
+    const token = expect(sessionAccessToken(client)).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await token;
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('ends a session whose refresh token Auth rejects', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ code: 400, error_code: 'refresh_token_not_found', msg: 'gone' }, { status: 400 }));
+    const result = await refreshSession(request(authCookie(session('old', 1_000))), config);
+    expect(result?.cookie).toBe('other=1');
+    expect(result?.setCookie.join()).toContain('Max-Age=0');
   });
 });

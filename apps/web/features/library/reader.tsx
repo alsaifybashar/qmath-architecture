@@ -6,6 +6,7 @@ import { PageTop } from '../../components/shell/page-top';
 import type { Locale } from '../../i18n/config';
 import { bookHref, isId, isSection, libraryHref, numbered, sectionHref, sectionPath, type Book, type Section, type SectionEntry } from './books';
 import { SectionFigures, SectionMarks } from './extras';
+import { loadFontsLater } from './formula-fonts';
 import { PANEL_ID, TOOLS_ID } from './marks/marks';
 import { markMessages } from './marks/messages';
 import { libraryMessages } from './messages';
@@ -31,9 +32,16 @@ function showPart() {
  * out is measured (library.css): asking for the size of the rest would lay out the whole section at once.
  */
 export function markScrollable(text: HTMLElement) {
-  const boxes = [...text.querySelectorAll<HTMLElement>('.katex-display, .bk-scroll, .bk-code')]
+  const inline = '.bk-fx:not(.bk-display) > .katex';
+  const isWide = (box: HTMLElement) => box.scrollWidth > box.clientWidth;
+  const boxes = [...text.querySelectorAll<HTMLElement>(`.katex-display, .bk-scroll, .bk-code, .bk-row, ${inline}`)]
     .filter((box) => box.checkVisibility?.({ contentVisibilityAuto: true }) ?? true)
-    .map((box) => ({ box, wide: box.scrollWidth > box.clientWidth }));
+    .map((box) => {
+      // A formula in a line becomes a box only as a stop (library.css). Until then it is a part of it that is too wide for the line.
+      if (box.matches(inline)) return { box, wide: isWide(box) || [...box.querySelectorAll<HTMLElement>('.katex-base')].some(isWide) };
+      // A row that puts its panels below each other does not scroll.
+      return { box, wide: isWide(box) && getComputedStyle(box).flexWrap !== 'wrap' };
+    });
   for (const { box, wide } of boxes) {
     if (wide) box.tabIndex = 0;
     else if (box.getAttribute('tabindex') === '0') box.removeAttribute('tabindex');
@@ -64,6 +72,7 @@ function SectionText({ locale, book, section, owner }: { locale: Locale; book: B
   useEffect(() => {
     if (!text) return;
     const unfollow = followPlace(text, showPart);
+    const forget = loadFontsLater(text);
     const mark = () => markScrollable(text);
     // Runs once at the start too. The fonts of the formulas and the parts far below come later, each with an event of its own.
     const observer = new ResizeObserver(mark);
@@ -72,6 +81,7 @@ function SectionText({ locale, book, section, owner }: { locale: Locale; book: B
     text.addEventListener('contentvisibilityautostatechange', mark);
     return () => {
       unfollow();
+      forget();
       observer.disconnect();
       document.fonts?.removeEventListener('loadingdone', mark);
       text.removeEventListener('contentvisibilityautostatechange', mark);

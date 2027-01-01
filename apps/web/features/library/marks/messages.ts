@@ -28,6 +28,9 @@ export interface MarkMessages {
   notSaved: string;
   loading: string;
   loadFailed: string;
+  /** The first try has failed, and the page is still trying. */
+  loadSlow: string;
+  allNotes: string;
   retry: string;
   saveNow: string;
   saving: string;
@@ -87,6 +90,8 @@ const MESSAGES: Record<Locale, MarkMessages> = {
     notSaved: 'Not saved yet',
     loading: 'Loading…',
     loadFailed: 'Your marks could not be loaded, and new ones cannot be saved right now. You can go on reading.',
+    loadSlow: 'Your marks have not loaded yet. The page is still trying, and you can go on reading.',
+    allNotes: 'All your marks and notes',
     retry: 'Try again',
     saveNow: 'Save now',
     saving: 'Saving…',
@@ -158,6 +163,8 @@ const MESSAGES: Record<Locale, MarkMessages> = {
     notSaved: 'Inte sparad än',
     loading: 'Laddar…',
     loadFailed: 'Dina markeringar kunde inte laddas, och nya kan inte sparas just nu. Du kan läsa vidare.',
+    loadSlow: 'Dina markeringar har inte laddats än. Sidan försöker fortfarande, och du kan läsa vidare.',
+    allNotes: 'Alla dina markeringar och anteckningar',
     retry: 'Försök igen',
     saveNow: 'Spara nu',
     saving: 'Sparar…',

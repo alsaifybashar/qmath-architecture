@@ -205,6 +205,43 @@ describe('marking', () => {
     }
   });
 
+  it('keeps the choices beside the words when the text above them grows, also while a comment is written', async () => {
+    const watching = new Map<Element, () => void>();
+    vi.stubGlobal('ResizeObserver', class {
+      seen: Element[] = [];
+      constructor(private readonly changed: () => void) {}
+      observe(el: Element) { this.seen.push(el); watching.set(el, this.changed); }
+      disconnect() { for (const el of this.seen) if (watching.get(el) === this.changed) watching.delete(el); }
+    });
+    let top = 300;
+    vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(50, top, 100, 20));
+    vi.spyOn(Range.prototype, 'getClientRects').mockImplementation(() => [new DOMRect(50, top, 100, 20)] as unknown as DOMRectList);
+    await read();
+    const text = $('.qm-book-text') as HTMLElement;
+    const y = () => $('.qm-mark-picker')?.style.getPropertyValue('--qm-y');
+    const grow = async (by: number) => {
+      top += by;
+      await act(async () => watching.get(text)?.());
+    };
+    await select('p1', 'length', 'p1', 'direction');
+    expect(y()).toBe('330px');
+    await grow(200);
+    expect(y()).toBe('530px');
+    await pick(m.comment);
+    await type('half a sent');
+    const before = y();
+    await grow(0);
+    expect(y()).toBe(before);
+    // Also when the words are not on the screen now.
+    await grow(5000);
+    expect(parseFloat(y() ?? '') - parseFloat(before ?? '')).toBe(5000);
+    expect($('.qm-mark-picker')?.hasAttribute('data-at')).toBe(false);
+    expect(field().value).toBe('half a sent');
+    expect(document.activeElement).toBe(field());
+    await pick(m.close);
+    expect(watching.has(text)).toBe(false);
+  });
+
   it('marks over several paragraphs, and the list still works without highlights in the browser', async () => {
     vi.stubGlobal('CSS', {});
     await read();
@@ -367,6 +404,23 @@ describe('when something is wrong', () => {
     fail = () => undefined;
     await press(m.retry, '.qm-mark-notice');
     expect(notice()).toBe('');
+  });
+
+  it('tells after one time limit that the marks are late, and goes on trying', async () => {
+    const answer = holdAll();
+    await read();
+    expect(notice()).toBe('');
+    await settle(15_000);
+    expect(notice()).toBe(`${m.loadSlow}${m.close}`);
+    expect($('.qm-book-marks')?.textContent).toContain(m.loadSlow);
+    await answer();
+    expect(notice()).toBe('');
+    expect($('.qm-book-marks')?.textContent).toContain(m.none);
+  });
+
+  it('leads from the list to all marks and notes', async () => {
+    await read();
+    expect([...document.querySelectorAll('.qm-book-marks a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([[m.allNotes, '/en/notes']]);
   });
 
   it('gives the words of the server for a limit, and does not ask again by itself', async () => {

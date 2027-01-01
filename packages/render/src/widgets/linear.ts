@@ -52,13 +52,32 @@ export function singularValues(matrix: Matrix): Eigen {
 
 export type EigenState = { image: Pair } & ({ kind: 'zero' } | { kind: 'on'; value: number } | { kind: 'off'; degrees: number });
 
-/** Whether v is an eigenvector: exactly, apart from rounding errors. */
-export function eigenState(matrix: Matrix, v: Pair): EigenState {
+/** Whether v is an eigenvector: exactly, apart from rounding errors. A v that only `comesClose` to one, as in the power method, never is. */
+export function eigenState(matrix: Matrix, v: Pair, comesClose = false): EigenState {
   const image = applyMatrix(matrix, v);
   if (isZero(v)) return { image, kind: 'zero' };
   if (isZero(image)) return { image, kind: 'on', value: 0 };
-  if (rank(v, image) === 1) return { image, kind: 'on', value: dot(image, v) / dot(v, v) };
+  if (!comesClose && rank(v, image) === 1) return { image, kind: 'on', value: dot(image, v) / dot(v, v) };
   return { image, kind: 'off', degrees: (Math.atan2(Math.abs(cross(v, image)), dot(v, image)) * 180) / Math.PI };
+}
+
+/**
+ * The lines that a vector is not on after a step with `matrix` that began outside the eigenvector lines of that matrix, `lines`, and outside `missed`.
+ * An invertible matrix takes a vector off a line to one off the image of that line; any other takes every vector to an eigenvector at once.
+ */
+export function missedAfter(matrix: Matrix, lines: readonly Pair[], missed: readonly Pair[]): Pair[] {
+  if (rank([matrix[0][0], matrix[1][0]], [matrix[0][1], matrix[1][1]]) < 2) return [];
+  const moved = missed.map((line): Pair => {
+    const [x, y] = applyMatrix(matrix, line);
+    return [x / Math.hypot(x, y), y / Math.hypot(x, y)];
+  });
+  return [...lines, ...moved.filter((line) => !lines.some((own) => rank(own, line) === 1))];
+}
+
+/** Whether the eigenvector line nearest to v is one that v is known not to lie on. */
+export function onlyNears(v: Pair, lines: readonly Pair[], missed: readonly Pair[]): boolean {
+  const [nearest] = [...lines].sort((a, b) => Math.abs(cross(a, v)) - Math.abs(cross(b, v)));
+  return nearest !== undefined && missed.some((line) => rank(line, nearest) === 1);
 }
 
 const round = (n: number, perUnit: number) => Math.round(n * perUnit) / perUnit + 0;
@@ -123,13 +142,23 @@ export function through(point: Pair, along: Pair, range: number): Segment {
   return [[point[0] - reach * along[0], point[1] - reach * along[1]], [point[0] + reach * along[0], point[1] + reach * along[1]]];
 }
 
-/** The grid of whole multiples of v and w; only one line when they are dependent, and nothing for two zero vectors. */
+/** The lines along `along` through the multiples of `other` that cross the picture: each one, or each 2nd, 5th, 10th, … so that there are at most 41. */
+function family(along: Pair, other: Pair, range: number): Segment[] {
+  const normal: Pair = [-along[1] / length(along), along[0] / length(along)];
+  const gap = Math.abs(cross(along, other)) / length(along);
+  const last = (range * (Math.abs(normal[0]) + Math.abs(normal[1]))) / gap;
+  const ten = 10 ** Math.max(0, Math.floor(Math.log10(last / 20)));
+  const step = ten * ([1, 2, 5].find((n) => n * ten >= last / 20 - 1e-9) ?? 10);
+  const count = Math.floor(last / step + 1e-9);
+  return Array.from({ length: 2 * count + 1 }, (_, i) => (i - count) * step * gap).map((far) => through([far * normal[0], far * normal[1]], along, range));
+}
+
+/** The grid of whole multiples of v and w over the whole picture; only one line when they are dependent, and nothing for two zero vectors. */
 export function lattice(v: Pair, w: Pair, range: number): Segment[] {
   const size = rank(v, w);
   if (size === 0) return [];
   if (size === 1) return [through([0, 0], length(v) >= length(w) ? v : w, range)];
-  // shortcut: 20 lines on each side, so the grid of very short vectors does not fill the picture; more when a lesson needs it.
-  return Array.from({ length: 41 }, (_, i) => i - 20).flatMap((k) => [through([k * v[0], k * v[1]], w, range), through([k * w[0], k * w[1]], v, range)]);
+  return [...family(w, v, range), ...family(v, w, range)];
 }
 
 /** The orthogonal projection of b onto the span of `onto`, what is left of b, and an orthonormal basis of that span. */

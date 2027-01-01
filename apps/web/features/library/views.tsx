@@ -76,8 +76,9 @@ function BookSearch({ books, locale }: { books: BookEntry[]; locale: Locale }) {
     <div role="search" className="qm-book-search">
       <label>
         {m.search}
-        <input type="search" value={query} onFocus={() => setWanted(true)} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
+        <input type="search" value={query} onFocus={() => setWanted(true)} onChange={(e) => setQuery(e.target.value)} autoComplete="off" aria-describedby="qm-book-search-hint" />
       </label>
+      <p id="qm-book-search-hint">{m.searchHint}</p>
       <p role="status">{searching ? says.filter(Boolean).join(' ') : null}</p>
       {hits.length > 0 ? (
         <ul aria-label={m.results} onClickCapture={write}>

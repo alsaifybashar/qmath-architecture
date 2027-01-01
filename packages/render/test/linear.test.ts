@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Matrix, Pair } from '../src/widgets/compute.js';
-import { describeAreaChange, describeCombination, describeEigen, describeEigenLines, describeFourier, describeMatrix, describeProjection, describeSingular } from '../src/widgets/describe.js';
+import { describeAreaChange, describeCombination, describeEigen, describeEigenLines, describeFourier, describeMatrix, describeProjection, describeSingular, equals } from '../src/widgets/describe.js';
 import { placeNames } from '../src/widgets/names.js';
 import { cosineParts, cosineSum, eigen, eigenState, keyMove, lattice, openView, project, rank, seenFrom, singularValues, tidy, toLine, turned, turnStep } from '../src/widgets/linear.js';
 
@@ -78,6 +78,20 @@ describe('numbers that do not fit in three decimals', () => {
     expect(describeAreaChange([[0.33, 0], [0, 0.0333]], 'sv')).toBe('Alla areor multipliceras med ≈ 0,011.');
   });
 
+  it('a vector or a coefficient with a rounded number is not said to be equal', () => {
+    expect(said([[1, 2], [2, 1]], [1, 1 / 3])).toContain('v ≈ (1, 0.333), Av ≈ (1.667, 2.333).');
+    expect(said([[3, 0], [0, 1]], [1 / 3, 1])).toContain('v ≈ (0.333, 1), Av = (1, 1).');
+    expect(describeEigen([[1, 2], [2, 1]], [1, 1 / 3], 5, 'sv')).toContain('v ≈ (1; 0,333)');
+    expect(describeSingular([[1, 2], [-2, -1]], [Math.SQRT1_2, Math.SQRT1_2], [3, 1], 3, 'en')).toContain('x ≈ (0.707, 0.707), Ax ≈ (2.121, -2.121).');
+    expect(describeProjection([1, 1], [[1, 2]], NAMES, 5, 'en')).toContain('b = (1, 1), p = (0.6, 1.2), b − p = (0.4, -0.2).');
+    expect(describeProjection([1, 0], [[1, 1.5]], NAMES, 5, 'en')).toContain('b = (1, 0), p ≈ (0.308, 0.462), b − p ≈ (0.692, -0.462).');
+    expect(describeCombination([[1 / 3, 0], [0, 1]], [1, 1], ['a', 'b'], 5, 'en')).toContain('s = av + bw ≈ (0.333, 0) + (0, 1) ≈ (0.333, 1).');
+    expect(describeFourier([1, 2, 6], 2, 'en')).toBe('Largest distance between the sum and a value: 1.');
+    expect(describeFourier([0, 1, 3], 1, 'en')).toBe('Largest distance between the sum and a value: ≈ 1.667.');
+    expect([[0.5, 2], [1000.5, 0], [0.000123], [1.012e6]].map((numbers) => equals(...numbers))).toEqual(['=', '=', '=', '=']);
+    expect([[0.5, 2 / 3], [1000.5001], [0.00012345], [1234567]].map((numbers) => equals(...numbers))).toEqual(['≈', '≈', '≈', '≈']);
+  });
+
   it('get more digits when two eigenvalues would read the same', () => {
     const close: Matrix = [[10, 1e-4], [0, 10.0001]];
     expect(lines(close)).toContain('are 10.0001 and 10.');
@@ -86,6 +100,8 @@ describe('numbers that do not fit in three decimals', () => {
   });
 
   it('an angle is in whole degrees, but never falsely 0°, 1° or 180°', () => {
+    expect(said([[-1, 0], [0.001, -1]], [1, 0])).toMatch(/^v and Av lie almost on the same line, but not quite\.\n.*\nAngle between them: more than 179\.9°\.$/);
+    expect(describeEigen([[1, 0], [0.001, 1]], [1, 0], 5, 'sv')).toMatch(/^v och Av ligger nästan på samma linje, men inte riktigt\.\n.*\nVinkeln mellan dem: mindre än 0,1°\.$/);
     const angle = (degrees: number) => said([[1, 0], [Math.tan((degrees * Math.PI) / 180), 1]], [1, 0]).split('\n')[2];
     expect([42.3, 1.4, 0.97, 0.32, 0.04].map(angle)).toEqual(['≈ 42', '≈ 1', '≈ 0.9', '≈ 0.3', 'less than 0.1'].map((text) => `Angle between them: ${text}°.`));
     expect(said([[-1, 0], [0.01, -1]], [1, 0])).toContain('≈ 179.4°');
@@ -100,7 +116,8 @@ describe('a vector that leaves the picture', () => {
     expect(said([[3, 0], [0, 1]], [2, 1])).toContain('Av = (6, 1) (outside the picture).');
     expect(said([[1, 0], [0, 5]], [2, 1])).toContain('Av = (2, 5).');
     expect(describeCombination([[2, 1], [1, 2]], [3, 1], ['a', 'b'], 5, 'sv')).toContain('= (6; 3) (utanför bilden) + (1; 2) = (7; 5) (utanför bilden).');
-    expect(describeProjection([5, 4], [[5, 1]], NAMES, 5, 'en')).toContain('p = (5.577, 1.115) (outside the picture), b − p');
+    expect(describeCombination([[2, 1], [1, 2]], [0, 3], ['c', 'd'], 5, 'en')).toContain('= (0, 0) + (3, 6) (outside the picture) = (3, 6) (outside the picture).');
+    expect(describeProjection([5, 4], [[5, 1]], NAMES, 5, 'en')).toContain('p ≈ (5.577, 1.115) (outside the picture), b − p');
     expect(describeMatrix([[3, 0], [0, 1]], [[2, 1]], 'en', undefined, 5)).toContain('v₁ = (2, 1) → (6, 1) (outside the picture).');
     expect(describeMatrix([[3, 0], [0, 1]], [[2, 1]], 'en')).not.toContain('outside');
   });
@@ -206,12 +223,29 @@ describe('span', () => {
   it('draws a grid, one line or nothing', () => {
     // Through 1·v along w: from (2, 1) in the direction (0, 3), so x stays 2 on that line.
     const upright = lattice([2, 1], [0, 3], 5).filter(([from, to]) => Math.abs(from[0] - to[0]) < 1e-9).map(([from]) => from[0]);
-    expect(upright.slice(19, 23)).toEqual([-2, 0, 2, 4]);
-    expect(lattice([2, 1], [1, 2], 5)).toHaveLength(82);
+    near(upright.sort((a, b) => a - b), [-4, -2, 0, 2, 4]);
     const [line] = lattice([0, 0], [1, 2], 5);
     expect(line?.[1][1]).toBeCloseTo(2 * (line?.[1][0] ?? 0));
     expect(lattice([1, 2], [-2, -4], 5)).toHaveLength(1);
     expect(lattice([0, 0], [0, 0], 5)).toEqual([]);
+  });
+
+  it.each<[string, Pair, Pair]>([['small', [0.1, 0], [0, 0.1]], ['nearly on one line', [1, 1], [1, 1.1]], ['almost flat', [3, 3], [3, 3.001]], ['uneven', [0.1, 0], [0, 3]], ['large', [3, 1], [-2, 3]]])('the grid covers the whole picture with few lines: %s', (_, v, w) => {
+    const lines = lattice(v, w, 4);
+    expect(lines.length).toBeLessThanOrEqual(82);
+    for (const along of [v, w]) {
+      const own = lines.filter(([[a, b], [c, d]]) => sine([c - a, d - b], along) < 1e-7);
+      // How far from the origin each line runs, and how far a corner lies in the same direction.
+      const away = own.map(([[a, b]]) => (a * along[1] - b * along[0]) / Math.hypot(...along)).sort((a, b) => a - b);
+      const corner = (4 * (Math.abs(along[0]) + Math.abs(along[1]))) / Math.hypot(...along);
+      const gap = Math.abs(v[0] * w[1] - v[1] * w[0]) / Math.hypot(...along);
+      const step = own.length > 1 ? ((away[1] ?? 0) - (away[0] ?? 0)) / gap : 1;
+      expect(own.length).toBeLessThanOrEqual(41);
+      // Whole steps through multiples of the other vector, up to the last one before the corner.
+      expect(step).toBeCloseTo(Math.round(step), 4);
+      expect(corner - (away.at(-1) ?? 0)).toBeLessThan(step * gap + 1e-6);
+      expect(away.at(-1)).toBeLessThan(corner + 1e-6);
+    }
   });
 
   it('says the sum and the span', () => {
