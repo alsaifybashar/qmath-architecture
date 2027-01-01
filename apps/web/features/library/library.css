@@ -758,14 +758,15 @@
 @media print {
   /* Also from the dark theme, whose light text is hard to read on paper. */
   .qm-reader {
-    --qm-bg: #fff;
-    --qm-surface: #fff;
-    --qm-text: #000;
-    --qm-muted: #000;
-    --qm-link: #000;
+    --qm-bg: canvas;
+    --qm-surface: canvas;
+    --qm-text: canvastext;
+    --qm-muted: canvastext;
+    --qm-link: canvastext;
 
     display: block;
     color: var(--qm-text);
+    color-scheme: light;
   }
 
   .qm-reader > article {
