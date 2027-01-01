@@ -78,7 +78,7 @@ const memo = <T>(load: (key: string) => Promise<T>) => {
   };
 };
 
-const after = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms, undefined));
+export const after = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms, undefined));
 
 /** Shows the lessons with what is known in time, and again when the rest arrives late. The second time uses the answers of the first. */
 export async function watchLearning(locale: Locale, courses: Courses, show: (learning: Learning) => void): Promise<void> {
@@ -114,9 +114,9 @@ export async function watchLearning(locale: Locale, courses: Courses, show: (lea
 /** In maintenance ModuleGate unmounts the page when the config answers and mounts another, so the load waits for it, but not long. */
 const CONFIG_MS = 1_000;
 
-/** Undefined while it loads. */
-export function useLearning(catalog: Loaded<Catalog>, locale: Locale): Learning | undefined {
-  const [learning, setLearning] = useState<Learning>();
+/** What `watch` shows for the courses of the catalogue, or `failed` without one. Undefined while it loads. `watch` must be the same function on every render. */
+export function useWatched<T>(catalog: Loaded<Catalog>, locale: Locale, watch: (locale: Locale, courses: Courses, show: (loaded: T) => void) => Promise<void>, failed: T): T | undefined {
+  const [shown, setShown] = useState<T>();
   const settled = useConfigSettled();
   const [waited, setWaited] = useState(false);
   useEffect(() => {
@@ -128,15 +128,17 @@ export function useLearning(catalog: Loaded<Catalog>, locale: Locale): Learning 
   const { returns } = useStudy();
   useEffect(() => {
     // What may be another student does not see the lessons of the one before.
-    setLearning(undefined);
+    setShown(undefined);
     if (!courses || !ready) return;
     let live = true;
-    void watchLearning(locale, courses, (loaded) => {
-      if (live) setLearning(loaded);
+    void watch(locale, courses, (loaded) => {
+      if (live) setShown(() => loaded);
     });
     return () => {
       live = false;
     };
-  }, [courses, locale, ready, returns]);
-  return courses || catalog.state === 'loading' ? learning : FAILED;
+  }, [courses, locale, ready, returns, watch]);
+  return courses || catalog.state === 'loading' ? shown : failed;
 }
+
+export const useLearning = (catalog: Loaded<Catalog>, locale: Locale) => useWatched(catalog, locale, watchLearning, FAILED);
