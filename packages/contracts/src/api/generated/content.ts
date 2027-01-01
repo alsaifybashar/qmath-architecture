@@ -404,7 +404,7 @@ export interface components {
             title: string;
             /** @description The topics of the course that a published item uses (in either language), named in this locale, to show a topicId from adaptive by name. Absent in a file written before topics had names. */
             topics?: {
-                /** @description Sections of the library that explain the topic. Absent when there are none. A section can be gone from its book: show a link only when the book has it. */
+                /** @description Sections of the library that explain the topic. Absent when there are none. A section can be gone from its book: remove its link once book.json is read and does not list it, or cannot be read. */
                 bookSections?: components["schemas"]["BookSection"][];
                 /** @description Whether a free exercise on the topic is live in this locale, in a free live lesson of the course, so every student can open it. Absent in a file written before the field existed: then it is not known. */
                 hasExercises?: boolean;
