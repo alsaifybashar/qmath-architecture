@@ -82,7 +82,7 @@ describe('"Study next" on the island page', () => {
   ] as const)('has a secondary button only when asked for one, for %s', async (_, next) => {
     answers = { 'catalog.json': { body: catalog(false) }, '/content/v1/progress': { body: { items: [] } } };
     const draw = (secondary?: boolean) =>
-      act(async () => root.render(<NextCard next={next} putOffNext={async () => false} topic={undefined} lesson={undefined} fresh={false} catalog={{ state: 'ok', data: catalog(false) }} locale="en" m={islandMessages('en')} {...(secondary ? { secondary } : {})} />));
+      act(async () => root.render(<NextCard next={next} putOffNext={async () => false} topic={undefined} lesson={undefined} fresh={false} catalog={{ state: 'ok', data: { ...catalog(false), locale: 'en' } }} locale="en" m={islandMessages('en')} {...(secondary ? { secondary } : {})} />));
     await draw();
     await after(8_000);
     const button = () => card()?.querySelector('a')?.className;

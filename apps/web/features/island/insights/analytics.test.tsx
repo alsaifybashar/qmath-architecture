@@ -6,6 +6,7 @@ import { parseClientConfig } from '../../../components/shell/client-config';
 import { ModuleStatusContext } from '../../../components/shell/module-status';
 import { shellMessages } from '../../../components/shell/messages';
 import type { Dashboard } from '../../dashboard/api';
+import type { Catalog, Loaded } from '../../lessons/bundles';
 import { dashboardMessages } from '../../dashboard/messages';
 import { loadIsland } from '../focus/store';
 import type { Island } from '../layout';
@@ -47,7 +48,7 @@ const dash: Dashboard = {
   examResults: [{ date: '2026-12-20', share: 0.74, passed: true }],
   examTopics: [],
 };
-const catalog = { state: 'ok', data: { locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Continuity' }] }] } } as const;
+const catalog: Loaded<Catalog> = { state: 'ok', data: { locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: [{ topicId: 'T1', title: 'Continuity' }] }] } };
 const down = () => new Response(null, { status: 503 });
 const PARTS = ['qm-next', 'qm-numbers', 'qm-topics', 'qm-first-tries', 'qm-weeks', 'qm-exams', 'qm-habits'];
 
