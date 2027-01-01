@@ -49,9 +49,10 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
   const statuses = useModuleStatuses();
   const settled = useConfigSettled();
   // New XP or focus time changes the numbers too. The first report of the island is no reason to read them again, and nothing waits for it.
+  // One that comes only after a failure can be newer than what was read meanwhile.
   const version = island && `${island.today.date} ${island.today.xp} ${island.today.focusMin}`;
   const firstVersion = useRef<string>(undefined);
-  firstVersion.current ??= version;
+  firstVersion.current ??= failure ? '' : version;
   const changed = version === firstVersion.current ? undefined : version;
   const adaptive = isAvailable(statuses, 'adaptive');
   const { answer: insights, ...asked } = useAnswer<Insights>('/adaptive/v1/insights', settled && adaptive, changed);
@@ -60,7 +61,8 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
   // Below 10 first tries there are no numbers yet, so nothing more is read (ADR-0063 point 4). When the insights or the
   // answers cannot be read, nobody knows how many there are, and the rest shows without that limit.
   const numbers = opened && (known ? !isNew(known) : insights !== undefined || (settled && !adaptive));
-  const { answer: progress, again: progressAgain } = useAnswer<Progress>('/gamification/v1/progress', numbers, changed);
+  const gamification = isAvailable(statuses, 'gamification');
+  const { answer: progress, again: progressAgain } = useAnswer<Progress>('/gamification/v1/progress', numbers && gamification, changed);
   const planner = isAvailable(statuses, 'planner');
   // Read at once: the streak is one of the four numbers.
   const { answer: habits, again: habitsAgain } = useAnswer<Habits>('/planner/v1/habits', settled && planner, changed);
@@ -68,10 +70,10 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
   const { next, putOffNext } = useNext(dashboard, settled && !adaptive, catalog, locale);
 
   useEffect(() => void loadIsland(), []);
-  // A part that could not be read has no button: it is tried again with each new report of the island, and when the student opens it.
+  // A part that could not be read has no button: it is tried again with each new report of the island, and when the student opens
+  // it. Habits and dashboard also while it is closed: their numbers stand above it.
   useEffect(() => {
-    if (!moreOpen) return;
-    if (progress === 'failed') progressAgain();
+    if (moreOpen && progress === 'failed') progressAgain();
     if (habits === 'failed') habitsAgain();
     if (dashboard === 'failed') dashboardAgain();
   }, [island, moreOpen]);
@@ -100,8 +102,8 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
   const forTopics = known !== undefined && ((numbers && known.topics.length > 0) || known.findings.some((f) => f.code === 'HINTS'));
   const lessonsOf = useTopicLessons(locale, forTopics || lessonFirst !== undefined);
 
-  // Without gamification nobody says who is signed in, so the other answers have to.
-  if (failure === 'signedOut' || (failure && gone)) return <SignInPrompt locale={locale} />;
+  // Until gamification says who is signed in, or when it cannot, the other answers have to.
+  if (failure === 'signedOut' || (gone && !island)) return <SignInPrompt locale={locale} />;
 
   const topicOf = (topicId: string | undefined): TopicWork | undefined => {
     const topic = topicId === undefined ? undefined : listed?.get(topicId);
@@ -116,17 +118,19 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
 
   const days = typeof progress === 'object' ? progress.days : undefined;
   const streak = typeof habits === 'object' ? habits : undefined;
-  // Switched off on purpose is no failure: the streak is then left out without a word.
+  // Switched off on purpose is no failure: what comes from that module is then left out without a word.
   const noPlanner = isOff(statuses, 'planner');
-  const reads = numbers ? [insights, dashboard, progress, ...(noPlanner ? [] : [habits])] : [insights, dashboard];
-  const failed = (numbers && !(adaptive && (planner || noPlanner))) || reads.some((answer) => typeof answer === 'string');
+  const noGamification = isOff(statuses, 'gamification');
+  const reads = numbers ? [insights, dashboard, ...(noGamification ? [] : [progress]), ...(noPlanner ? [] : [habits])] : [insights, dashboard];
+  const down = !adaptive || !(planner || noPlanner) || !(gamification || noGamification);
+  const failed = (numbers && down) || reads.some((answer) => typeof answer === 'string');
   const restStatus = !opened ? null : failed ? i.restFailed : reads.includes(undefined) ? i.restLoading : null;
 
   const right = known?.answersAvailable && !isNew(known) && known.levels ? known.levels.reduce((sum, l) => sum + l.right, 0) : undefined;
   /** A number that is not there keeps its place, so that nothing below moves. */
   const figures = [
     ...(noPlanner ? [] : [{ name: d.dayStreak(streak?.currentStreak ?? 0), value: streak?.currentStreak }]),
-    ...(isOff(statuses, 'gamification') ? [] : [{ name: i.weekXp, value: island?.xp }]),
+    ...(noGamification ? [] : [{ name: i.weekXp, value: island?.xp }]),
     { name: i.studyDays, value: dashed?.studyHabits.activeDaysLast30 },
     { name: i.rightFirst, value: right, all: known?.firstTries },
   ];
@@ -135,11 +139,19 @@ export function Analytics({ locale, owner, catalog }: { locale: Locale; owner: s
     <div className="qm-ins-page qm-analytics">
       <dl className="qm-analytics-numbers">
         {figures.map(({ name, value, all }) => (
-          <div key={name} data-empty={value === undefined || undefined}>
+          <div key={name}>
             <dt>{name}</dt>
-            <dd className="qm-number">
-              {value ?? '–'}
-              {all === undefined || value === undefined ? null : <small> {i.of(all)}</small>}
+            <dd>
+              {value === undefined ? (
+                <>
+                  <span aria-hidden="true">–</span>
+                  <span className="qm-progress-sr">{i.noNumber}</span>
+                </>
+              ) : all === undefined ? (
+                value
+              ) : (
+                `${value} ${i.of(all)}`
+              )}
             </dd>
           </div>
         ))}

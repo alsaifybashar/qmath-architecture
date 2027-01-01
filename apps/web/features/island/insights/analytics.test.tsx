@@ -8,7 +8,7 @@ import { shellMessages } from '../../../components/shell/messages';
 import type { Dashboard } from '../../dashboard/api';
 import type { Catalog, Loaded } from '../../lessons/bundles';
 import { dashboardMessages } from '../../dashboard/messages';
-import { loadIsland } from '../focus/store';
+import { loadIsland, reopenStudy } from '../focus/store';
 import type { Island } from '../layout';
 import { islandMessages } from '../messages';
 import { Analytics } from './analytics';
@@ -59,7 +59,7 @@ describe('the learning insights as one block', () => {
   const d = dashboardMessages('en');
   const fold = () => document.querySelector<HTMLDetailsElement>('.qm-ins-more') as HTMLDetailsElement;
   const parts = () => [...fold().querySelectorAll('h2')].map((h) => h.id);
-  const figures = () => [...document.querySelectorAll<HTMLElement>('.qm-analytics-numbers > div')].map((div) => (div.hasAttribute('data-empty') ? null : div.textContent));
+  const figures = () => [...document.querySelectorAll<HTMLElement>('.qm-analytics-numbers > div')].map((div) => (div.querySelector('.qm-progress-sr') ? null : div.textContent));
   const finding = () => document.querySelector('[aria-labelledby=qm-finding]')?.textContent;
   const asked = (path: string) => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes(path)).length;
   const toggle = (open: boolean) => act(async () => void (fold().open = open));
@@ -67,12 +67,13 @@ describe('the learning insights as one block', () => {
     answers['/api/gamification/v1/island'] = () => Response.json({ ...island, xp: 140, today: { ...island.today, xp: 29 } });
     return act(async () => void (await loadIsland()));
   };
-  const show = async (modules: object = {}, locale: 'en' | 'sv' = 'en') => {
+  const status = () => fold().querySelector('.qm-ins-page > p[role=status]')?.textContent;
+  const show = async (modules: object = {}, locale: 'en' | 'sv' = 'en', settled = true) => {
     await act(async () => root.unmount());
     root = createRoot(document.body.firstElementChild as Element);
     await act(async () =>
       root.render(
-        <ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled: true }}>
+        <ModuleStatusContext value={{ statuses: parseClientConfig({ modules }), settled }}>
           <Analytics locale={locale} owner="U" catalog={catalog} />
         </ModuleStatusContext>,
       ),
@@ -145,6 +146,13 @@ describe('the learning insights as one block', () => {
     expect(filled()).toHaveLength(0);
   }, 20_000);
 
+  it('says for each number that is not there that there is none yet', async () => {
+    for (const path of ['/api/adaptive/v1/insights', '/api/adaptive/v1/dashboard', '/api/planner/v1/habits', '/api/gamification/v1/island']) answers[path] = down;
+    await show({}, 'sv');
+    const cells = [...document.querySelectorAll('.qm-analytics-numbers dd')];
+    expect(cells.map((c) => [c.querySelector('[aria-hidden]')?.textContent, c.querySelector('.qm-progress-sr')?.textContent])).toEqual(Array(4).fill(['–', insightMessages('sv').noNumber]));
+  });
+
   it('shows a new student three numbers, what is to come and no more requests', async () => {
     answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, findings: [], firstTries: 9 });
     await show();
@@ -203,18 +211,112 @@ describe('the learning insights as one block', () => {
   });
 
   it('reads again with new XP, and tries a failed part again when it is opened', async () => {
-    const ok = answers['/api/planner/v1/habits'] as () => Response;
-    answers['/api/planner/v1/habits'] = down;
+    const ok = answers['/api/gamification/v1/progress'] as () => Response;
+    answers['/api/gamification/v1/progress'] = down;
     await show();
-    answers['/api/planner/v1/habits'] = ok;
     await toggle(true);
-    expect(figures()).toEqual(all());
+    await toggle(false);
+    answers['/api/gamification/v1/progress'] = ok;
+    await toggle(true);
+    expect(parts()).toEqual(PARTS);
+    expect(status()).toBe('');
     const paths = ['/insights', '/adaptive/v1/dashboard', '/habits', '/gamification/v1/progress'];
     const before = paths.map(asked);
     await newXp();
     expect(figures()[1]).toBe(`${m.weekXp}140`);
     expect(paths.map(asked)).toEqual(before.map((n) => n + 1));
   });
+
+  // The same XP, so only the failure is a reason to read.
+  it.each([
+    ['/api/planner/v1/habits', false],
+    ['/api/adaptive/v1/dashboard', false],
+    ['/api/gamification/v1/progress', true],
+  ])('tries %s again with a new report of the island (open: %s)', async (path, open) => {
+    const ok = answers[path] as () => Response;
+    answers[path] = down;
+    await show();
+    await toggle(open);
+    const before = asked(path);
+    answers[path] = ok;
+    await act(async () => void (await loadIsland()));
+    expect(asked(path)).toBe(before + 1);
+  });
+
+  it('reads the insights again with new XP, also after they failed', async () => {
+    answers['/api/adaptive/v1/insights'] = down;
+    await show();
+    answers['/api/adaptive/v1/insights'] = () => Response.json(steady);
+    await newXp();
+    expect(figures()[3]).toBe(all()[3]);
+  });
+
+  it('reads the insights again when the island comes only after a failure, with what may be newer XP', async () => {
+    const ok = answers['/api/gamification/v1/island'] as () => Response;
+    answers['/api/gamification/v1/island'] = down;
+    await show();
+    expect(asked('/insights')).toBe(1);
+    answers['/api/gamification/v1/island'] = ok;
+    await act(async () => void (await loadIsland()));
+    expect(asked('/insights')).toBe(2);
+  });
+
+  it('does not wait for a switched-off planner, and asks nothing of a switched-off gamification', async () => {
+    for (const modules of [{ planner: { enabled: false } }, { gamification: { enabled: false } }]) {
+      await show(modules);
+      await toggle(true);
+      expect(status()).toBe('');
+    }
+    // Only the first of the two asked.
+    expect(asked('/gamification/v1/progress')).toBe(1);
+    await show({ gamification: { maintenance: true } });
+    await toggle(true);
+    expect(status()).toBe(m.restFailed);
+    expect(asked('/gamification/v1/progress')).toBe(1);
+  });
+
+  it('reads nothing of adaptive and planner before the config says that they are on', async () => {
+    await show({}, 'en', false);
+    expect([asked('/adaptive/'), asked('/planner/')]).toEqual([0, 0]);
+  });
+
+  it('loads the page again when the browser restores it', async () => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined);
+    await show();
+    await act(async () => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
+    expect(reload).toHaveBeenCalled();
+  });
+
+  it('asks the island who is signed in when a later answer says that the session has ended', async () => {
+    await show();
+    // The island answered with 200 before: only a new question can tell.
+    answers['/api/gamification/v1/island'] = () => new Response(null, { status: 401 });
+    answers['/api/gamification/v1/progress'] = () => new Response(null, { status: 401 });
+    await toggle(true);
+    await vi.waitFor(() => act(async () => expect(document.body.textContent).toContain(shellMessages('en').signedOut)));
+  });
+
+  it('asks to sign in at once, not when the island answers', async () => {
+    answers['/api/gamification/v1/island'] = () => new Promise<Response>(() => undefined);
+    answers['/api/adaptive/v1/insights'] = () => new Response(null, { status: 401 });
+    await show();
+    expect(document.body.textContent).toContain(shellMessages('en').signedOut);
+  });
+
+  it('starts over with the next step when another student returns in the tab', async () => {
+    const recommendation = { recommendationId: 'R', type: 'exam', id: 'X', reasonCode: 'NEXT_LESSON', reason: { en: 'Because', sv: 'x' } };
+    answers['/api/adaptive/v1/dashboard'] = () => Response.json({ ...dash, topRecommendation: recommendation });
+    answers['/api/adaptive/v1/recommendations/R/dismiss'] = down;
+    await show();
+    await toggle(true);
+    const card = () => fold().querySelector('.qm-ins-next');
+    await vi.waitFor(() => act(async () => expect(card()?.querySelector('button')).not.toBeNull()), 10_000);
+    await act(async () => card()?.querySelector('button')?.click());
+    expect(card()?.textContent).toContain(d.laterFailed);
+    answers['/api/profile/v1/me'] = () => Response.json({ userId: 'OTHER' });
+    await act(async () => void (await reopenStudy()));
+    expect(card()?.textContent).not.toContain(d.laterFailed);
+  }, 20_000);
 
   it('asks a student who signs out to sign in, and shows nothing of theirs', async () => {
     await show();

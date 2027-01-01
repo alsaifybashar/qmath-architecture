@@ -56,6 +56,8 @@ export interface InsightMessages {
   more: string;
   weekXp: string;
   studyDays: string;
+  /** Read out in place of the dash of a number that is not there. */
+  noNumber: string;
   /** On a part that does not follow one course. */
   allCourses: string;
   patterns: string;
@@ -177,6 +179,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     more: 'Show more about my studies',
     weekXp: 'XP this week',
     studyDays: 'study days in the last 30',
+    noNumber: 'No number yet',
     allCourses: 'All courses together',
     patterns: 'Patterns in your answers',
     patternsHint: 'Only your own answers. Things that go together, not the reason why.',
@@ -294,6 +297,7 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     more: 'Visa mer om mina studier',
     weekXp: 'XP i veckan',
     studyDays: 'pluggdagar av de senaste 30',
+    noNumber: 'Ingen siffra än',
     allCourses: 'Alla kurser tillsammans',
     patterns: 'Mönster i dina svar',
     patternsHint: 'Bara dina egna svar. Sådant som hänger ihop, inte varför.',

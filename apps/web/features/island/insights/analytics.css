@@ -1,12 +1,11 @@
 /* The insights as one block (ADR-0068). It takes its other styles from insights.css. */
+/* Numbers between two thin lines. Each cell has a divider above and before it; those at the edges of the list are cut off. */
 .qm-analytics-numbers {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--qm-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  overflow: hidden;
   margin: 0;
-  padding: var(--qm-space-4);
-  border: 2px solid var(--qm-hairline);
-  border-radius: var(--qm-radius-lg);
+  border-block: 2px solid var(--qm-hairline);
 }
 
 /* The number stands above its name, and the name stays first for a screen reader. */
@@ -14,11 +13,11 @@
   display: flex;
   flex-direction: column-reverse;
   justify-content: flex-end;
-  text-align: center;
-}
-
-.qm-analytics-numbers > [data-empty] {
-  visibility: hidden;
+  margin: -2px 0 0 -2px;
+  padding: var(--qm-space-4);
+  border-top: 2px solid var(--qm-hairline);
+  border-left: 2px solid var(--qm-hairline);
+  overflow-wrap: anywhere;
 }
 
 .qm-analytics-numbers dt {
@@ -27,10 +26,9 @@
 
 .qm-analytics-numbers dd {
   margin: 0;
-}
-
-.qm-analytics .qm-analytics-numbers .qm-number small {
-  font-size: var(--qm-text-md);
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.1;
 }
 
 /* The next step stands alone here, not beside an island. */
@@ -38,10 +36,20 @@
   grid-column: auto;
 }
 
+/* A long topic name stays inside its card with large text. */
+.qm-analytics .qm-ins-link {
+  overflow-wrap: anywhere;
+}
+
+/* As high while it loads as with a finding, so that nothing below moves. */
 @media (min-width: 40rem) {
-  .qm-analytics-numbers {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+  .qm-analytics .qm-ins-finding {
+    min-height: 14.75rem;
+  }
+}
+
+@media (min-width: 60rem) {
+  .qm-analytics .qm-ins-finding {
+    min-height: 10.25rem;
   }
 }
