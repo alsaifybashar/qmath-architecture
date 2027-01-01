@@ -1,0 +1,14 @@
+{
+ "id": "chap4-2",
+ "number": "",
+ "title": "Introduction",
+ "html": "<p id=\"chap4-2-1\" data-block>Our primary concern so far has been to develop an understanding of solutions to linear systems <span class=\"bk-fx\">A\\xvec=\\bvec\\text{.}</span> In this way, our two fundamental questions about the existence and uniqueness of solutions led us to the concepts of span and linear independence.</p><p id=\"chap4-2-2\" data-block>We saw that some linear systems are easier to understand than others. For instance, given the two matrices</p><div class=\"bk-fx bk-display\" id=\"chap4-2-2-1\" data-block>A = \\left[\\begin{array}{rr} 3 \\amp 0 \\\\ 0 \\amp -1 \\\\ \\end{array}\\right], \\qquad B = \\left[\\begin{array}{rr} 1 \\amp 2 \\\\ 2 \\amp 1 \\\\ \\end{array}\\right]\\text{,}</div><p id=\"chap4-2-2.1\" data-block>we would much prefer working with the diagonal matrix <span class=\"bk-fx\">A\\text{.}</span> Solutions to linear systems <span class=\"bk-fx\">A\\xvec=\\bvec</span> are easily determined, and the geometry of the matrix transformation defined by <span class=\"bk-fx\">A</span> is easily described.</p><p id=\"chap4-2-3\" data-block>We saw in the last chapter, however, that some problems become simpler when we look at them in a new basis. Is it possible that questions about the non-diagonal matrix <span class=\"bk-fx\">B</span> become simpler when viewed in a different basis? We will see that the answer is \"yes,\" and see how the theory of eigenvalues and eigenvectors, which will be developed in this chapter, provides the key. We will see how this theory provides an appropriate change of basis so that questions about the non-diagonal matrix <span class=\"bk-fx\">B</span> are equivalent to questions about the diagonal matrix <span class=\"bk-fx\">A\\text{.}</span> In fact, we will see that these two matrices are, in some sense, equivalent to one another.</p>",
+ "blocks": [
+  "chap4-2-1",
+  "chap4-2-2",
+  "chap4-2-2-1",
+  "chap4-2-2.1",
+  "chap4-2-3"
+ ],
+ "figures": []
+}

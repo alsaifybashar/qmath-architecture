@@ -1,0 +1,12 @@
+{
+ "id": "chap7-2",
+ "number": "",
+ "title": "Introduction",
+ "html": "<p id=\"chap7-2-1\" data-block><a href=\"/library/austin-linear-algebra/chap4-2\">Chapter 4</a> demonstrated several important uses for the theory of eigenvalues and eigenvectors. For example, knowing the eigenvalues and eigenvectors of a matrix <span class=\"bk-fx\">A</span> enabled us to make predictions about the long-term behavior of dynamical systems in which some initial state <span class=\"bk-fx\">\\xvec_0</span> evolves according to the rule <span class=\"bk-fx\">\\xvec_{k+1} = A\\xvec_k\\text{.}</span></p><p id=\"chap7-2-2\" data-block>We can’t, however, apply this theory to every problem we might meet. First, eigenvectors only exist when the matrix <span class=\"bk-fx\">A</span> is square, and we have seen situations, such as the least-squares problems in <a href=\"/library/austin-linear-algebra/sec-least-squares\">Section 6.5</a>, where the matrices we’re interested in are not square. Second, even when <span class=\"bk-fx\">A</span> is square, there may not be a basis for <span class=\"bk-fx\">\\real^m</span> consisting of eigenvectors of <span class=\"bk-fx\">A\\text{,}</span> an important condition we required for some of our work.</p><p id=\"chap7-2-3\" data-block>This chapter introduces singular value decompositions, whose singular values and singular vectors may be viewed as a generalization of eigenvalues and eigenvectors. In fact, we will see that every matrix, whether square or not, has a singular value decomposition and that knowing it gives us a great deal of insight into the matrix. It’s been said that having a singular value decomposition is like looking at a matrix with X-ray vision as the decomposition reveals essential features of the matrix.</p>",
+ "blocks": [
+  "chap7-2-1",
+  "chap7-2-2",
+  "chap7-2-3"
+ ],
+ "figures": []
+}

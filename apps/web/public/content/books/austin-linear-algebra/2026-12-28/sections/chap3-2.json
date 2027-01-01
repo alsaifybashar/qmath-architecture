@@ -1,0 +1,10 @@
+{
+ "id": "chap3-2",
+ "number": "",
+ "title": "Introduction",
+ "html": "<p id=\"chap3-2-1\" data-block>In <a href=\"/library/austin-linear-algebra/chap2-2\">Chapter 2</a>, we examined the <a href=\"/library/austin-linear-algebra/sec-pivots#fundamental-questions\">two fundamental questions</a> concerning the existence and uniqueness of solutions to linear systems independently of one another. We found that every equation of the form <span class=\"bk-fx\">A\\xvec = \\bvec</span> has a solution when the span of the columns of <span class=\"bk-fx\">A</span> is <span class=\"bk-fx\">\\real^m\\text{.}</span> We also found that the solution <span class=\"bk-fx\">\\xvec=\\zerovec</span> of the homogeneous equation <span class=\"bk-fx\">A\\xvec = \\zerovec</span> is unique when the columns of <span class=\"bk-fx\">A</span> are linearly independent. In this chapter, we explore the situation in which these two conditions hold simultaneously.</p>",
+ "blocks": [
+  "chap3-2-1"
+ ],
+ "figures": []
+}
