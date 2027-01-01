@@ -32,6 +32,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
     sections: {
       dashboard: 'Dashboard',
       courses: 'Courses',
+      library: 'Library',
       exams: 'Exams',
       planner: 'Planner',
       tutor: 'Tutor',
@@ -61,6 +62,7 @@ const MESSAGES: Record<Locale, ShellMessages> = {
     sections: {
       dashboard: 'Översikt',
       courses: 'Kurser',
+      library: 'Bibliotek',
       exams: 'Prov',
       planner: 'Planering',
       tutor: 'Handledare',

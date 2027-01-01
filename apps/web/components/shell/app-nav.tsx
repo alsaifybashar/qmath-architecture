@@ -19,6 +19,7 @@ type IconName = SectionKey | 'account' | 'more';
 const ICONS: Record<IconName, string> = {
   dashboard: 'M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5',
   courses: 'M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 21h15',
+  library: 'M2 20h20M4 20V5h4v15M8 20V8h4v12M13.5 6.5l3.5-1 3.8 13.7-3.5 1z',
   exams: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5',
   planner: 'M5 21V4M5 4h11l-2 4 2 4H5',
   tutor: 'M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z',

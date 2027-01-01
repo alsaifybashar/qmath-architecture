@@ -1,11 +1,13 @@
 import type { ModuleKey } from '@qmath/modules';
 
-export type SectionKey = 'dashboard' | 'courses' | 'exams' | 'planner' | 'tutor' | 'island' | 'inbox';
+export type SectionKey = 'dashboard' | 'courses' | 'library' | 'exams' | 'planner' | 'tutor' | 'island' | 'inbox';
 
-/** The app's top-level sections, in navigation order (the first four are the phone's tabs), with the module whose availability gates each; the dashboard works with every module down. */
+/** The app's top-level sections, in navigation order (the first four are the phone's tabs), with the module whose availability gates each; the dashboard and the library work with every module down. */
 export const SECTIONS: readonly { key: SectionKey; module?: ModuleKey }[] = [
   { key: 'dashboard' },
   { key: 'courses', module: 'content' },
+  // Static files: reading works with every backend down, so no module gates it (ADR-0067).
+  { key: 'library' },
   { key: 'exams', module: 'exams' },
   { key: 'island', module: 'gamification' },
   { key: 'planner', module: 'planner' },
