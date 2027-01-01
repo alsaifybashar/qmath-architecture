@@ -336,11 +336,26 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
       return box.style.setProperty('--qm-room', `${Math.max(atTop ? over : under, ROW_PX)}px`);
     }
     const under = last.bottom + 10;
-    const y = under + height < window.innerHeight ? under : first.top - 10 - height > line ? first.top - 10 - height : window.innerHeight - height - 10;
+    const isUnder = under + height < window.innerHeight;
+    const y = isUnder ? under : first.top - 10 - height > line ? first.top - 10 - height : window.innerHeight - height - 10;
     const base = (box.offsetParent ?? document.body).getBoundingClientRect();
     box.style.setProperty('--qm-x', `${Math.max(8, Math.min(window.innerWidth - width - 16, last.left)) - base.left}px`);
     box.style.setProperty('--qm-y', `${y - base.top}px`);
-  }, [openRange, writing]);
+    // A figure that comes late, or another size of the text, moves the words on the page. The box goes with the block beside it, by no more than
+    // that: it is not placed anew, as it would then jump when the student has scrolled since.
+    const edge = isUnder ? last : first;
+    const isBeside = (range: Range) => {
+      const r = range.getBoundingClientRect();
+      return r.top < edge.bottom && r.bottom > edge.top;
+    };
+    const beside = (isUnder ? openPlace?.drawn.findLast(isBeside) : openPlace?.drawn.find(isBeside)) ?? openRange;
+    if (!beside) return;
+    const onPage = () => beside.getBoundingClientRect()[isUnder ? 'bottom' : 'top'] - (box.offsetParent ?? document.body).getBoundingClientRect().top;
+    const gap = y - base.top - onPage();
+    const size = new ResizeObserver(() => box.style.setProperty('--qm-y', `${onPage() + gap}px`));
+    size.observe(text);
+    return () => size.disconnect();
+  }, [openPlace, writing, text]);
   // The keyboard of a phone lies over the page, and over what stands at its bottom.
   const isOpen = open !== undefined;
   useEffect(() => {
