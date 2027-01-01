@@ -1,13 +1,13 @@
 import type { Pair } from './compute.js';
 import type { Segment } from './linear.js';
 
-interface Box {
+export interface Box {
   at: Pair;
   size: Pair;
 }
 
 /** Whether a line crosses a box, which has `at` in its middle. */
-function crosses([from, to]: Segment, { at, size }: Box): boolean {
+export function crosses([from, to]: Segment, { at, size }: Box): boolean {
   let [enter, leave] = [0, 1];
   for (const i of [0, 1] as const) {
     const run = to[i] - from[i];
@@ -28,7 +28,10 @@ function cut([a, b]: Segment, [c, d]: Segment): boolean {
   return side([a, b], c) * side([a, b], d) < 0 && side([c, d], a) * side([c, d], b) < 0;
 }
 
-const overlap = (a: Box, b: Box) => [0, 1].every((i) => Math.abs((a.at[i] ?? 0) - (b.at[i] ?? 0)) < ((a.size[i] ?? 0) + (b.size[i] ?? 0)) / 2);
+export const overlap = (a: Box, b: Box) => [0, 1].every((i) => Math.abs((a.at[i] ?? 0) - (b.at[i] ?? 0)) < ((a.size[i] ?? 0) + (b.size[i] ?? 0)) / 2);
+
+/** The chip of a name, in SVG units, with a letter about 11 wide and room for a lowered digit. A mark above a letter takes no room. */
+export const chip = (names: readonly string[]): Pair => [11 * [...names.join(', ').replace(/\p{M}/gu, '')].length + 18, 28];
 
 /** From the middle of a handle to its name, in SVG units: past its ring and focus ring, also on a phone. */
 const RING = 26;
@@ -38,7 +41,7 @@ const RING = 26;
  * the handles, the other names and the tips of other vectors, and always within ±edge. Names whose tips are too close to
  * tell apart are joined. `last` holds where a name stood from its tip: the further it would have to go, the more it stays.
  */
-export function placeNames(tips: readonly { name: string; at: Pair; isHandle: boolean }[], arrows: readonly Segment[], edge: number, last: ReadonlyMap<string, Pair> = new Map()): { names: string[]; at: Pair }[] {
+export function placeNames(tips: readonly { name: string; at: Pair; isHandle: boolean }[], arrows: readonly Segment[], edge: number, last: ReadonlyMap<string, Pair> = new Map()): (Box & { names: string[] })[] {
   const groups: { names: string[]; tip: Pair; isHandle: boolean }[] = [];
   for (const { name, at, isHandle } of tips) {
     const near = groups.find(({ tip }) => Math.hypot(tip[0] - at[0], tip[1] - at[1]) < 14);
@@ -52,12 +55,11 @@ export function placeNames(tips: readonly { name: string; at: Pair; isHandle: bo
   const rings = groups.filter(({ isHandle }) => isHandle).map(({ tip }): Box => ({ at: tip, size: [2 * RING - 4, 2 * RING - 4] }));
   const placed: Box[] = [];
   return groups.map(({ names, tip, isHandle }) => {
-    // At font size 20 a letter is about 12 wide, and 22 high with a lowered digit.
-    const size: Pair = [12 * [...names.join(', ')].length, 22];
+    const size = chip(names);
     const outwards = Math.hypot(...tip) < 1 ? Math.PI / 4 : Math.atan2(-tip[1], tip[0]);
     const stood = last.get(names[0] ?? '');
     let best: { box: Box; cost: number } | undefined;
-    for (const extra of isHandle ? [0] : [0, 14, 28])
+    for (const extra of isHandle ? [0] : [0, 14, 28, 42])
       for (let i = 0; i < 32; i++) {
         const turn = (i * Math.PI) / 16;
         const [x, y] = [Math.cos(outwards + turn), -Math.sin(outwards + turn)];
@@ -70,18 +72,18 @@ export function placeNames(tips: readonly { name: string; at: Pair; isHandle: bo
         const jump = stood ? Math.hypot(away * x - stood[0], away * y - stood[1]) : 0;
         const cost =
           (isCut ? 1000 : 0) +
-          300 * [...placed, ...rings].filter((other) => overlap(box, other)).length +
+          900 * [...placed, ...rings].filter((other) => overlap(box, other)).length +
           150 * arrows.filter((arrow) => crosses(arrow, box)).length +
           // On the far side of another arrow it would seem to be the name of that one.
           50 * arrows.filter((arrow) => cut(arrow, way)).length +
           50 * groups.filter((other) => other.tip !== tip && off(other.tip) < off(tip)).length +
           // Squared, so that a name glides back in small steps, but less than standing on an arrow.
-          Math.min(140, 0.05 * jump ** 2) +
+          Math.min(140, 0.1 * jump ** 2) +
           10 * (1 - Math.cos(turn)) + extra;
         if (!best || cost < best.cost - 1e-9) best = { box, cost };
       }
     const box = best?.box ?? { at: tip, size };
     placed.push(box);
-    return { names, at: box.at };
+    return { names, ...box };
   });
 }

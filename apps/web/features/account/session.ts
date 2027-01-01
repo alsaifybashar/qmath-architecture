@@ -32,6 +32,9 @@ export function formLocale(formData: FormData): Locale {
 export const homePath = (locale: Locale) => `/${locale}/dashboard`;
 export const signInPath = (locale: Locale, next?: string) => `/${locale}/sign-in${next === undefined ? '' : `?next=${encodeURIComponent(next)}`}`;
 export const accountPath = (locale: Locale) => `/${locale}/account`;
+export const completeProfilePath = (locale: Locale, next: string) => `/${locale}/complete-profile?next=${encodeURIComponent(safeNextPath(next, homePath(locale)))}`;
+export const postAuthPath = (locale: Locale, next: string) => `/${locale}/post-auth?next=${encodeURIComponent(safeNextPath(next, homePath(locale)))}`;
+export const setupMfaPath = (locale: Locale, next: string) => `/${locale}/setup-mfa?next=${encodeURIComponent(safeNextPath(next, homePath(locale)))}`;
 
 /** Every sign-in passes the TOTP page, which forwards at once when the account has no verified factor. */
 export function mfaPath(locale: Locale, next: string | null | undefined): string {
@@ -100,9 +103,9 @@ export async function signInStep(client: SessionClient) {
  * Gate for the account page and its actions: no session goes to sign-in, and a session that still owes its TOTP code
  * goes to the TOTP step, so a password alone cannot change or delete an account that has a second factor.
  */
-export async function requireSignedIn(locale: Locale) {
+export async function requireSignedIn(locale: Locale, next = accountPath(locale)) {
   const { step, totp } = await signInStep(await sessionClient());
-  if (step === 'sign-in') redirect(signInPath(locale, accountPath(locale)));
-  if (step === 'verify') redirect(mfaPath(locale, accountPath(locale)));
+  if (step === 'sign-in') redirect(signInPath(locale, next));
+  if (step === 'verify') redirect(mfaPath(locale, next));
   return totp;
 }

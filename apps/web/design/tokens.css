@@ -100,6 +100,18 @@
   }
 }
 
+/* The night picture beside the sign-in form, the same in both themes. Its text stands on the sky and on the hill (contrast.test.ts). */
+/* theme: night */
+:root {
+  --qm-night-sky: #17124a;
+  --qm-night-hill: #5546e0;
+  --qm-night-behind: #2b2380;
+  --qm-night-line: #b5acff;
+  --qm-night-gold: #ffc53d;
+  --qm-night-text: #ffffff;
+  --qm-night-ink: #1e2335;
+}
+
 html {
   background: var(--qm-bg);
 }
@@ -309,6 +321,56 @@ button[aria-disabled='true'] {
 .qm-back.qm-page-back a:hover {
   color: var(--qm-text);
   text-decoration-thickness: 2px;
+}
+
+.qm-night {
+  --qm-primary: #7b6cff;
+  --qm-primary-edge: #9d92ff;
+  --qm-hairline: transparent;
+  background: var(--qm-night-sky);
+  color: var(--qm-night-text);
+}
+
+.qm-night-grid {
+  stroke: var(--qm-night-text);
+  opacity: 0.06;
+}
+
+.qm-night-star {
+  fill: var(--qm-night-line);
+}
+
+.qm-night-gold {
+  fill: var(--qm-night-gold);
+}
+
+.qm-night-behind {
+  fill: var(--qm-night-behind);
+}
+
+.qm-night-hill {
+  fill: var(--qm-night-hill);
+}
+
+.qm-night-curve {
+  fill: none;
+  stroke: var(--qm-night-line);
+  stroke-width: 5;
+}
+
+.qm-night-slope {
+  stroke: var(--qm-night-gold);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+.qm-night-label {
+  fill: var(--qm-night-text);
+}
+
+.qm-night-label text {
+  fill: var(--qm-night-ink);
+  font: italic 20px Georgia, serif;
 }
 
 /* Glass, only for a panel over the island scene (ADR-0068). The share of --qm-bg is checked in contrast.test.ts. */

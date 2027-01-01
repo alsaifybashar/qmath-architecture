@@ -14,6 +14,13 @@ export async function setThemeCookie(theme: Theme): Promise<void> {
   (await cookies()).set(THEME_COOKIE, theme, { path: '/', maxAge: 31_536_000, sameSite: 'lax', secure: true });
 }
 
+/** The signed-in student's profile. Rejects when it takes too long. */
+export const readMe = () =>
+  Promise.race([
+    callRoute(getMe, 'GET', '/api/profile/v1/me'),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('profile too slow')), PROFILE_WAIT_MS)),
+  ]);
+
 /**
  * Brings the student's theme to a browser they just signed in on. Called where a session starts (password sign-in and
  * `/auth/callback`); a TOTP code always comes after one of those. A failed or slow profile call changes nothing.
@@ -22,10 +29,7 @@ export async function setThemeCookie(theme: Theme): Promise<void> {
  */
 export async function applySavedTheme(): Promise<void> {
   try {
-    const { status, body } = await Promise.race([
-      callRoute(getMe, 'GET', '/api/profile/v1/me'),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('profile too slow')), PROFILE_WAIT_MS)),
-    ]);
+    const { status, body } = await readMe();
     const theme = body?.['theme'];
     if (status !== 200) return;
     if (theme === 'light' || theme === 'dark') await setThemeCookie(theme);

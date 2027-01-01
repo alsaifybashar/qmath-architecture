@@ -177,3 +177,58 @@ export function describeFourier(values: readonly number[], terms: number, locale
   const distance = Math.max(...values.map((value, k) => Math.abs(value - cosineSum(parts, terms, k))));
   return distance <= 1e-9 * Math.max(1, ...values.map(Math.abs)) ? m.meets : m.misses(rounded(distance, locale, format));
 }
+
+/** The text that takes the most room, of those a figure can show. */
+export const longest = (texts: readonly string[]) => texts.reduce((one, other) => (other.length > one.length ? other : one), '');
+
+/** A number that takes as much room as most. */
+export const WIDE = -8.888;
+
+/** For each widget the longest text that its values can become, nearly: never shown, but the box keeps room for it. The vectors of a projection have a number too many, as a shorter text can break into more lines. */
+export const roomFor = {
+  eigen(locale: RenderLocale): string {
+    const m = renderMessages(locale);
+    const [n, point] = [formatNumber(WIDE, locale), formatPoint([WIDE, WIDE], locale)];
+    return `✓ ${m.eigenOn}\nv ≈ ${point}, Av ≈ ${m.outside(point)}.\n${m.eigenValue(`≈ ${n} · `, `≈ ${n}`)}`;
+  },
+  singular(locale: RenderLocale): string {
+    const m = renderMessages(locale);
+    const point = formatPoint([WIDE, WIDE], locale);
+    return `|Ax| ≈ ${formatNumber(-WIDE, locale)} · ${longest([m.singularFirst, m.singularSecond])}\nx ≈ ${point}, Ax ≈ ${m.outside(point)}.`;
+  },
+  combination(vectors: readonly [Pair, Pair], isFixed: boolean, limit: number, names: readonly [string, string], range: number, locale: RenderLocale, hidesSpan: boolean): string {
+    const far = range - 0.1;
+    return longest(
+      [-1, 1].flatMap((a) => [-1, 1].map((b) => describeCombination(isFixed ? vectors : [[-far, far - 0.1], [-far, -far]], [a * (limit - 0.1), b * (limit - 0.1)], names, range, locale, formatNumber, hidesSpan))),
+    );
+  },
+  projection(size: number, isLine: boolean, names: { p: string; a: string }, locale: RenderLocale): string {
+    const m = renderMessages(locale);
+    const pointOf = (size: number) => formatPoint(Array<number>(size).fill(11 * WIDE), locale);
+    const point = pointOf(size);
+    const kind = isLine ? 'line' : 'plane';
+    return [
+      `b ≈ ${point}, ${names.p} ≈ ${size === 2 ? m.outside(point) : point}, b − ${names.p} ≈ ${pointOf(size + 1)}.`,
+      longest([m.closest[kind](names.p), m.already[kind](names.p), m.perpendicular[kind](names.p)]),
+      m.distance[kind](`≈ ${formatNumber(-11 * WIDE, locale)}`),
+    ].join('\n');
+  },
+  tangent(hasSecant: boolean, locale: RenderLocale): string {
+    const m = renderMessages(locale);
+    const [n, point] = [formatNumber(WIDE, locale), formatPoint([WIDE, WIDE], locale)];
+    return [m.slope(point, n), ...(hasSecant ? [`h = ${n}. ${longest([m.secantSlope(point, n), m.noSecant.inexact(), m.noSecant.outside(n), m.noSecant.noEnd(n)])}`] : [])].join('\n');
+  },
+  values(names: readonly string[], locale: RenderLocale): string {
+    const n = formatNumber(WIDE, locale);
+    return [`x = ${n}.`, ...names.map((name) => `${name}: ${renderMessages(locale).outside(n)}.`)].join('\n');
+  },
+  area(locale: RenderLocale): string {
+    const m = renderMessages(locale);
+    const n = formatNumber(WIDE, locale);
+    return `${m.area(n, n, 100)} ${m.sum(n)}`;
+  },
+  fourier(locale: RenderLocale): string {
+    const m = renderMessages(locale);
+    return longest([m.meets, m.misses(`≈ ${formatNumber(-11 * WIDE, locale)}`)]);
+  },
+};

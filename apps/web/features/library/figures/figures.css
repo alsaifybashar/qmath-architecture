@@ -3,7 +3,7 @@
 .qm-book-figure {
   box-sizing: border-box;
   margin: 1.75rem 0;
-  padding: var(--qm-space-4);
+  padding: min(var(--qm-space-4), 4vw);
   border: 2px solid var(--qm-primary);
   border-radius: var(--qm-radius-lg);
   background: var(--qm-bg);
@@ -75,10 +75,12 @@
   margin: 1em 0;
 }
 
-.qm-book-text .qm-book-figure .qm-widget > p:first-child,
+.qm-book-text .qm-book-figure .qm-widget > p:first-child {
+  margin: 0 0 var(--qm-space-3);
+}
+
 .qm-book-text .qm-book-figure .qm-widget-legend li {
-  margin-top: 0;
-  margin-bottom: 0;
+  margin: 0;
 }
 
 .qm-book-text .qm-book-figure .qm-widget .qm-widget-ready p {
@@ -89,8 +91,8 @@
   margin: var(--qm-space-2) 0 0;
 }
 
-.qm-book-text .qm-book-figure .qm-widget .qm-widget-values {
-  margin: var(--qm-space-3) 0 0;
+.qm-book-text .qm-book-figure .qm-widget .qm-widget-sliders .qm-widget-control {
+  margin: 0;
 }
 
 .qm-book-text .qm-book-figure .qm-widget .qm-widget-legend {

@@ -30,7 +30,7 @@ export async function createStudent(stack: Stack): Promise<Student> {
   const created = await fetch(`${stack.apiUrl}/auth/v1/admin/users`, {
     method: 'POST',
     headers: { apikey: stack.serviceRoleKey, authorization: `Bearer ${stack.serviceRoleKey}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password, email_confirm: true }),
+    body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { displayName: 'Test Student', locale: 'en' } }),
   });
   if (!created.ok) throw new Error(`Auth admin create user answered ${created.status}`);
 

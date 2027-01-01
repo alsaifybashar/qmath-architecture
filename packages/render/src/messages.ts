@@ -199,6 +199,11 @@ export function renderMessages(locale: RenderLocale): RenderMessages {
   return MESSAGES[locale];
 }
 
+// Made once: a new format takes longer than all else in a slider move.
+const formatsOf = (options: Intl.NumberFormatOptions) => ({ en: new Intl.NumberFormat('en', options), sv: new Intl.NumberFormat('sv', options) });
+const SHORT = formatsOf({ maximumFractionDigits: 3, maximumSignificantDigits: 3, roundingPriority: 'morePrecision', useGrouping: false });
+const PLAIN = formatsOf({ maximumFractionDigits: 3 });
+
 /**
  * Up to three decimals with the locale's decimal sign; very large and very small numbers as 1.235·10⁶. Anything below
  * `noise` counts as a rounding error and becomes 0.
@@ -207,11 +212,11 @@ export function formatNumber(n: number, locale: RenderLocale, noise = 1e-10): st
   const size = Math.abs(n);
   if (size === 0 || size < noise) return '0';
   if (size >= 1e-4 && size < 1e6) {
-    return n.toLocaleString(locale, { maximumFractionDigits: 3, maximumSignificantDigits: 3, roundingPriority: 'morePrecision', useGrouping: false });
+    return SHORT[locale].format(n);
   }
   const [mantissa, exponent = ''] = n.toExponential(3).split('e');
   const power = [...exponent.replace('+', '')].map((c) => (c === '-' ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(c)])).join('');
-  return `${Number(mantissa).toLocaleString(locale, { maximumFractionDigits: 3 })}·10${power}`;
+  return `${PLAIN[locale].format(Number(mantissa))}·10${power}`;
 }
 
 /** `formatNumber` for screen readers, which read raised digits wrong or not at all: "minus 1.235 times 10 to the power of 6". */
@@ -219,7 +224,7 @@ export const sayNumber: typeof formatNumber = (n, locale, noise) => {
   const seen = formatNumber(n, locale, noise);
   if (!seen.includes('·')) return seen;
   const [mantissa = '', exponent = ''] = Math.abs(n).toExponential(3).split('e');
-  const power = renderMessages(locale).power(Number(mantissa).toLocaleString(locale), exponent.replace('+', '').replace('-', 'minus '));
+  const power = renderMessages(locale).power(PLAIN[locale].format(Number(mantissa)), exponent.replace('+', '').replace('-', 'minus '));
   return n < 0 ? `minus ${power}` : power;
 };
 

@@ -46,6 +46,8 @@ vi.mock('../../app/api/profile/v1/me/exports/route', () => exportsRoute);
 const actions = await import('./actions');
 const { accountMessages } = await import('./messages');
 const { requireSignedIn, signInStep, totpStep } = await import('./session');
+const { default: PostAuthPage } = await import('../../app/[locale]/(auth)/post-auth/page');
+const { default: ResetPasswordPage } = await import('../../app/[locale]/(auth)/reset-password/page');
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData();
@@ -72,7 +74,7 @@ describe('email sign-in, sign-up and password reset', () => {
   it('signs in with email and password, then passes the TOTP step with the safe next path', async () => {
     auth.signInWithPassword.mockResolvedValue(ok);
     await expect(actions.signInWithPassword({}, form({ locale: 'sv', email: 'a@example.test', password: 'pw', next: '/sv/account' }))).rejects.toThrow(
-      'REDIRECT /sv/sign-in/mfa?next=%2Fsv%2Faccount',
+      'REDIRECT /sv/post-auth?next=%2Fsv%2Faccount',
     );
     expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: 'a@example.test', password: 'pw' });
   });
@@ -88,7 +90,7 @@ describe('email sign-in, sign-up and password reset', () => {
     try {
       auth.signInWithPassword.mockResolvedValue(ok);
       route.GET.mockImplementation(answer);
-      const signIn = expect(actions.signInWithPassword({}, form({ locale: 'en' }))).rejects.toThrow('REDIRECT /en/sign-in/mfa');
+      const signIn = expect(actions.signInWithPassword({}, form({ locale: 'en' }))).rejects.toThrow('REDIRECT /en/post-auth');
       await vi.advanceTimersByTimeAsync(2_000);
       await signIn;
       expect(setCookie.mock.calls).toEqual(cookies);
@@ -115,7 +117,7 @@ describe('email sign-in, sign-up and password reset', () => {
   it('never redirects off-site after sign-in', async () => {
     auth.signInWithPassword.mockResolvedValue(ok);
     await expect(actions.signInWithPassword({}, form({ locale: 'en', next: '//evil.example' }))).rejects.toThrow(
-      'REDIRECT /en/sign-in/mfa?next=%2Fen%2Fdashboard',
+      'REDIRECT /en/post-auth?next=%2Fen%2Fdashboard',
     );
   });
 
@@ -127,25 +129,38 @@ describe('email sign-in, sign-up and password reset', () => {
   it('signs up with a confirmation link through /auth/callback, and rejects short passwords before calling Auth', async () => {
     expect(await actions.signUp({}, form({ email: 'a@example.test', password: 'short' }))).toEqual({ result: 'passwordTooShort' });
     expect(auth.signUp).not.toHaveBeenCalled();
+    expect(await actions.signUp({}, form({ email: 'a@example.test', password: 'long-enough-pass', displayName: '   ' }))).toEqual({ result: 'displayNameInvalid' });
+    expect(auth.signUp).not.toHaveBeenCalled();
     auth.signUp.mockResolvedValue(ok);
-    expect(await actions.signUp({}, form({ locale: 'sv', email: 'a@example.test', password: 'long-enough-pass' }))).toEqual({ result: 'signUpSent' });
+    await expect(actions.signUp({}, form({ locale: 'sv', email: 'a@example.test', displayName: 'Ada', password: 'long-enough-pass' }))).rejects.toThrow('REDIRECT /sv/check-email');
     expect(auth.signUp).toHaveBeenCalledWith({
       email: 'a@example.test',
       password: 'long-enough-pass',
-      options: { emailRedirectTo: 'https://app.example/auth/callback?next=%2Fsv%2Fdashboard', data: { locale: 'sv' } },
+      options: { emailRedirectTo: expect.stringContaining('setup-mfa'), data: { locale: 'sv', displayName: 'Ada' } },
     });
-    await actions.signUp({}, form({ locale: 'en', email: 'a@example.test', password: 'long-enough-pass' }));
-    expect(auth.signUp).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ data: { locale: 'en' } }) }));
+    await expect(actions.signUp({}, form({ locale: 'en', email: 'a@example.test', displayName: 'Ada', password: 'long-enough-pass' }))).rejects.toThrow('REDIRECT /en/check-email');
+    expect(auth.signUp).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ data: { locale: 'en', displayName: 'Ada' } }) }));
     auth.signUp.mockResolvedValue({ data: {}, error: { code: 'over_email_send_rate_limit' } });
-    expect(await actions.signUp({}, form({ password: 'long-enough-pass' }))).toEqual({ result: 'failed' });
+    expect(await actions.signUp({}, form({ displayName: 'Ada', password: 'long-enough-pass' }))).toEqual({ result: 'failed' });
   });
 
   it('answers a reset request the same way whatever happens, and links back to the password form', async () => {
     auth.resetPasswordForEmail.mockResolvedValue(failed);
     expect(await actions.requestPasswordReset({}, form({ locale: 'en', email: 'nobody@example.test' }))).toEqual({ result: 'resetSent' });
     expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('nobody@example.test', {
-      redirectTo: 'https://app.example/auth/callback?next=%2Fen%2Faccount%23password',
+      redirectTo: 'https://app.example/auth/callback?next=%2Fen%2Freset-password',
     });
+  });
+
+  it('keeps a safe requested destination through signup and the check-email page', async () => {
+    auth.signUp.mockResolvedValue(ok);
+    await expect(actions.signUp({}, form({ locale: 'en', email: 'a@example.test', displayName: 'Ada', password: 'long-enough-pass', next: '/en/courses' })))
+      .rejects.toThrow('REDIRECT /en/check-email?next=%2Fen%2Fcourses');
+    expect(auth.signUp).toHaveBeenLastCalledWith(expect.objectContaining({
+      options: expect.objectContaining({ emailRedirectTo: expect.stringContaining('courses') }),
+    }));
+    await expect(actions.signUp({}, form({ locale: 'en', email: 'a@example.test', displayName: 'Ada', password: 'long-enough-pass', next: '//evil.example' })))
+      .rejects.toThrow('REDIRECT /en/check-email?next=%2Fen%2Fdashboard');
   });
 
   it('answers a resend request the same way whatever happens, and links back through /auth/callback', async () => {
@@ -154,7 +169,7 @@ describe('email sign-in, sign-up and password reset', () => {
     expect(auth.resend).toHaveBeenLastCalledWith({
       type: 'signup',
       email: 'a@example.test',
-      options: { emailRedirectTo: 'https://app.example/auth/callback?next=%2Fsv%2Fdashboard' },
+      options: { emailRedirectTo: expect.stringContaining('setup-mfa') },
     });
     origin = null;
     expect(await actions.resendConfirmation({}, form({ email: 'a@example.test' }))).toEqual({ result: 'confirmationSent' });
@@ -190,7 +205,7 @@ describe('social sign-in', () => {
     expect(auth.signInWithOAuth).toHaveBeenCalledWith({
       provider,
       options: {
-        redirectTo: `https://app.example/auth/callback?next=${encodeURIComponent('/sv/sign-in/mfa?next=%2Fsv%2Fdashboard')}`,
+        redirectTo: `https://app.example/auth/callback?next=${encodeURIComponent('/sv/post-auth?next=%2Fsv%2Fdashboard')}`,
         skipBrowserRedirect: true,
         ...(scopes === undefined ? {} : { scopes }),
       },
@@ -277,7 +292,49 @@ describe('the gate of the account page with Auth down', () => {
   });
 });
 
+describe('first session routing', () => {
+  it('lets a student without a name reach the account page at once', async () => {
+    await expect(PostAuthPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({ next: '/en/account' }) }))
+      .rejects.toThrow(/^REDIRECT \/en\/account$/);
+  });
+
+  it('continues when a profile has a name, and completes a blank provider profile', async () => {
+    route.GET.mockResolvedValue(json(200, { displayName: 'Ada' }));
+    await expect(PostAuthPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({ next: '/en/courses' }) }))
+      .rejects.toThrow('REDIRECT /en/courses');
+    route.GET.mockResolvedValue(json(200, { displayName: '' }));
+    await expect(PostAuthPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({ next: '/en/courses' }) }))
+      .rejects.toThrow('REDIRECT /en/complete-profile?next=%2Fen%2Fcourses');
+  });
+
+  it.each([
+    ['in maintenance', async () => json(503, { code: 'MAINTENANCE' })],
+    ['failing', () => Promise.reject(new Error('down'))],
+  ])('lets the student in with the profile module %s', async (_, answer) => {
+    route.GET.mockImplementation(answer);
+    await expect(PostAuthPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({ next: '/en/courses' }) }))
+      .rejects.toThrow('REDIRECT /en/courses');
+  });
+
+  it('requires an enrolled second factor before continuing or changing a recovered password', async () => {
+    signedIn('aal1', [{ status: 'verified' }]);
+    await expect(PostAuthPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({ next: '/en/dashboard' }) }))
+      .rejects.toThrow('REDIRECT /en/sign-in/mfa?next=');
+    await expect(ResetPasswordPage({ params: Promise.resolve({ locale: 'en' }) }))
+      .rejects.toThrow('REDIRECT /en/sign-in/mfa?next=%2Fen%2Freset-password');
+    expect(route.GET).not.toHaveBeenCalled();
+  });
+});
+
 describe('profile settings and account deletion', () => {
+  it('completes a provider profile through the profile API before continuing', async () => {
+    expect(await actions.completeProfile({}, form({ locale: 'en', displayName: '   ', next: '/en/dashboard' }))).toEqual({ result: 'displayNameInvalid' });
+    expect(route.PATCH).not.toHaveBeenCalled();
+    route.PATCH.mockResolvedValue(json(200, {}));
+    await expect(actions.completeProfile({}, form({ locale: 'en', displayName: ' Ada  Lovelace ', next: '//evil.example' }))).rejects.toThrow('REDIRECT /en/setup-mfa?next=%2Fen%2Fdashboard');
+    const request = route.PATCH.mock.calls[0]?.[0] as Request;
+    expect(await request.json()).toEqual({ displayName: 'Ada Lovelace' });
+  });
   it('saves settings through PATCH /api/profile/v1/me with the session token, omitting an empty name', async () => {
     route.PATCH.mockResolvedValue(json(200, {}));
     expect(await actions.saveProfile({}, form({ locale: 'sv', displayName: '', language: 'sv', timezone: 'Europe/Stockholm' }))).toEqual({ result: 'saved' });
