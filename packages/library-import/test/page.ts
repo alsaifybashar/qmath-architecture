@@ -31,6 +31,7 @@ export const config: Config = {
   column: 600,
   macros: {},
   pictures: {},
+  dataColours: {},
   indexWords: {},
   https: ['http://old.example/'],
   xml: { root: 'book.xml', components: ['production'] },
