@@ -32,7 +32,7 @@ test('phone: five tabs fit at 320 px, and More opens the rest by keyboard', asyn
   const account = nav(page).getByRole('link', { name: 'Konto' });
   await expect(account).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Tab');
-  await expect(nav(page).getByRole('link', { name: 'Planering' })).toBeFocused();
+  await expect(nav(page).getByRole('link', { name: 'Ön' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(account).toBeHidden();
   await expect(more).toBeFocused();
@@ -50,7 +50,7 @@ test('wide: the rail scrolls and covers neither the footer nor the consent banne
   const sidebar = await box(page, '.qm-app-nav');
   for (const beside of ['.qm-consent', '.qm-site-footer nav a']) expect((await box(page, beside)).x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width);
   for (const icon of await nav(page).locator('a svg').all()) expect((await icon.boundingBox())?.width).toBe(24);
-  await expect(nav(page).getByRole('link')).toHaveCount(8);
+  await expect(nav(page).getByRole('link')).toHaveCount(9);
   await nav(page).getByRole('link', { name: 'Konto' }).focus();
   await expect(nav(page).getByRole('link', { name: 'Konto' })).toBeInViewport({ ratio: 1 });
 });
@@ -65,7 +65,7 @@ const edges = (page: Page) =>
   });
 
 // `/account` sends a visitor without a session to the sign-in page. It has the same layout.
-const SIGNED_IN = ['dashboard', 'courses', 'courses/none', 'courses/none/lessons/none', 'exams', 'island', 'island/progress', 'planner', 'tutor', 'inbox', 'notes', 'mistakes', 'practice/review', 'billing'];
+const SIGNED_IN = ['dashboard', 'courses', 'courses/none', 'courses/none/lessons/none', 'library', 'exams', 'island', 'island/progress', 'planner', 'tutor', 'inbox', 'notes', 'mistakes', 'practice/review', 'billing'];
 
 for (const width of [960, 1440, 1920]) {
   test(`wide: at ${width} px the rail is at the left edge and every page has the same edges`, async ({ page }) => {

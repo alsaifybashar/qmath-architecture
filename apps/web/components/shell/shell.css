@@ -113,7 +113,8 @@
     padding: var(--qm-space-1);
     border-width: 0;
     border-radius: 0;
-    font-size: 0.8125rem;
+    /* With large text five labels must still fit side by side at 320 px. */
+    font-size: min(0.8125rem, 4.9vw);
     letter-spacing: normal;
     line-height: 1.5;
     text-transform: none;
@@ -345,6 +346,29 @@
       overflow: visible;
       white-space: nowrap;
     }
+  }
+}
+
+/* On paper the fixed parts would lie over the text of every page. The room kept for them goes too. */
+@media print {
+  .qm-skip-link,
+  .qm-site-header,
+  .qm-app-nav,
+  body .qm-consent {
+    display: none;
+  }
+
+  :root body:has(.qm-consent),
+  body:has(.qm-app-nav) .qm-main {
+    padding-bottom: 0;
+  }
+
+  #qm-content {
+    margin-left: 0;
+  }
+
+  body:has(.qm-app-nav) .qm-site-footer {
+    padding-left: 0;
   }
 }
 

@@ -6,7 +6,7 @@ import { COURSE, COURSE_TITLE, LESSON, LIMITS_TOPIC, NEXT_LESSON, EXAM_TITLE, pu
 
 test.skip(!hasLocalStack, 'needs the local stack: pnpm dev:setup, then pnpm dev start (docs/operations/local-dev.md)');
 
-const PAGE_NAMES = ['dashboard', 'lesson', 'exercise', 'visual editor', 'practice set', 'exam list', 'exam attempt', 'exam result', 'planner', 'island', 'island, all open', 'account', 'progress', 'mistakes', 'notes', 'inbox', 'review', 'courses'];
+const PAGE_NAMES = ['dashboard', 'lesson', 'exercise', 'visual editor', 'practice set', 'exam list', 'exam attempt', 'exam result', 'planner', 'island', 'island, all open', 'account', 'progress', 'mistakes', 'notes', 'inbox', 'review', 'courses', 'library', 'book contents', 'book section'];
 
 /**
  * Faults axe finds today, per page: `<page>: <rule id>` and a short reason. The list only shrinks: a fault that is fixed
@@ -30,13 +30,14 @@ const seen = new Set<string>();
 const audited = new Set<string>();
 
 /** Runs axe on the open page at each width; serious and critical faults that are not in KNOWN are collected, and the last test fails on them. */
-async function audit(name: string): Promise<void> {
+async function audit(name: string, atEachWidth?: () => Promise<void>): Promise<void> {
   audited.add(name);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 });
     // The h1 is server-rendered, but the content is not: while it loads the page holds only a status line, with no
     // heading, form, list or button. Lesson and practice pages hold a button or form once they render.
     await see(page.getByRole('main').locator('h2, button, form, ul').locator('visible=true').first()).toBeVisible();
+    await atEachWidth?.();
     const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
     for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) {
       const key = `${name}: ${v.id}`;
@@ -45,6 +46,17 @@ async function audit(name: string): Promise<void> {
     }
   }
 }
+
+/** A browser lays out the blocks of a book far below, and draws their figures, only when they come near: goes past all of them. */
+const scrollThrough = () =>
+  page.evaluate(async () => {
+    const show = (top: number) => {
+      window.scrollTo({ top, behavior: 'instant' });
+      return new Promise((done) => requestAnimationFrame(() => setTimeout(done, 100)));
+    };
+    for (let top = 0; top < document.documentElement.scrollHeight; top += window.innerHeight) await show(top);
+    await show(0);
+  });
 
 test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280 px (NFR-12)', () => {
   // Not serial: one faulty page must not skip the pages after it.
@@ -78,6 +90,22 @@ test.describe('accessibility of the signed-in pages, in Swedish, at 390 and 1280
     test(name, async () => {
       await page.goto(path);
       await audit(name);
+    });
+  }
+
+  const book = '/sv/library/austin-linear-algebra';
+  // The menu satisfies the wait of `audit` before the book's files have come, so each page names what it waits for.
+  const library: [string, string, string][] = [
+    ['library', '/sv/library', 'main .qm-book-shelf a'],
+    ['book contents', book, 'main .qm-book-chapters a'],
+    // A formula of the text, and the button that the marks put on a paragraph.
+    ['book section', `${book}/sec-eigen-intro`, '.qm-book-text:has(.katex) .qm-block-button'],
+  ];
+  for (const [name, path, shows] of library) {
+    test(name, async () => {
+      await page.goto(path);
+      await see(page.locator(shows).first()).toBeAttached();
+      await audit(name, name === 'book section' ? scrollThrough : undefined);
     });
   }
 

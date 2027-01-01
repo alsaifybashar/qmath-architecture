@@ -36,21 +36,27 @@ const more = () => host.querySelector('button');
 describe('AppNav', () => {
   it('has four tabs, with every other section and the account behind More', () => {
     render();
-    expect(hrefs('.qm-nav-tabs')).toEqual(['dashboard', 'courses', 'exams', 'island']);
-    expect(hrefs('#qm-nav-rest')).toEqual(['planner', 'tutor', 'inbox', 'account']);
+    expect(hrefs('.qm-nav-tabs')).toEqual(['dashboard', 'courses', 'library', 'exams']);
+    expect(hrefs('#qm-nav-rest')).toEqual(['island', 'planner', 'tutor', 'inbox', 'account']);
     expect(more()?.getAttribute('popovertarget')).toBe('qm-nav-rest');
     expect(host.querySelector('#qm-nav-rest')?.getAttribute('popover')).toBe('auto');
   });
 
+  it.each(['/en/library', '/en/library/b', '/en/library/b/s'])('marks the library as current on %s', (at) => {
+    pathname = at;
+    render();
+    expect([...host.querySelectorAll('a[aria-current]')].map((a) => a.getAttribute('href'))).toEqual(['/en/library']);
+  });
+
   it('fills the tabs with the next sections when one is off', () => {
     render({ exams: { available: false, off: true }, gamification: { available: false, off: true } });
-    expect(hrefs('.qm-nav-tabs')).toEqual(['dashboard', 'courses', 'planner', 'tutor']);
-    expect(hrefs('#qm-nav-rest')).toEqual(['inbox', 'account']);
+    expect(hrefs('.qm-nav-tabs')).toEqual(['dashboard', 'courses', 'library', 'planner']);
+    expect(hrefs('#qm-nav-rest')).toEqual(['tutor', 'inbox', 'account']);
   });
 
   it.each([{ enabled: false }, { maintenance: true }])('keeps a plain dashboard entry when adaptive is %o', (adaptive) => {
     render(parseClientConfig({ modules: { adaptive } }));
-    expect(hrefs('.qm-nav-tabs')).toEqual(['dashboard', 'courses', 'exams', 'island']);
+    expect(hrefs('.qm-nav-tabs')).toEqual(['dashboard', 'courses', 'library', 'exams']);
     expect(host.querySelector('.qm-badge')).toBeNull();
   });
 
@@ -58,7 +64,7 @@ describe('AppNav', () => {
     render();
     expect(more()?.querySelector('[role=img]')?.getAttribute('aria-label')).toBe('unread: 3');
     const off = { available: false, off: true } as const;
-    render({ exams: off, planner: off, tutor: off });
+    render({ gamification: off, exams: off, planner: off, tutor: off });
     expect(hrefs('.qm-nav-tabs')).toContain('inbox');
     expect(more()?.querySelector('[role=img]')).toBeNull();
   });

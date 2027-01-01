@@ -6,6 +6,8 @@ import { exerciseScope, keepDraft, saveLocal, unsentScope } from '../exams/answe
 import { idempotencyKey } from '../exams/api';
 import { examMessages } from '../exams/messages';
 import { enqueue } from '../lessons/save-queue';
+import { MAX_QUOTE } from '../library/marks/passage';
+import { saveSize } from '../library/text-size';
 import { MAX_NOTE_CHARS } from '../notes/api';
 import { keepDraft as keepNote } from '../notes/drafts';
 import { save } from '../practice/practice-set';
@@ -63,6 +65,7 @@ describe('legal facts that must match the app', () => {
     vi.stubGlobal('sessionStorage', store);
     keepNote('U', 'L', { text: 'n', version: null });
     const withId = keys.length;
+    saveSize(110);
     saveLocal(unsentScope('X'), {});
     for (const scope of ['start:X', 'submit:X']) idempotencyKey(scope, store);
     const consent = { analytics: false, deviceSignals: false, marketingEmail: false, policyVersion: POLICY_VERSION };
@@ -78,6 +81,12 @@ describe('legal facts that must match the app', () => {
       for (const { key } of named) expect(keys.some((k) => longest(k)?.key === key) || tracking.includes(`'${key}'`), key).toBe(true);
       expect(longest('qm:exam:unsent:X')?.item).toContain(examMessages(locale).unsentClear);
     }
+  });
+
+  it('names what is kept of the books, and the length of a quote', () => {
+    const [en, sv] = (['en', 'sv'] as const).map((locale) => JSON.stringify(legalDocument(locale, 'privacy')));
+    for (const word of ['highlights', 'comments', 'bookmarks', 'last section you opened', `${MAX_QUOTE} characters`]) expect(en).toContain(word);
+    for (const word of ['understrykningar', 'kommentarer', 'bokmärken', 'senaste avsnitt du öppnade', `${MAX_QUOTE} tecken`]) expect(sv).toContain(word);
   });
 
   it('names the note length that the app allows', () => {
