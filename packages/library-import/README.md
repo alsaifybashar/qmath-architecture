@@ -13,6 +13,7 @@ pnpm -C packages/library-import library verify austin-linear-algebra   # compare
 - `verify` shares no code with the converter. A difference that is right as it is goes into `src/reasons.ts` with its reason.
 - `test/books.test.ts` checks every committed book in CI. The dependency on `@qmath/web` is there so that a change of the book files alone runs it.
 - For a new edition, delete `.cache/{bookId}`, change `edition` and `commit`, and run the three commands. Then move `interactive.json` from the folder of the old edition to the new one and delete the old folder.
+- A new edition can move the marks of students. A mark stores only its own words. Where the same words stand in several places, the words around them tell which one was marked, and those are only in the files of the old edition: take them from git. The reader never guesses; such a mark is listed without a place.
 - `interactive.json` holds our interactive figures ([format](../../docs/plans/library/format.md)). It is written by hand, and `convert` never touches it. `test/books.test.ts` checks each widget, and that each `after` still names an element between the blocks. It cannot know whether the numbers in the text have changed: read the text around each figure again.
 
 ## Pictures of others
@@ -39,13 +40,26 @@ The text is kept as the author wrote it, mistakes included, so that `verify` can
 | Section | ID | On the page |
 |---|---|---|
 | Acknowledgements | `frontmatter-6-5` | "coud" for "could" |
+| 1.4 | `sec-pivots-4-8-1` | "that that" |
+| 2.1 | `sec-vectors-lin-combs-3-6`, and a description in Exercise 2 | "the the" |
+| 2.1 | Description of Figure 2.1.1 | "two unit" for "two units" |
+| 2.3 | Exercise 11 | "had had" |
+| 2.4 | Exercise 1 | "homogenous" for "homogeneous" |
+| 2.5 | `sec-linear-trans-5-7` | "and and" |
+| 2.5 | `sec-linear-trans-8-10-1-1-1-2-1` | "that that" |
+| 2.5 | Description of Figure 2.5.13 | "points points" |
 | 2.6 | `sec-transforms-geom-4-12-2` | The formula ends with two full stops |
 | 2.6 | `fig-animate-closeup.1` | "our characters’ face" for "our character’s face" |
 | 3.3 | `js-fourier-7.2` | The caption of Figure 3.3.15 says F₀; the formula in it and the figure are about F₇ |
 | 3.3 | `fig-jpeg-fourier-basis-2-1-2-2-1`, `fig-jpeg-fourier-basis-2-2-2-2-1` | "fuunction" for "function", in the descriptions of the figure |
+| 3.3 | `sec-jpeg-7-2-1-1-1-2-1` | "the the" |
+| 4.1 | `subsec-eigen-use-14` | "matrix matrix" |
 | 4.1 | `subsec-eigen-use-14.1` | c₁v₂ should be c₁v₁ |
+| 4.3 | Text of 4.3.2 | "there is a such a basis" |
 | 5.1 | `example-LU-2-3` | The last row of E₁ should be 0 0 1 |
 | 5.1 | `subsec-partial-pivot-3-2` | The formula ends with ".," |
+| 5.2 | `sec-power-method-4-4-5` | "are are" |
+| 6.1 | A description of a figure | "preceeding" for "preceding" |
 | 6.3 | `sec-orthogonal-bases-4-15`, term in the index | "othonormal set" for "orthonormal set" (right in the search) |
 | 7.1 | `fig-variance-projection-2.1` | "deameaned" for "demeaned" |
 | 7.3 | `fig-iris.2` | "Documetation" for "Documentation" |

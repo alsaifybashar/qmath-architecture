@@ -6,7 +6,8 @@ LIB-09. *Understanding Linear Algebra* by David Austin, edition 2026-12-28, chec
 
 - **Text:** no difference from the author's pages in the 43 sections, apart from those that the book's list of changes names.
 - **Interactive figures:** no wrong calculation and no wrong drawing in the 15 figures. One message in 5.2 was wrong.
-- **Use:** reading, marking and keyboard use hold. One fault had to be fixed: pages hung when the sign-in service was down.
+- **Use:** reading, marking and keyboard use hold. Pages hung when the sign-in service was down.
+- **Repairs:** every fault named with a PR is fixed and was checked again, except the app's menu on paper (#577, open).
 - **Not tested:** Safari, Firefox, real phones and real screen readers. See [What only the owner can test](#what-only-the-owner-can-test).
 
 Nobody has proofread the mathematics of the book itself. The author's own mistakes that were found are listed in [`packages/library-import/README.md`](../../../packages/library-import/README.md#mistakes-in-a-book).
@@ -46,7 +47,7 @@ Compared on screen with the author's page: 11,460 formulas, 349 links and 300 im
 | 4.5 | Markov chains and Google’s PageRank algorithm | Right | – |
 | 5 | Introduction | Right | – |
 | 5.1 | Gaussian elimination revisited | Right | – |
-| 5.2 | Finding eigenvectors numerically | Right | The matrix in Exercise 2(c) is cut on phones narrower than 390 px. #581 |
+| 5.2 | Finding eigenvectors numerically | Right | The matrix in Exercise 2(c) was cut on a phone, and the keyboard could not scroll it. #581 |
 | 6 | Introduction | Right | – |
 | 6.1 | The dot product | Right | – |
 | 6.2 | Orthogonal complements and the matrix transpose | Right | "Left" and "right" not true on a phone: Figure 6.2.3. #581 |
@@ -62,6 +63,8 @@ Compared on screen with the author's page: 11,460 formulas, 349 links and 300 im
 | A | Sage Reference | Right | – |
 
 In the whole book: the list of changes did not say that Formla added interactive figures. #581
+
+After the repairs all 43 sections were compared again. Only the words of 189 links to Sage cells had changed, and no block had another ID or text, so marks keep their places.
 
 ## Interactive figures
 
@@ -85,6 +88,8 @@ The numbers were worked out again with numpy and exact fractions, in 13 to 123 s
 | 6.3 | `sec-orthogonal-bases-5-10` | Right | Started with the answer to the question above it. #581 |
 | 7.4 | `js-svd` | Right | Rounded numbers written with "=". #581 |
 
+After the repairs the figures were checked again. In 4.1 all states were right. In 5.2, 5 of 1,350 random sequences of steps ended in a wrong message or a slightly wrong arrow, after some 20 to 60 clicks with a change of matrix between them: that is the precision of the computer's numbers, and it is left.
+
 The author has 14 interactive figures in these sections. Each has a link to the author's page, also where we have a figure of our own.
 
 ## Use
@@ -92,7 +97,7 @@ The author has 14 interactive figures in these sections. Each has a link to the 
 | Checked | Result |
 |---|---|
 | Sign-in service, database and grader never answer | All 43 sections, the contents, the search and all 15 figures open, signed out and with a valid session. |
-| Sign-in service down, access token expired | **Pages came after 25 s or not at all.** #580 |
+| Sign-in service down, access token expired | **Pages came after 25 s or not at all.** They come after about 1 s now. #580 |
 | Slow 4G and a slow processor | Text after 5.5 to 6.2 s. |
 | Fast scrolling on a slow processor | Longest stop 0.24 to 0.43 s, in 6.3. |
 | Keyboard only | Holds. A chapter with focus could be hidden under the heading of the contents. #579 |
@@ -107,6 +112,8 @@ The author has 14 interactive figures in these sections. Each has a link to the 
 ## Known, and left as it is
 
 - "Continue reading" opens the section at its top, not at the place where the student stopped. Going back, reloading and returning in the same tab do keep the place.
+- Turning the phone and back moves the place by 100 to 220 px.
+- With 200 % text the labels of the app's bottom menu run into each other. Passed on to the work on the menu.
 - A change of language goes to the top of the section.
 - On a phone held sideways, a figure's picture and its sliders do not fit on the screen together.
 - `/notes` only says "Loading…" while the API does not answer.
