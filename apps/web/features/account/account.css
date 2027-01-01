@@ -61,6 +61,7 @@
 }
 
 .qm-rule::before {
+  content: '○ ';
   content: '○ ' / '';
 }
 
@@ -69,6 +70,7 @@
 }
 
 .qm-rule[data-state='met']::before {
+  content: '✓ ';
   content: '✓ ' / '';
 }
 
@@ -77,11 +79,50 @@
 }
 
 .qm-rule[data-state='wrong']::before {
+  content: '✕ ';
   content: '✕ ' / '';
 }
 
 .qm-rule[data-state='empty']::before {
   content: none;
+}
+
+.qm-password {
+  display: flex;
+  position: relative;
+}
+
+.qm-password input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 5rem;
+}
+
+.qm-form .qm-password button {
+  position: absolute;
+  inset: 0.25rem 0.25rem 0.25rem auto;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 var(--qm-space-3);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.qm-password button:active:where(:not(:disabled)) {
+  transform: none;
+}
+
+.qm-auth-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Its message scrolls into view (forms.tsx), clear of the tabs on a phone. */

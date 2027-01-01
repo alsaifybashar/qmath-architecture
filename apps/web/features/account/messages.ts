@@ -31,6 +31,7 @@ export interface AccountMessages {
   email: string;
   password: string;
   passwordHint: string;
+  passwordLongEnough: string;
   repeatPassword: string;
   passwordsMatch: string;
   firstName: string;
@@ -132,6 +133,7 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     email: 'Email',
     password: 'Password',
     passwordHint: 'At least 12 characters',
+    passwordLongEnough: 'Long enough',
     repeatPassword: 'Repeat password',
     passwordsMatch: 'The passwords match',
     firstName: 'First name',
@@ -257,6 +259,7 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     email: 'E-post',
     password: 'Lösenord',
     passwordHint: 'Minst 12 tecken',
+    passwordLongEnough: 'Tillräckligt långt',
     repeatPassword: 'Upprepa lösenordet',
     passwordsMatch: 'Lösenorden är lika',
     firstName: 'Förnamn',

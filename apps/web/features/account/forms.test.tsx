@@ -58,6 +58,9 @@ it('says while typing whether the new password is long enough and repeated, and 
   expect(lines()).toEqual([undefined, 'empty']);
   await type('password', 'long-enough-pass');
   await type('repeat', 'long-enough');
+  expect(lines()).toEqual(['met', 'empty']);
+  expect(field('repeat').checkValidity()).toBe(false);
+  await type('repeat', 'long-enouth');
   expect(lines()).toEqual(['met', 'wrong']);
   expect(field('repeat').checkValidity()).toBe(false);
   await type('repeat', 'long-enough-pass');

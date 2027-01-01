@@ -64,7 +64,7 @@ export function ActionForm({
   );
 }
 
-type PasswordMessages = Pick<AccountMessages, 'show' | 'hide' | 'password' | 'passwordHint' | 'forgotHeading' | 'repeatPassword' | 'passwordsMatch' | 'results'>;
+type PasswordMessages = Pick<AccountMessages, 'show' | 'hide' | 'password' | 'passwordHint' | 'passwordLongEnough' | 'forgotHeading' | 'repeatPassword' | 'passwordsMatch' | 'results'>;
 
 function ShowButton({ isShown, toggle, m }: { isShown: boolean; toggle: () => void; m: PasswordMessages }) {
   return (
@@ -101,6 +101,8 @@ export function NewPasswordFields({ id, label, m }: { id: string; label: string;
   const second = useRef<HTMLInputElement>(null);
   const isLong = typed.first.length >= 12;
   const isSame = typed.first === typed.second;
+  // Still on the way to the same password: nothing is wrong yet.
+  const isPart = !isSame && typed.first.startsWith(typed.second);
   const read = () => setTyped({ first: first.current?.value ?? '', second: second.current?.value ?? '' });
   useEffect(() => {
     // Typed before the page was ready.
@@ -112,8 +114,9 @@ export function NewPasswordFields({ id, label, m }: { id: string; label: string;
     return () => form?.removeEventListener('reset', clear);
   }, []);
   useEffect(() => {
-    second.current?.setCustomValidity(isSame ? '' : m.results.passwordsDiffer);
-  }, [isSame, m]);
+    // An empty one is `required`, which has its own message.
+    second.current?.setCustomValidity(isSame || typed.second === '' ? '' : m.results.passwordsDiffer);
+  }, [isSame, typed.second, m]);
   const input = { type: isShown ? 'text' : 'password', autoComplete: 'new-password', autoCapitalize: 'none', spellCheck: false, onChange: read, required: true };
   return (
     <>
@@ -125,10 +128,13 @@ export function NewPasswordFields({ id, label, m }: { id: string; label: string;
       <p id={`${id}-hint`} className="qm-rule" data-state={isLong ? 'met' : undefined}>
         {m.passwordHint}
       </p>
+      <span className="qm-auth-hidden" aria-live="polite">
+        {isLong ? m.passwordLongEnough : ''}
+      </span>
       <label htmlFor={`${id}-repeat`}>{m.repeatPassword}</label>
       <input {...input} ref={second} id={`${id}-repeat`} name="repeat" aria-describedby={`${id}-same`} />
-      <p id={`${id}-same`} className="qm-rule" aria-live="polite" data-state={typed.second === '' ? 'empty' : isSame ? 'met' : 'wrong'}>
-        {typed.second === '' ? '' : isSame ? m.passwordsMatch : m.results.passwordsDiffer}
+      <p id={`${id}-same`} className="qm-rule" aria-live="polite" data-state={typed.second === '' || isPart ? 'empty' : isSame ? 'met' : 'wrong'}>
+        {typed.second === '' || isPart ? '' : isSame ? m.passwordsMatch : m.results.passwordsDiffer}
       </p>
     </>
   );
