@@ -10,17 +10,21 @@ export interface Image {
   height: number;
 }
 
-const SVG_ELEMENTS = new Set(['svg', 'g', 'defs', 'line', 'path', 'circle', 'use', 'rect', 'marker', 'clipPath', 'text']);
+const SVG_ELEMENTS = new Set(['svg', 'g', 'defs', 'line', 'path', 'circle', 'use', 'rect', 'marker', 'clipPath', 'text', 'style']);
 const SVG_ATTRIBUTES = new Set(
   (
     'xmlns version viewBox width height x y x1 y1 x2 y2 cx cy r d id transform stroke stroke-width stroke-dasharray stroke-miterlimit fill opacity role style ' +
-    'markerWidth markerHeight markerUnits orient refX refY clip-path marker-start marker-mid marker-end font-family font-size font-weight'
+    'markerWidth markerHeight markerUnits orient refX refY clip-path marker-start marker-mid marker-end font-family font-size font-weight ' +
+    'class stroke-linecap stroke-linejoin'
   ).split(' '),
 );
 /** Speech and structure for the author's figure explorer, and prefixes; they draw nothing. */
 const SVG_DROPPED = /^(?:data-[\w-]+|focusable|xmlns:\w+)$/;
 const XLINK = 'http://www.w3.org/1999/xlink';
-const SVG_STYLE = /^\s*(?:(?:vertical-align|aspect-ratio|background|stroke|fill|fill-rule|fill-opacity)\s*:[\w#.,%() /-]+(?:;\s*|$))*$/;
+const DECLARATION = '(?:vertical-align|aspect-ratio|background|clip-rule|transform|stroke(?:-(?:width|linecap|linejoin|miterlimit|dasharray|opacity))?|fill(?:-rule|-opacity)?)\\s*:[\\w#.,%() /-]+';
+const SVG_STYLE = new RegExp(`^\\s*(?:${DECLARATION}(?:;\\s*|$))*$`);
+/** The `<style>` of a drawing made from a PDF: rules for classes, with what a `style` attribute may say. */
+const SVG_SHEET = new RegExp(`^(?:\\.[\\w-]+\\{(?:${DECLARATION}(?:;|(?=\\})))+\\})*$`);
 
 /** The drawing in the look of Formla, or as it is, or an error for anything that is not on the lists above. */
 export function cleanSvg(source: string, asItIs = false): { svg: string; width: number; height: number } {
@@ -46,11 +50,13 @@ export function cleanSvg(source: string, asItIs = false): { svg: string; width: 
       else if (/url\(/i.test(value) && !/^url\(#[\w.-]+\)$/.test(value)) throw new Error(`SVG: the address ${value} is not allowed`);
       else if (name === 'style' && !SVG_STYLE.test(value)) throw new Error(`SVG: the style ${value} is not allowed`);
     }
+    // A browser reads only the text right inside <style>, `textContent` also that of its elements.
+    if (el.tagName === 'style' && (Array.from(el.childNodes).some((n) => n.nodeType === 1) || !SVG_SHEET.test(el.textContent ?? '') || /url\(/i.test(el.textContent ?? ''))) throw new Error('SVG: a style sheet that is not known');
     for (const child of [...el.childNodes] as Node[]) {
       if (child.nodeType === 1) visit(child as Element);
       else if (child.nodeType === 8) el.removeChild(child);
       else if (child.nodeType !== 3) throw new Error(`SVG: a node of type ${child.nodeType} is not allowed`);
-      else if (el.tagName !== 'text') {
+      else if (el.tagName !== 'text' && el.tagName !== 'style') {
         if (child.nodeValue?.trim()) throw new Error(`SVG: text in <${el.tagName}>`);
         el.removeChild(child);
       }

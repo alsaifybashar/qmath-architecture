@@ -11,7 +11,7 @@ function inside(path: string): string {
 }
 
 /** Paths of the drawings, their descriptions and the pictures of a page. */
-export const filesOf = (html: string): string[] => [...html.matchAll(/ (?:data-src|data-cml|src)="((?:generated|external)\/[\w./-]+)"/g)].map((m) => inside(m[1] ?? ''));
+export const filesOf = (html: string): string[] => [...html.matchAll(/ (?:data-src|data-cml|src)="((?:generated|external|figures)\/[\w./-]+)"/g)].map((m) => inside(m[1] ?? ''));
 
 /** Saves the pages, images and XML of a book that are not saved yet, one at a time. To start again, delete the folder. */
 export async function fetchBook(config: Config, cache: string): Promise<void> {
@@ -32,7 +32,7 @@ export async function fetchBook(config: Config, cache: string): Promise<void> {
   if (!existsSync(dated)) writeFileSync(dated, JSON.stringify({ fetchedAt: new Date().toISOString().slice(0, 10) }));
 
   await page(config.index);
-  for (const { id: chapter, sections } of readContents(await page(config.contents))) {
+  for (const { id: chapter, sections } of readContents(await page(config.contents), config.trial?.chapters)) {
     await page(chapter);
     for (const { id } of sections) for (const path of new Set(filesOf(await page(id)))) await get(`${config.source.url}${path}`, `files/${path}`);
   }
@@ -41,5 +41,5 @@ export async function fetchBook(config: Config, cache: string): Promise<void> {
     const text = await get(`${raw}/${inside(path)}`, `source/${path}`);
     for (const [, href = ''] of text.replaceAll(/<!--[^]*?-->/g, '').matchAll(/<xi:include\s[^>]*?href="([^"]+)"/g)) await xml(join(dirname(path), href));
   };
-  await xml(config.xml.root);
+  if (!config.xml.made) await xml(config.xml.root);
 }
