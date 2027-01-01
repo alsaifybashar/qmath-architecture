@@ -31,8 +31,20 @@
   }
 }
 
+/* A large text on a phone: no room for the name beside the cover. */
+@media (max-width: 15rem) {
+  .qm-book-go {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qm-book-go .qm-book-cover {
+    max-width: 6rem;
+  }
+}
+
 .qm-book-go h2 {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .qm-book-go p {
@@ -56,7 +68,7 @@
   font-weight: 700;
 }
 
-.qm-book-search [role='status'] {
+.qm-book-search > p {
   margin: var(--qm-space-2) 0 0;
   color: var(--qm-muted);
 }
@@ -297,6 +309,11 @@
   font-weight: 700;
   line-height: 1.5;
   cursor: pointer;
+}
+
+/* The heading of the list covers its top. */
+.qm-book-contents :is(summary, li a) {
+  scroll-margin-top: 4.5rem;
 }
 
 .qm-book-contents li a {
@@ -729,5 +746,25 @@
 
   .qm-book-text .bk-box {
     padding: var(--qm-space-4) var(--qm-space-4) 0;
+  }
+}
+
+/* --- on paper: the text, and the figures as they stand --- */
+
+@media print {
+  .qm-reader {
+    display: block;
+  }
+
+  .qm-reader > article {
+    max-width: none;
+  }
+
+  .qm-reader :is(.qm-skip-link, .qm-reader-bar, .qm-book-contents, .qm-marks-ui, .qm-block-button, .qm-back, .qm-reader-language, .qm-book-pager) {
+    display: none;
+  }
+
+  .qm-book-text .bk-section > :not(.bk-section) {
+    content-visibility: visible;
   }
 }
