@@ -43,7 +43,7 @@ function HabitFigures({ habits, streak, m }: { habits: Dashboard['studyHabits'] 
 }
 
 /** The figures come from adaptive, the last seven days from gamification and the streak from planner: adaptive's own keeps its last value after the streak has ended. Each shows without the others. */
-export function HabitsCard({ dashboard, streak, days, today, locale, fold }: { dashboard: Dashboard | undefined; streak: Habits | undefined; days: readonly StudyDay[] | undefined; today: string; locale: Locale; fold: boolean }) {
+export function HabitsCard({ dashboard, streak, days, today, locale, fold, note }: { dashboard: Dashboard | undefined; streak: Habits | undefined; days: readonly StudyDay[] | undefined; today: string; locale: Locale; fold: boolean; note?: string }) {
   const [m, i] = [dashboardMessages(locale), insightMessages(locale)];
   const found = byDate(days ?? []);
   const seven = datesBetween(addDays(today, -6), today).map((date) => ({ date, focus: found.get(date)?.focusMin ?? 0 }));
@@ -55,6 +55,7 @@ export function HabitsCard({ dashboard, streak, days, today, locale, fold }: { d
   return (
     <section className="qm-card qm-ins-card" aria-labelledby="qm-habits">
       <h2 id="qm-habits">{m.habitsHeading}</h2>
+      {note ? <p className="qm-ins-hint">{note}</p> : null}
       {figures || run ? <HabitFigures habits={figures} streak={run} m={m} /> : null}
       {max > 0 ? (
         <Fold when={fold} title={i.details}>
