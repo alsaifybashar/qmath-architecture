@@ -1,0 +1,75 @@
+import { DOMParser, XMLSerializer, type Element, type Node } from '@xmldom/xmldom';
+import sharp from 'sharp';
+
+export interface Image {
+  /** The file name, whose extension can differ from the author's. */
+  name: string;
+  bytes: Buffer;
+  width: number;
+  height: number;
+}
+
+const SVG_ELEMENTS = new Set(['svg', 'g', 'defs', 'line', 'path', 'circle', 'use', 'rect', 'marker', 'clipPath', 'text']);
+const SVG_ATTRIBUTES = new Set(
+  (
+    'xmlns version viewBox width height x y x1 y1 x2 y2 cx cy r d id transform stroke stroke-width stroke-dasharray stroke-miterlimit fill opacity role style ' +
+    'markerWidth markerHeight markerUnits orient refX refY clip-path marker-start marker-mid marker-end font-family font-size font-weight'
+  ).split(' '),
+);
+/** Speech and structure for the author's figure explorer, and prefixes; they draw nothing. */
+const SVG_DROPPED = /^(?:data-[\w-]+|focusable|xmlns:\w+)$/;
+const XLINK = 'http://www.w3.org/1999/xlink';
+const SVG_STYLE = /^\s*(?:(?:vertical-align|aspect-ratio|stroke|fill|fill-rule|fill-opacity)\s*:[\w#.,%() /-]+(?:;\s*|$))*$/;
+
+/** The same drawing, or an error for anything that is not on the lists above. */
+export function cleanSvg(source: string): { svg: string; width: number; height: number } {
+  const fail = (_level: string, message: string) => {
+    throw new Error(`SVG: ${message}`);
+  };
+  if (/<!(?:DOCTYPE|ENTITY)/i.test(source)) throw new Error('SVG: a document type is not allowed');
+  const root = new DOMParser({ onError: fail }).parseFromString(source, 'image/svg+xml').documentElement;
+  if (root?.tagName !== 'svg') throw new Error('SVG: the file is not an SVG image');
+
+  const visit = (el: Element) => {
+    if (!SVG_ELEMENTS.has(el.tagName)) throw new Error(`SVG: <${el.tagName}> is not allowed`);
+    for (const { name, localName, namespaceURI, value } of [...el.attributes]) {
+      if (SVG_DROPPED.test(name)) el.removeAttribute(name);
+      // CSS reads `\75 rl(` as `url(`.
+      else if (value.includes('\\')) throw new Error(`SVG: a backslash in ${name}`);
+      else if (name === 'href' || (namespaceURI === XLINK && localName === 'href')) {
+        if (!/^#[\w.-]+$/.test(value)) throw new Error(`SVG: the address ${value} is not allowed`);
+        // Browsers read `href` without the old prefix, which has three names in these files.
+        el.removeAttribute(name);
+        el.setAttribute('href', value);
+      } else if (!SVG_ATTRIBUTES.has(name)) throw new Error(`SVG: the attribute ${name} is not allowed`);
+      else if (/url\(/i.test(value) && !/^url\(#[\w.-]+\)$/.test(value)) throw new Error(`SVG: the address ${value} is not allowed`);
+      else if (name === 'style' && !SVG_STYLE.test(value)) throw new Error(`SVG: the style ${value} is not allowed`);
+    }
+    for (const child of [...el.childNodes] as Node[]) {
+      if (child.nodeType === 1) visit(child as Element);
+      else if (child.nodeType === 8) el.removeChild(child);
+      else if (child.nodeType !== 3) throw new Error(`SVG: a node of type ${child.nodeType} is not allowed`);
+      else if (el.tagName !== 'text') {
+        if (child.nodeValue?.trim()) throw new Error(`SVG: text in <${el.tagName}>`);
+        el.removeChild(child);
+      }
+    }
+  };
+  visit(root);
+
+  const [, , width, height] = (root.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number);
+  if (!width || !height) throw new Error('SVG: no size');
+  return { svg: `${new XMLSerializer().serializeToString(root)}\n`, width: Math.round(width), height: Math.round(height) };
+}
+
+/** An SVG image without what does not draw, a JPEG as it is, and a PNG as lossless WebP: the same points in half the bytes. */
+export async function convertImage(name: string, bytes: Buffer): Promise<Image> {
+  if (name.endsWith('.svg')) {
+    const { svg, width, height } = cleanSvg(bytes.toString('utf8'));
+    return { name, bytes: Buffer.from(svg), width, height };
+  }
+  const { format, width, height } = await sharp(bytes).metadata();
+  if (format === 'jpeg' && name.endsWith('.jpg')) return { name, bytes, width, height };
+  if (format !== 'png' || !name.endsWith('.png')) throw new Error(`${name}: images of type ${format} are not known`);
+  return { name: name.replace(/\.png$/, '.webp'), bytes: await sharp(bytes).webp({ lossless: true, exact: true, effort: 6 }).toBuffer(), width, height };
+}

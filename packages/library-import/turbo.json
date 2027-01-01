@@ -1,0 +1,12 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "lint": { "dependsOn": [] },
+    "typecheck": { "dependsOn": [] },
+    "test": {
+      "dependsOn": [],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/web/public/content/books/**"]
+    }
+  }
+}

@@ -1,0 +1,86 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
+import type { EigenWidget } from './registry.js';
+import type { Matrix, Pair } from './compute.js';
+import { describeEigen, describeEigenLines } from './describe.js';
+import { eigen, eigenState, isZero, through, toLine, turned, turnStep } from './linear.js';
+import { Caption } from './caption.js';
+import { Lines, MatrixEntries, Plane, type ArrowShape } from './plane.js';
+import { Verdict } from './plot.js';
+import { useRun } from './use-run.js';
+
+/** v and Av: the student moves v until both lie on one line. v is drawn to such a line, so that the numbers are right there. */
+export default function Eigen({ widget, locale }: { widget: EigenWidget; locale: RenderLocale }) {
+  const [matrix, setMatrix] = useState<Matrix>(widget.matrix);
+  const [v, setV] = useState<Pair>(widget.vector);
+  const [showsLines, setShowsLines] = useState(false);
+  const { isRunning, start, stop } = useRun();
+  const m = renderMessages(locale);
+  const { range } = widget;
+  const found = useMemo(() => eigen(matrix), [matrix]);
+  const state = eigenState(matrix, v);
+  const linesText = (format: typeof formatNumber) => (showsLines ? describeEigenLines(found, locale, format) : '');
+  const text = (format: typeof formatNumber) => describeEigen(matrix, v, range, locale, format);
+  // While v turns, a screen reader keeps the last text; where v stops is then a change that it reads.
+  const [before, setBefore] = useState('');
+  const said = isRunning ? before : `${text(sayNumber)}\n${linesText(sayNumber)}`.trimEnd();
+  const imageClass = state.kind === 'on' ? 'qm-widget-shape' : 'qm-widget-mark';
+  const arrows: ArrowShape[] = [
+    { name: 'Av', to: state.image, className: imageClass, isDashed: state.kind !== 'on' },
+    { name: 'v', to: v, className: 'qm-widget-vector' },
+  ];
+  // The shorter of two arrows on one line lies on top, so that both are seen.
+  const isShorter = Math.hypot(...state.image) < Math.hypot(...v);
+  const turn = () => {
+    if (isRunning) return stop();
+    setBefore(said);
+    // A vector to a corner is longer than the picture is wide, and would swing out of it.
+    const shorter = Math.min(1, range / Math.hypot(...v));
+    const from: Pair = isZero(v) ? [1, 0] : [v[0] * shorter, v[1] * shorter];
+    start(
+      (done) => setV(done === 1 ? v : turned(from, done * 2 * Math.PI, found.lines)),
+      () => setV(turned(from, turnStep(from, found.lines), found.lines)),
+    );
+  };
+  return (
+    <figure className="qm-widget qm-widget-wide">
+      <p>{widget.fixedVectors ? m.eigenOf : `${m.eigenOf} ${m.eigenGoal}`}</p>
+      <div className="qm-widget-sides">
+        <div>
+          <Plane
+            extent={range}
+            locale={locale}
+            label={said}
+            arrows={isShorter ? arrows.reverse() : arrows}
+            handles={widget.fixedVectors ? [] : [{ name: 'v', at: v, onMove: (to, reach) => (stop(), setV(toLine(to, found.lines, reach, range))) }]}
+          >
+            {(svg) =>
+              showsLines ? (
+                <g className="qm-widget-shape" strokeDasharray="2 6">
+                  <Lines segments={found.lines.map((line) => through([0, 0], line, range))} svg={svg} />
+                </g>
+              ) : null
+            }
+          </Plane>
+        </div>
+        <div>
+          <p className="qm-widget-control">
+            {widget.fixedVectors ? null : (
+              <button type="button" className="qm-button" onClick={turn}>
+                {isRunning ? m.pause : m.turnVector}
+              </button>
+            )}
+            <button type="button" onClick={() => setShowsLines((shown) => !shown)}>
+              {showsLines ? m.hideLines : m.showLines}
+            </button>
+          </p>
+          <Verdict seen={text(formatNumber)} more={linesText(formatNumber)} said={said} isFound={state.kind === 'on'} />
+          <MatrixEntries matrix={matrix} first={widget.matrix} ready={widget.matrices} isFixed={widget.fixedMatrix} locale={locale} onChange={(next) => (stop(), setMatrix(next))} />
+        </div>
+      </div>
+      <Caption text={widget.caption} />
+    </figure>
+  );
+}

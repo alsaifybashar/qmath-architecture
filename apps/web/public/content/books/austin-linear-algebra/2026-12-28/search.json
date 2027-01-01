@@ -1,0 +1,1851 @@
+{
+ "entries": [
+  {
+   "kind": "heading",
+   "text": "Colophon",
+   "sectionId": "frontmatter-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Dedication",
+   "sectionId": "frontmatter-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Acknowledgements",
+   "sectionId": "frontmatter-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Our goals",
+   "sectionId": "frontmatter-7"
+  },
+  {
+   "kind": "heading",
+   "text": "What can we expect",
+   "sectionId": "sec-expect"
+  },
+  {
+   "kind": "heading",
+   "text": "Some simple examples",
+   "sectionId": "sec-expect",
+   "anchor": "sec-expect-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Systems of linear equations",
+   "sectionId": "sec-expect",
+   "anchor": "sec-expect-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-expect",
+   "anchor": "sec-expect-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-expect",
+   "anchor": "sec-expect-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding solutions to linear systems",
+   "sectionId": "sec-finding-solutions"
+  },
+  {
+   "kind": "heading",
+   "text": "Gaussian elimination",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Augmented matrices",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Reduced row echelon form",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Computation with Sage",
+   "sectionId": "sec-sage-introduction"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction to Sage",
+   "sectionId": "sec-sage-introduction",
+   "anchor": "sec-sage-introduction-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Sage and matrices",
+   "sectionId": "sec-sage-introduction",
+   "anchor": "sec-sage-introduction-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Computational effort",
+   "sectionId": "sec-sage-introduction",
+   "anchor": "subsec-compute-effort"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-sage-introduction",
+   "anchor": "sec-sage-introduction-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-sage-introduction",
+   "anchor": "sec-sage-introduction-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Pivots and their influence on solution spaces",
+   "sectionId": "sec-pivots"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-pivots",
+   "anchor": "sec-pivots-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The existence of solutions",
+   "sectionId": "sec-pivots",
+   "anchor": "sec-pivots-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The uniqueness of solutions",
+   "sectionId": "sec-pivots",
+   "anchor": "sec-pivots-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-pivots",
+   "anchor": "sec-pivots-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-pivots",
+   "anchor": "sec-pivots-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "chap2-2"
+  },
+  {
+   "kind": "heading",
+   "text": "Vectors and linear combinations",
+   "sectionId": "sec-vectors-lin-combs"
+  },
+  {
+   "kind": "heading",
+   "text": "Vectors",
+   "sectionId": "sec-vectors-lin-combs",
+   "anchor": "sec-vectors-lin-combs-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Linear combinations",
+   "sectionId": "sec-vectors-lin-combs",
+   "anchor": "sec-vectors-lin-combs-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-vectors-lin-combs",
+   "anchor": "sec-vectors-lin-combs-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-vectors-lin-combs",
+   "anchor": "sec-vectors-lin-combs-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Matrix multiplication and linear combinations",
+   "sectionId": "sec-matrices-lin-combs"
+  },
+  {
+   "kind": "heading",
+   "text": "Scalar multiplication and addition of matrices",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "sec-matrices-lin-combs-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Matrix-vector multiplication and linear combinations",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "sec-matrices-lin-combs-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Matrix-vector multiplication and linear systems",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "sec-matrices-lin-combs-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Matrix-matrix products",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "sec-matrices-lin-combs-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "sec-matrices-lin-combs-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "sec-matrices-lin-combs-8"
+  },
+  {
+   "kind": "heading",
+   "text": "The span of a set of vectors",
+   "sectionId": "sec-span"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-span",
+   "anchor": "sec-span-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The span of a set of vectors",
+   "sectionId": "sec-span",
+   "anchor": "sec-span-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Pivot positions and span",
+   "sectionId": "sec-span",
+   "anchor": "sec-span-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-span",
+   "anchor": "sec-span-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-span",
+   "anchor": "sec-span-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Linear independence",
+   "sectionId": "sec-linear-dep"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-linear-dep",
+   "anchor": "sec-linear-dep-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Linear dependence",
+   "sectionId": "sec-linear-dep",
+   "anchor": "sec-linear-dep-4"
+  },
+  {
+   "kind": "heading",
+   "text": "How to recognize linear dependence",
+   "sectionId": "sec-linear-dep",
+   "anchor": "sec-linear-dep-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Homogeneous equations",
+   "sectionId": "sec-linear-dep",
+   "anchor": "sec-linear-dep-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-linear-dep",
+   "anchor": "sec-linear-dep-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-linear-dep",
+   "anchor": "sec-linear-dep-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Matrix transformations",
+   "sectionId": "sec-linear-trans"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-linear-trans",
+   "anchor": "sec-linear-trans-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Matrix transformations",
+   "sectionId": "sec-linear-trans",
+   "anchor": "sec-linear-trans-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Composing matrix transformations",
+   "sectionId": "sec-linear-trans",
+   "anchor": "sec-linear-trans-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Discrete Dynamical Systems",
+   "sectionId": "sec-linear-trans",
+   "anchor": "subsec-dynamical-systems"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-linear-trans",
+   "anchor": "sec-linear-trans-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-linear-trans",
+   "anchor": "sec-linear-trans-8"
+  },
+  {
+   "kind": "heading",
+   "text": "The geometry of matrix transformations",
+   "sectionId": "sec-transforms-geom"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-transforms-geom",
+   "anchor": "sec-transforms-geom-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The geometry of 2×2 matrix transformations",
+   "sectionId": "sec-transforms-geom",
+   "anchor": "sec-transforms-geom-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Matrix transformations and computer animation",
+   "sectionId": "sec-transforms-geom",
+   "anchor": "sec-transforms-geom-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-transforms-geom",
+   "anchor": "sec-transforms-geom-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-transforms-geom",
+   "anchor": "sec-transforms-geom-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "chap3-2"
+  },
+  {
+   "kind": "heading",
+   "text": "Invertibility",
+   "sectionId": "sec-matrix-inverse"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "sec-matrix-inverse-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Invertible matrices",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "subsec-invertible-matrices"
+  },
+  {
+   "kind": "heading",
+   "text": "Solving equations with an inverse",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "sec-matrix-inverse-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Triangular matrices and Gaussian elimination",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "subsec-triangular-invertible"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "sec-matrix-inverse-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "sec-matrix-inverse-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Bases and coordinate systems",
+   "sectionId": "sec-bases"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-bases",
+   "anchor": "sec-bases-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Bases",
+   "sectionId": "sec-bases",
+   "anchor": "sec-bases-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Coordinate systems",
+   "sectionId": "sec-bases",
+   "anchor": "sec-bases-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Examples of bases",
+   "sectionId": "sec-bases",
+   "anchor": "sec-bases-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-bases",
+   "anchor": "sec-bases-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-bases",
+   "anchor": "sec-bases-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Image compression",
+   "sectionId": "sec-jpeg"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-jpeg",
+   "anchor": "sec-jpeg-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Color models",
+   "sectionId": "sec-jpeg",
+   "anchor": "sec-jpeg-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The JPEG compression algorithm",
+   "sectionId": "sec-jpeg",
+   "anchor": "sec-jpeg-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-jpeg",
+   "anchor": "sec-jpeg-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-jpeg",
+   "anchor": "sec-jpeg-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Determinants",
+   "sectionId": "sec-determinants"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-determinants",
+   "anchor": "sec-determinants-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Determinants of 2×2 matrices",
+   "sectionId": "sec-determinants",
+   "anchor": "sec-determinants-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Determinants and invertibility",
+   "sectionId": "sec-determinants",
+   "anchor": "sec-determinants-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Cofactor expansions",
+   "sectionId": "sec-determinants",
+   "anchor": "sec-determinants-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-determinants",
+   "anchor": "sec-determinants-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-determinants",
+   "anchor": "sec-determinants-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Subspaces",
+   "sectionId": "sec-subspaces"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Subspaces",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The column space of A",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-5"
+  },
+  {
+   "kind": "heading",
+   "text": "The null space of A",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "chap4-2"
+  },
+  {
+   "kind": "heading",
+   "text": "An introduction to eigenvalues and eigenvectors",
+   "sectionId": "sec-eigen-intro"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-eigen-intro",
+   "anchor": "sec-eigen-intro-3"
+  },
+  {
+   "kind": "heading",
+   "text": "A few examples",
+   "sectionId": "sec-eigen-intro",
+   "anchor": "sec-eigen-intro-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The usefulness of eigenvalues and eigenvectors",
+   "sectionId": "sec-eigen-intro",
+   "anchor": "subsec-eigen-use"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-eigen-intro",
+   "anchor": "sec-eigen-intro-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-eigen-intro",
+   "anchor": "sec-eigen-intro-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding eigenvalues and eigenvectors",
+   "sectionId": "sec-eigen-find"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The characteristic polynomial",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding eigenvectors",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-5"
+  },
+  {
+   "kind": "heading",
+   "text": "The characteristic polynomial and the dimension of eigenspaces",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Using Sage to find eigenvalues and eigenvectors",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-9"
+  },
+  {
+   "kind": "heading",
+   "text": "Diagonalization, similarity, and powers of a matrix",
+   "sectionId": "sec-eigen-diag"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-eigen-diag",
+   "anchor": "sec-eigen-diag-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Diagonalization of matrices",
+   "sectionId": "sec-eigen-diag",
+   "anchor": "sec-eigen-diag-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Powers of a diagonalizable matrix",
+   "sectionId": "sec-eigen-diag",
+   "anchor": "subsec-powers"
+  },
+  {
+   "kind": "heading",
+   "text": "Similarity and complex eigenvalues",
+   "sectionId": "sec-eigen-diag",
+   "anchor": "sec-eigen-diag-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-eigen-diag",
+   "anchor": "sec-eigen-diag-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-eigen-diag",
+   "anchor": "sec-eigen-diag-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Dynamical systems",
+   "sectionId": "sec-dynamical"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-dynamical",
+   "anchor": "sec-dynamical-3"
+  },
+  {
+   "kind": "heading",
+   "text": "A first example",
+   "sectionId": "sec-dynamical",
+   "anchor": "sec-dynamical-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Classifying dynamical systems",
+   "sectionId": "sec-dynamical",
+   "anchor": "sec-dynamical-5"
+  },
+  {
+   "kind": "heading",
+   "text": "A 3×3 system",
+   "sectionId": "sec-dynamical",
+   "anchor": "sec-dynamical-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-dynamical",
+   "anchor": "sec-dynamical-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-dynamical",
+   "anchor": "sec-dynamical-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Markov chains and Google’s PageRank algorithm",
+   "sectionId": "sec-stochastic"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-3"
+  },
+  {
+   "kind": "heading",
+   "text": "A first example",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Markov chains",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Google’s PageRank algorithm",
+   "sectionId": "sec-stochastic",
+   "anchor": "subsec-google"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercise Group.",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-8-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "chap5-2"
+  },
+  {
+   "kind": "heading",
+   "text": "Gaussian elimination revisited",
+   "sectionId": "sec-gaussian-revisited"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-gaussian-revisited",
+   "anchor": "sec-gaussian-revisited-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Partial pivoting",
+   "sectionId": "sec-gaussian-revisited",
+   "anchor": "subsec-partial-pivot"
+  },
+  {
+   "kind": "heading",
+   "text": "LU factorizations",
+   "sectionId": "sec-gaussian-revisited",
+   "anchor": "sec-gaussian-revisited-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-gaussian-revisited",
+   "anchor": "sec-gaussian-revisited-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-gaussian-revisited",
+   "anchor": "sec-gaussian-revisited-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding eigenvectors numerically",
+   "sectionId": "sec-power-method"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-power-method",
+   "anchor": "sec-power-method-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The power method",
+   "sectionId": "sec-power-method",
+   "anchor": "sec-power-method-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding other eigenvalues",
+   "sectionId": "sec-power-method",
+   "anchor": "sec-power-method-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-power-method",
+   "anchor": "sec-power-method-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-power-method",
+   "anchor": "sec-power-method-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "chap6-2"
+  },
+  {
+   "kind": "heading",
+   "text": "The dot product",
+   "sectionId": "sec-dot-product"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-dot-product",
+   "anchor": "sec-dot-product-3"
+  },
+  {
+   "kind": "heading",
+   "text": "The geometry of the dot product",
+   "sectionId": "sec-dot-product",
+   "anchor": "sec-dot-product-4"
+  },
+  {
+   "kind": "heading",
+   "text": "k-means clustering",
+   "sectionId": "sec-dot-product",
+   "anchor": "sec-dot-product-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-dot-product",
+   "anchor": "sec-dot-product-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-dot-product",
+   "anchor": "sec-dot-product-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Orthogonal complements and the matrix transpose",
+   "sectionId": "sec-transpose"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-transpose",
+   "anchor": "sec-transpose-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Orthogonal complements",
+   "sectionId": "sec-transpose",
+   "anchor": "sec-transpose-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The matrix transpose",
+   "sectionId": "sec-transpose",
+   "anchor": "sec-transpose-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Properties of the matrix transpose",
+   "sectionId": "sec-transpose",
+   "anchor": "sec-transpose-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-transpose",
+   "anchor": "sec-transpose-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-transpose",
+   "anchor": "sec-transpose-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Orthogonal bases and projections",
+   "sectionId": "sec-orthogonal-bases"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-orthogonal-bases",
+   "anchor": "sec-orthogonal-bases-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Orthogonal sets",
+   "sectionId": "sec-orthogonal-bases",
+   "anchor": "sec-orthogonal-bases-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Orthogonal projections",
+   "sectionId": "sec-orthogonal-bases",
+   "anchor": "sec-orthogonal-bases-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-orthogonal-bases",
+   "anchor": "sec-orthogonal-bases-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-orthogonal-bases",
+   "anchor": "sec-orthogonal-bases-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding orthogonal bases",
+   "sectionId": "sec-gram-schmidt"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-gram-schmidt",
+   "anchor": "sec-gram-schmidt-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Gram-Schmidt orthogonalization",
+   "sectionId": "sec-gram-schmidt",
+   "anchor": "sec-gram-schmidt-4"
+  },
+  {
+   "kind": "heading",
+   "text": "QR factorizations",
+   "sectionId": "sec-gram-schmidt",
+   "anchor": "sec-gram-schmidt-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-gram-schmidt",
+   "anchor": "sec-gram-schmidt-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-gram-schmidt",
+   "anchor": "sec-gram-schmidt-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Orthogonal least squares",
+   "sectionId": "sec-least-squares"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-least-squares",
+   "anchor": "sec-least-squares-3"
+  },
+  {
+   "kind": "heading",
+   "text": "A first example",
+   "sectionId": "sec-least-squares",
+   "anchor": "sec-least-squares-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Solving least-squares problems",
+   "sectionId": "sec-least-squares",
+   "anchor": "sec-least-squares-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Using QR factorizations",
+   "sectionId": "sec-least-squares",
+   "anchor": "sec-least-squares-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Polynomial Regression",
+   "sectionId": "sec-least-squares",
+   "anchor": "sec-least-squares-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-least-squares",
+   "anchor": "sec-least-squares-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-least-squares",
+   "anchor": "sec-least-squares-9"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "chap7-2"
+  },
+  {
+   "kind": "heading",
+   "text": "Symmetric matrices and variance",
+   "sectionId": "sec-symmetric-matrices"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-symmetric-matrices",
+   "anchor": "sec-symmetric-matrices-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Symmetric matrices and orthogonal diagonalization",
+   "sectionId": "sec-symmetric-matrices",
+   "anchor": "sec-symmetric-matrices-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Variance",
+   "sectionId": "sec-symmetric-matrices",
+   "anchor": "sec-symmetric-matrices-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-symmetric-matrices",
+   "anchor": "sec-symmetric-matrices-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-symmetric-matrices",
+   "anchor": "sec-symmetric-matrices-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Quadratic forms",
+   "sectionId": "sec-quadratic-forms"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-quadratic-forms",
+   "anchor": "sec-quadratic-forms-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Quadratic forms",
+   "sectionId": "sec-quadratic-forms",
+   "anchor": "sec-quadratic-forms-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Definite symmetric matrices",
+   "sectionId": "sec-quadratic-forms",
+   "anchor": "sec-quadratic-forms-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-quadratic-forms",
+   "anchor": "sec-quadratic-forms-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-quadratic-forms",
+   "anchor": "sec-quadratic-forms-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Principal Component Analysis",
+   "sectionId": "sec-pca"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-pca",
+   "anchor": "sec-pca-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Principal Component Analysis",
+   "sectionId": "sec-pca",
+   "anchor": "sec-pca-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Using Principal Component Analysis",
+   "sectionId": "sec-pca",
+   "anchor": "sec-pca-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-pca",
+   "anchor": "sec-pca-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-pca",
+   "anchor": "sec-pca-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Singular Value Decompositions",
+   "sectionId": "sec-svd-intro"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-svd-intro",
+   "anchor": "sec-svd-intro-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Finding singular value decompositions",
+   "sectionId": "sec-svd-intro",
+   "anchor": "sec-svd-intro-4"
+  },
+  {
+   "kind": "heading",
+   "text": "The structure of singular value decompositions",
+   "sectionId": "sec-svd-intro",
+   "anchor": "sec-svd-intro-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Reduced singular value decompositions",
+   "sectionId": "sec-svd-intro",
+   "anchor": "sec-svd-intro-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-svd-intro",
+   "anchor": "sec-svd-intro-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-svd-intro",
+   "anchor": "sec-svd-intro-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Using Singular Value Decompositions",
+   "sectionId": "sec-svd-uses"
+  },
+  {
+   "kind": "heading",
+   "text": "Introduction",
+   "sectionId": "sec-svd-uses",
+   "anchor": "sec-svd-uses-3"
+  },
+  {
+   "kind": "heading",
+   "text": "Least-squares problems",
+   "sectionId": "sec-svd-uses",
+   "anchor": "sec-svd-uses-4"
+  },
+  {
+   "kind": "heading",
+   "text": "Rank k approximations",
+   "sectionId": "sec-svd-uses",
+   "anchor": "sec-svd-uses-5"
+  },
+  {
+   "kind": "heading",
+   "text": "Principal component analysis",
+   "sectionId": "sec-svd-uses",
+   "anchor": "sec-svd-uses-6"
+  },
+  {
+   "kind": "heading",
+   "text": "Image compressing and denoising",
+   "sectionId": "sec-svd-uses",
+   "anchor": "sec-svd-uses-7"
+  },
+  {
+   "kind": "heading",
+   "text": "Analyzing Supreme Court cases",
+   "sectionId": "sec-svd-uses",
+   "anchor": "sec-svd-uses-8"
+  },
+  {
+   "kind": "heading",
+   "text": "Summary",
+   "sectionId": "sec-svd-uses",
+   "anchor": "sec-svd-uses-9"
+  },
+  {
+   "kind": "heading",
+   "text": "Exercises",
+   "sectionId": "sec-svd-uses",
+   "anchor": "sec-svd-uses-10"
+  },
+  {
+   "kind": "heading",
+   "text": "Sage Reference",
+   "sectionId": "app-sage-reference"
+  },
+  {
+   "kind": "term",
+   "text": "RGB color model",
+   "sectionId": "sec-jpeg",
+   "anchor": "sec-jpeg-4-3"
+  },
+  {
+   "kind": "term",
+   "text": "YCbCr color model",
+   "sectionId": "sec-jpeg",
+   "anchor": "sec-jpeg-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "augmented matrix",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-4-3"
+  },
+  {
+   "kind": "term",
+   "text": "back substitution",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-3-6"
+  },
+  {
+   "kind": "term",
+   "text": "basic variable",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-5-9-2-1-1-1"
+  },
+  {
+   "kind": "term",
+   "text": "basis",
+   "sectionId": "sec-bases",
+   "anchor": "sec-bases-4-3"
+  },
+  {
+   "kind": "term",
+   "text": "basis, standard",
+   "sectionId": "sec-bases",
+   "anchor": "sec-bases-4-9"
+  },
+  {
+   "kind": "term",
+   "text": "characteristic equation",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "characteristic polynomial",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-4-6"
+  },
+  {
+   "kind": "term",
+   "text": "chrominance",
+   "sectionId": "sec-jpeg",
+   "anchor": "sec-jpeg-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "coefficient matrix",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-4-5"
+  },
+  {
+   "kind": "term",
+   "text": "coefficient of determination",
+   "sectionId": "sec-least-squares",
+   "anchor": "sec-least-squares-5-14"
+  },
+  {
+   "kind": "term",
+   "text": "column space",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-5-3"
+  },
+  {
+   "kind": "term",
+   "text": "consistent system",
+   "sectionId": "sec-pivots",
+   "anchor": "fundamental-questions-2-1-1"
+  },
+  {
+   "kind": "term",
+   "text": "decoupled system",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-3-5"
+  },
+  {
+   "kind": "term",
+   "text": "determinant",
+   "sectionId": "sec-determinants",
+   "anchor": "sec-determinants-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "diagonalizable",
+   "sectionId": "sec-eigen-diag",
+   "anchor": "sec-eigen-diag-4-8"
+  },
+  {
+   "kind": "term",
+   "text": "dimension",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-4-8"
+  },
+  {
+   "kind": "term",
+   "text": "discrete dynamical system",
+   "sectionId": "sec-linear-trans",
+   "anchor": "subsec-dynamical-systems-6"
+  },
+  {
+   "kind": "term",
+   "text": "Discrete Fourier Transform",
+   "sectionId": "sec-jpeg",
+   "anchor": "sec-jpeg-5-10"
+  },
+  {
+   "kind": "term",
+   "text": "dot product",
+   "sectionId": "sec-dot-product",
+   "anchor": "sec-dot-product-4-2"
+  },
+  {
+   "kind": "term",
+   "text": "eigenspace",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-5-3"
+  },
+  {
+   "kind": "term",
+   "text": "eigenvalue",
+   "sectionId": "sec-eigen-intro",
+   "anchor": "definition-eigenvectors"
+  },
+  {
+   "kind": "term",
+   "text": "eigenvalue, dominant",
+   "sectionId": "sec-power-method",
+   "anchor": "sec-power-method-4-2"
+  },
+  {
+   "kind": "term",
+   "text": "eigenvector",
+   "sectionId": "sec-eigen-intro",
+   "anchor": "definition-eigenvectors"
+  },
+  {
+   "kind": "term",
+   "text": "free variable",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-5-9-2-1-1-1"
+  },
+  {
+   "kind": "term",
+   "text": "Gaussian elimination",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-3-2"
+  },
+  {
+   "kind": "term",
+   "text": "Gram matrix",
+   "sectionId": "sec-svd-intro",
+   "anchor": "sec-svd-intro-4-5"
+  },
+  {
+   "kind": "term",
+   "text": "Gram-Schmidt",
+   "sectionId": "sec-gram-schmidt",
+   "anchor": "sec-gram-schmidt-4-2"
+  },
+  {
+   "kind": "term",
+   "text": "inconsistent system",
+   "sectionId": "sec-pivots",
+   "anchor": "fundamental-questions-2-1-1"
+  },
+  {
+   "kind": "term",
+   "text": "invertible",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "subsec-invertible-matrices-4"
+  },
+  {
+   "kind": "term",
+   "text": "linear combination",
+   "sectionId": "sec-vectors-lin-combs",
+   "anchor": "sec-vectors-lin-combs-4-3"
+  },
+  {
+   "kind": "term",
+   "text": "linear equation",
+   "sectionId": "sec-expect",
+   "anchor": "sec-expect-4-5"
+  },
+  {
+   "kind": "term",
+   "text": "linear system",
+   "sectionId": "sec-expect",
+   "anchor": "sec-expect-4-5"
+  },
+  {
+   "kind": "term",
+   "text": "linearly dependent",
+   "sectionId": "sec-linear-dep",
+   "anchor": "definition-linear-independence"
+  },
+  {
+   "kind": "term",
+   "text": "linearly independent",
+   "sectionId": "sec-linear-dep",
+   "anchor": "definition-linear-independence"
+  },
+  {
+   "kind": "term",
+   "text": "lower triangular matrix",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "subsec-triangular-invertible-3"
+  },
+  {
+   "kind": "term",
+   "text": "luminance",
+   "sectionId": "sec-jpeg",
+   "anchor": "sec-jpeg-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "Markov chain",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-5-2"
+  },
+  {
+   "kind": "term",
+   "text": "matrix transformation",
+   "sectionId": "sec-linear-trans",
+   "anchor": "sec-linear-trans-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "matrix, addition",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "sec-matrices-lin-combs-3-4"
+  },
+  {
+   "kind": "term",
+   "text": "matrix, elementary",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "subsec-triangular-invertible-9"
+  },
+  {
+   "kind": "term",
+   "text": "matrix, identity",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "ula-preview-2-2"
+  },
+  {
+   "kind": "term",
+   "text": "matrix, inverse",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "subsec-invertible-matrices-4"
+  },
+  {
+   "kind": "term",
+   "text": "matrix, rank",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-5-8"
+  },
+  {
+   "kind": "term",
+   "text": "matrix, scalar multiplication",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "sec-matrices-lin-combs-3-4"
+  },
+  {
+   "kind": "term",
+   "text": "matrix, shape",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "sec-matrices-lin-combs-3-2"
+  },
+  {
+   "kind": "term",
+   "text": "matrix, square",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "subsec-invertible-matrices-5"
+  },
+  {
+   "kind": "term",
+   "text": "matrix-vector multiplication",
+   "sectionId": "sec-matrices-lin-combs",
+   "anchor": "sec-matrices-lin-combs-4-5"
+  },
+  {
+   "kind": "term",
+   "text": "Moore-Penrose psuedoinverse",
+   "sectionId": "sec-svd-uses",
+   "anchor": "sec-svd-uses-4-10"
+  },
+  {
+   "kind": "term",
+   "text": "multiplicity",
+   "sectionId": "sec-eigen-find",
+   "anchor": "sec-eigen-find-6-4"
+  },
+  {
+   "kind": "term",
+   "text": "normal equation",
+   "sectionId": "sec-least-squares",
+   "anchor": "sec-least-squares-5-5"
+  },
+  {
+   "kind": "term",
+   "text": "null space",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-6-3"
+  },
+  {
+   "kind": "term",
+   "text": "orthogonal",
+   "sectionId": "sec-dot-product",
+   "anchor": "sec-dot-product-4-16"
+  },
+  {
+   "kind": "term",
+   "text": "orthogonal complement",
+   "sectionId": "sec-transpose",
+   "anchor": "sec-transpose-4-5"
+  },
+  {
+   "kind": "term",
+   "text": "orthogonal diagonalization",
+   "sectionId": "sec-symmetric-matrices",
+   "anchor": "def-orthog-diag"
+  },
+  {
+   "kind": "term",
+   "text": "orthogonal matrix",
+   "sectionId": "sec-orthogonal-bases",
+   "anchor": "sec-orthogonal-bases-5-26"
+  },
+  {
+   "kind": "term",
+   "text": "orthogonal projection",
+   "sectionId": "sec-orthogonal-bases",
+   "anchor": "sec-orthogonal-bases-5-8"
+  },
+  {
+   "kind": "term",
+   "text": "orthogonal set",
+   "sectionId": "sec-orthogonal-bases",
+   "anchor": "sec-orthogonal-bases-4-3"
+  },
+  {
+   "kind": "term",
+   "text": "othonormal set",
+   "sectionId": "sec-orthogonal-bases",
+   "anchor": "sec-orthogonal-bases-4-15"
+  },
+  {
+   "kind": "term",
+   "text": "parametric description",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-5-9-2-1-1-1"
+  },
+  {
+   "kind": "term",
+   "text": "partial pivoting",
+   "sectionId": "sec-gaussian-revisited",
+   "anchor": "subsec-partial-pivot-16"
+  },
+  {
+   "kind": "term",
+   "text": "pivot position",
+   "sectionId": "sec-pivots",
+   "anchor": "sec-pivots-3-3"
+  },
+  {
+   "kind": "term",
+   "text": "positive matrix",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-5-12"
+  },
+  {
+   "kind": "term",
+   "text": "power method",
+   "sectionId": "sec-power-method",
+   "anchor": "sec-power-method-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "principal components",
+   "sectionId": "sec-pca",
+   "anchor": "sec-pca-4-5"
+  },
+  {
+   "kind": "term",
+   "text": "probability vector",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "quadratic form",
+   "sectionId": "sec-quadratic-forms",
+   "anchor": "sec-quadratic-forms-4-5"
+  },
+  {
+   "kind": "term",
+   "text": "R squared",
+   "sectionId": "sec-least-squares",
+   "anchor": "sec-least-squares-5-14"
+  },
+  {
+   "kind": "term",
+   "text": "rank",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-5-8"
+  },
+  {
+   "kind": "term",
+   "text": "reduced row echelon form",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "reduced-row-echelon"
+  },
+  {
+   "kind": "term",
+   "text": "reduced row echelon matrix",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "reduced-row-echelon"
+  },
+  {
+   "kind": "term",
+   "text": "round off error",
+   "sectionId": "sec-gaussian-revisited",
+   "anchor": "subsec-partial-pivot-4"
+  },
+  {
+   "kind": "term",
+   "text": "row equivalent",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-4-7"
+  },
+  {
+   "kind": "term",
+   "text": "row space",
+   "sectionId": "sec-svd-intro",
+   "anchor": "sec-svd-intro-5-10"
+  },
+  {
+   "kind": "term",
+   "text": "scalar multiplication",
+   "sectionId": "sec-vectors-lin-combs",
+   "anchor": "sec-vectors-lin-combs-3-7-1-1"
+  },
+  {
+   "kind": "term",
+   "text": "similarity",
+   "sectionId": "sec-eigen-diag",
+   "anchor": "sec-eigen-diag-6-4"
+  },
+  {
+   "kind": "term",
+   "text": "solution",
+   "sectionId": "sec-expect",
+   "anchor": "sec-expect-4-7"
+  },
+  {
+   "kind": "term",
+   "text": "solution space",
+   "sectionId": "sec-expect",
+   "anchor": "sec-expect-4-9"
+  },
+  {
+   "kind": "term",
+   "text": "span",
+   "sectionId": "sec-span",
+   "anchor": "sec-span-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "state vector",
+   "sectionId": "sec-linear-trans",
+   "anchor": "subsec-dynamical-systems-4"
+  },
+  {
+   "kind": "term",
+   "text": "stationary vector",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-5-4"
+  },
+  {
+   "kind": "term",
+   "text": "steady-state vector",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-5-4"
+  },
+  {
+   "kind": "term",
+   "text": "stochastic matrix",
+   "sectionId": "sec-stochastic",
+   "anchor": "sec-stochastic-4-4"
+  },
+  {
+   "kind": "term",
+   "text": "subspace",
+   "sectionId": "sec-subspaces",
+   "anchor": "sec-subspaces-4-3"
+  },
+  {
+   "kind": "term",
+   "text": "symmetric matrix",
+   "sectionId": "sec-symmetric-matrices",
+   "anchor": "sec-symmetric-matrices-4-8"
+  },
+  {
+   "kind": "term",
+   "text": "transition function",
+   "sectionId": "sec-linear-trans",
+   "anchor": "subsec-dynamical-systems-4"
+  },
+  {
+   "kind": "term",
+   "text": "transpose",
+   "sectionId": "sec-transpose",
+   "anchor": "sec-transpose-5-3"
+  },
+  {
+   "kind": "term",
+   "text": "triangular system",
+   "sectionId": "sec-finding-solutions",
+   "anchor": "sec-finding-solutions-3-6"
+  },
+  {
+   "kind": "term",
+   "text": "unit vector",
+   "sectionId": "sec-orthogonal-bases",
+   "anchor": "sec-orthogonal-bases-4-12-1-1-2-4-1"
+  },
+  {
+   "kind": "term",
+   "text": "upper triangular matrix",
+   "sectionId": "sec-matrix-inverse",
+   "anchor": "subsec-triangular-invertible-3"
+  },
+  {
+   "kind": "term",
+   "text": "vector",
+   "sectionId": "sec-vectors-lin-combs",
+   "anchor": "sec-vectors-lin-combs-3-2"
+  },
+  {
+   "kind": "term",
+   "text": "vector addition",
+   "sectionId": "sec-vectors-lin-combs",
+   "anchor": "sec-vectors-lin-combs-3-7-1-2"
+  },
+  {
+   "kind": "term",
+   "text": "weights",
+   "sectionId": "sec-vectors-lin-combs",
+   "anchor": "sec-vectors-lin-combs-4-3"
+  }
+ ]
+}

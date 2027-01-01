@@ -1,0 +1,53 @@
+# Library import
+
+A developer tool that turns the published pages of an open textbook into the files of the library ([ADR-0067](../../docs/architecture/adr/ADR-0067-library-of-open-textbooks.md), [format](../../docs/plans/library/format.md)). It is not part of the running app.
+
+```sh
+pnpm -C packages/library-import library fetch austin-linear-algebra    # pages, images and XML into .cache/ (git ignores it)
+pnpm -C packages/library-import library convert austin-linear-algebra  # writes apps/web/public/content/books/
+pnpm -C packages/library-import library verify austin-linear-algebra   # compares the result with the author's XML
+```
+
+- A book is described in `src/config.ts`: licence, source commit, the list of changes, the https addresses tried by hand, and what is known about each picture that is not a drawing of the author.
+- `convert` stops at anything it does not know, with the section and the ID. Add a rule only after you have looked at the author's page.
+- `verify` shares no code with the converter. A difference that is right as it is goes into `src/reasons.ts` with its reason.
+- `test/books.test.ts` checks every committed book in CI. The dependency on `@qmath/web` is there so that a change of the book files alone runs it.
+- For a new edition, delete `.cache/{bookId}` and the folder of the old edition, change `edition` and `commit`, and run the three commands. `interactive.json` is written by hand and is not touched.
+
+## Pictures of others
+
+The licence of a book does not always cover each picture in it. Look for a credit in the caption, and read the licence at its source. Keep a picture only if the licence clearly allows a copy, and then name its maker, licence and address in `credit`. If in doubt, set `removed`: the figure keeps its number, caption and description and gets a link to the author's page. `convert` stops at a picture that is not in the list.
+
+## What `verify` does not compare
+
+- The size of an image: it comes from the layout of the author's page, and the source has only some of the widths.
+- Labels that PreTeXt writes, such as "Figure" and "Table", and the text of a link that PreTeXt makes, such as "Definition 4.1.2": the target of the link is compared.
+- The words of links to interactive figures, left out pictures and empty cells: they are ours. The place they lead to is compared, except that two left out pictures in one figure lead to the same place.
+- `search.json`, `blocks` and the order of chapters in `book.json`. `test/books.test.ts` checks that each entry has its place.
+- In `figures[].caption`, spaces, brackets and raised or lowered signs in formulas.
+- The differences in `src/reasons.ts`.
+
+## Mistakes in a book
+
+The text is kept as the author wrote it, mistakes included, so that `verify` can compare it.
+
+### Reported to nobody yet
+
+`austin-linear-algebra`, edition 2026-12-28. Nobody has proofread the mathematics; these were found by chance.
+
+| Section | ID | On the page |
+|---|---|---|
+| Acknowledgements | `frontmatter-6-5` | "coud" for "could" |
+| 2.6 | `sec-transforms-geom-4-12-2` | The formula ends with two full stops |
+| 2.6 | `fig-animate-closeup.1` | "our characters’ face" for "our character’s face" |
+| 3.3 | `js-fourier-7.2` | The caption of Figure 3.3.15 says F₀; the formula in it and the figure are about F₇ |
+| 3.3 | `fig-jpeg-fourier-basis-2-1-2-2-1`, `fig-jpeg-fourier-basis-2-2-2-2-1` | "fuunction" for "function", in the descriptions of the figure |
+| 4.1 | `subsec-eigen-use-14.1` | c₁v₂ should be c₁v₁ |
+| 5.1 | `example-LU-2-3` | The last row of E₁ should be 0 0 1 |
+| 5.1 | `subsec-partial-pivot-3-2` | The formula ends with ".," |
+| 6.3 | `sec-orthogonal-bases-4-15`, term in the index | "othonormal set" for "orthonormal set" |
+| 7.1 | `fig-variance-projection-2.1` | "deameaned" for "demeaned" |
+| 7.3 | `fig-iris.2` | "Documetation" for "Documentation" |
+| 7.4 | `example-svd-nonsquare-1-3-1` | Example 7.4.7 has Av₂ = 3u₁ and u₁ = (1, 0), which should be u₂ in both places |
+| 7.5 | `sec-svd-uses-4-10` | "psuedoinverse" for "pseudoinverse" |
+| Appendix A | `app-sage-reference-3-1-1-2` | "cellls" for "cells" |

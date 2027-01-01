@@ -13,8 +13,8 @@ export const CURVES: readonly SVGAttributes<SVGElement>[] = [
   { className: 'qm-widget-curve-4', strokeDasharray: '14 6 3 6' },
 ];
 
-/** Names each curve beside a piece of its line, in the order of `CURVES`. */
-export function Legend({ names }: { names: readonly string[] }) {
+/** Names each curve beside a piece of its line, in the order of `CURVES`, and then the hollow dots, if there are any. */
+export function Legend({ names, dots }: { names: readonly string[]; dots?: string }) {
   return (
     <ul className="qm-widget-legend">
       {names.map((name, i) => (
@@ -25,6 +25,14 @@ export function Legend({ names }: { names: readonly string[] }) {
           <span>{name}</span>
         </li>
       ))}
+      {dots === undefined ? null : (
+        <li>
+          <svg className="qm-widget-key" aria-hidden="true">
+            <circle cx={24} cy={6} r={4} strokeWidth={2} {...LINE} className={CURVES[1]?.className} />
+          </svg>
+          <span>{dots}</span>
+        </li>
+      )}
     </ul>
   );
 }
@@ -46,6 +54,27 @@ export const Values = (texts: { seen: string; said: string }) => (
     <Said {...texts} />
   </output>
 );
+
+/**
+ * `Values` with its first line as the answer to what the student tries, marked when it is found. The two texts always stand
+ * apart, so that `said` can wait while `seen` runs. `seen` keeps its room when it is short, so that what is below stays put.
+ */
+export function Verdict({ seen, more, said, isFound }: { seen: string; more: string; said: string; isFound: boolean }) {
+  const [verdict = '', ...rest] = seen.split('\n');
+  return (
+    <output className="qm-widget-values">
+      <span aria-hidden="true" className="qm-widget-now">
+        <span className={`qm-widget-verdict ${isFound ? 'qm-widget-shape' : ''}`}>
+          {isFound ? '✓ ' : ''}
+          {verdict}
+        </span>
+        {rest.join('\n')}
+      </span>
+      <span aria-hidden="true">{more}</span>
+      <span className="qm-widget-said">{said}</span>
+    </output>
+  );
+}
 
 /** The part of the plane that the picture shows. */
 export function Range({ x, y, locale }: { x: readonly number[]; y: readonly number[]; locale: RenderLocale }) {

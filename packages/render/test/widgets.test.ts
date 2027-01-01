@@ -9,7 +9,11 @@ import { renderMarkdown } from '../src/markdown.js';
 import { formatNumber, sayNumber, type RenderLocale } from '../src/messages.js';
 import Area from '../src/widgets/area.js';
 import Graph from '../src/widgets/graph.js';
+import Combination from '../src/widgets/combination.js';
+import Eigen from '../src/widgets/eigen.js';
+import Fourier from '../src/widgets/fourier.js';
 import Matrix from '../src/widgets/matrix.js';
+import Projection from '../src/widgets/projection.js';
 import Tangent from '../src/widgets/tangent.js';
 import { applyMatrix, arrowPath, axisAt, compileSecant, determinant, markPlaces, matrixView, midpointSum, plotPath, plotPaths, sliderStops, slopeAt, surfaceLines, tipLabels } from '../src/widgets/compute.js';
 import { describeArea, describeMatrix, describeSecant, describeTangent, describeValues } from '../src/widgets/describe.js';
@@ -17,12 +21,12 @@ import { curveNames, parseWidget, widgetKey } from '../src/widgets/registry.js';
 
 // The student app's own renderer, so that this package needs no further dependency.
 const { renderToStaticMarkup } = createRequire(new URL('../../../apps/web/package.json', import.meta.url))('react-dom/server') as { renderToStaticMarkup: (element: ReactElement) => string };
-const COMPONENTS = { area: Area, graph: Graph, matrix: Matrix, tangent: Tangent } as Record<string, ComponentType<{ widget: unknown; locale: RenderLocale }>>;
+const COMPONENTS = { area: Area, graph: Graph, matrix: Matrix, tangent: Tangent, eigen: Eigen, combination: Combination, transform: Matrix, projection: Projection, fourier: Fourier } as Record<string, ComponentType<{ widget: unknown; locale: RenderLocale }>>;
 const show = (raw: { type: string } & Record<string, unknown>, locale: RenderLocale = 'en') => {
   const parsed = parseWidget(raw);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed));
   const html = renderToStaticMarkup(createElement(COMPONENTS[raw.type] as (typeof COMPONENTS)[string], { widget: parsed.widget, locale }));
-  const heard = html.replace(/<span aria-hidden="true">[^<]*<\/span>/g, '');
+  const heard = html.replace(/<span aria-hidden="true"[^>]*>[^<]*<\/span>/g, '');
   return {
     html,
     seen: html.replace(/<span class="qm-widget-said">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, ''),
@@ -86,6 +90,23 @@ describe('parseWidget', () => {
     [{ type: 'area', fn: 'x', rectangles: 0 }, 'rectangles'],
     [{ type: 'area', fn: 'x', rectangles: 101 }, 'rectangles'],
     [{ type: 'area', fn: 'x', rectangles: 2.5 }, 'rectangles'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], vector: [6, 0] }, 'vector'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], fixedMatrx: true }, 'widget'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], range: 2.5 }, 'range'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], matrices: Array(7).fill([[1, 0], [0, 1]]) }, 'matrices'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], matrices: [[[11, 0], [0, 1]]] }, 'matrices.0.0.0'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, Infinity]] }, 'matrix.1.1'],
+    [{ type: 'combination', vectors: [[1, 2]] }, 'vectors'],
+    [{ type: 'combination', vectors: [[1, 2], [3, 1]], range: 2 }, 'vectors'],
+    [{ type: 'combination', vectors: [[1, 2], [3, 1]], weights: [1] }, 'weights'],
+    [{ type: 'transform', matrix: [[1, 0], [0, 1]], range: 0 }, 'range'],
+    [{ type: 'transform', matrix: [[1, 0], [0, 1]], vectors: [[1, 7]] }, 'vectors'],
+    [{ type: 'projection', vector: [1, 2] }, 'onto'],
+    [{ type: 'projection', vector: [1, 2], onto: [[1, 2, 3]] }, 'onto'],
+    [{ type: 'projection', vector: [1, 2], onto: [[1, 2], [0, 1]] }, 'onto'],
+    [{ type: 'projection', vector: [1, 2, 8], onto: [[1, 2, 3]] }, 'vector'],
+    [{ type: 'fourier', values: [1] }, 'values'],
+    [{ type: 'fourier', values: [1, 2], terms: 3 }, 'terms'],
     [{ type: 'matrix' }, 'matrix'],
     [{ type: 'matrix', matrix: [[1, 2, 3], [0, 1]] }, 'matrix.0'],
     [{ type: 'matrix', matrix: [[1, '2'], [0, 1]] }, 'matrix.0.1'],
@@ -773,6 +794,160 @@ describe('numbers for a screen reader', () => {
     for (const rule of ['--qm-text: #000', '--qm-border: #6b7280', '--qm-accent: #b45309', '--qm-good: #15803d', 'color-scheme: light', 'background: #fff', '  color: #000']) expect(print?.[2]).toContain(`${rule};`);
     // `.qm-widget` itself, on screen, has the same weight: the later rule wins.
     expect(css.lastIndexOf('\n.qm-widget {')).toBeLessThan(css.indexOf('@media print'));
+  });
+});
+
+describe('the figures for linear algebra as they are drawn', () => {
+  const EIGEN = { type: 'eigen', matrix: [[1, 2], [2, 1]] };
+  const count = (html: string, text: string) => html.split(text).length - 1;
+
+  it('fill defaults', () =>
+    expect(parseWidget(EIGEN)).toEqual({ ok: true, widget: { ...EIGEN, matrices: [], vector: [2, 1], fixedMatrix: false, fixedVectors: false, range: 5 } }));
+
+  it.each([
+    ['Ae₂', { type: 'transform', matrix: [[1, 1], [-1, 0.5]], vectors: [[2, 1]] }, '<polygon points="([^"]*)" stroke-dasharray'],
+    ['Ae₂', { type: 'transform', matrix: [[1, 0.5], [0, 0.5]] }, '<polygon points="([^"]*)" stroke-dasharray'],
+    ['Ae₁', { type: 'transform', matrix: [[0.5, 0], [0.5, 1]] }, '<polygon points="([^"]*)" stroke-dasharray'],
+    ['p', { type: 'projection', vector: [1, 3], onto: [[3, 1]] }, '<polyline points="([^ "]+ [^ "]+ [^ "]+)"'],
+    ['p', { type: 'projection', vector: [-1, 3], onto: [[3, 1]] }, '<polyline points="([^ "]+ [^ "]+ [^ "]+)"'],
+  ])('the name %s stands clear of the square and the right angle (%#)', (name, widget, shape) => {
+    const { html } = show(widget);
+    const [x = NaN, y = NaN] = (new RegExp(`<text x="([^"]*)" y="([^"]*)"[^>]*>${name}<`).exec(html) ?? []).slice(1).map(Number);
+    const corners = (new RegExp(shape).exec(html)?.[1] ?? '').split(' ').map((corner) => corner.split(',').map(Number));
+    expect(corners.length).toBeGreaterThan(2);
+    const ends = name === 'p' ? corners : [...corners, corners[0] ?? []];
+    for (const [i, [a = NaN, b = NaN]] of ends.slice(0, -1).entries()) {
+      const [c = NaN, d = NaN] = ends[i + 1] ?? [];
+      for (let t = 0; t <= 1; t += 0.05) expect(Math.abs(a + t * (c - a) - x) < 6 * name.length && Math.abs(b + t * (d - b) - (y - 6)) < 11).toBe(false);
+    }
+  });
+
+  it('give each movable vector a handle that says where it is', () => {
+    const { html, values } = show({ ...EIGEN, vector: [2, 0.5] }, 'sv');
+    expect(html).toContain('role="slider" tabindex="0" aria-label="Vektorn v"');
+    expect(values[0]).toBe('v = (2; 0,5)');
+    expect(values).toHaveLength(5);
+    // Of 424 units: 212 + 72 from the left, 212 - 18 from the top.
+    expect(html).toMatch(/style="left:66\.98[^;]*%;top:45\.75[^"]*%"/);
+    const { html: line } = show({ type: 'projection', vector: [1, 3], onto: [[3, 1]] });
+    expect(count(line, 'qm-widget-handle')).toBe(2);
+  });
+
+  it('leave out what the author fixed', () => {
+    const { html, seen } = show({ ...EIGEN, fixedMatrix: true, fixedVectors: true });
+    expect(html).not.toContain('role="slider"');
+    expect(html).not.toContain('type="range"');
+    expect(seen).not.toContain('Turn v around');
+    expect(show({ type: 'combination', vectors: [[1, 2], [-2, -4]], fixedVectors: true }).values).toEqual(['1', '1']);
+    expect(show({ type: 'projection', vector: [1, 2, 3], onto: [[1, 0, 0]], fixedVectors: true }).values).toEqual(['240°']);
+  });
+
+  it('draw no broken shape in a special case', () => {
+    const zero = [0, 0];
+    for (const widget of [
+      { ...EIGEN, matrix: [zero, zero], vector: zero },
+      { type: 'combination', vectors: [zero, zero] },
+      { type: 'transform', matrix: [[1, 2], [2, 4]], vectors: [zero, [2, -1]] },
+      { type: 'projection', vector: [1, 3], onto: [zero] },
+      { type: 'projection', vector: zero, onto: [[1, 1]] },
+      { type: 'projection', vector: [0, 0, 2], onto: [[1, 0, 0], [2, 0, 0]] },
+      { type: 'projection', vector: [0, 0, 2], onto: [[1, 0, 0], [0, 1, 0]] },
+      { type: 'fourier', values: [0, 0] },
+    ])
+      for (const locale of ['en', 'sv'] as const) expect(show(widget, locale).html).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  /** The points of an arrow with this class, solid or dashed, as plane coordinates for a picture of ±5. */
+  const arrows = (html: string, className: string, isDashed = false) =>
+    [...html.matchAll(/<g stroke-width="([\d.]+)"(?: class="([^"]*)")?><path d="M(\S+) (\S+)L(\S+) (\S+)"/g)]
+      .filter((m) => (m[2] ?? '') === className && (m[1] === '2') === isDashed)
+      .map((m) => m.slice(3, 7).map((n, i) => Math.round(((i % 2 ? -1 : 1) * Number(n) * 50) / 180) / 10 + 0));
+  /** Where the names stand. */
+  const nameAt = (html: string, name: string) => {
+    const [, x, y] = new RegExp(`<text x="([^"]*)" y="([^"]*)"[^>]*>${name}</text>`).exec(html) ?? [];
+    return [Number(x) / 36, -Number(y) / 36] as const;
+  };
+
+  it('an eigen figure: v and Av where they belong, the shorter one on top', () => {
+    const { html } = show({ type: 'eigen', matrix: [[1, 2], [0, -1]], vector: [1, 0.5] });
+    expect(arrows(html, 'qm-widget-vector')).toEqual([[0, 0, 1, 0.5]]);
+    expect(arrows(html, 'qm-widget-mark', true)).toEqual([[0, 0, 2, -0.5]]);
+    const order = (value: number) => {
+      const found = show({ type: 'eigen', matrix: [[value, 0], [0, 3]], vector: [2, 0] }).html;
+      return found.indexOf('stroke-width="2.5" class="qm-widget-vector"') < found.indexOf('stroke-width="2.5" class="qm-widget-shape"');
+    };
+    expect([order(0.5), order(2)]).toEqual([true, false]);
+  });
+
+  it('a combination: s is av + bw, over the grid of v and w', () => {
+    const { html } = show({ type: 'combination', vectors: [[2, 1], [0, 2]], weights: [-1, 2] });
+    expect(arrows(html, 'qm-widget-shape')).toEqual([[0, 0, -2, 3]]);
+    expect(arrows(html, 'qm-widget-vector', true)).toEqual([[0, 0, -2, -1]]);
+    expect(arrows(html, 'qm-widget-mark', true)).toEqual([[-2, -1, -2, 3]]);
+    for (const name of ['v', 'w', 's', 'av', 'bw']) expect(html).toContain(`>${name}</text>`);
+    expect(show({ type: 'combination', vectors: [[2, 1], [0, 0]] }).html).not.toContain('>bw<');
+  });
+
+  it('a transform: the grid follows the images of both base vectors', () => {
+    const { html } = show({ type: 'transform', matrix: [[2, 0], [1, 1]], vectors: [[1, 2]] });
+    const lines = [...html.matchAll(/<polyline points="([^"]*)"/g)].map((m) => (m[1] ?? '').split(/[ ,]/).map(Number)).map(([x = 0, y = 0, u = 0, v = 0]) => [u - x, y - v] as const);
+    const slopes = lines.map(([x, y]) => (Math.abs(x) < 1e-6 ? 'up' : (y / x).toFixed(3)));
+    expect([slopes.filter((s) => s === 'up').length, slopes.filter((s) => s === '0.500').length, slopes.length]).toEqual([41, 41, 82]);
+    expect(arrows(html, '')).toEqual([[0, 0, 2, 1], [0, 0, 0, 1]]);
+    expect(arrows(html, 'qm-widget-vector')).toEqual([[0, 0, 1, 2]]);
+    expect(arrows(html, 'qm-widget-mark', true)).toEqual([[0, 0, 2, 3]]);
+  });
+
+  it('a projection: p at its place with its name, the shorter arrow on top', () => {
+    const { html } = show({ type: 'projection', vector: [1, 3], onto: [[3, 1]] });
+    expect(arrows(html, 'qm-widget-shape')).toEqual([[0, 0, 1.8, 0.6]]);
+    expect(arrows(html, '', true)).toEqual([[1.8, 0.6, 1, 3]]);
+    const [x, y] = nameAt(html, 'p');
+    expect(Math.hypot(x - 1.8, y - 0.6)).toBeLessThan(1);
+    const pLast = (onto: number[]) => {
+      const found = show({ type: 'projection', vector: [1, 3], onto: [onto] }).html;
+      return found.indexOf('stroke-width="2.5" class="qm-widget-mark"') < found.indexOf('stroke-width="2.5" class="qm-widget-shape"');
+    };
+    expect([pLast([3, 1]), pLast([1, 0.5])]).toEqual([true, false]);
+  });
+
+  it('a Fourier sum: the terms asked for, numbered from 0, with room for the curve', () => {
+    const { html, seen } = show({ type: 'fourier', values: [1, 2, 6], terms: 2 });
+    expect(seen).toContain('Sum of cosine terms: 2 of 3');
+    expect(seen).toContain('F₀ = 3, F₁ = -2.887');
+    expect(seen).not.toContain('F₂');
+    expect(html).toContain('\\sum_{j=0}^{1} F_j \\cos\\frac{(2k+1)j\\pi}{6}');
+    const heights = (terms: number, values = [1, 2, 6]) => {
+      const curve = / d="([^"]*)"[^>]*class="qm-widget-curve"/.exec(show({ type: 'fourier', values, terms }).html)?.[1] ?? '';
+      return curve.split(/[ML]/).slice(1).map((p) => Number(p.split(' ')[1]));
+    };
+    expect(new Set(heights(1)).size).toBe(1);
+    // With two terms the curve falls from one end to the other; the third bends it.
+    const isRising = (ys: number[]) => ys.every((y, i) => i === 0 || y <= (ys[i - 1] ?? 0));
+    expect([isRising(heights(2)), isRising(heights(3))]).toEqual([true, false]);
+    const wild = heights(16, [-1.1, -5, -8.4, 1.6, -0.8, -5, -2.2, 0.2, -1.5, -5.6, 3.5, -10, 7.1, -3, -5.7, 1.6]);
+    expect([Math.min(...wild) > 0, Math.max(...wild) < 360]).toEqual([true, true]);
+  });
+
+  it('tell above the picture what it shows, once', () => {
+    const goal = 'Try to move v so that v and Av lie on the same line';
+    const { seen, label } = show(EIGEN);
+    expect(seen).toMatch(/^The matrix A takes the vector v to Av\. Try to move v so that/);
+    expect(label).not.toContain('takes the vector');
+    expect(show({ ...EIGEN, fixedVectors: true }).seen).not.toContain(goal);
+    for (const [widget, text] of [[{ type: 'transform', matrix: [[1, 0], [0, 1]] }, 'Den streckade kvadraten'], [{ type: 'combination', vectors: [[1, 0], [0, 1]] }, 'Vektorerna v och w'], [{ type: 'projection', vector: [1, 0], onto: [[0, 1]] }, 'Vektorn b och'], [{ type: 'fourier', values: [1, 2, 3] }, 'Summa av cosinustermer: 1 av 3']] as const) {
+      const shown = show(widget, 'sv');
+      expect(count(shown.seen, text)).toBe(1);
+      expect(shown.label).not.toContain(text);
+    }
+  });
+
+  it('a transform tells the change of area, and a matrix looks as before', () => {
+    const matrix = [[2, 1], [0, 1]];
+    expect(show({ type: 'transform', matrix }).announced).toMatch(/Determinant: 2\.\nEvery area is multiplied by 2\.$/);
+    const plain = show({ type: 'matrix', matrix });
+    expect(plain.announced).toMatch(/Determinant: 2\.$/);
+    expect(plain.html).not.toContain('qm-widget-hint');
   });
 });
 
