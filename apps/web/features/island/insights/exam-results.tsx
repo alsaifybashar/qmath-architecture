@@ -11,7 +11,7 @@ import '../../readiness/topics.css';
 const percent = (x: number) => Math.round(x * 100);
 
 /** With `fold` only the latest result stands open. */
-export function ExamResults({ results, lost, topics, open, locale, m, fold = false }: { results: Dashboard['examResults']; lost: Dashboard['examTopics']; topics: Topics | undefined; open?: readonly string[] | undefined; locale: Locale; m: DashboardMessages; fold?: boolean }) {
+export function ExamResults({ results, lost, topics, open, locale, m, fold = false, note }: { results: Dashboard['examResults']; lost: Dashboard['examTopics']; topics: Topics | undefined; open?: readonly string[] | undefined; locale: Locale; m: DashboardMessages; fold?: boolean; note?: string }) {
   const last = results?.[results.length - 1];
   const first = results?.[0];
   if (!results || !first || !last) return null;
@@ -27,6 +27,7 @@ export function ExamResults({ results, lost, topics, open, locale, m, fold = fal
   return (
     <section className="qm-card" aria-labelledby="qm-exams">
       <h2 id="qm-exams">{m.examsHeading}</h2>
+      {note ? <p className="qm-ins-hint">{note}</p> : null}
       <p>
         <span className="qm-number">{percent(last.share)}</span> <span className="qm-dash-unit">{m.examLatest(last.passed)}</span>
       </p>

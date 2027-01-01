@@ -7,7 +7,7 @@ import { COURSES, PROGRESS_MS, type Step } from './learning';
 import type { DashboardMessages } from './messages';
 import { useHeld } from './use-held';
 
-export function StepView({ step, locale, m, actions }: { step: Step; locale: Locale; m: DashboardMessages; actions?: Ref<HTMLParagraphElement> }) {
+export function StepView({ step, locale, m, actions, secondary }: { step: Step; locale: Locale; m: DashboardMessages; actions?: Ref<HTMLParagraphElement>; /** Where another button of the page is the main one. */ secondary?: boolean | undefined }) {
   if (step.kind === 'noCourses') return <p>{m.noCourses}</p>;
   const [text, href, label] =
     step.kind === 'lesson'
@@ -19,7 +19,7 @@ export function StepView({ step, locale, m, actions }: { step: Step; locale: Loc
     <>
       <p>{text}</p>
       <p className="qm-actions" ref={actions}>
-        <a className="qm-button" href={href}>
+        <a className={secondary ? 'qm-button qm-button-secondary' : 'qm-button'} href={href}>
           {label}
         </a>
       </p>
@@ -28,7 +28,7 @@ export function StepView({ step, locale, m, actions }: { step: Step; locale: Loc
 }
 
 /** The next step, or the course list until it is found. It follows a later one, but not under the pointer or the focus. */
-export function FoundStep({ found, ...view }: { found: Step | undefined; locale: Locale; m: DashboardMessages }) {
+export function FoundStep({ found, ...view }: { found: Step | undefined; locale: Locale; m: DashboardMessages; secondary?: boolean | undefined }) {
   const actions = useRef<HTMLParagraphElement>(null);
   const [slow, setSlow] = useState(false);
   useEffect(() => {

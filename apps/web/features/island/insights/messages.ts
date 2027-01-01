@@ -54,6 +54,12 @@ export interface InsightMessages {
   unlockAfter: Count;
   answers: string;
   more: string;
+  weekXp: string;
+  studyDays: string;
+  /** Read out in place of the dash of a number that is not there. */
+  noNumber: string;
+  /** On a part that does not follow one course. */
+  allCourses: string;
   patterns: string;
   patternsHint: string;
   numbers: string;
@@ -171,6 +177,10 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     unlockAfter: (n) => (n === 1 ? 'exercises answered. 1 more, and you see your first numbers.' : `exercises answered. ${n} more, and you see your first numbers.`),
     answers: 'Exercises answered',
     more: 'Show more about my studies',
+    weekXp: 'XP this week',
+    studyDays: 'study days in the last 30',
+    noNumber: 'No number yet',
+    allCourses: 'All courses together',
     patterns: 'Patterns in your answers',
     patternsHint: 'Only your own answers. Things that go together, not the reason why.',
     numbers: 'Your numbers right now',
@@ -285,6 +295,10 @@ const MESSAGES: Record<Locale, InsightMessages> = {
     unlockAfter: (n) => `övningar besvarade. ${n} till, så ser du dina första siffror.`,
     answers: 'Besvarade övningar',
     more: 'Visa mer om mina studier',
+    weekXp: 'XP i veckan',
+    studyDays: 'pluggdagar av de senaste 30',
+    noNumber: 'Ingen siffra än',
+    allCourses: 'Alla kurser tillsammans',
     patterns: 'Mönster i dina svar',
     patternsHint: 'Bara dina egna svar. Sådant som hänger ihop, inte varför.',
     numbers: 'Dina siffror just nu',

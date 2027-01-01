@@ -1,0 +1,71 @@
+/* The insights as one block (ADR-0068). It takes its other styles from insights.css. */
+/* Numbers between two thin lines. Each cell has a divider above and before it; those at the edges of the list are cut off. */
+.qm-analytics-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  overflow: hidden;
+  margin: 0;
+  border-block: 2px solid var(--qm-hairline);
+}
+
+/* The number stands above its name, and the name stays first for a screen reader. */
+.qm-analytics-numbers > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  margin: -2px 0 0 -2px;
+  padding: var(--qm-space-4);
+  border-top: 2px solid var(--qm-hairline);
+  border-left: 2px solid var(--qm-hairline);
+  overflow-wrap: anywhere;
+}
+
+.qm-analytics-numbers dt {
+  color: var(--qm-muted);
+}
+
+.qm-analytics-numbers dd {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+/* Smaller than the number, so that a long one stays on its line and a late answer moves nothing. */
+.qm-analytics-numbers small {
+  font-size: var(--qm-text-md);
+}
+
+/* Two and two, and a third number alone has the whole row: otherwise its line stops halfway. */
+@media (max-width: 47.99rem) {
+  .qm-analytics-numbers {
+    grid-template-columns: repeat(auto-fit, minmax(max(min(9rem, 100%), 34%), 1fr));
+  }
+
+  .qm-analytics-numbers > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The next step stands alone here, not beside an island. */
+.qm-analytics .qm-ins-next {
+  grid-column: auto;
+}
+
+/* A long topic name stays inside its card with large text. */
+.qm-analytics .qm-ins-link {
+  overflow-wrap: anywhere;
+}
+
+/* As high while it loads as with a finding, so that nothing below moves. */
+@media (min-width: 40rem) {
+  .qm-analytics .qm-ins-finding {
+    min-height: 14.75rem;
+  }
+}
+
+@media (min-width: 60rem) {
+  .qm-analytics .qm-ins-finding {
+    min-height: 10.25rem;
+  }
+}

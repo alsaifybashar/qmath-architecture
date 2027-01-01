@@ -77,8 +77,8 @@ export function useNext(answer: Answer<Dashboard>, off: boolean, catalog: Loaded
   return { next, putOffNext };
 }
 
-/** The only filled button of the page. */
-export function NextCard({ next, putOffNext, topic, lesson, fresh, catalog, locale, m }: NextStep & { topic: string | undefined; /** Of the topic, when the words say to read it first. */ lesson: string | undefined; fresh: boolean; catalog: Loaded<Catalog>; locale: Locale; m: IslandMessages }) {
+/** The only filled button of its page, unless `secondary`. */
+export function NextCard({ next, putOffNext, topic, lesson, fresh, catalog, locale, m, secondary }: NextStep & { topic: string | undefined; /** Of the topic, when the words say to read it first. */ lesson: string | undefined; fresh: boolean; catalog: Loaded<Catalog>; locale: Locale; m: IslandMessages; secondary?: boolean }) {
   const d = dashboardMessages(locale);
   const learning = useLearning(catalog, locale);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -98,14 +98,14 @@ export function NextCard({ next, putOffNext, topic, lesson, fresh, catalog, loca
       {next === undefined ? (
         <p role="status">{d.findingNext}</p>
       ) : next === null ? (
-        <FoundStep found={learning?.step} locale={locale} m={d} />
+        <FoundStep found={learning?.step} locale={locale} m={d} secondary={secondary} />
       ) : next === 'signedOut' ? (
         <SignInPrompt locale={locale} message={d.laterSignedOut} />
       ) : (
         <>
           <p>{topic === undefined ? next.reason[locale] : `${next.reason[locale]}: ${topic}`}</p>
           <p className="qm-actions">
-            <a className="qm-button" href={lesson ?? studyHref(locale, next)}>
+            <a className={secondary ? 'qm-button qm-button-secondary' : 'qm-button'} href={lesson ?? studyHref(locale, next)}>
               {d.start}
             </a>
             {/* aria-disabled, not disabled: the button keeps the keyboard focus. A held Enter and the second click of a double click send nothing. */}
