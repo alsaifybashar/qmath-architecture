@@ -22,7 +22,7 @@ export function ActionForm({
   results: AccountMessages['results'];
   /** An outcome to show from the start, when the action ended in a redirect to this form. */
   initial?: ActionState;
-  /** For saved settings, and so that a refused sign-in leaves the email in place. React resets a form after its action, and a select goes back to the value it was first drawn with. */
+  /** For saved settings, and so that a refused sign-in leaves the email and the password to correct. React resets a form after its action, and a select goes back to the value it was first drawn with. */
   keepValues?: boolean;
   successLink?: { href: string; label: string; result: string };
   children?: ReactNode;
@@ -35,6 +35,10 @@ export function ActionForm({
   useEffect(() => {
     if (arrived !== undefined) message.current?.focus();
   }, [arrived]);
+  // In a low window the message is below the edge. Not in jsdom.
+  useEffect(() => {
+    if (state.result !== undefined) message.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [state]);
   return (
     <form
       action={formAction}

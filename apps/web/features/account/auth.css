@@ -125,9 +125,11 @@ body:has(.qm-auth) .qm-brand:focus-visible {
   color: var(--qm-muted);
 }
 
-.qm-auth-box > h1 ~ p:last-child a {
-  display: inline-block;
-  padding-block: var(--qm-space-3);
+.qm-auth-box > h1 ~ p:last-child:not(.qm-auth-terms) a,
+.qm-auth-box .qm-form > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
 }
 
 .qm-auth-box .qm-form {
@@ -145,6 +147,7 @@ body:has(.qm-auth) .qm-brand:focus-visible {
 }
 
 .qm-auth-box [role='alert'] {
+  scroll-margin-block: var(--qm-space-4);
   color: var(--qm-bad);
   font-weight: 700;
 }
@@ -208,10 +211,16 @@ body:has(.qm-auth) .qm-brand:focus-visible {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr));
   gap: var(--qm-space-3);
+  align-items: start;
 }
 
 .qm-auth-box .qm-providers .qm-form {
   margin: 0;
+}
+
+/* The odd one out, and one with a message, take the whole row. */
+.qm-providers > :is(:last-child:nth-child(odd), :has([role='alert'])) {
+  grid-column: 1 / -1;
 }
 
 .qm-providers button[type='submit'] {
@@ -232,7 +241,7 @@ body:has(.qm-auth) .qm-brand:focus-visible {
 }
 
 /* Side by side there is no room for the verb. It is still read out. */
-@media (max-width: 51.99rem) {
+@media not all and (min-width: 52rem) and (min-height: 30rem) and (min-aspect-ratio: 1/1) {
   .qm-provider-verb {
     position: absolute;
     width: 1px;
@@ -259,18 +268,14 @@ body:has(.qm-auth) .qm-brand:focus-visible {
   background: var(--qm-hairline);
 }
 
-.qm-auth-box .qm-auth-terms a {
-  display: inline;
-  padding: 0;
-}
-
 .qm-auth-terms {
   margin: var(--qm-space-4) 0 0;
   color: var(--qm-muted);
   font-size: var(--qm-text-sm);
 }
 
-@media (min-width: 52rem) {
+/* Not in a tall or a low window: there Pip and the labels would be cut, or lie under the logo. */
+@media (min-width: 52rem) and (min-height: 30rem) and (min-aspect-ratio: 1/1) {
   body:has(.qm-auth) .qm-site-header {
     padding: 1.25rem 2.5rem;
   }
@@ -321,15 +326,19 @@ body:has(.qm-auth) .qm-brand:focus-visible {
   }
 }
 
-/* No room for the sentence below the picture. */
-@media (min-width: 52rem) and (max-height: 30rem) {
-  .qm-auth-art > p {
+/* The left label would be cut. */
+@media (max-aspect-ratio: 11/8) {
+  .qm-auth-wide .qm-night-label {
     display: none;
   }
 }
 
 /* The logo and the sentence are light, and paper leaves out the dark behind them. */
 @media print {
+  .qm-auth {
+    display: block;
+  }
+
   .qm-auth-art {
     display: none;
   }
