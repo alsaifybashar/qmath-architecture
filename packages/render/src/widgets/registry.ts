@@ -15,6 +15,7 @@ const formula = (variables: (w: Sliders) => string[]) => (w: Sliders & { fn: str
 };
 
 const sentence = z.string().trim().min(1).max(300);
+const intro = z.strictObject({ en: sentence, sv: sentence }).optional();
 const caption = z.string().max(300).optional();
 
 const slider = z
@@ -49,7 +50,7 @@ const graph = z
     at: z.number().optional(),
     yMin: z.number().optional(),
     yMax: z.number().optional(),
-    intro: z.strictObject({ en: sentence, sv: sentence }).optional(),
+    intro,
   })
   .refine(ordered, orderedIssue)
   .refine(pointInside, pointIssue)
@@ -113,7 +114,7 @@ const wayBackIssue = { path: ['matrices'], message: 'with fixedMatrix, matrices 
 
 // The figures for linear algebra are strict: a misspelt option would otherwise be left out without a word.
 const eigen = z
-  .strictObject({ type: z.literal('eigen'), matrix: z.tuple([pair, pair]), matrices, vector: start, fixedMatrix: fixed, fixedVectors: fixed, power: fixed, range, caption })
+  .strictObject({ type: z.literal('eigen'), matrix: z.tuple([pair, pair]), matrices, vector: start, fixedMatrix: fixed, fixedVectors: fixed, power: fixed, intro, range, caption })
   .refine((w) => fits([w.vector], w), fitsIssue('vector'))
   .refine(hasWayBack, wayBackIssue)
   .refine((w) => !(w.power && w.fixedVectors), { path: ['power'], message: 'power moves the vector, so it does not go with fixedVectors' });

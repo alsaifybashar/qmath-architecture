@@ -73,6 +73,21 @@ it('stands between the blocks, changes no node of the text, and loads the widget
   expect([...text.querySelectorAll('*')]).toEqual(nodes);
 });
 
+it.each([['the kept place', () => undefined, '900px'], ['not once the student has scrolled', () => window.dispatchEvent(new Event('wheel')), '']])('goes back into a figure that comes late: %s', async (_, meanwhile, height) => {
+  let arrive = () => {};
+  const late = new Promise<void>((resolve) => (arrive = resolve));
+  vi.stubGlobal('fetch', async () => (await late, Response.json({ figures: [{ after: 'fig-1', widget: EIGEN }] })));
+  history.replaceState({ qmPlace: { id: 'formla-fig-1', offset: -600, height: 900 } }, '');
+  await open(undefined);
+  // The reader goes to the part in the address, and keeps that.
+  history.replaceState({ qmPlace: { id: 'p1', offset: 16, height: 0 } }, '');
+  meanwhile();
+  await act(async () => arrive());
+  await vi.waitFor(() => expect(hosts()).toHaveLength(1));
+  expect(hosts()[0]?.style.minHeight).toBe(height);
+  history.replaceState(null, '');
+});
+
 it('speaks the language of the page, not of the book', async () => {
   await open({ figures: [{ after: 'fig-1', widget: EIGEN }] }, 'sv');
   expect(hosts().map((h) => [h.lang, h.textContent])).toEqual([['sv', 'Interaktiv figur av Formla, baserad på figur 1.1.5.']]);

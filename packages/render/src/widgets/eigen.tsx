@@ -19,6 +19,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   const { isRunning, start, stop } = useRun();
   const m = renderMessages(locale);
   const { range } = widget;
+  const goal = widget.intro?.[locale] ?? (widget.fixedVectors ? undefined : widget.power ? m.powerOf : m.eigenGoal);
   const found = useMemo(() => eigen(matrix), [matrix]);
   const state = eigenState(matrix, v);
   const linesText = (format: typeof formatNumber) => (showsLines ? describeEigenLines(found, locale, format) : '');
@@ -52,7 +53,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   };
   return (
     <figure className="qm-widget">
-      <p>{widget.fixedVectors ? m.eigenOf : `${m.eigenOf} ${widget.power ? m.powerOf : m.eigenGoal}`}</p>
+      <p>{goal === undefined ? m.eigenOf : `${m.eigenOf} ${goal}`}</p>
       <div className="qm-widget-sides">
         <div>
           <Plane

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Locale } from '../../../i18n/config';
 import { Contained } from '../../exercises/contained';
@@ -95,6 +95,14 @@ function Figure({ host, widget, label, locale }: { host: HTMLElement; widget: un
 /** Our figures between the blocks of the text, each in an element of its own. No node of the text is moved or changed. */
 export function Figures({ locale, book, section, text }: ExtrasProps) {
   const file = useBookFile(`${editionPath(book)}interactive.json`, isInteractive);
+  // From the first render: the reader soon keeps another place, as no figure is there yet when it looks for this one.
+  const start = useRef(placeOf(history.state));
+  useEffect(() => {
+    const listening = new AbortController();
+    const moved = () => (start.current = undefined);
+    for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) window.addEventListener(type, moved, { passive: true, signal: listening.signal });
+    return () => listening.abort();
+  }, []);
   const [placed, setPlaced] = useState<{ host: HTMLElement; widget: unknown; label: string }[]>([]);
   useLayoutEffect(() => {
     if (file.state !== 'ok') return;
@@ -105,10 +113,11 @@ export function Figures({ locale, book, section, text }: ExtrasProps) {
       return [{ before, host, widget, label: LABEL[locale](section.figures.find((f) => f.id === after)?.number) }];
     });
     if (found.length === 0) return;
-    // After Back or a reload the place can be in a figure, which was not there yet when the reader looked for it.
-    const kept = placeOf(history.state);
-    const place = found.some(({ host }) => host.id === kept?.id) ? kept : findPlace(text);
+    const here = findPlace(text);
     for (const { before, host } of found) before.after(host);
+    // After Back or a reload the place can be in a figure, or so far below one that another block is found first.
+    const kept = start.current;
+    const place = kept && document.getElementById(kept.id) ? kept : here;
     // Else the place, which is kept as a part of the height, moves when the widget comes.
     const inside = found.find(({ host }) => host.id === place?.id)?.host;
     if (inside && place) inside.style.minHeight = `${place.height}px`;

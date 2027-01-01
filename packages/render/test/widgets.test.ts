@@ -980,6 +980,9 @@ describe('the figures for linear algebra as they are drawn', () => {
     expect(seen).toMatch(/^The matrix A takes the vector v to Av\. Try to move v so that/);
     expect(label).not.toContain('takes the vector');
     expect(show({ ...EIGEN, fixedVectors: true }).seen).not.toContain(goal);
+    const own = show({ ...EIGEN, intro: { en: 'Move v.', sv: 'Flytta v.' } }, 'sv');
+    expect(own.heard).toMatch(/^Matrisen A gör om vektorn v till Av\. Flytta v\./);
+    expect(own.heard + own.label).not.toContain('Försök flytta');
     for (const [widget, text] of [[{ type: 'transform', matrix: [[1, 0], [0, 1]] }, 'Den streckade kvadraten'], [{ type: 'combination', vectors: [[1, 0], [0, 1]] }, 'Vektorerna v och w'], [{ type: 'projection', vector: [1, 0], onto: [[0, 1]] }, 'Vektorn b och'], [{ type: 'fourier', values: [1, 2, 3] }, 'Summa av cosinustermer: 1 av 3']] as const) {
       const shown = show(widget, 'sv');
       expect(count(shown.seen, text)).toBe(1);

@@ -1,6 +1,6 @@
 {
   "figures": [
-    {"after": "solution-possibilities", "widget": {"type": "graph", "fn": "x + 1", "curves": [{"fn": "a*x + b", "label": "ax + b"}], "sliders": [{"name": "a", "min": -3, "max": 3, "step": 0.5, "value": 2}, {"name": "b", "min": -4, "max": 4, "step": 0.5, "value": -1}], "xMin": -4, "xMax": 4, "yMin": -4, "yMax": 4, "at": 2, "intro": {"en": "Change a and b. When do the lines meet in one point, in none, or in all?", "sv": "Ändra a och b. När möts linjerna i en punkt, i ingen eller i alla?"}}},
+    {"after": "solution-possibilities", "widget": {"type": "graph", "fn": "x + 1", "curves": [{"fn": "a*x + b", "label": "ax + b"}], "sliders": [{"name": "a", "min": -3, "max": 3, "step": 0.5, "value": 2}, {"name": "b", "min": -4, "max": 4, "step": 0.5, "value": -1}], "xMin": -4, "xMax": 4, "yMin": -4, "yMax": 4, "at": 2, "intro": {"en": "Change a and b. When do the lines meet at one point, at no point, or at every point?", "sv": "Ändra a och b. När möts linjerna i en punkt, i ingen eller i alla?"}}},
     {"after": "js-linear-combs", "widget": {"type": "combination", "vectors": [[2, 1], [1, 2]], "weights": [1, 0], "weightNames": ["c", "d"], "fixedVectors": true, "hideSpan": true, "range": 4}},
     {"after": "js-span-1", "widget": {"type": "combination", "vectors": [[1, 2], [-2, -4]], "weights": [1, 0], "weightNames": ["c", "d"], "fixedVectors": true, "hideSpan": true, "range": 4}},
     {"after": "js-span-2", "widget": {"type": "combination", "vectors": [[2, 1], [1, 2]], "weights": [1, 0], "weightNames": ["c", "d"], "fixedVectors": true, "hideSpan": true, "range": 4}},
@@ -10,7 +10,7 @@
     {"after": "js-fourier-7", "widget": {"type": "cosine", "term": 7}},
     {"after": "sec-jpeg-5-14-1-1-2-8-1", "widget": {"type": "fourier", "values": [176, 181, 165, 139, 131, 131, 140, 150], "terms": 6}},
     {"after": "js-det", "widget": {"type": "transform", "matrix": [[1, 0], [0, 1]], "matrices": [[[-0.5, 0], [0, 2]], [[0, 1], [1, 0]], [[2, 1], [0, 1]], [[1, -1], [-2, 2]], [[2, 1], [2, -1]], [[1, 0], [0, 2]]], "range": 4}},
-    {"after": "js-eigen", "widget": {"type": "eigen", "matrix": [[1, 2], [2, 1]], "matrices": [[[1, 2], [2, 1]], [[2, 1], [0, 2]], [[0, -1], [1, 0]]], "vector": [1, 0], "range": 4}},
+    {"after": "js-eigen", "widget": {"type": "eigen", "matrix": [[1, 2], [2, 1]], "matrices": [[[1, 2], [2, 1]], [[2, 1], [0, 2]], [[0, -1], [1, 0]]], "vector": [1, 0], "range": 4, "intro": {"en": "Move v so that Av = λv for some number λ.", "sv": "Flytta v så att Av = λv för något tal λ."}}},
     {"after": "sec-power-method-4-4", "widget": {"type": "eigen", "matrix": [[2, 1], [1, 2]], "matrices": [[[2, 1], [1, 2]], [[0.7, 0.6], [0.3, 0.4]], [[0.5, 0.2], [0.4, 0.7]], [[-5.1, 5.7], [-3.8, 4.4]]], "vector": [1, 0], "power": true, "range": 3}},
     {"after": "sec-orthogonal-bases-5-9", "widget": {"type": "projection", "vector": [2, 4], "onto": [[2, 1]], "names": {"p": "b̂", "a": "w"}}},
     {"after": "sec-orthogonal-bases-5-10", "widget": {"type": "projection", "vector": [3, 9, 6], "onto": [[2, 2, -1], [1, 0, 2]], "names": {"p": "b̂", "a": "w"}, "range": 9}},
