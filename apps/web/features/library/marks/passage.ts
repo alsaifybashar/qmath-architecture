@@ -97,17 +97,25 @@ export function rangeOf(text: ParentNode, p: Passage): Range | undefined {
   return range.collapsed ? undefined : range;
 }
 
-/** The characters of a passage, with a line break between two blocks. */
-function contentOf(text: ParentNode, p: Passage): (Unit | Separator)[] {
+/** The part of a passage in each of its blocks. */
+function partsOf(text: ParentNode, p: Passage): { block: Element; from: number; to: number }[] {
   const blocks = blocksOf(text);
-  const from = blocks.findIndex((b) => b.id === p.startBlock);
-  const to = blocks.findIndex((b) => b.id === p.endBlock);
-  if (from < 0) return [];
-  return blocks.slice(from, to + 1).flatMap((block, i) => {
-    const units = unitsOf(block).slice(i === 0 ? p.startOffset : 0, from + i === to ? p.endOffset : undefined);
+  const first = blocks.findIndex((b) => b.id === p.startBlock);
+  const last = blocks.findIndex((b) => b.id === p.endBlock);
+  if (first < 0) return [];
+  return blocks.slice(first, last + 1).map((block, i) => ({ block, from: i === 0 ? p.startOffset : 0, to: first + i === last ? p.endOffset : unitsOf(block).length }));
+}
+
+/** One range for each block: what stands between two blocks, such as an interactive figure or the title of a box, is not in the quote. */
+export const blockRangesOf = (text: ParentNode, p: Passage): Range[] =>
+  partsOf(text, p).flatMap(({ block, from, to }) => rangeOf(text, { startBlock: block.id, startOffset: from, endBlock: block.id, endOffset: to }) ?? []);
+
+/** The characters of a passage, with a line break between two blocks. */
+const contentOf = (text: ParentNode, p: Passage): (Unit | Separator)[] =>
+  partsOf(text, p).flatMap(({ block, from, to }, i) => {
+    const units = unitsOf(block).slice(from, to);
     return i === 0 ? units : [{ char: '\n' }, ...units];
   });
-}
 
 /** The text the server keeps with the mark. */
 export const quoteOf = (text: ParentNode, p: Passage) =>
