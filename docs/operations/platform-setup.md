@@ -304,7 +304,7 @@ limit() { # name path-regex requests-per-minute
   vercel firewall rules add "$1" --project qmath-web-prod --scope qmath --yes --action rate_limit --rate-limit-window 60 --rate-limit-requests "$3" --rate-limit-keys ip \
     --condition '{"type":"method","op":"eq","value":"POST"}' --condition "$(jq -nc --arg v "$2" '{type: "path", op: "re", value: $v}')"
 }
-limit 'auth forms' '^/(en|sv)/sign-(in(/mfa)?|up)$' 30       # sign-in, TOTP, sign-up; password reset posts to /sign-in
+limit 'auth forms' '^/(en|sv)/(sign-(in(/mfa)?|up)|forgot-password|check-email|auth-link-error)$' 30  # sign-in, TOTP, sign-up, password reset, resend
 limit 'analytics'  '^/api/analytics/v1/' 300
 limit 'exports'    '^/api/profile/v1/me/exports$' 5
 limit 'webhooks'   '^/api/[a-z]+/v1/webhooks/' 120
