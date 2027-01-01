@@ -1,7 +1,7 @@
 import { GDPR_PARTICIPANT_MODULES } from '@qmath/contracts/events';
 import { buildEnvelope, writeOutbox, type Sql } from '@qmath/events';
 import { ulid } from '@qmath/server';
-import { ERASURE_GRACE_DAYS, EVENT_FIELDS, type ConsentUpdate, type ProfileUpdate } from '../domain/schemas.js';
+import { ERASURE_GRACE_DAYS, EVENT_FIELDS, type ConsentUpdate, type ProfileUpdate, type StudentDetails } from '../domain/schemas.js';
 
 export interface ConsentState {
   analytics: boolean;
@@ -11,7 +11,7 @@ export interface ConsentState {
   updatedAt?: string;
 }
 
-export interface Profile {
+export interface Profile extends Partial<StudentDetails> {
   userId: string;
   displayName: string;
   locale: 'en' | 'sv';
@@ -73,17 +73,26 @@ export async function readConsent(tx: Sql, userId: string): Promise<ConsentState
 export async function readProfile(tx: Sql, userId: string): Promise<Profile> {
   const { rows } = await tx.query<{
     display_name: string | null;
+    details: Partial<StudentDetails>;
     locale: Profile['locale'];
     timezone: string;
     theme: Profile['theme'];
     tier: Profile['tier'];
     created_at: Date;
-  }>('select display_name, locale, timezone, theme, tier, created_at from profile.users where user_id = $1', [userId]);
+  }>(
+    // As JSON, so that the date stays a date: the driver would make it a local midnight.
+    `select display_name, locale, timezone, theme, tier, created_at,
+            jsonb_strip_nulls(jsonb_build_object('firstName', first_name, 'lastName', last_name, 'dateOfBirth', date_of_birth,
+              'university', university, 'studyYear', study_year, 'program', program)) as details
+       from profile.users where user_id = $1`,
+    [userId],
+  );
   const row = rows[0];
   if (!row) throw new Error('profile row missing after ensureUser');
   return {
     userId,
     displayName: row.display_name ?? '',
+    ...row.details,
     locale: row.locale,
     timezone: row.timezone,
     theme: row.theme,
@@ -96,9 +105,16 @@ export async function readProfile(tx: Sql, userId: string): Promise<Profile> {
 export async function updateProfile(tx: Sql, userId: string, update: ProfileUpdate, correlationId: string): Promise<void> {
   await tx.query(
     `update profile.users set display_name = coalesce($2, display_name), locale = coalesce($3, locale),
-       timezone = coalesce($4, timezone), theme = coalesce($5, theme), updated_at = now()
+       timezone = coalesce($4, timezone), theme = coalesce($5, theme), first_name = coalesce($6, first_name),
+       last_name = coalesce($7, last_name), date_of_birth = coalesce($8::date, date_of_birth),
+       university = coalesce($9, university), study_year = coalesce($10::smallint, study_year),
+       program = coalesce($11, program), updated_at = now()
      where user_id = $1`,
-    [userId, update.displayName ?? null, update.locale ?? null, update.timezone ?? null, update.theme ?? null],
+    [
+      userId, update.displayName ?? null, update.locale ?? null, update.timezone ?? null, update.theme ?? null,
+      update.firstName ?? null, update.lastName ?? null, update.dateOfBirth ?? null,
+      update.university ?? null, update.studyYear ?? null, update.program ?? null,
+    ],
   );
   const changed = EVENT_FIELDS.filter((field) => update[field] !== undefined);
   if (changed.length > 0) {

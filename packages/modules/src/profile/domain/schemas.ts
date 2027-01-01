@@ -10,9 +10,22 @@ const timezone = z.string().refine((tz) => {
   }
 }, 'must be an IANA time zone');
 
+/** What a student tells us when they create an account. `studyYear` 6 is year 6 or later. */
+export const studentDetailsSchema = z.strictObject({
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(80),
+  dateOfBirth: z.iso.date().refine((d) => d >= '1900-01-01' && d <= new Date().toISOString().slice(0, 10), 'must be a past date'),
+  university: z.string().trim().min(1).max(120),
+  studyYear: z.int().min(1).max(6),
+  program: z.string().trim().min(1).max(120),
+});
+
+export type StudentDetails = z.infer<typeof studentDetailsSchema>;
+
 export const profileUpdateSchema = z
   .strictObject({
     displayName: z.string().trim().min(1).max(80),
+    ...studentDetailsSchema.shape,
     locale: z.enum(['en', 'sv']),
     timezone,
     theme: z.enum(['light', 'dark', 'system']),

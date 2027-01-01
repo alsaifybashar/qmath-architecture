@@ -6,7 +6,8 @@ export type ResultKey =
   | 'confirmationSent'
   | 'resetSent'
   | 'passwordTooShort'
-  | 'displayNameInvalid'
+  | 'passwordsDiffer'
+  | 'detailsInvalid'
   | 'passwordChanged'
   | 'codeRejected'
   | 'saved'
@@ -30,6 +31,17 @@ export interface AccountMessages {
   email: string;
   password: string;
   passwordHint: string;
+  repeatPassword: string;
+  passwordsMatch: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string;
+  university: string;
+  studyYear: string;
+  choose: string;
+  year: string;
+  yearLast: string;
+  program: string;
   signIn: string;
   noAccount: string;
   createOne: string;
@@ -119,7 +131,18 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     resend: 'Send a new link',
     email: 'Email',
     password: 'Password',
-    passwordHint: 'At least 12 characters.',
+    passwordHint: 'At least 12 characters',
+    repeatPassword: 'Repeat password',
+    passwordsMatch: 'The passwords match',
+    firstName: 'First name',
+    lastName: 'Last name',
+    dateOfBirth: 'Date of birth',
+    university: 'University',
+    studyYear: 'Year of study',
+    choose: 'Choose',
+    year: 'Year',
+    yearLast: 'Year 6 or later',
+    program: 'Programme',
     signIn: 'Sign in',
     noAccount: 'No account yet?',
     createOne: 'Create one',
@@ -134,8 +157,8 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     authLinkHeading: 'This link did not work',
     authLinkSignInLead: 'We could not finish signing you in. Please try again.',
     authLinkResetLead: 'This password reset link expired or was already used. Request a new one below.',
-    completeProfileHeading: 'What should we call you?',
-    completeProfileLead: 'Your display name appears in your account and can be changed later.',
+    completeProfileHeading: 'Tell us about you',
+    completeProfileLead: 'We need this once. You can change it later in Account.',
     setupMfaHeading: 'Secure your account',
     setupMfaLead: 'Add an authenticator app for an extra sign-in step. You can also do this later in Account.',
     skipMfa: 'Skip for now',
@@ -209,7 +232,8 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       confirmationSent: 'If an account with that address is waiting to be confirmed, we sent it a new link. Open it in this browser.',
       resetSent: 'If an account uses that address, we sent it a link to set a new password.',
       passwordTooShort: 'Use at least 12 characters.',
-      displayNameInvalid: 'Enter a display name of 1 to 80 characters.',
+      passwordsDiffer: 'The passwords do not match',
+      detailsInvalid: 'Fill in every field, with a date of birth that is not in the future.',
       passwordChanged: 'Your password was changed.',
       codeRejected: 'That code did not work. Try the current code.',
       saved: 'Saved.',
@@ -232,7 +256,18 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     resend: 'Skicka en ny länk',
     email: 'E-post',
     password: 'Lösenord',
-    passwordHint: 'Minst 12 tecken.',
+    passwordHint: 'Minst 12 tecken',
+    repeatPassword: 'Upprepa lösenordet',
+    passwordsMatch: 'Lösenorden är lika',
+    firstName: 'Förnamn',
+    lastName: 'Efternamn',
+    dateOfBirth: 'Födelsedatum',
+    university: 'Universitet eller högskola',
+    studyYear: 'Årskurs',
+    choose: 'Välj',
+    year: 'År',
+    yearLast: 'År 6 eller senare',
+    program: 'Program',
     signIn: 'Logga in',
     noAccount: 'Inget konto än?',
     createOne: 'Skapa ett',
@@ -247,8 +282,8 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     authLinkHeading: 'Länken fungerade inte',
     authLinkSignInLead: 'Vi kunde inte slutföra inloggningen. Försök igen.',
     authLinkResetLead: 'Länken för att byta lösenord har gått ut eller har redan använts. Begär en ny nedan.',
-    completeProfileHeading: 'Vad ska vi kalla dig?',
-    completeProfileLead: 'Ditt visningsnamn visas i kontot och kan ändras senare.',
+    completeProfileHeading: 'Berätta om dig',
+    completeProfileLead: 'Vi behöver det här en gång. Du kan ändra det senare under Konto.',
     setupMfaHeading: 'Skydda ditt konto',
     setupMfaLead: 'Lägg till en autentiseringsapp som ett extra steg vid inloggning. Du kan också göra det senare under Konto.',
     skipMfa: 'Hoppa över tills vidare',
@@ -322,7 +357,8 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       confirmationSent: 'Om ett konto med adressen väntar på bekräftelse har vi skickat en ny länk. Öppna den i den här webbläsaren.',
       resetSent: 'Om ett konto använder adressen har vi skickat en länk för att välja ett nytt lösenord.',
       passwordTooShort: 'Använd minst 12 tecken.',
-      displayNameInvalid: 'Ange ett visningsnamn på 1 till 80 tecken.',
+      passwordsDiffer: 'Lösenorden är inte lika',
+      detailsInvalid: 'Fyll i alla fält, med ett födelsedatum som inte ligger i framtiden.',
       passwordChanged: 'Ditt lösenord är bytt.',
       codeRejected: 'Koden fungerade inte. Försök med den aktuella koden.',
       saved: 'Sparat.',

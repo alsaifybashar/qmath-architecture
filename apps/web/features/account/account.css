@@ -29,6 +29,61 @@
   margin-block: var(--qm-space-2) 0;
 }
 
+.qm-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: var(--qm-space-2) var(--qm-space-3);
+}
+
+.qm-form label ~ .qm-pair,
+.qm-form .qm-pair + label {
+  margin-top: var(--qm-space-2);
+}
+
+.qm-pair > div {
+  display: grid;
+  gap: var(--qm-space-2);
+  align-content: start;
+}
+
+.qm-form :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+/* One line high when empty too, so nothing below it moves while typing. */
+.qm-form > .qm-rule {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-rule::before {
+  content: '○ ' / '';
+}
+
+.qm-rule[data-state='met'] {
+  color: var(--qm-good);
+}
+
+.qm-rule[data-state='met']::before {
+  content: '✓ ' / '';
+}
+
+.qm-rule[data-state='wrong'] {
+  color: var(--qm-bad);
+}
+
+.qm-rule[data-state='wrong']::before {
+  content: '✕ ' / '';
+}
+
+.qm-rule[data-state='empty']::before {
+  content: none;
+}
+
 /* Its message scrolls into view (forms.tsx), clear of the tabs on a phone. */
 .qm-form > [role] {
   scroll-margin-bottom: 5rem;

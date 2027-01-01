@@ -9,6 +9,7 @@ import { DELETE as deleteMe, PATCH as patchMe } from '../../app/api/profile/v1/m
 import { THEMES } from '../../design/theme';
 import { isLocale, type Locale } from '../../i18n/config';
 import type { ResultKey } from './messages';
+import { DETAIL_FIELDS, moveSignUpDetails, studentDetails } from './details';
 import { applySavedTheme, setThemeCookie, shownTheme } from './profile-theme';
 import { enabledProviders } from './providers';
 import { accountPath, callRoute, completeProfilePath, formLocale, homePath, mailLink, postAuthPath, requireSignedIn, sessionClient, setupMfaPath, signInPath } from './session';
@@ -39,12 +40,18 @@ async function callbackUrl(next: string): Promise<string | undefined> {
 }
 
 const signupWelcome = (locale: Locale, requested?: string) => setupMfaPath(locale, safeNextPath(requested, homePath(locale)));
-const profileName = (formData: FormData) => text(formData, 'displayName').replace(/\s+/g, ' ');
+
+function passwordProblem(formData: FormData): ActionState | undefined {
+  const password = String(formData.get('password') ?? '');
+  if (password.length < MIN_PASSWORD) return { result: 'passwordTooShort' };
+  return formData.get('repeat') === password ? undefined : { result: 'passwordsDiffer' };
+}
 
 export async function signInWithPassword(_: ActionState, formData: FormData): Promise<ActionState> {
   const locale = formLocale(formData);
   const { error } = await (await sessionClient()).auth.signInWithPassword({ email: text(formData, 'email'), password: String(formData.get('password') ?? '') });
   if (error !== null) return { result: 'signInFailed' };
+  await moveSignUpDetails();
   await applySavedTheme();
   redirect(postAuthPath(locale, safeNextPath(text(formData, 'next'), homePath(locale))));
 }
@@ -65,14 +72,15 @@ export async function signInWithProvider(_: ActionState, formData: FormData): Pr
 
 /** Supabase answers an address that already has an account like a new one, so the form does not reveal who has one. */
 export async function signUp(_: ActionState, formData: FormData): Promise<ActionState> {
-  const password = String(formData.get('password') ?? '');
-  if (password.length < MIN_PASSWORD) return { result: 'passwordTooShort' };
-  const displayName = profileName(formData);
-  if (displayName.length < 1 || displayName.length > 80) return { result: 'displayNameInvalid' };
+  const problem = passwordProblem(formData);
+  if (problem !== undefined) return problem;
+  const password = String(formData.get('password'));
+  const details = studentDetails(formData);
+  if (details === undefined) return { result: 'detailsInvalid' };
   const locale = formLocale(formData);
   const emailRedirectTo = await callbackUrl(postAuthPath(locale, signupWelcome(locale, text(formData, 'next'))));
   if (emailRedirectTo === undefined) return { result: 'failed' };
-  const { error } = await mailLink((auth) => auth.signUp({ email: text(formData, 'email'), password, options: { emailRedirectTo, data: { locale, displayName } } }));
+  const { error } = await mailLink((auth) => auth.signUp({ email: text(formData, 'email'), password, options: { emailRedirectTo, data: { locale, displayName: details.firstName, details } } }));
   if (error === null) {
     const next = text(formData, 'next');
     redirect(`/${locale}/check-email${next ? `?next=${encodeURIComponent(safeNextPath(next, homePath(locale)))}` : ''}`);
@@ -98,9 +106,9 @@ export async function requestPasswordReset(_: ActionState, formData: FormData): 
 export async function changePassword(_: ActionState, formData: FormData): Promise<ActionState> {
   const locale = formLocale(formData);
   await requireSignedIn(locale, formData.get('recovery') === '1' ? `/${locale}/reset-password` : accountPath(locale));
-  const password = String(formData.get('password') ?? '');
-  if (password.length < MIN_PASSWORD) return { result: 'passwordTooShort' };
-  const { error } = await (await sessionClient()).auth.updateUser({ password });
+  const problem = passwordProblem(formData);
+  if (problem !== undefined) return problem;
+  const { error } = await (await sessionClient()).auth.updateUser({ password: String(formData.get('password')) });
   if (error === null) return { result: 'passwordChanged' };
   return { result: error.code === 'weak_password' ? 'passwordTooShort' : 'failed' };
 }
@@ -116,16 +124,16 @@ export async function verifyTotp(_: ActionState, formData: FormData): Promise<Ac
   redirect(safeNextPath(text(formData, 'next'), homePath(locale)));
 }
 
-/** New provider accounts have no signup form; save their name through the profile API before entering the app. */
+/** New provider accounts, and accounts from before the sign-up form asked for them, give their details before entering the app. */
 export async function completeProfile(_: ActionState, formData: FormData): Promise<ActionState> {
   const locale = formLocale(formData);
   const next = safeNextPath(text(formData, 'next'), homePath(locale));
   await requireSignedIn(locale, completeProfilePath(locale, next));
-  const displayName = profileName(formData);
-  if (displayName.length < 1 || displayName.length > 80) return { result: 'displayNameInvalid' };
-  const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', { displayName });
+  const details = studentDetails(formData);
+  if (details === undefined) return { result: 'detailsInvalid' };
+  const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', { ...details, displayName: text(formData, 'displayName') || details.firstName });
   if (status !== 200) return failure(status);
-  // A new provider account lacks a name, so this is where it is offered MFA.
+  // A new provider account lacks these details, so this is where it is offered MFA.
   redirect(next.startsWith(`/${locale}/setup-mfa`) ? next : setupMfaPath(locale, next));
 }
 
@@ -157,12 +165,16 @@ export async function saveProfile(_: ActionState, formData: FormData): Promise<A
   await requireSignedIn(locale);
   const displayName = text(formData, 'displayName');
   if (displayName === '' && formData.get('displayName')) return { result: 'nameBlank' };
+  // All or none: an older account can save its theme without giving them.
+  const details = DETAIL_FIELDS.some((name) => text(formData, name) !== '') ? studentDetails(formData) : {};
+  if (details === undefined) return { result: 'detailsInvalid' };
   const language = text(formData, 'language');
   // The form shows this browser's theme, which can differ from the stored one: only a changed choice is the student's.
   const shown = await shownTheme();
   const theme = THEMES.find((t) => t === text(formData, 'theme') && t !== shown);
   const update = {
     ...(displayName === '' ? {} : { displayName }),
+    ...details,
     locale: language,
     timezone: text(formData, 'timezone'),
     ...(theme === undefined ? {} : { theme }),

@@ -184,8 +184,18 @@ export async function register(page: Page, stack: Stack): Promise<string> {
     [email],
   );
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Display name').fill('Test Student');
-  await page.getByLabel('Password').fill(randomBytes(24).toString('base64url'));
+  await page.getByLabel('First name').fill('Test');
+  await page.getByLabel('Last name').fill('Student');
+  await page.getByLabel('Date of birth').fill('2004-02-29');
+  const password = randomBytes(24).toString('base64url');
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Repeat password').fill('something else');
+  await see(page.getByText('The passwords do not match')).toBeVisible();
+  await page.getByLabel('Repeat password').fill(password);
+  await see(page.getByText('The passwords match')).toBeVisible();
+  await page.getByLabel('University').fill('Linköpings universitet');
+  await page.getByLabel('Year of study').selectOption('2');
+  await page.getByLabel('Programme').fill('Applied Physics');
   await page.getByRole('button', { name: 'Create account' }).click();
   await see(page).toHaveURL(/\/en\/check-email$/);
   await see(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();

@@ -64,24 +64,72 @@ export function ActionForm({
   );
 }
 
+type PasswordMessages = Pick<AccountMessages, 'show' | 'hide' | 'password' | 'passwordHint' | 'forgotHeading' | 'repeatPassword' | 'passwordsMatch' | 'results'>;
+
+function ShowButton({ isShown, toggle, m }: { isShown: boolean; toggle: () => void; m: PasswordMessages }) {
+  return (
+    // Not in an `aria-label`: that would make it a second field called "Password" for a label search.
+    <button type="button" onClick={toggle}>
+      {isShown ? m.hide : m.show}
+      <span className="qm-auth-hidden"> {m.password.toLowerCase()}</span>
+    </button>
+  );
+}
+
 /** A password that the student can read while typing it. */
-export function PasswordField({ id, label, isNew = false, forgot, m }: { id: string; label: string; isNew?: boolean; forgot?: string; m: Pick<AccountMessages, 'show' | 'hide' | 'password' | 'passwordHint' | 'forgotHeading'> }) {
+export function PasswordField({ id, label, forgot, m }: { id: string; label: string; forgot: string; m: PasswordMessages }) {
   const [isShown, setIsShown] = useState(false);
   return (
     <>
       <div className="qm-field-top">
         <label htmlFor={id}>{label}</label>
-        {forgot === undefined ? null : <a href={forgot}>{m.forgotHeading}</a>}
+        <a href={forgot}>{m.forgotHeading}</a>
       </div>
       <div className="qm-password">
-        <input id={id} name="password" type={isShown ? 'text' : 'password'} autoComplete={isNew ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false} {...(isNew ? { minLength: 12, 'aria-describedby': `${id}-hint` } : {})} required />
-        {/* Not in an `aria-label`: that would make it a second field called "Password" for a label search. */}
-        <button type="button" onClick={() => setIsShown(!isShown)}>
-          {isShown ? m.hide : m.show}
-          <span className="qm-auth-hidden"> {m.password.toLowerCase()}</span>
-        </button>
+        <input id={id} name="password" type={isShown ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" spellCheck={false} required />
+        <ShowButton isShown={isShown} toggle={() => setIsShown(!isShown)} m={m} />
       </div>
-      {isNew ? <small id={`${id}-hint`}>{m.passwordHint}</small> : null}
+    </>
+  );
+}
+
+/** A new password, typed twice. Says while typing what it still needs and whether the two are the same. */
+export function NewPasswordFields({ id, label, m }: { id: string; label: string; m: PasswordMessages }) {
+  const [isShown, setIsShown] = useState(false);
+  const [typed, setTyped] = useState({ first: '', second: '' });
+  const first = useRef<HTMLInputElement>(null);
+  const second = useRef<HTMLInputElement>(null);
+  const isLong = typed.first.length >= 12;
+  const isSame = typed.first === typed.second;
+  const read = () => setTyped({ first: first.current?.value ?? '', second: second.current?.value ?? '' });
+  useEffect(() => {
+    // Typed before the page was ready.
+    read();
+    const form = first.current?.form;
+    // The values are still there while the form resets.
+    const clear = () => setTyped({ first: '', second: '' });
+    form?.addEventListener('reset', clear);
+    return () => form?.removeEventListener('reset', clear);
+  }, []);
+  useEffect(() => {
+    second.current?.setCustomValidity(isSame ? '' : m.results.passwordsDiffer);
+  }, [isSame, m]);
+  const input = { type: isShown ? 'text' : 'password', autoComplete: 'new-password', autoCapitalize: 'none', spellCheck: false, onChange: read, required: true };
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <div className="qm-password">
+        <input {...input} ref={first} id={id} name="password" minLength={12} aria-describedby={`${id}-hint`} />
+        <ShowButton isShown={isShown} toggle={() => setIsShown(!isShown)} m={m} />
+      </div>
+      <p id={`${id}-hint`} className="qm-rule" data-state={isLong ? 'met' : undefined}>
+        {m.passwordHint}
+      </p>
+      <label htmlFor={`${id}-repeat`}>{m.repeatPassword}</label>
+      <input {...input} ref={second} id={`${id}-repeat`} name="repeat" aria-describedby={`${id}-same`} />
+      <p id={`${id}-same`} className="qm-rule" aria-live="polite" data-state={typed.second === '' ? 'empty' : isSame ? 'met' : 'wrong'}>
+        {typed.second === '' ? '' : isSame ? m.passwordsMatch : m.results.passwordsDiffer}
+      </p>
     </>
   );
 }

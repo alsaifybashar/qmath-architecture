@@ -4,6 +4,18 @@
   padding: 0;
 }
 
+/* Always room for the scrollbar: a short page and a long one stand at the same place. */
+:root:has(.qm-auth) {
+  scrollbar-gutter: stable;
+}
+
+/* To a message, without a jump. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:has(.qm-auth) {
+    scroll-behavior: smooth;
+  }
+}
+
 /* The logo is on the picture, and the page has its own links. Without `:has` the whole header stays. */
 body:has(.qm-auth) {
   position: relative;
@@ -275,20 +287,42 @@ body:has(.qm-auth) .qm-brand:focus-visible {
 
 /* Not in a tall or a low window: there Pip and the labels would be cut, or lie under the logo. */
 @media (min-width: 52rem) and (min-height: 35rem) and (min-aspect-ratio: 1/1) {
-  body:has(.qm-auth) .qm-site-header {
-    padding: 1.25rem 2.5rem;
-  }
-
-  .qm-auth {
-    grid-template: auto / repeat(2, minmax(0, 1fr));
+  /* The picture and the logo stand still. The form and the footer scroll beside them. */
+  body:has(.qm-auth) {
+    display: flex;
+    flex-direction: column;
     min-height: 100vh;
   }
 
-  /* Stays while a long form passes. */
+  body:has(.qm-auth) .qm-site-header {
+    position: fixed;
+    padding: 1.25rem 2.5rem;
+  }
+
+  body:has(.qm-auth) .qm-main {
+    display: flex;
+    flex: 1;
+    width: 100%;
+    margin: 0;
+  }
+
+  body:has(.qm-auth) .qm-site-footer {
+    box-sizing: border-box;
+    width: 50%;
+    max-width: none;
+    margin: 0 0 0 50%;
+    padding-bottom: var(--qm-space-4);
+  }
+
+  .qm-auth {
+    display: flex;
+    flex: 1;
+    margin-left: 50%;
+  }
+
   .qm-auth-art {
-    position: sticky;
-    top: 0;
-    height: 100vh;
+    position: fixed;
+    inset: 0 50% 0 0;
   }
 
   .qm-auth-wide {
@@ -312,7 +346,8 @@ body:has(.qm-auth) .qm-brand:focus-visible {
   }
 
   .qm-auth-side {
-    padding: 1.25rem 2.5rem 2rem;
+    flex: 1;
+    padding: 1.25rem 2.5rem 0;
   }
 
   .qm-auth-box {
