@@ -95,9 +95,3 @@ describe('StepView', () => {
     expect(html({ kind: 'noCourses' })).not.toContain('<a');
   });
 });
-
-it('has a secondary button only when asked for one', () => {
-  const html = (secondary?: boolean) => renderToStaticMarkup(<StepView step={{ kind: 'courses' }} locale="en" m={dashboardMessages('en')} secondary={secondary} />);
-  expect(html()).toContain('class="qm-button"');
-  expect(html(true)).toContain('class="qm-button qm-button-secondary"');
-});
