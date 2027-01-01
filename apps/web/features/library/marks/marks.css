@@ -122,8 +122,6 @@
 .qm-mark-picker,
 .qm-mark-notice,
 .qm-mark-tap {
-  --qm-tabs: calc(4rem + env(safe-area-inset-bottom));
-
   /* Above the question for consent, which also stands at the bottom. */
   z-index: 11;
   box-sizing: border-box;
@@ -300,7 +298,7 @@
   border: 0;
 }
 
-@media (max-width: 71.99rem) {
+@media (max-width: 59.99rem) {
   .qm-mark-notice {
     right: var(--qm-space-2);
     bottom: calc(var(--qm-tabs) + var(--qm-space-2));
