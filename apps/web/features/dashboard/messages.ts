@@ -34,8 +34,6 @@ export interface DashboardMessages {
   streak: (longest: number) => string;
   /** After the number of days. */
   dayStreak: (days: number) => string;
-  startStreak: string;
-  streakFailed: string;
   days: (n: number) => string;
 }
 
@@ -69,8 +67,6 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     avgSession: 'Average session',
     streak: (l) => `Streak, longest ${l}`,
     dayStreak: () => 'day streak',
-    startStreak: 'Start a streak today',
-    streakFailed: 'Your streak can’t be shown right now.',
     days: (n) => (n === 1 ? 'day' : 'days'),
   },
   sv: {
@@ -102,8 +98,6 @@ const MESSAGES: Record<Locale, DashboardMessages> = {
     avgSession: 'Snitt per pass',
     streak: (l) => `Svit, längsta ${l}`,
     dayStreak: (n) => (n === 1 ? 'dag i svit' : 'dagar i svit'),
-    startStreak: 'Börja en svit i dag',
-    streakFailed: 'Din svit kan inte visas just nu.',
     days: (n) => (n === 1 ? 'dag' : 'dagar'),
   },
 };

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { hasLocalStack, WEB_URL, webIsUp } from '../support/stack.js';
 import { test } from '../support/test.js';
 
@@ -10,13 +10,16 @@ test.beforeAll(async () => {
 const IDS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 const TOPICS = ['Limits', 'Derivatives', 'Integrals'].map((title, i) => ({ topicId: `T${i}`, title, hasExercises: true }));
 
-/** A course of one chapter with eight lessons, of which `done` are done, and an exam in 12 days. Every answer comes from here. */
-async function open(page: Page, path: string, done: number, exam: object = { courseId: 'C' }) {
+/** `courses` courses of one chapter with eight lessons, of which `done` are done, and an exam in 12 days. Every answer comes from here. */
+async function open(page: Page, path: string, done: number, exam: object = { courseId: 'C' }, { courses = 1, down = /^$/ } = {}) {
+  // With none started the catalogue has two, so that the student has to choose.
+  const ids = ['C', 'D', 'E', 'F', 'G', 'H'].slice(0, courses || 2);
+  const lessons = { lessons: IDS.slice(0, done).map((lessonId) => ({ lessonId, status: 'completed' })) };
   const answers: Record<string, unknown> = {
     '/api/config/client.json': { modules: {} },
-    '/content/v1/en/catalog.json': { locale: 'en', courses: [{ courseId: 'C', title: 'Calculus', premium: false, topics: TOPICS }] },
-    '/content/v1/en/courses/C/outline.json': { courseId: 'C', title: 'Calculus', chapters: [{ chapterId: 'K', title: 'Limits', lessons: IDS.map((lessonId) => ({ lessonId, title: `Lesson ${lessonId}`, premium: false })) }] },
-    '/api/content/v1/progress/courses/C': { lessons: IDS.slice(0, done).map((lessonId) => ({ lessonId, status: 'completed' })) },
+    '/content/v1/en/catalog.json': { locale: 'en', courses: ids.map((courseId) => ({ courseId, title: courseId === 'C' ? 'Calculus' : `Course ${courseId}`, premium: false, topics: TOPICS })) },
+    '/api/content/v1/progress': { items: ids.slice(0, courses).map((courseId) => ({ courseId, lessonsCompleted: done, lessonsTotal: IDS.length, lastActivityAt: new Date().toISOString() })) },
+    '/api/gamification/v1/island': { weekStart: '2027-01-04', biome: 'tropical', xp: 133, xpPerLevel: 40, level: 4, topics: [], today: { date: '2027-01-06', xp: 22, focusMin: 0, selfReportedXp: 0, selfReportedMax: 20 }, dailyGoal: 40 },
     '/api/planner/v1/habits': { days: [], currentStreak: 4, longestStreak: 4 },
     '/api/planner/v1/items': { items: [{ itemId: 'I', type: 'examDate', title: 'Final', dueAt: new Date(Date.now() + 12 * 86_400_000).toISOString(), reminders: [], completed: false, ...exam }] },
     '/api/adaptive/v1/mastery': { items: [{ topicId: 'T0', mastery: 0.2 }] },
@@ -24,31 +27,54 @@ async function open(page: Page, path: string, done: number, exam: object = { cou
     '/api/exams/v1/exam-templates': { items: [{ templateId: 'X', courseId: 'C', title: 'Practice exam', durationSec: 3600, questionCount: 3, premium: false }] },
     '/api/exams/v1/exams': { items: [], nextCursor: null },
   };
+  for (const courseId of ids) {
+    answers[`/content/v1/en/courses/${courseId}/outline.json`] = { courseId, title: 'Calculus', chapters: [{ chapterId: 'K', title: 'Limits', lessons: IDS.map((lessonId) => ({ lessonId, title: `Lesson ${lessonId}`, premium: false })) }] };
+    answers[`/api/content/v1/progress/courses/${courseId}`] = lessons;
+  }
   await page.route(/\/(api|content)\//, async (route) => {
     const { pathname } = new URL(route.request().url());
     // The planner last, as on a slow connection.
     if (pathname.startsWith('/api/planner')) await new Promise((resolve) => setTimeout(resolve, 800));
-    const json = answers[pathname];
+    const json = down.test(pathname) ? undefined : answers[pathname];
     await (json === undefined ? route.fulfill({ status: 503, json: { status: 503, code: 'MAINTENANCE' } }) : route.fulfill({ json }));
   });
   await page.goto(`${WEB_URL}/en/${path}`);
 }
 
+const top = async (locator: Locator) => (await locator.boundingBox())?.y ?? NaN;
+
+/** "Continue" of the first course stands whole above the tab bar, or above the edge of a wide screen. */
+async function onFirstScreen(page: Page, height: number) {
+  const go = page.locator('.qm-active a.qm-button:not(.qm-button-secondary)');
+  await expect(go).toHaveCount(1);
+  const bar = (page.viewportSize()?.width ?? 0) < 1152 ? await top(page.locator('.qm-nav-tabs')) : height;
+  expect((await top(go)) + ((await go.boundingBox())?.height ?? NaN)).toBeLessThan(bar);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
+
 for (const [width, height] of [[390, 844], [1366, 768]] as const) {
-  for (const done of [0, 2, 5, 7]) {
-    test(`dashboard at ${width}x${height}: the current lesson is on the first screen with ${done} of 8 lessons done`, async ({ page }) => {
+  for (const courses of [0, 1, 2, 4, 6]) {
+    test(`dashboard at ${width}x${height}: the first course is on the first screen with ${courses} active courses`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await open(page, 'dashboard', done);
-      const current = page.locator('[aria-current=step]');
-      await expect(current).toContainText(`Lesson ${done + 1}`);
-      await expect(page.getByText(`${done} of 8 lessons done`)).toBeVisible();
-      await expect(page.getByText('day streak')).toBeVisible();
-      const node = (await current.locator('.qm-path-node').boundingBox()) ?? { y: NaN, height: NaN };
-      const bar = width < 768 ? ((await page.locator('.qm-app-nav').boundingBox())?.y ?? NaN) : height;
-      expect(node.y + node.height).toBeLessThan(bar);
-      expect(await page.locator('.qm-path-nodes').first().locator('[data-state=done]').locator('visible=true').count()).toBe(Math.min(done, 1));
+      await open(page, 'dashboard', 2, undefined, { courses });
+      await expect(page.getByRole('link', { name: 'Go to the island' })).toBeVisible();
+      if (courses === 0) {
+        await expect(page.getByRole('region', { name: 'Choose a course' }).getByRole('link')).toHaveCount(2);
+        return;
+      }
+      await expect(page.locator('.qm-active-list > li')).toHaveCount(Math.min(courses, 4));
+      await expect(page.getByText('2 of 8 lessons').first()).toBeVisible();
+      await onFirstScreen(page, height);
     });
   }
+
+  test(`dashboard at ${width}x${height}: with every module down the courses are there, without an island`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, 'dashboard', 2, undefined, { courses: 2, down: /^\/api\/(gamification|adaptive|planner)\// });
+    await expect(page.locator('.qm-active-list > li')).toHaveCount(2);
+    await expect(page.locator('.qm-dash-top')).toHaveCount(0);
+    await onFirstScreen(page, height);
+  });
 
   test(`exams at ${width}x${height}: the readiness keeps its place, so "Start exam" does not move`, async ({ page }) => {
     await page.setViewportSize({ width, height });

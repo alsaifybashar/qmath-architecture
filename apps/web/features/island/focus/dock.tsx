@@ -16,7 +16,16 @@ import { closeResult, loadIsland, reopenStudy, resultText, stopXp, useSecondsLef
  * island page, which has the clock and the result in its own card.
  */
 export function FocusDock({ locale }: { locale: Locale }) {
-  return useShown('gamification') ? (
+  const shown = useShown('gamification');
+  // Outside the gate: a change of student in another tab is noticed also with gamification off or in maintenance.
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === 'visible') void reopenStudy(shown);
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [shown]);
+  return shown ? (
     <Contained fallback={null}>
       <Dock locale={locale} />
     </Contained>
@@ -31,14 +40,7 @@ function Dock({ locale }: { locale: Locale }) {
   const island = `/${locale}/island`;
   const told = result && resultText(m, result);
 
-  useEffect(() => {
-    const back = () => {
-      if (document.visibilityState === 'visible') void reopenStudy();
-    };
-    document.addEventListener('visibilitychange', back);
-    void loadIsland();
-    return () => document.removeEventListener('visibilitychange', back);
-  }, []);
+  useEffect(() => void loadIsland(), []);
   useEffect(() => stopXp, [pathname]);
 
   if (pathname === island) return null;
