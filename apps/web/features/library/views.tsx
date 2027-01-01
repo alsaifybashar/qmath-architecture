@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PageTop } from '../../components/shell/page-top';
 import type { Locale } from '../../i18n/config';
 import { INDEX_PATH, SUBJECTS, bookHref, isIndex, isSearch, libraryHref, loadBookFile, searchPath, sectionHref, type BookEntry, type Loaded, type SearchEntry, type Subject } from './books';
@@ -59,18 +59,25 @@ function BookSearch({ books, locale }: { books: BookEntry[]; locale: Locale }) {
     if (!wanted) return;
     for (const book of books) void loadBookFile(searchPath(book), isSearch).then((file) => setFiles((all) => ({ ...all, [book.id]: file })));
   }, [wanted, books]);
-  // In the address, so that Back from a section shows the results again.
-  const search = (text: string) => {
-    setQuery(text);
+  // In the address, so that Back from a section shows the results again. Next.js writes it a second time, outside our reach, and Safari throws after
+  // 100 writes in 30 seconds. So not with every key, and at most once a second.
+  const written = useRef(-Infinity);
+  const write = () => {
     const url = new URL(window.location.href);
-    if (text.trim() === '') url.searchParams.delete('q');
-    else url.searchParams.set('q', text);
-    try {
-      window.history.replaceState(null, '', url);
-    } catch {
-      /* Safari refuses more than 100 changes in 30 seconds. The search itself goes on. */
-    }
+    if (query.trim() === '') url.searchParams.delete('q');
+    else url.searchParams.set('q', query);
+    if (url.href === window.location.href) return;
+    written.current = performance.now();
+    window.history.replaceState(null, '', url);
   };
+  useEffect(() => {
+    const timer = setTimeout(write, Math.max(400, written.current + 1000 - performance.now()));
+    window.addEventListener('pagehide', write);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', write);
+    };
+  }, [query]);
   const searching = query.trim() !== '';
   const found = books.flatMap((book) => {
     const file = files[book.id];
@@ -84,11 +91,11 @@ function BookSearch({ books, locale }: { books: BookEntry[]; locale: Locale }) {
     <div role="search" className="qm-book-search">
       <label>
         {m.search}
-        <input type="search" value={query} onFocus={() => setWanted(true)} onChange={(e) => search(e.target.value)} autoComplete="off" />
+        <input type="search" value={query} onFocus={() => setWanted(true)} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
       </label>
       <p role="status">{searching ? says.filter(Boolean).join(' ') : null}</p>
       {hits.length > 0 ? (
-        <ul aria-label={m.results}>
+        <ul aria-label={m.results} onClickCapture={write}>
           {hits.slice(0, SHOWN).map((h, i) => (
             <li key={i}>
               <a href={sectionHref(locale, h.book.id, h.sectionId, h.anchor)} lang={h.book.lang}>

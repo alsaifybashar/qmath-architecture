@@ -16,10 +16,9 @@ import { useBook, useBookFile } from './use-book-file';
 const loadKatex = () => import('katex').then((m) => m.default);
 
 /** Goes to the part that the address names. The text comes long after the browser looked for it. */
-function showPart(text: HTMLElement) {
+function showPart() {
   const target = document.getElementById(window.location.hash.slice(1));
-  if (!target || !text.contains(target)) return;
-  for (let d = target.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+  if (!target?.closest('#qm-book-article')) return;
   target.tabIndex = -1;
   holdPlace({ id: target.id, offset: 16, height: 0 });
   target.focus({ preventScroll: true });
@@ -62,7 +61,7 @@ function SectionText({ locale, book, section }: { locale: Locale; book: Book; se
   }, [book, section, locale]);
   useEffect(() => {
     if (!text) return;
-    const unfollow = followPlace(text, section.id, () => showPart(text));
+    const unfollow = followPlace(text, showPart);
     const mark = () => markScrollable(text);
     // Runs once at the start too. The fonts of the formulas and the parts far below come later, each with an event of its own.
     const observer = new ResizeObserver(mark);
@@ -75,7 +74,7 @@ function SectionText({ locale, book, section }: { locale: Locale; book: Book; se
       document.fonts?.removeEventListener('loadingdone', mark);
       text.removeEventListener('contentvisibilityautostatechange', mark);
     };
-  }, [text, section.id]);
+  }, [text]);
   return (
     <>
       {text ? null : <Pending loaded={{ state: failed ? 'error' : 'loading' }} missing="" locale={locale} />}
@@ -116,13 +115,13 @@ function Contents({ locale, book, current }: { locale: Locale; book: Book; curre
     <nav ref={panel} id="qm-book-contents" popover="auto" className="qm-book-contents" aria-label={m.contents}>
       <header>
         <h2>{m.contents}</h2>
+        <a className="qm-book-find" href={libraryHref(locale)}>
+          {m.search}
+        </a>
         <button type="button" className="qm-button-quiet" popoverTarget="qm-book-contents" popoverTargetAction="hide">
           {m.close}
         </button>
       </header>
-      <a className="qm-book-find" href={libraryHref(locale)}>
-        {m.search}
-      </a>
       <div lang={book.lang}>
         {book.chapters.map((c) => (
           <details key={c.id} open={c.sections.some((s) => s.id === current)}>

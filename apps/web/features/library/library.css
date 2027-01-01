@@ -211,12 +211,14 @@
   overflow-y: auto;
 }
 
-/* "Close" stays in view while the list scrolls. */
+/* The search and "Close" stay in view while the list scrolls. */
 .qm-book-contents > header {
   position: sticky;
   top: calc(-1 * var(--qm-space-4));
   z-index: 1;
   display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-1);
   align-items: center;
   justify-content: space-between;
   margin-top: calc(-1 * var(--qm-space-4));

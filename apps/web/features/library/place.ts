@@ -5,7 +5,8 @@ export interface Place {
   height: number;
 }
 
-const HANDOFF = 'qm:book-place';
+/** In a fold that is not open. */
+const FOLDED = 'details:not([open]) > :not(summary)';
 const SETTLE_MS = 600;
 const FONTS_MS = 5000;
 
@@ -19,6 +20,7 @@ const lineOf = () => document.querySelector<HTMLElement>('.qm-reader-bar')?.offs
 /** The blocks on the screen in reading order. It looks only into what is on the screen, so the browser lays out nothing else for it. */
 function visibleBlocks(parent: Element, line: number): Element[] {
   return [...parent.children].flatMap((el) => {
+    if (el.matches(FOLDED)) return [];
     const { top, bottom, height } = el.getBoundingClientRect();
     if (height === 0 || bottom <= line || top >= window.innerHeight) return [];
     if (el.matches('[data-block]')) return [el];
@@ -38,7 +40,7 @@ export function findPlace(text: HTMLElement): Place | undefined {
     const { top } = el.getBoundingClientRect();
     return top >= line && top < line + window.innerHeight / 2;
   });
-  const blocks = text.querySelectorAll('[data-block]');
+  const blocks = [...text.querySelectorAll('[data-block]')].filter((b) => !b.closest(FOLDED));
   const el = begins ?? visible[0] ?? (text.getBoundingClientRect().bottom <= line ? blocks[blocks.length - 1] : blocks[0]);
   if (!el) return undefined;
   const { top, height } = el.getBoundingClientRect();
@@ -57,10 +59,15 @@ export function distance(place: Place, now: { top: number; height: number }, lin
  * Puts the block back, and holds it while fonts and the parts around it get their real heights. The student's own scrolling ends that at once.
  * Not left to the scroll anchoring of the browser: Safari has none.
  */
-export function holdPlace(place: Place, done?: () => void): boolean {
+export function holdPlace(place: Place): boolean {
   held?.stop();
   const el = document.getElementById(place.id);
   if (!el) return false;
+  for (let box: HTMLElement | null = el; box; box = box.parentElement) {
+    if (box instanceof HTMLDetailsElement) box.open = true;
+    // A box that the browser leaves out (library.css) has a made-up height, which is less than the way down to a block inside it.
+    if (box.matches('.bk-section > *')) box.style.contentVisibility = 'visible';
+  }
   const start = performance.now();
   let frame = 0;
   const stop = () => {
@@ -79,10 +86,7 @@ export function holdPlace(place: Place, done?: () => void): boolean {
     if (Math.abs(by) >= 1) window.scrollBy(0, by);
     const time = performance.now() - start;
     if (time < SETTLE_MS || (document.fonts?.status === 'loading' && time < FONTS_MS)) frame = requestAnimationFrame(step);
-    else {
-      stop();
-      done?.();
-    }
+    else stop();
   };
   held = { place, stop };
   for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) window.addEventListener(type, byStudent, { passive: true });
@@ -96,40 +100,35 @@ export const placeOf = (state: unknown): Place | undefined => {
 };
 
 /**
- * Keeps the place in the entry of the browser's history, for Back, Forward and reload, and hands it over to the same section in the other
- * language. `show` goes to the part that the address names, for an entry without a place.
+ * Keeps the place in the entry of the browser's history, for Back, Forward and reload. `show` goes to the part that the address names, for an
+ * entry without a place.
  */
-export function followPlace(text: HTMLElement, sectionId: string, show: () => void): () => void {
+export function followPlace(text: HTMLElement, show: () => void): () => void {
   // Next.js reloads the page on Back to an entry that lacks its own fields, as the entry of a link inside the section does.
   const base: unknown = history.state;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let saved = -Infinity;
   const save = () => {
     const qmPlace = findPlace(text);
     if (!qmPlace) return;
+    saved = performance.now();
     try {
       history.replaceState({ ...(base as object | null), ...(history.state as object | null), qmPlace }, '');
     } catch {
-      /* Safari refuses more than 100 changes in 30 seconds. The next one counts. */
+      /* Refused. The next one counts. */
     }
   };
   const later = () => {
     clearTimeout(timer);
-    timer = setTimeout(save, 400);
+    // At most once a second, far below the 100 changes in 30 seconds that Safari allows.
+    timer = setTimeout(save, Math.max(400, saved + 1000 - performance.now()));
   };
   const onClick = (event: MouseEvent) => {
-    const link = (event.target as Element).closest?.('a');
-    if (!link) return;
-    save();
-    if (!link.hreflang || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    try {
-      sessionStorage.setItem(HANDOFF, JSON.stringify({ sectionId, place: findPlace(text) }));
-    } catch {
-      /* The section then opens at its start. */
-    }
+    if ((event.target as Element).closest?.('a')) save();
   };
   const back = (state: unknown) => {
     const place = placeOf(state);
-    return place !== undefined && holdPlace(place, save);
+    return place !== undefined && holdPlace(place);
   };
   const onPopState = (event: PopStateEvent) => {
     const place = placeOf(event.state);
@@ -144,7 +143,7 @@ export function followPlace(text: HTMLElement, sectionId: string, show: () => vo
   };
   const restoration = history.scrollRestoration;
   history.scrollRestoration = 'manual';
-  if (!back(base) && !back(takeHandoff(sectionId))) show();
+  if (!back(base)) show();
   window.addEventListener('scroll', later, { passive: true });
   window.addEventListener('pagehide', save);
   window.addEventListener('popstate', onPopState);
@@ -160,14 +159,4 @@ export function followPlace(text: HTMLElement, sectionId: string, show: () => vo
     window.removeEventListener('hashchange', onHashChange);
     document.removeEventListener('click', onClick, true);
   };
-}
-
-function takeHandoff(sectionId: string): { qmPlace: unknown } | undefined {
-  try {
-    const kept = JSON.parse(sessionStorage.getItem(HANDOFF) ?? 'null') as { sectionId?: unknown; place?: unknown } | null;
-    sessionStorage.removeItem(HANDOFF);
-    return kept?.sectionId === sectionId ? { qmPlace: kept.place } : undefined;
-  } catch {
-    return undefined;
-  }
 }

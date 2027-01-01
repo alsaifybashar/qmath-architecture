@@ -60,6 +60,24 @@ describe('findPlace', () => {
   });
 });
 
+describe('a fold', () => {
+  beforeEach(() => {
+    const fold = document.createElement('details');
+    text().querySelector('#p2')?.replaceWith(fold);
+    fold.innerHTML = '<summary>Hint</summary><p id="p2" data-block></p>';
+  });
+
+  it('that is closed has no place', () => {
+    scroll = 600;
+    expect(findPlace(text())?.id).toBe('p3');
+  });
+
+  it('opens for a place inside it', () => {
+    holdPlace({ id: 'p2', offset: 0, height: 900 });
+    expect(document.querySelector('details')?.open).toBe(true);
+  });
+});
+
 describe('distance', () => {
   it('counts from the bar', () => expect(distance({ id: 'a', offset: 40, height: 100 }, { top: 500, height: 200 }, 60)).toBe(400));
   it('keeps the same share of a block hidden when its height changes', () => expect(distance({ id: 'a', offset: -100, height: 200 }, { top: 0, height: 300 }, 0)).toBe(150));
@@ -97,6 +115,18 @@ describe('holdPlace', () => {
     expect(frames.length === 0).toBe(ends);
   });
 
+  it('has the browser draw the box around the block before it measures', () => {
+    text().querySelector('#part')?.classList.add('bk-section');
+    const box = text().querySelector('#p2') as HTMLElement;
+    box.innerHTML = '<p id="deep" data-block></p>';
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      const top = box.style.contentVisibility === 'visible' ? 900 : 560;
+      return { top: top - scroll, height: 20, bottom: top - scroll + 20 } as DOMRect;
+    });
+    holdPlace({ id: 'deep', offset: 0, height: 20 });
+    expect(scroll).toBe(840);
+  });
+
   it('does nothing for a block that is gone', () => expect(holdPlace({ id: 'gone', offset: 0, height: 1 })).toBe(false));
 });
 
@@ -105,7 +135,7 @@ describe('followPlace', () => {
   const follow = () => {
     show.mockClear();
     stop?.();
-    stop = followPlace(text(), 's', show);
+    stop = followPlace(text(), show);
     settle();
   };
 
@@ -132,6 +162,7 @@ describe('followPlace', () => {
     // The new entry has no state; a place in it also needs the fields of Next.js.
     history.pushState(null, '', '#p4');
     scrollTo(1300);
+    vi.advanceTimersByTime(1000);
     expect(history.state).toMatchObject({ __NA: true, tree: 'x', qmPlace: { id: 'p4' } });
     history.replaceState(state, '', '/en/library/b/s');
     window.dispatchEvent(new PopStateEvent('popstate', { state }));
@@ -150,24 +181,18 @@ describe('followPlace', () => {
     expect(show).toHaveBeenCalledOnce();
   });
 
-  it('hands the place over to the other language, once and only for the same section', () => {
+  it('writes at most once a second while the student scrolls, and once more when the page goes', () => {
     follow();
+    const write = vi.spyOn(history, 'replaceState');
+    for (let i = 0; i < 60; i += 1) scrollTo(i * 10);
+    expect(write.mock.calls.length).toBeGreaterThan(10);
+    expect(write.mock.calls.length).toBeLessThanOrEqual(31);
+    write.mockClear();
     scroll = 500;
-    document.getElementById('out')?.setAttribute('hreflang', 'sv');
-    document.getElementById('out')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    const visit = () => {
-      stop?.();
-      history.replaceState(null, '');
-      scroll = 0;
-      follow();
-      return scroll;
-    };
-    expect(visit()).toBe(500);
-    expect(visit()).toBe(0);
-    sessionStorage.setItem('qm:book-place', JSON.stringify({ sectionId: 'other', place: { id: 'p2', offset: -160, height: 900 } }));
-    expect(visit()).toBe(0);
-    sessionStorage.setItem('qm:book-place', '{');
-    expect(visit()).toBe(0);
+    window.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new Event('pagehide'));
+    expect(write).toHaveBeenCalledOnce();
+    expect(placeOf(history.state)?.offset).toBe(-160);
   });
 
   it('refuses a state that is not a place', () => {

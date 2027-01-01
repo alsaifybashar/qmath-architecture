@@ -25,8 +25,8 @@ export async function buildSection(html: string, book: Pick<Book, 'id' | 'editio
     const key = `${displayMode}${tex}`;
     let result = drawn.get(key);
     if (!result) {
-      // KaTeX can write a `\gdef` into the macros it gets, so each formula has its own copy.
-      const markup = katex.renderToString(tex, { displayMode, macros: { ...book.macros }, trust: false, throwOnError: false, strict: 'ignore' });
+      // The same limits as in the lessons and in the check of the converter. KaTeX can write a `\gdef` into the macros it gets, so each formula has its own copy.
+      const markup = katex.renderToString(tex, { displayMode, macros: { ...book.macros }, trust: false, throwOnError: false, strict: 'ignore', maxExpand: 500, maxSize: 20 });
       result = Object.assign(document.createElement('template'), { innerHTML: markup });
       drawn.set(key, result);
     }

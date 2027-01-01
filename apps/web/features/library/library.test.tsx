@@ -212,6 +212,7 @@ describe('the library page', () => {
     await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
     await search('multiple');
     expect(status()).toBe(`3 ställen hittades. ${m.searchFailed}`);
+    window.dispatchEvent(new Event('pagehide'));
     await act(async () => root.render(null));
 
     files[secondSearch] = new Promise(() => undefined);
@@ -227,13 +228,21 @@ describe('the library page', () => {
 
   it('keeps the query in the address, and shows its results again', async () => {
     await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
-    await search('multiple');
-    expect(window.location.search).toBe('?q=multiple');
+    const write = vi.spyOn(window.history, 'replaceState');
+    for (const typed of ['m', 'mu', 'mul', 'multiple']) await search(typed);
+    expect(write).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(window.location.search).toBe('?q=multiple'));
+    expect(write).toHaveBeenCalledOnce();
     await act(async () => root.render(null));
     await open(<LibraryView locale="sv" />, () => $('.qm-book-search li') !== null);
     expect($<HTMLInputElement>('input[type="search"]')?.value).toBe('multiple');
     await search('');
+    window.dispatchEvent(new Event('pagehide'));
     expect(window.location.search).toBe('');
+    await search('vectors');
+    $('.qm-book-search li a')?.addEventListener('click', (e) => e.preventDefault());
+    await act(async () => $('.qm-book-search li a')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+    expect(window.location.search).toBe('?q=vectors');
   });
 
   it.each([
@@ -309,6 +318,37 @@ describe('the reader', () => {
     await read();
     window.location.hash = '#ex-1-p1';
     await vi.waitFor(() => expect(document.activeElement?.id).toBe('ex-1-p1'));
+  });
+
+  it('goes to a target outside the text, as the skip link does', async () => {
+    await read();
+    window.location.hash = '#qm-book-article';
+    await vi.waitFor(() => expect(document.activeElement).toBe($('.qm-reader > article')));
+  });
+
+  it('holds the place when the text size changes', async () => {
+    await read();
+    const block = $('#p1') as HTMLElement;
+    const size = () => Number($('.qm-reader > article')?.style.getPropertyValue('--qm-book-size'));
+    let scroll = 0;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const top = (this === block ? 200 * size() : 0) - scroll;
+      return { top, height: 100, bottom: top + 100 } as DOMRect;
+    });
+    vi.spyOn(window, 'scrollBy').mockImplementation(((_: number, y: number) => void (scroll += y)) as typeof window.scrollBy);
+    await act(async () => $(`button[aria-label="${m.larger}"]`)?.click());
+    expect(size()).toBe(1.1);
+    expect(block.getBoundingClientRect().top).toBeCloseTo(200);
+  });
+
+  it('looks for wide boxes again when the browser has drawn a part', async () => {
+    await read();
+    const box = $('.katex-display') as HTMLElement;
+    vi.spyOn(box, 'scrollWidth', 'get').mockReturnValue(900);
+    vi.spyOn(box, 'clientWidth', 'get').mockReturnValue(300);
+    expect(box.hasAttribute('tabindex')).toBe(false);
+    $('.qm-book-text')?.dispatchEvent(new Event('contentvisibilityautostatechange'));
+    expect(box.tabIndex).toBe(0);
   });
 
   it('makes a stop only of what is wider than its box and is laid out', async () => {
