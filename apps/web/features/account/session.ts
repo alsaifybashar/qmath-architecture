@@ -86,7 +86,10 @@ export function totpStep(level: AssuranceLevel | null, factors: { status: string
  * goes to the TOTP step, so a password alone cannot change or delete an account that has a second factor.
  */
 export async function requireSignedIn(locale: Locale): Promise<void> {
-  const { auth } = await sessionClient();
+  const client = await sessionClient();
+  // Throws within seconds when Auth cannot renew the session; the calls below would wait far longer.
+  await sessionAccessToken(client);
+  const { auth } = client;
   const [{ data: level }, { data: factors }] = await Promise.all([auth.mfa.getAuthenticatorAssuranceLevel(), auth.mfa.listFactors()]);
   const step = totpStep(level, factors?.totp);
   if (step === 'sign-in') redirect(signInPath(locale, accountPath(locale)));

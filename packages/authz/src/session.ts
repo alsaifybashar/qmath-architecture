@@ -1,3 +1,4 @@
+import { problems } from '@qmath/server';
 import { createServerClient, parseCookieHeader, serializeCookieHeader, type CookieOptions } from '@supabase/ssr';
 
 export interface SessionConfig {
@@ -56,10 +57,35 @@ export async function sendAuthLink<T extends { error: unknown }>(store: CookieSt
   return result;
 }
 
-/** The access token from the session cookies, still to be checked with `createTokenVerifier`. */
+/** Before a page or route starts. Lessons and the library are static and render with Auth down (CLAUDE.md §2.10). */
+const MIDDLEWARE_WAIT_MS = 1_000;
+/** In the route itself. Both waits together leave room in the 10 s of a student route (api.md §2.8). */
+const TOKEN_WAIT_MS = 4_000;
+
+/**
+ * `getSession` renews an expired access token, and with Auth down supabase-js retries that for up to 30 s, or waits
+ * without end for an answer. Giving up is safe even when Auth did rotate the refresh token: the browser still has its
+ * parent, and Auth answers the parent of the active token with the active one, also after the 10 s reuse interval
+ * (https://supabase.com/docs/guides/auth/sessions). Giving up changes no cookie.
+ */
+async function currentSession(client: SessionClient, waitMs: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(problems.dependencyUnavailable()), waitMs);
+  });
+  try {
+    return (await Promise.race([client.auth.getSession(), limit])).data.session;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The access token from the session cookies, still to be checked with `createTokenVerifier`. Throws
+ * `503 DEPENDENCY_UNAVAILABLE` when Auth does not renew an expired one in time: the student is not signed out.
+ */
 export async function sessionAccessToken(client: SessionClient): Promise<string | undefined> {
-  const { data } = await client.auth.getSession();
-  return data.session?.access_token;
+  return (await currentSession(client, TOKEN_WAIT_MS))?.access_token;
 }
 
 export interface SessionRefresh {
@@ -72,7 +98,8 @@ export interface SessionRefresh {
 /**
  * Supabase's SSR middleware refresh. A page cannot write cookies, so a token refreshed while it renders is lost and the
  * old refresh token is reused, which Supabase's reuse detection answers by revoking the session. Returns `undefined`
- * when there is no session cookie or nothing changed. Nothing here is trusted: handlers still verify the token.
+ * when there is no session cookie or nothing changed, and rejects when Auth does not answer within a second. Nothing
+ * here is trusted: handlers still verify the token.
  */
 export async function refreshSession(request: Request, config?: SessionConfig): Promise<SessionRefresh | undefined> {
   const header = request.headers.get('cookie') ?? '';
@@ -91,7 +118,7 @@ export async function refreshSession(request: Request, config?: SessionConfig): 
     config ?? configFromEnv(),
   );
   // getSession refreshes an expired access token without a network call for a valid one; the result is not trusted.
-  await client.auth.getSession();
+  await currentSession(client, MIDDLEWARE_WAIT_MS);
   if (setCookie.length === 0) return undefined;
   return { cookie: [...jar].map(([name, value]) => serializeCookieHeader(name, value, {})).join('; '), setCookie };
 }
