@@ -1,49 +1,161 @@
 /* The insights as one block (ADR-0068). It takes its other styles from insights.css. */
-/* Numbers between two thin lines. Each cell has a divider above and before it; those at the edges of the list are cut off. */
-.qm-analytics-numbers {
+/* Between two thin lines, each part with a divider above and before it; those at the edges are cut off. On a phone the streak
+   has a row of its own. As high while it loads as with all its parts, so that nothing below moves. */
+.qm-main .qm-analytics-numbers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(min(9rem, 100%), 34%), 1fr));
+  box-sizing: border-box;
   overflow: hidden;
+  max-width: none;
+  min-height: 21.75rem;
   margin: 0;
+  padding: 0;
   border-block: 2px solid var(--qm-hairline);
+  list-style: none;
 }
 
-/* The number stands above its name, and the name stays first for a screen reader. */
-.qm-analytics-numbers > div {
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
+/* One part alone needs no room for a second row. */
+.qm-main .qm-analytics-numbers:has(> li:only-child) {
+  min-height: 0;
+}
+
+.qm-main .qm-analytics-wait {
+  padding: var(--qm-space-4);
+  color: var(--qm-muted);
+}
+
+.qm-analytics-numbers > li {
   margin: -2px 0 0 -2px;
   padding: var(--qm-space-4);
   border-top: 2px solid var(--qm-hairline);
   border-left: 2px solid var(--qm-hairline);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
-.qm-analytics-numbers dt {
-  color: var(--qm-muted);
+.qm-analytics-numbers > .qm-analytics-streak {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--qm-space-3) var(--qm-space-6);
 }
 
-.qm-analytics-numbers dd {
+.qm-analytics-streak > div {
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+
+.qm-analytics-numbers li p {
   margin: 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-analytics-numbers li .qm-analytics-figure,
+.qm-analytics-numbers li .qm-analytics-start {
+  color: var(--qm-text);
+  font-size: var(--qm-text-md);
+  line-height: 1.3;
+}
+
+.qm-analytics-figure strong {
   font-size: 2rem;
   font-weight: 900;
   line-height: 1.1;
 }
 
-/* Smaller than the number, so that a long one stays on its line and a late answer moves nothing. */
-.qm-analytics-numbers small {
-  font-size: var(--qm-text-md);
+.qm-analytics-numbers li .qm-analytics-start {
+  font-size: var(--qm-text-lg);
+  font-weight: 700;
 }
 
-/* Two and two, and a third number alone has the whole row: otherwise its line stops halfway. */
+.qm-analytics-figure svg {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-right: var(--qm-space-1);
+  vertical-align: -0.25rem;
+  fill: var(--qm-accent);
+}
+
+.qm-analytics-dots {
+  display: block;
+  width: 100%;
+  max-width: 13.125rem;
+  margin-bottom: var(--qm-space-1);
+  fill: none;
+  stroke: var(--qm-border);
+  stroke-width: 1.5;
+}
+
+/* Filled, not only in another colour. */
+.qm-analytics-dots [data-active='true'] {
+  fill: var(--qm-accent);
+  stroke: var(--qm-accent);
+}
+
+.qm-analytics-numbers progress {
+  --qm-meter: var(--qm-accent);
+  display: block;
+  width: 100%;
+  height: 0.625rem;
+  margin-top: var(--qm-space-2);
+}
+
+.qm-analytics-numbers progress + p {
+  margin-top: var(--qm-space-1);
+}
+
+.qm-analytics-numbers a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  /* High enough to touch, over the empty space around it. */
+  margin-block: calc(-1 * var(--qm-space-2));
+  color: var(--qm-link);
+  font-size: var(--qm-text-sm);
+  font-weight: 700;
+}
+
+.qm-analytics-numbers li [data-reached='true'] {
+  color: var(--qm-good);
+  font-weight: 700;
+}
+
+.qm-analytics-numbers [data-reached] svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-right: var(--qm-space-1);
+  vertical-align: -0.1875rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+/* Alone in its row it has the whole of it: otherwise its line stops halfway. */
 @media (max-width: 47.99rem) {
-  .qm-analytics-numbers {
-    grid-template-columns: repeat(auto-fit, minmax(max(min(9rem, 100%), 34%), 1fr));
+  .qm-analytics-numbers > :only-child,
+  .qm-analytics-streak + :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* All in one row. */
+@media (min-width: 48rem) {
+  .qm-main .qm-analytics-numbers {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    min-height: 11.5rem;
   }
 
-  .qm-analytics-numbers > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
+  .qm-analytics-numbers > .qm-analytics-streak {
+    grid-column: span 2;
+  }
+}
+
+/* From here on the study days stand beside the streak. */
+@media (min-width: 71rem) {
+  .qm-main .qm-analytics-numbers {
+    min-height: 10.5rem;
   }
 }
 
@@ -63,4 +175,9 @@
   .qm-analytics .qm-ins-finding {
     min-height: 10.25rem;
   }
+}
+
+/* One sentence to a new student, whose next answer comes from practice and not while it is read. */
+.qm-analytics .qm-ins-finding[data-short] {
+  min-height: 0;
 }

@@ -13,7 +13,7 @@
 /* About as high as a card, so that little moves when the courses come. */
 .qm-main .qm-active-wait {
   box-sizing: border-box;
-  min-height: 18rem;
+  min-height: 34rem;
   max-width: none;
   margin: 0;
   color: var(--qm-muted);
@@ -111,6 +111,11 @@
   margin-top: var(--qm-space-3);
 }
 
+/* About as high as the path of a course with many lessons, which comes here. */
+.qm-active-room {
+  min-height: 16rem;
+}
+
 /* As high as the closed list of lessons that comes here. */
 .qm-active-fold {
   height: 2.75rem;
@@ -195,6 +200,14 @@
 
   [data-wide='true'] .qm-active-main > .qm-button {
     grid-area: go;
+  }
+
+  .qm-main .qm-active-wait {
+    min-height: 19.5rem;
+  }
+
+  .qm-active-room {
+    min-height: 9rem;
   }
 
   [data-wide='true'] .qm-path-nodes {

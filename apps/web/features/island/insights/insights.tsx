@@ -190,22 +190,23 @@ export function FirstFinding({ answer, off, busy, again, ...shared }: Shared & {
   const [first] = insights ? shownOf(insights, shared.reviews) : [];
   const tries = insights?.firstTries ?? 0;
   const fresh = insights !== undefined && !problem && isNew(insights);
+  const begun = fresh && tries > 0;
   // Which topics can be reviewed is known a little later than the rest.
   const waits = shared.reviews === undefined && (!first || first.code === 'REVIEW_DUE');
   const view = !insights || problem || fresh || waits ? undefined : first ? viewOf(first, insights, shared, m) : restView(insights, shared, m);
   const loading = problem ? busy && !off : !view && !fresh;
   return (
-    <section className="qm-card qm-ins-finding" data-tone={view?.tone} aria-labelledby="qm-finding">
+    <section className="qm-card qm-ins-finding" data-tone={view?.tone} data-short={(fresh && !begun) || undefined} aria-labelledby="qm-finding">
       {view ? <Tag tone={view.tone}>{view.tag}</Tag> : null}
       <h2 id="qm-finding" tabIndex={-1}>
-        {view?.title ?? (fresh ? m.soFar : m.heading)}
+        {view?.title ?? (begun ? m.soFar : m.heading)}
       </h2>
       {/* Always there, so that each change is read out. */}
-      <p role="status" className={view || fresh ? 'qm-progress-sr' : undefined}>
-        {loading ? m.loading : (problem ?? view?.title ?? `${tries} ${m.unlockAfter(FIRST_NUMBERS - tries)}`)}
+      <p role="status" className={view || begun ? 'qm-progress-sr' : undefined}>
+        {loading ? m.loading : (problem ?? view?.title ?? (begun ? `${tries} ${m.unlockAfter(FIRST_NUMBERS - tries)}` : m.unlockFirst(FIRST_NUMBERS)))}
       </p>
       {view ? <Body view={view} /> : null}
-      {fresh ? (
+      {begun ? (
         <>
           <Figure text={m.unlockAfter(FIRST_NUMBERS - tries)}>
             {tries} <small>/ {FIRST_NUMBERS}</small>

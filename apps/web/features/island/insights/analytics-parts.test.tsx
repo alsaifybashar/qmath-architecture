@@ -197,7 +197,7 @@ describe('the parts behind "Show more"', () => {
     answers['/api/adaptive/v1/insights'] = () => Response.json({ ...steady, firstTries: 10, levels: [level('easy', 7, 9), level('medium', 0, 1), level('hard', 0, 0)] });
     await show();
     await toggle(true);
-    expect([...(part('qm-first-tries')?.querySelectorAll('dl > div') ?? [])].map((div) => div.textContent)).toEqual([`${m.easy}7 of 9`, `${m.medium}0 of 1`, `${m.hard}${m.noneYet}`]);
+    expect([...(part('qm-first-tries')?.querySelectorAll('dl > div') ?? [])].map((div) => div.textContent)).toEqual([`${m.easy}7 of 9`, `${m.medium}0 of 1`]);
     expect(part('qm-first-tries')?.querySelector('h2')?.textContent).toBe(m.rightFirstHeading);
     expect(part('qm-first-tries')?.querySelector('button, svg')).toBeNull();
   });

@@ -82,9 +82,9 @@
   color: var(--qm-text);
 }
 
-/* One segment per day. */
+/* One segment per day, in the colour of the same days in the key numbers. */
 .qm-dash-habits progress {
-  --qm-meter: var(--qm-good);
+  --qm-meter: var(--qm-accent);
 
   display: block;
   width: 100%;

@@ -33,7 +33,7 @@ export const MIXED_EXAM_TITLE = 'All question types (e2e)';
 export const see = expect.configure({ timeout: 60_000 });
 
 /** The dashboard's insights keep the reviews, the exam results and the habits behind one closed line (ADR-0063, ADR-0068); this opens it. */
-export const openMore = (page: Page) => page.getByText('Show more about my studies').click();
+export const openMore = (page: Page) => page.getByText('Statistics, topics and habits').click();
 
 /** The list of this week's landmarks. Without WebGL the page has opened it already. */
 export const openLandmarks = (page: Page) =>

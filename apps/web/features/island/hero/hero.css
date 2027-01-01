@@ -277,6 +277,11 @@
   margin-top: var(--qm-space-2);
 }
 
+.qm-level-panel .qm-level-days {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+
 .qm-level-steps {
   display: flex;
   grid-column: 1 / -1;
@@ -286,6 +291,7 @@
 }
 
 .qm-level-steps > span {
+  text-wrap: balance;
   font-size: var(--qm-text-sm);
   font-weight: 700;
   text-align: center;
