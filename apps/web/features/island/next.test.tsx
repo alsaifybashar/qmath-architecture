@@ -6,6 +6,8 @@ import { parseClientConfig } from '../../components/shell/client-config';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import { dashboardMessages } from '../dashboard/messages';
 import { reopenStudy } from './focus/store';
+import { islandMessages } from './messages';
+import { NextCard } from './next';
 import { IslandView } from './island-view';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/island' }));
@@ -72,6 +74,21 @@ describe('"Study next" on the island page', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['a recommendation', lesson('L1')],
+    ['the next step without one', null],
+  ] as const)('has a secondary button only when asked for one, for %s', async (_, next) => {
+    answers = { 'catalog.json': { body: catalog(false) }, '/content/v1/progress': { body: { items: [] } } };
+    const draw = (secondary?: boolean) =>
+      act(async () => root.render(<NextCard next={next} putOffNext={async () => false} topic={undefined} lesson={undefined} fresh={false} catalog={{ state: 'ok', data: { ...catalog(false), locale: 'en' } }} locale="en" m={islandMessages('en')} {...(secondary ? { secondary } : {})} />));
+    await draw();
+    await after(8_000);
+    const button = () => card()?.querySelector('a')?.className;
+    expect(button()).toBe('qm-button');
+    await draw(true);
+    expect(button()).toBe('qm-button qm-button-secondary');
   });
 
   it('passes a lesson that is only live in Swedish', async () => {
