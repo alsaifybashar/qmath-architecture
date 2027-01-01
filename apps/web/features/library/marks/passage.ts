@@ -14,15 +14,26 @@ type Separator = { char: string; node?: undefined; formula?: undefined };
 
 export const FORMULA = '\uFFFC';
 export const MAX_QUOTE = 500;
-/** A quote with fewer letters stands in too many places to trust the nearest one. */
-const CLEAR_LETTERS = 16;
 const WORD = /[\p{L}\p{N}\p{M}’'‑-]/u;
-const LETTER = /[\p{L}\p{N}]/gu;
+const LETTER = /[\p{L}\p{N}]/u;
 
-export const blocksOf = (text: ParentNode): Element[] => [...text.querySelectorAll('[data-block]')];
+// The text of a section never changes once it is there, and hundreds of marks ask for it.
+const blocks = new WeakMap<ParentNode, Map<string, Element>>();
+const units = new WeakMap<Element, Unit[]>();
+function byId(text: ParentNode): Map<string, Element> {
+  const known = blocks.get(text) ?? new Map([...text.querySelectorAll('[data-block]')].map((b) => [b.id, b]));
+  blocks.set(text, known);
+  return known;
+}
+export const blocksOf = (text: ParentNode): Element[] => [...byId(text).values()];
 
 /** The characters of one block. The button that marks the block is ours, not the book's. */
 export function unitsOf(block: Element): Unit[] {
+  const known = units.get(block) ?? readUnits(block);
+  units.set(block, known);
+  return known;
+}
+function readUnits(block: Element): Unit[] {
   if (block.matches('.bk-fx')) return [{ char: FORMULA, formula: block }];
   const units: Unit[] = [];
   const walk = (parent: Element) => {
@@ -70,9 +81,8 @@ export function passageOf(text: HTMLElement, range: Range): Passage | undefined 
 }
 
 export function rangeOf(text: ParentNode, p: Passage): Range | undefined {
-  const blocks = blocksOf(text);
   const unit = (id: string, at: number) => {
-    const block = blocks.find((b) => b.id === id);
+    const block = byId(text).get(id);
     return block && unitsOf(block)[at];
   };
   const first = unit(p.startBlock, p.startOffset);
@@ -118,27 +128,22 @@ export function quoteNodes(text: ParentNode, p: Passage): (string | Element)[] {
   return parts;
 }
 
+/** Every character of the section, and for each position in it the block and the offset there. */
 interface Index {
-  ids: string[];
-  /** Every character of the section, and for each position in it the block and the offset there. */
   all: string;
-  at: Map<number, { block: number; offset: number }>;
-  lengths: number[];
+  at: Map<number, { block: Element; offset: number }>;
 }
 const indexes = new WeakMap<ParentNode, Index>();
 
 function indexOf(text: ParentNode): Index {
   let index = indexes.get(text);
   if (!index) {
-    const blocks = blocksOf(text);
-    index = { ids: blocks.map((b) => b.id), all: '', at: new Map(), lengths: [] };
-    for (const [block, el] of blocks.entries()) {
-      const units = unitsOf(el);
-      for (const [offset, { char }] of units.entries()) {
+    index = { all: '', at: new Map() };
+    for (const block of blocksOf(text)) {
+      for (const [offset, { char }] of unitsOf(block).entries()) {
         index.at.set(index.all.length, { block, offset });
         index.all += char;
       }
-      index.lengths.push(units.length);
       index.all += '\n';
     }
     indexes.set(text, index);
@@ -148,41 +153,38 @@ function indexOf(text: ParentNode): Index {
 
 /**
  * Where a mark stands in `text`, which is the edition `edition` of its section. In another edition only the quote counts: most IDs of blocks are
- * positions, so a new paragraph gives the next ones another text. Undefined when the quote is gone, or stands in several places equally near.
+ * positions, so a new paragraph gives the next ones another text. Undefined when the quote is gone, or stands in several places: a mark is never
+ * put on words that may be others.
  */
 export function locate(text: ParentNode, mark: Pick<Mark, 'edition' | 'quote'> & { [K in keyof Passage]: Passage[K] | null }, edition: string): Passage | undefined {
   const { startBlock, startOffset, endBlock, endOffset, quote } = mark;
   if (startBlock === null || startOffset === null || endBlock === null || endOffset === null || quote === null) return undefined;
-  const old: Passage = { startBlock, startOffset, endBlock, endOffset };
-  const here = rangeOf(text, old) && old;
-  if (mark.edition === edition) return here;
-  const letters = quote.match(LETTER)?.length ?? 0;
-  // Formulas alone say nothing: the quote does not hold their text.
-  if (letters === 0) return undefined;
-  if (here && quoteOf(text, here) === quote) return here;
-
-  const { all, at, ids, lengths } = indexOf(text);
-  const chars = [...quote];
-  const cuts = (a: string | undefined, b: string | undefined) => a !== undefined && b !== undefined && WORD.test(a) && WORD.test(b);
-  const before = ids.indexOf(startBlock);
-  const found: { block: number; offset: number; end: number; far: number }[] = [];
-  for (let i = all.indexOf(quote); i >= 0; i = all.indexOf(quote, i + 1)) {
-    const start = at.get(i);
-    const end = i + quote.length;
-    if (start && !cuts(all[i - 1], chars[0]) && (chars.length === MAX_QUOTE || !cuts(chars.at(-1), all[end]))) found.push({ ...start, end, far: Math.abs(start.block - before) });
+  if (mark.edition === edition) {
+    const same = { startBlock, startOffset, endBlock, endOffset };
+    return rangeOf(text, same) && same;
   }
-  if (found.length > 1 && (before < 0 || letters < CLEAR_LETTERS)) return undefined;
-  const [best, next] = found.sort((a, b) => a.far - b.far);
-  if (!best || best.far === next?.far) return undefined;
-  const from = { startBlock: ids[best.block] ?? '', startOffset: best.offset };
-  if (chars.length === MAX_QUOTE) {
+  // Formulas alone say nothing: the quote does not hold their text.
+  if (!LETTER.test(quote)) return undefined;
+
+  const { all, at } = indexOf(text);
+  const chars = [...quote];
+  const isCut = chars.length === MAX_QUOTE;
+  const cuts = (a: string | undefined, b: string | undefined) => a !== undefined && b !== undefined && WORD.test(a) && WORD.test(b);
+  const found: number[] = [];
+  for (let i = all.indexOf(quote); i >= 0; i = all.indexOf(quote, i + 1)) {
+    if (at.has(i) && !cuts(all[i - 1], chars[0]) && (isCut || !cuts(chars.at(-1), all[i + quote.length]))) found.push(i);
+  }
+  const start = found[0] === undefined || found.length > 1 ? undefined : at.get(found[0]);
+  if (!start || found[0] === undefined) return undefined;
+  const from = { startBlock: start.block.id, startOffset: start.offset };
+  if (isCut) {
     // The quote is only the beginning. The length is known when the mark ends in the block where it begins, else its last block has to be there still.
-    if (startBlock === endBlock) return { ...from, endBlock: from.startBlock, endOffset: Math.min(best.offset + endOffset - startOffset, lengths[best.block] ?? 0) };
+    if (startBlock === endBlock) return { ...from, endBlock: from.startBlock, endOffset: Math.min(start.offset + endOffset - startOffset, unitsOf(start.block).length) };
     const whole = { ...from, endBlock, endOffset };
     if (rangeOf(text, whole) && quoteOf(text, whole) === quote) return whole;
   }
-  let last = best.end - 1;
+  let last = found[0] + quote.length - 1;
   while (last > 0 && !at.has(last)) last--;
   const end = at.get(last);
-  return end && { ...from, endBlock: ids[end.block] ?? '', endOffset: end.offset + 1 };
+  return end && { ...from, endBlock: end.block.id, endOffset: end.offset + 1 };
 }

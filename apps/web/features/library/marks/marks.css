@@ -193,6 +193,12 @@
   gap: var(--qm-space-2);
 }
 
+.qm-mark-picker .qm-button-quiet {
+  font-size: 1rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 .qm-mark-picker .qm-note-form {
   display: grid;
   gap: var(--qm-space-2);
@@ -244,9 +250,14 @@
     inset: auto var(--qm-space-2) max(var(--qm-tabs) + var(--qm-space-2), var(--qm-keyboard, 0px) + var(--qm-space-2)) var(--qm-space-2);
     width: auto;
     max-width: 30rem;
-    max-height: 70vh;
+    /* The marked words stay in sight, also with a large text. */
+    max-height: min(40vh, var(--qm-room, 40vh));
     margin-inline: auto;
     overflow-y: auto;
+  }
+
+  .qm-mark-picker:has(.qm-note-form) {
+    max-height: 70vh;
   }
 
   .qm-mark-picker[data-at='top'] {
@@ -304,6 +315,7 @@
 
 #qm-marks-tools {
   display: flex;
+  flex-wrap: wrap;
   flex: 1 1 auto;
   gap: var(--qm-space-2);
 }

@@ -14,7 +14,7 @@ import { MarkText } from './card';
 import './marks.css';
 import { markMessages } from './messages';
 import { locate, quoteNodes } from './passage';
-import { waitingMarks, type MyMark } from './use-marks';
+import { isWaiting, stillWaiting, waitingMarks, type MyMark } from './use-marks';
 
 /** What the files of the book say about a mark. Until they are here, and when they do not come, its quote has to do. */
 interface Found {
@@ -76,7 +76,7 @@ function Item({ mark, entry, gone, locale }: { mark: MyMark; entry: BookEntry | 
           {m.bookmark}
         </span>
       ) : (
-        <MarkText mark={mark} text={mark.draft?.text ?? mark.comment} nodes={found?.nodes} changed={found?.changed === true} unsaved={(mark.unsaved || mark.draft) !== undefined} lang={entry?.lang} locale={locale} />
+        <MarkText mark={mark} text={mark.draft?.text ?? mark.comment} nodes={found?.nodes} changed={found?.changed === true} state={isWaiting(mark) && m.notSaved} lang={entry?.lang} locale={locale} />
       )}
     </>
   );
@@ -113,9 +113,11 @@ export function BookMarks({ locale, owner }: { locale: Locale; owner: string }) 
     setFailed(got.ok ? undefined : got.problem);
     if (!got.ok) return;
     // A mark that changed meanwhile has moved to the front, so a later page can hold one that is shown already.
-    const known = new Set(shown.map((mark) => mark.annotationId));
+    const waiting = stillWaiting(owner, shown.filter(isWaiting), got.body.items);
+    const left = shown.filter((mark) => !isWaiting(mark) || waiting.includes(mark));
+    const known = new Set(left.map((mark) => mark.annotationId));
     const fresh = got.body.items.filter((mark) => !known.has(mark.annotationId)).map((mark) => ({ ...mark, key: mark.annotationId }));
-    setMarks([...shown, ...fresh]);
+    setMarks([...left, ...fresh]);
     setCursor(got.body.nextCursor);
     if (from !== undefined) setFocus(fresh[0]?.annotationId);
   };

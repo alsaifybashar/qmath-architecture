@@ -33,6 +33,9 @@ export interface MarkMessages {
   saving: string;
   waiting: (count: number) => string;
   failed: (count: number) => string;
+  /** What waits in this tab from other sections, and the link to it. */
+  elsewhere: (count: number) => string;
+  toNotes: string;
   gone: string;
   commentChanged: string;
   open: string;
@@ -49,6 +52,7 @@ export interface MarkMessages {
   bookmarkFailed: string;
   editor: EditorMessages;
   continueReading: string;
+  startReading: string;
   /** Before the name of the section. */
   youAreIn: string;
   /** The heading of the marks on the page with all notes. */
@@ -88,6 +92,8 @@ const MESSAGES: Record<Locale, MarkMessages> = {
     saving: 'Saving…',
     waiting: (count) => (count === 1 ? 'One mark is not saved yet.' : `${count} marks are not saved yet.`),
     failed: (count) => `${count === 1 ? 'One mark' : `${count} marks`} could not be saved. Check your connection and try again.`,
+    elsewhere: (count) => (count === 1 ? 'One mark in another section is not saved yet.' : `${count} marks in other sections are not saved yet.`),
+    toNotes: 'Go to your notes',
     gone: 'The mark was removed in another tab or on another device. You can save it again.',
     commentChanged: 'The comment was changed in another tab or on another device. Open the mark and save to choose which text to keep.',
     open: 'Open the mark',
@@ -121,6 +127,7 @@ const MESSAGES: Record<Locale, MarkMessages> = {
       useOther: 'Discard my text',
     },
     continueReading: 'Continue reading',
+    startReading: 'Start reading',
     youAreIn: 'You are in',
     books: 'Books',
     noneInBooks: 'You have no marks in books yet. Select text in a book to mark it.',
@@ -156,6 +163,8 @@ const MESSAGES: Record<Locale, MarkMessages> = {
     saving: 'Sparar…',
     waiting: (count) => (count === 1 ? 'En markering är inte sparad än.' : `${count} markeringar är inte sparade än.`),
     failed: (count) => `${count === 1 ? 'En markering' : `${count} markeringar`} kunde inte sparas. Kontrollera anslutningen och försök igen.`,
+    elsewhere: (count) => (count === 1 ? 'En markering i ett annat avsnitt är inte sparad än.' : `${count} markeringar i andra avsnitt är inte sparade än.`),
+    toNotes: 'Gå till dina anteckningar',
     gone: 'Markeringen har tagits bort i en annan flik eller på en annan enhet. Du kan spara den igen.',
     commentChanged: 'Kommentaren har ändrats i en annan flik eller på en annan enhet. Öppna markeringen och spara för att välja vilken text du vill behålla.',
     open: 'Öppna markeringen',
@@ -189,6 +198,7 @@ const MESSAGES: Record<Locale, MarkMessages> = {
       useOther: 'Kasta min text',
     },
     continueReading: 'Fortsätt läsa',
+    startReading: 'Börja läsa',
     youAreIn: 'Du är i',
     books: 'Böcker',
     noneInBooks: 'Du har inga markeringar i böcker än. Markera text i en bok för att stryka under.',

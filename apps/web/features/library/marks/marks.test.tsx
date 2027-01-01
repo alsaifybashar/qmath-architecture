@@ -19,6 +19,9 @@ let server: Map<string, Mark[]>;
 let positions: Map<string, string>;
 let calls: Call[];
 let fail: (call: Call) => Response | undefined;
+/** The server takes the request, and its answer never comes. */
+let lose: (call: Call) => boolean;
+let inits: RequestInit[];
 let hold: Promise<void> | undefined;
 /** Who is signed in now, perhaps in another tab. */
 let session: string;
@@ -41,10 +44,11 @@ function answer({ method, path, body }: Call, owner: string): Response {
     return Response.json({ bookId: id, sectionId: positions.get(owner) ?? null });
   }
   if (method === 'GET') {
+    const limit = Number(url.searchParams.get('limit') ?? 20);
     const from = Number(url.searchParams.get('cursor') ?? 0);
     const sectionId = url.searchParams.get('sectionId');
     const some = marks.filter((a) => sectionId === null || a.sectionId === sectionId);
-    return Response.json({ items: some.slice(from, from + 20), nextCursor: some.length > from + 20 ? String(from + 20) : null });
+    return Response.json({ items: some.slice(from, from + limit), nextCursor: some.length > from + limit ? String(from + limit) : null });
   }
   if (method === 'DELETE') {
     if (mark && mark.version !== url.searchParams.get('version')) return conflict('COMMENT_CHANGED');
@@ -62,6 +66,16 @@ function answer({ method, path, body }: Call, owner: string): Response {
 }
 
 const settle = (ms = 7_000) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+/** Holds every request from now on, until the returned function is called. */
+const holdAll = () => {
+  let go = () => {};
+  hold = new Promise((done) => (go = done));
+  return async () => {
+    hold = undefined;
+    go();
+    await settle();
+  };
+};
 const show = async (view: ReactNode) => {
   await act(async () => root?.unmount());
   document.body.replaceChildren();
@@ -71,9 +85,9 @@ const show = async (view: ReactNode) => {
   for (let i = 0; i < 20; i++) await act(async () => void (await import('katex')));
   await settle();
 };
-const read = async (owner: string | undefined = 'A') => {
+const read = async (owner: string | undefined = 'A', sectionId = 'sec-vectors') => {
   session = owner;
-  await show(<SectionView locale="en" bookId="made-up" sectionId="sec-vectors" owner={owner} />);
+  await show(<SectionView locale="en" bookId="made-up" sectionId={sectionId} owner={owner} />);
   await vi.waitFor(() => expect(document.querySelector('.qm-block-button')).not.toBeNull());
   await settle();
 };
@@ -130,6 +144,8 @@ beforeEach(() => {
   positions = new Map();
   calls = [];
   fail = () => undefined;
+  lose = () => false;
+  inits = [];
   hold = undefined;
   highlights = new Map();
   vi.stubGlobal('CSS', { highlights });
@@ -138,9 +154,14 @@ beforeEach(() => {
     if (path.startsWith('/content/')) return testFiles[path] === undefined ? new Response('', { status: 404 }) : Response.json(testFiles[path]);
     const call = { method: init.method ?? 'GET', path, body: init.body === undefined ? undefined : (JSON.parse(String(init.body)) as Record<string, unknown>) };
     calls.push(call);
+    inits.push(init);
     await hold;
     if (new Headers(init.headers).get('x-qmath-page-owner') !== session) return Response.json({ code: 'UNAUTHENTICATED', status: 401 }, { status: 401 });
-    return fail(call) ?? answer(call, session);
+    const failure = fail(call);
+    if (failure) return failure;
+    const got = answer(call, session);
+    if (lose(call)) throw new TypeError('lost');
+    return got;
   });
 });
 afterEach(async () => {
@@ -417,6 +438,219 @@ describe('when something is wrong', () => {
   });
 });
 
+describe('what must not be lost', () => {
+  const save = async (text: string) => {
+    await comment(text);
+    await pick('Save');
+  };
+  const elsewhere = (change: Partial<Mark>) => void server.set('A', [{ ...(marksOf()[0] as Mark), ...change }, ...marksOf().slice(1)]);
+  /** The next list is the one of now, but it comes only when the returned function is called. */
+  const slowList = () => {
+    const list = Response.json({ items: marksOf(), nextCursor: null });
+    let go = () => {};
+    const real = fetch;
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
+      if (!path.includes('annotations?')) return real(path, init);
+      await new Promise<void>((done) => (go = done));
+      return list;
+    });
+    return async () => {
+      go();
+      await settle();
+    };
+  };
+
+  it('shows the comment of the other device also when the student types on while it is read', async () => {
+    await read();
+    await save('First');
+    elsewhere({ comment: 'From the phone', version: 'phone' });
+    await openCard('First');
+    await type('From the desk');
+    const go = slowList();
+    await pick('Save');
+    await type('From the desk, and more');
+    await go();
+    expect($('.qm-mark-picker .qm-notice')?.textContent).toContain('From the phone');
+    await pick('Discard my text');
+    expect(field().value).toBe('From the phone');
+    expect(cards()[0]).toContain('From the phone');
+  });
+
+  it('tells of a mark that was still being saved when the student went to another section', async () => {
+    await read();
+    fail = (call) => (call.method === 'PUT' ? down() : undefined);
+    await select('p1', 'length', 'p1', 'length');
+    await act(async () => button(m.colours.learned, '.qm-mark-picker')?.click());
+    await read('A', 'sec-lines');
+    expect(notice()).toContain(m.elsewhere(1));
+    expect($('.qm-mark-notice a')?.getAttribute('href')).toBe('/en/notes');
+    expect(inits.find((_, i) => calls[i]?.body?.['kind'])?.keepalive).toBe(true);
+  });
+
+  it('does not tell of it when the server has it after all', async () => {
+    await read();
+    lose = (call) => call.method === 'PUT';
+    await select('p1', 'length', 'p1', 'length');
+    await act(async () => button(m.colours.learned, '.qm-mark-picker')?.click());
+    lose = () => false;
+    await read('A', 'sec-lines');
+    expect(marksOf()).toHaveLength(1);
+    expect(notice()).toBe('');
+    expect(kept()).toEqual([]);
+  });
+
+  it('asks before the page is left while a mark is being saved that the browser does not keep', async () => {
+    await read();
+    // Not a spy, as above: a second one on the same method is never called.
+    const setItem = () => {
+      throw new Error('full');
+    };
+    vi.stubGlobal('sessionStorage', { setItem, getItem: () => null, removeItem: () => undefined });
+    const go = holdAll();
+    await select('p1', 'length', 'p1', 'length');
+    await act(async () => button(m.colours.learned, '.qm-mark-picker')?.click());
+    const leaves = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(leaves()).toBe(false);
+    await go();
+    expect(leaves()).toBe(true);
+  });
+
+  it('keeps the kind that was chosen after a lost answer', async () => {
+    await read();
+    lose = (call) => call.method === 'PUT';
+    await select('p1', 'length', 'p1', 'length');
+    await pick(m.colours.important);
+    expect(marksOf()[0]?.colour).toBe('important');
+    await openCard('length');
+    await pick(m.colours.learned);
+    lose = () => false;
+    await press(m.retry, '.qm-mark-notice');
+    expect(marksOf()).toMatchObject([{ colour: 'learned' }]);
+    expect(cards()[0]).toContain(m.colours.learned);
+    expect(kept()).toEqual([]);
+  });
+
+  it('keeps that kind through a reload too', async () => {
+    await read();
+    lose = (call) => call.method === 'PUT';
+    await select('p1', 'length', 'p1', 'length');
+    await pick(m.colours.important);
+    await openCard('length');
+    await pick(m.colours.learned);
+    lose = () => false;
+    await read();
+    expect(cards()[0]).toContain(m.colours.learned);
+    await press(m.saveNow, '.qm-mark-notice');
+    expect(marksOf()).toMatchObject([{ colour: 'learned' }]);
+  });
+
+  it('leaves the mark open that the student writes on when another one is saved', async () => {
+    await read();
+    await comment('A');
+    const go = holdAll();
+    await act(async () => button('Save', '.qm-mark-picker')?.click());
+    await select('p-last', 'end', 'p-last', 'end');
+    await pick(m.comment);
+    await type('B');
+    await go();
+    expect(field()?.value).toBe('B');
+    expect(marksOf()).toMatchObject([{ comment: 'A' }]);
+  });
+
+  it('goes back to the kind on the server when two changes fail', async () => {
+    await read();
+    await select('p1', 'length', 'p1', 'length');
+    await pick(m.colours.important);
+    fail = (call) => (call.method === 'PUT' ? down() : undefined);
+    for (const colour of ['learned', 'unsure'] as const) {
+      await openCard('length');
+      await act(async () => button(m.colours[colour], '.qm-mark-picker')?.click());
+    }
+    await settle(30_000);
+    expect(cards()[0]).toContain(m.colours.important);
+  });
+
+  it.each(['change', 'removal'])('keeps a %s that is newer than the list', async (what) => {
+    await read();
+    await select('p2', 'Compare', 'p2', 'Compare');
+    await pick(m.colours.important);
+    await save('First');
+    elsewhere({ comment: 'From the phone', version: 'phone' });
+    await openCard('First');
+    await type('Mine');
+    const go = slowList();
+    await pick('Save');
+    await openCard('Compare');
+    await pick(what === 'change' ? m.colours.unsure : m.remove);
+    await go();
+    expect(cards()).toHaveLength(what === 'change' ? 2 : 1);
+    if (what === 'change') expect(cards()[1]).toContain(m.colours.unsure);
+  });
+
+  it('keeps a comment whose mark was removed on another device, and saves both again', async () => {
+    await read();
+    await save('First');
+    server.set('A', []);
+    await openCard('First');
+    await type('Second');
+    await pick('Save');
+    expect(cards()[0]).toContain('Second');
+    expect(kept()).toHaveLength(1);
+    await pick('Save');
+    expect(marksOf()).toMatchObject([{ comment: 'Second' }]);
+  });
+
+  it('keeps what is typed while the text before it is being saved', async () => {
+    await read();
+    await comment('One');
+    const go = holdAll();
+    await act(async () => button('Save', '.qm-mark-picker')?.click());
+    await type('One and two');
+    await go();
+    expect(field().value).toBe('One and two');
+    expect(marksOf()).toMatchObject([{ comment: 'One' }]);
+    expect(kept()).toHaveLength(1);
+    await pick('Save');
+    expect(marksOf()).toMatchObject([{ comment: 'One and two' }]);
+  });
+});
+
+describe('the focus and the words', () => {
+  const marksButton = () => button(`Marks ${cards().length}`);
+
+  it('goes to the paragraph of the mark after Undo and a good "Try again", and to "Marks" after Close', async () => {
+    await read();
+    await select('p1', 'length', 'p1', 'length');
+    await pick(m.colours.important);
+    await openCard('length');
+    await pick(m.remove);
+    await press(m.undo);
+    expect(document.activeElement).toBe($('#p1 > .qm-block-button'));
+    fail = (call) => (call.method === 'PUT' ? down() : undefined);
+    await select('p2', 'Compare', 'p2', 'Compare');
+    await pick(m.colours.important);
+    fail = () => undefined;
+    button(m.retry, '.qm-mark-notice')?.focus();
+    await press(m.retry, '.qm-mark-notice');
+    expect(document.activeElement).toBe($('#p2 > .qm-block-button'));
+    await openCard('Compare');
+    await pick(m.remove);
+    await press(m.close, '.qm-mark-notice');
+    expect(document.activeElement).not.toBe(document.body);
+    expect([$('#p2 > .qm-block-button'), marksButton()]).toContain(document.activeElement);
+  });
+
+  it('says "Saving…" on the card while the mark is saved', async () => {
+    await read();
+    const go = holdAll();
+    await select('p1', 'length', 'p1', 'length');
+    await act(async () => button(m.colours.important, '.qm-mark-picker')?.click());
+    expect(cards()[0]).toContain(m.saving);
+    await go();
+    expect(cards()[0]).not.toContain(m.saving);
+  });
+});
+
 const stored = (n: number, more: Partial<Mark> = {}): Mark => ({
   annotationId: `01A${String(n).padStart(23, '0')}`, kind: 'highlight', bookId: 'made-up', edition: EDITION, sectionId: 'sec-lines',
   startBlock: 'lines-p1', startOffset: 0, endBlock: 'lines-p1', endOffset: 13, quote: 'All multiples', colour: 'important', comment: `Comment ${n}`, version: 'v', ...more,
@@ -442,11 +676,11 @@ describe('all marks on the page with the notes', () => {
   });
 
   it('shows more, and never the same mark twice', async () => {
-    server.set('A', Array.from({ length: 21 }, (_, i) => stored(i)));
-    expect(await list()).toHaveLength(20);
+    server.set('A', Array.from({ length: 51 }, (_, i) => stored(i)));
+    expect(await list()).toHaveLength(50);
     server.set('A', [stored(99), ...marksOf()]);
     await press(m.more, '.qm-all-marks');
-    expect(document.querySelectorAll('.qm-all-marks li')).toHaveLength(21);
+    expect(document.querySelectorAll('.qm-all-marks li')).toHaveLength(51);
     expect(document.activeElement?.tagName).toBe('LI');
   });
 
@@ -459,6 +693,13 @@ describe('all marks on the page with the notes', () => {
     expect(items[1]?.textContent).toContain('Comment 2');
     expect(items[1]?.querySelector('a')).toBeNull();
     expect(document.body.textContent).toContain(m.bookGone);
+  });
+
+  it('says that the text has changed when the section is gone', async () => {
+    server.set('A', [stored(1, { edition: 'old', sectionId: 'sec-gone' })]);
+    const [item] = await list();
+    expect(item?.textContent).toContain(m.textChanged);
+    expect(item?.textContent).toContain('All multiples');
   });
 
   it('says that there are none only when the server says so', async () => {
@@ -476,25 +717,26 @@ describe('all marks on the page with the notes', () => {
 
 describe('"Continue reading"', () => {
   const library = (owner?: string) => show(<LibraryView locale="en" owner={owner} />);
+  const start = () => [...document.querySelectorAll('.qm-book-go a')].find((a) => a.textContent === m.startReading)?.getAttribute('href');
   const link = () => [...document.querySelectorAll('a')].find((a) => a.textContent === m.continueReading)?.getAttribute('href');
 
   it('goes to the section read last', async () => {
     session = 'A';
     await library('A');
-    expect([link(), $('.qm-book-go')]).toEqual([undefined, null]);
+    expect([link(), start()]).toEqual([undefined, '/en/library/made-up']);
     positions.set('A', 'sec-lines');
     await library('A');
     expect(link()).toBe('/en/library/made-up/sec-lines');
   });
 
-  it('is not there for a visitor, or when the answer does not come', async () => {
+  it('is not there for a visitor, and becomes "Start reading" when the answer does not come', async () => {
     session = '';
     await library();
-    expect(calls).toEqual([]);
+    expect([calls, $('.qm-book-go')]).toEqual([[], null]);
     session = 'A';
     fail = down;
     await library('A');
-    expect([link(), $('.qm-book-go')]).toEqual([undefined, null]);
+    expect([link(), start()]).toEqual([undefined, '/en/library/made-up']);
     expect($('.qm-book-shelf')).not.toBeNull();
   });
 });

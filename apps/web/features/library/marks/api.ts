@@ -28,17 +28,21 @@ const fetchEmpty: typeof fetch = async (input, init) => {
   return response.status === 204 ? new Response('null') : response;
 };
 
-const send = <T>(owner: string, method: string, to: string, body?: object) =>
-  withRetry(async (): Promise<ApiResult<T>> => {
+const send = <T>(owner: string, method: string, to: string, body?: object) => {
+  // The first request goes on when the student leaves the page. The browser refuses it when more than 64 KB are under way like that; the next one is a plain one.
+  let keepalive = method !== 'GET';
+  return withRetry(async (): Promise<ApiResult<T>> => {
     const got = await call<T>(
       to,
-      { method, headers: { 'x-qmath-page-owner': owner }, signal: AbortSignal.timeout(TIMEOUT_MS), ...(body ? { body: JSON.stringify(body) } : {}) },
+      { method, keepalive, headers: { 'x-qmath-page-owner': owner }, signal: AbortSignal.timeout(TIMEOUT_MS), ...(body ? { body: JSON.stringify(body) } : {}) },
       fetchEmpty,
     );
+    keepalive = false;
     // `withRetry` takes the code CONFLICT for a request in progress and asks again; here it is the answer.
     if (!got.ok && got.problem.status === 409) delete got.problem.code;
     return got;
   });
+};
 
 const turns = new Map<string, Promise<unknown>>();
 /** The requests for one mark go one after another (api.md §4.2): an old copy that comes late would undo a newer change. */
@@ -67,7 +71,7 @@ export const marksApi = {
     }
     return { ok: true, status: 200, body: items };
   },
-  all: (owner: string, cursor?: string) => send<Schemas['AnnotationPage']>(owner, 'GET', `${MARKS}${cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`}`),
+  all: (owner: string, cursor?: string) => send<Schemas['AnnotationPage']>(owner, 'GET', `${MARKS}?limit=50${cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
   create({ annotationId, kind, bookId, edition, sectionId, startBlock, startOffset, endBlock, endOffset, quote, colour }: Mark, owner: string) {
     const place = { kind, bookId, edition, sectionId };
     return send<Mark>(owner, 'PUT', `${MARKS}/${annotationId}`, kind === 'bookmark' ? place : { ...place, startBlock, startOffset, endBlock, endOffset, quote, colour });

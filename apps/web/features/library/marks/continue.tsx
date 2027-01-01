@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import type { Locale } from '../../../i18n/config';
-import { bookPath, isBook, loadBookFile, numbered, sectionHref, type BookEntry, type SectionEntry } from '../books';
+import { bookHref, bookPath, isBook, loadBookFile, numbered, sectionHref, type BookEntry, type SectionEntry } from '../books';
 import { Cover } from '../cover';
 import { marksApi } from './api';
 import { markMessages } from './messages';
 
 /**
- * The section that the student read last, in each book. Without an answer the library is as it is for a new reader.
+ * The section that the student read last, in each book, or the way to the first book. Always one card, so that the search below it does not move.
  * shortcut: one request for each book of the library; ask for a list of positions when there are more than about ten.
  */
 export function ContinueReading({ books, owner, locale }: { books: BookEntry[]; owner: string; locale: Locale }) {
@@ -29,20 +29,25 @@ export function ContinueReading({ books, owner, locale }: { books: BookEntry[]; 
       live = false;
     };
   }, [books, owner]);
-  // Keeps the room, so that the search below does not move for a student who has read before.
   if (!read) return <div className="qm-card qm-book-go" aria-hidden="true" />;
-  return read.map(({ book, section }) => (
+  const [first] = books;
+  const cards: { book: BookEntry; section?: SectionEntry }[] = read.length > 0 || !first ? read : [{ book: first }];
+  return cards.map(({ book, section }) => (
     <section key={book.id} className="qm-card qm-book-go" aria-labelledby={`go-${book.id}`}>
       <Cover subject={book.subject} />
       <div>
         <h2 id={`go-${book.id}`} lang={book.lang}>
           {book.title}
         </h2>
-        <p>
-          {m.youAreIn} <span lang={book.lang}>{numbered(section)}</span>
-        </p>
-        <a className="qm-button" href={sectionHref(locale, book.id, section.id)} aria-describedby={`go-${book.id}`}>
-          {m.continueReading}
+        {section ? (
+          <p>
+            {m.youAreIn} <span lang={book.lang}>{numbered(section)}</span>
+          </p>
+        ) : (
+          <p>{book.authors.join(', ')}</p>
+        )}
+        <a className="qm-button" href={section ? sectionHref(locale, book.id, section.id) : bookHref(locale, book.id)} aria-describedby={`go-${book.id}`}>
+          {section ? m.continueReading : m.startReading}
         </a>
       </div>
     </section>

@@ -21,7 +21,14 @@
   gap: var(--qm-space-4);
   align-items: center;
   box-sizing: border-box;
-  min-height: 12.5rem;
+  /* Room for a long name, which the browser learns only later. */
+  min-height: 17.5rem;
+}
+
+@media (min-width: 48rem) {
+  .qm-book-go {
+    min-height: 12.5rem;
+  }
 }
 
 .qm-book-go h2 {
@@ -29,8 +36,13 @@
 }
 
 .qm-book-go p {
+  display: -webkit-box;
   margin: var(--qm-space-1) 0 var(--qm-space-3);
   color: var(--qm-muted);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .qm-book-search {

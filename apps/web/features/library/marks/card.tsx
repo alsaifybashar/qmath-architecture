@@ -24,7 +24,7 @@ function Quote({ quote, nodes, lang, locale }: { quote: string; nodes: (string |
 }
 
 /** What a mark says in a list: only phrasing content, as it stands in a button or a link. */
-export function MarkText({ mark, text, nodes, changed, unsaved, lang, locale }: { mark: Mark; text: string; nodes: (string | Element)[] | undefined; changed: boolean; unsaved: boolean; lang: string | undefined; locale: Locale }): ReactNode {
+export function MarkText({ mark, text, nodes, changed, state, lang, locale }: { mark: Mark; text: string; nodes: (string | Element)[] | undefined; changed: boolean; state: string | false | undefined; lang: string | undefined; locale: Locale }): ReactNode {
   const m = markMessages(locale);
   return (
     <>
@@ -32,7 +32,7 @@ export function MarkText({ mark, text, nodes, changed, unsaved, lang, locale }: 
       <Quote quote={mark.quote ?? ''} nodes={nodes} lang={lang} locale={locale} />
       {text === '' ? null : <span className="qm-mark-comment">{text}</span>}
       {changed ? <small>{m.textChanged}</small> : null}
-      {unsaved ? <small>{m.notSaved}</small> : null}
+      {state ? <small>{state}</small> : null}
     </>
   );
 }

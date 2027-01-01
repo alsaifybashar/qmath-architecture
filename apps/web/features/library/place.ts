@@ -99,8 +99,15 @@ export const placeOf = (state: unknown): Place | undefined => {
   return isPlace(place) ? place : undefined;
 };
 
+const foldsOf = (text: HTMLElement) => [...text.querySelectorAll('details')];
+/** The folds that the student had open, by their order in the text: most of them stand outside the block that is the place. */
+function openFolds(text: HTMLElement, state: unknown) {
+  const open = (state as { qmOpen?: unknown } | null)?.qmOpen;
+  if (Array.isArray(open)) for (const [i, fold] of foldsOf(text).entries()) if (open.includes(i)) fold.open = true;
+}
+
 /**
- * Keeps the place in the entry of the browser's history, for Back, Forward and reload. `show` goes to the part that the address names, for an
+ * Keeps the place and the open folds in the entry of the browser's history, for Back, Forward and reload. `show` goes to the part that the address names, for an
  * entry without a place.
  */
 export function followPlace(text: HTMLElement, show: () => void): () => void {
@@ -111,23 +118,27 @@ export function followPlace(text: HTMLElement, show: () => void): () => void {
   const save = () => {
     const qmPlace = findPlace(text);
     if (!qmPlace) return;
+    const qmOpen = foldsOf(text).flatMap((fold, i) => (fold.open ? [i] : []));
     saved = performance.now();
     try {
-      history.replaceState({ ...(base as object | null), ...(history.state as object | null), qmPlace }, '');
+      history.replaceState({ ...(base as object | null), ...(history.state as object | null), qmPlace, qmOpen }, '');
     } catch {
       /* Refused. The next one counts. */
     }
   };
-  const later = () => {
+  const after = (ms: number) => () => {
     clearTimeout(timer);
     // At most once a second, far below the 100 changes in 30 seconds that Safari allows.
-    timer = setTimeout(save, Math.max(400, saved + 1000 - performance.now()));
+    timer = setTimeout(save, Math.max(ms, saved + 1000 - performance.now()));
   };
+  const later = after(400);
+  const atOnce = after(0);
   const onClick = (event: MouseEvent) => {
     if ((event.target as Element).closest?.('a')) save();
   };
   const back = (state: unknown) => {
     const place = placeOf(state);
+    if (place) openFolds(text, state);
     return place !== undefined && holdPlace(place);
   };
   const onPopState = (event: PopStateEvent) => {
@@ -145,6 +156,8 @@ export function followPlace(text: HTMLElement, show: () => void): () => void {
   history.scrollRestoration = 'manual';
   if (!back(base)) show();
   window.addEventListener('scroll', later, { passive: true });
+  // A fold that opens or closes. The event does not bubble.
+  text.addEventListener('toggle', atOnce, true);
   window.addEventListener('pagehide', save);
   window.addEventListener('popstate', onPopState);
   window.addEventListener('hashchange', onHashChange);
@@ -154,6 +167,7 @@ export function followPlace(text: HTMLElement, show: () => void): () => void {
     held?.stop();
     history.scrollRestoration = restoration;
     window.removeEventListener('scroll', later);
+    text.removeEventListener('toggle', atOnce, true);
     window.removeEventListener('pagehide', save);
     window.removeEventListener('popstate', onPopState);
     window.removeEventListener('hashchange', onHashChange);

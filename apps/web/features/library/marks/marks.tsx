@@ -11,7 +11,7 @@ import { Kind, MarkText } from './card';
 import './marks.css';
 import { markMessages } from './messages';
 import { blocksOf, locate, passageOf, quoteNodes, rangeOf, type Passage } from './passage';
-import { isStored, newMark, useMarks, type MyMark } from './use-marks';
+import { isStored, isWaiting, newMark, stillWaiting, useMarks, waitingMarks, type MyMark } from './use-marks';
 
 /** Where the reader has room for what belongs to the marks. */
 export const TOOLS_ID = 'qm-marks-tools';
@@ -21,6 +21,8 @@ const DOCKED = '(max-width: 47.99rem), (pointer: coarse)';
 /** The handles below a selection, and the phone's own menu above it. */
 const HANDLE_PX = 32;
 const MENU_PX = 64;
+/** One row of choices. They scroll when a large text leaves no more room beside the selection. */
+const ROW_PX = 128;
 const SETTLE_MS = 250;
 
 interface Open {
@@ -53,9 +55,13 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
   const [sending, setSending] = useState(false);
   const [said, setSaid] = useState('');
   const [tapped, setTapped] = useState<Element>();
+  const [elsewhere, setElsewhere] = useState(0);
+  /** A button of the notice was pressed, perhaps for a mark. It goes away with the notice. */
+  const pressed = useRef<{ mark: MyMark | undefined } | undefined>(undefined);
   const picker = useRef<HTMLDivElement>(null);
   const undo = useRef<HTMLButtonElement>(null);
   const marksButton = useRef<HTMLButtonElement>(null);
+  const bookmarkButton = useRef<HTMLButtonElement>(null);
 
   // The text and the place of a mark never change, so each is looked for once.
   const places = useRef(new Map<string, { passage: Passage; range: Range; nodes: (string | Element)[] } | undefined>());
@@ -94,12 +100,13 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
     if (passage) openPassage(passage, more);
   };
   /** The focus never falls to the page when what has it goes away. */
+  const focusAt = (mark: MyMark | undefined, back: HTMLElement | null = null) => {
+    const block = mark && document.getElementById(placeOf(mark)?.passage.startBlock ?? '');
+    [back, blockButton(block), marksButton.current, bookmarkButton.current].find(isShown)?.focus({ preventScroll: true });
+  };
   const close = () => {
     if (!open) return;
-    if (picker.current?.contains(document.activeElement)) {
-      const block = current && document.getElementById(placeOf(current)?.passage.startBlock ?? '');
-      [open.back, blockButton(block), marksButton.current].find(isShown)?.focus({ preventScroll: true });
-    }
+    if (picker.current?.contains(document.activeElement)) focusAt(current, open.back);
     const selection = getSelection();
     if (selection && !selection.isCollapsed && text.contains(selection.anchorNode)) selection.removeAllRanges();
     setOpen(undefined);
@@ -309,15 +316,20 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
     const rects = openRange ? [...openRange.getClientRects()].filter((r) => r.width > 0 && r.bottom > line && r.top < window.innerHeight) : [];
     const [first, last] = [rects[0], rects.at(-1)];
     box.removeAttribute('data-at');
+    box.style.removeProperty('--qm-room');
     if (!first || !last) return box.setAttribute('data-at', 'edge');
-    const { height, width, top } = box.getBoundingClientRect();
+    const { height, width, bottom } = box.getBoundingClientRect();
     if (matchMedia(DOCKED).matches) {
       // At the bottom, or below the bar when the selection is there. Not while writing: the keyboard comes from below.
-      if (!writing && last.bottom + HANDLE_PX > top && first.top - MENU_PX > line + height) {
+      if (writing) return;
+      const under = bottom - last.bottom - HANDLE_PX;
+      const over = first.top - MENU_PX - line;
+      const atTop = height > under && over > under;
+      if (atTop) {
         box.setAttribute('data-at', 'top');
         box.style.setProperty('--qm-y', `${Math.max(line, 0)}px`);
       }
-      return;
+      return box.style.setProperty('--qm-room', `${Math.max(atTop ? over : under, ROW_PX)}px`);
     }
     const under = last.bottom + 10;
     const y = under + height < window.innerHeight ? under : first.top - 10 - height > line ? first.top - 10 - height : window.innerHeight - height - 10;
@@ -355,14 +367,21 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
   }, [owner, at, locale]);
 
   // --- what the server does not have ---
-  const waiting = my.marks.filter((mark) => (mark.unsaved || mark.draft) && !mark.busy && mark.key !== open?.mark.key);
-  const isLost = waiting.some((mark) => !isStored(owner, mark));
+  const unsaved = my.marks.filter(isWaiting);
+  const waiting = unsaved.filter((mark) => (!mark.busy || sending) && mark.key !== open?.mark.key);
+  const isLost = unsaved.some((mark) => !isStored(owner, mark));
   useEffect(() => {
     if (!isLost) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [isLost]);
+  // Another section can have been left before its mark was saved.
+  useEffect(() => {
+    const others = waitingMarks(owner).filter((mark) => mark.bookId !== at.bookId || mark.sectionId !== at.sectionId);
+    if (others.length === 0) return;
+    void marksApi.all(owner).then((got) => setElsewhere(got.ok ? stillWaiting(owner, others, got.body.items).length : others.length));
+  }, [owner, at]);
   const saveAll = async () => {
     setSending(true);
     for (const { key } of waiting) {
@@ -388,7 +407,15 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
           : waiting.length > 0
             ? `${m.waiting(waiting.length)} ${kept}`
             : loadProblem && problemText(loadProblem, locale, m.loadFailed);
-  const noticed = flash || notice !== dismissed ? notice : undefined;
+  const more = flash || elsewhere === 0 ? undefined : m.elsewhere(elsewhere);
+  const all = [notice, more].filter(Boolean).join(' ');
+  const noticed = all !== '' && (flash || all !== dismissed);
+  useEffect(() => {
+    if (noticed || !pressed.current) return;
+    const { mark } = pressed.current;
+    pressed.current = undefined;
+    if (document.activeElement === document.body) focusAt(mark);
+  }, [noticed]);
   const signIn = !flash && problem?.status === 401;
 
   const list = (
@@ -404,7 +431,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
           {ordered.map((mark) => (
             <li key={mark.key}>
               <button type="button" className="qm-mark-card" onClick={(e) => show(mark, e.currentTarget)}>
-                <MarkText mark={mark} text={mark.draft?.text ?? mark.comment} nodes={placeOf(mark)?.nodes} changed={!placeOf(mark)} unsaved={(mark.unsaved || mark.draft) !== undefined && !mark.busy} lang={book.lang} locale={locale} />
+                <MarkText mark={mark} text={mark.draft?.text ?? mark.comment} nodes={placeOf(mark)?.nodes} changed={!placeOf(mark)} state={isWaiting(mark) && (mark.busy ? m.saving : m.notSaved)} lang={book.lang} locale={locale} />
               </button>
             </li>
           ))}
@@ -436,7 +463,7 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
               <button ref={marksButton} type="button" className="qm-marks-open" popoverTarget={PANEL_ID}>
                 {m.marks(my.state === 'ok' || ordered.length > 0 ? ordered.length : undefined)}
               </button>
-              <button type="button" className="qm-reader-bookmark" aria-pressed={my.bookmark !== undefined} aria-disabled={sending || my.state === 'loading'} onClick={() => void (sending || my.state === 'loading' || toggleBookmark())}>
+              <button ref={bookmarkButton} type="button" className="qm-reader-bookmark" aria-pressed={my.bookmark !== undefined} aria-disabled={sending || my.state === 'loading'} onClick={() => void (sending || my.state === 'loading' || toggleBookmark())}>
                 <svg aria-hidden="true" viewBox="0 0 16 20">
                   <path d="M2 2h12v16l-6-5-6 5z" />
                 </svg>
@@ -488,11 +515,11 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
               saved={{ text: current.comment, version: current.version }}
               drafts={{
                 load: () => my.get(current.key)?.draft,
-                keep: (draft) => my.put({ ...(my.get(current.key) ?? current), draft }),
+                keep: (draft) => my.put({ ...(my.get(current.key) ?? current), draft }, false),
                 drop: () => {
                   const mark = my.get(current.key);
                   if (mark?.unsaved === 'draft') my.drop(mark);
-                  else if (mark?.draft) my.put({ ...mark, draft: undefined });
+                  else if (mark?.draft) my.put({ ...mark, draft: undefined }, false);
                 },
                 kept: () => {
                   const mark = my.get(current.key);
@@ -505,7 +532,8 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
               }}
               reload={async () => {
                 const got = await my.load();
-                const mark = my.get(current.key);
+                // As the server gave it: the one here can be busy with another change, and keep its older text until then.
+                const mark = got.ok ? (got.body.find((a) => a.annotationId === my.get(current.key)?.annotationId) ?? my.get(current.key)) : undefined;
                 return !got.ok ? got : mark ? { ok: true, status: 200, body: { text: mark.comment, version: mark.version } } : { ok: false, problem: { status: 404 } };
               }}
               onSaved={(_, done) => {
@@ -536,9 +564,14 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
         </div>
       ) : null}
       <div role="status" className="qm-marks-ui qm-mark-notice" data-open={isOpen || undefined}>
-        {noticed === undefined ? null : (
+        {!noticed ? null : (
           <>
-            {signIn ? <SignInPrompt locale={locale} message={waiting.length > 0 ? `${m.signedOut} ${kept}` : m.signedOut} /> : <p>{noticed}</p>}
+            {signIn ? <SignInPrompt locale={locale} message={waiting.length > 0 ? `${m.signedOut} ${kept}` : m.signedOut} /> : notice ? <p>{notice}</p> : null}
+            {more ? (
+              <p>
+                {more} <a href={`/${locale}/notes`}>{m.toNotes}</a>
+              </p>
+            ) : null}
             <p className="qm-actions">
               {flash?.undo ? (
                 <button
@@ -546,23 +579,33 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
                   type="button"
                   onClick={() => {
                     const mark = flash.undo as MyMark;
+                    pressed.current = { mark };
                     setFlash(undefined);
-                    marksButton.current?.focus({ preventScroll: true });
                     void my.restore(mark);
                   }}
                 >
                   {m.undo}
                 </button>
-              ) : flash || signIn ? null : changedOne ? (
+              ) : flash || signIn || !notice ? null : changedOne ? (
                 <button type="button" onClick={() => show(changedOne, marksButton.current)}>
                   {m.open}
                 </button>
               ) : waiting.length > 0 ? (
-                <button type="button" aria-disabled={sending} onClick={() => void (sending || saveAll())}>
+                <button type="button" aria-disabled={sending} onClick={() => {
+                    if (sending) return;
+                    pressed.current = { mark: waiting[0] };
+                    void saveAll();
+                  }}>
                   {failedOne && failedOne.problem?.status !== 404 ? m.retry : m.saveNow}
                 </button>
               ) : (
-                <button type="button" onClick={() => void my.load()}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pressed.current = { mark: undefined };
+                    void my.load();
+                  }}
+                >
                   {m.retry}
                 </button>
               )}
@@ -570,9 +613,9 @@ function Marks({ locale, book, section, text, owner }: ExtrasProps & { owner: st
                 type="button"
                 className="qm-button-quiet"
                 onClick={() => {
-                  setDismissed(flash ? dismissed : (notice ?? ''));
+                  pressed.current = { mark: flash?.undo ?? waiting[0] };
+                  setDismissed(flash ? dismissed : all);
                   setFlash(undefined);
-                  marksButton.current?.focus({ preventScroll: true });
                 }}
               >
                 {m.close}

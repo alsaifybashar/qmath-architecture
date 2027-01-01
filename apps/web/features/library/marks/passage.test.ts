@@ -91,8 +91,11 @@ describe('a mark in a section', () => {
     const old = mark(select('s-2', 'This', 's-2', 'quote'));
     expect(locate(paragraphs('One.', 'This quote.', 'Two.'), old, 'new')).toBeUndefined();
     expect(locate(paragraphs('This long enough quote.', 'New.', 'This long enough quote.'), old, 'new')).toBeUndefined();
-    expect(locate(paragraphs('New.', 'New.', 'This long enough quote.', 'New.', 'New.', 'This long enough quote.'), old, 'new')).toMatchObject({ startBlock: 's-3' });
-    // Too few letters to tell one place from the other, and a part of another word.
+    expect(locate(paragraphs('New.', 'New.', 'This long enough quote.', 'New.', 'New.', 'This long enough quote.'), old, 'new')).toBeUndefined();
+    // Also when one of them is at the old place.
+    expect(locate(paragraphs('One.', 'This long enough quote.', 'This long enough quote.'), old, 'new')).toBeUndefined();
+    // A part of another word is no place.
+    expect(locate(paragraphs('A subset.', 'The settings.', 'One set here.'), { ...old, quote: 'set' }, 'new')).toMatchObject({ startBlock: 's-3', startOffset: 4 });
     expect(locate(paragraphs('New.', 'New.', 'A set.', 'New.', 'A set.'), { ...old, quote: 'set' }, 'new')).toBeUndefined();
     expect(locate(paragraphs('New.', 'The setting.'), { ...old, quote: 'set' }, 'new')).toBeUndefined();
   });

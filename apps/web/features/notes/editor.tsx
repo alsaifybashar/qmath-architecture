@@ -122,7 +122,7 @@ export function TextEditor<T extends Draft>({ locale, m, saved, known = true, dr
         if (mine) drafts.drop();
       } else if (mine) drafts.keep({ text: newest.current, version: next });
       setState(stored === '' ? (was === null ? 'idle' : 'removed') : 'saved');
-      onSaved(got.body, done);
+      if (mounted.current) onSaved(got.body, done);
       return;
     }
     if (got.problem.status === 409 && got.problem.extra?.['limit'] === undefined) {

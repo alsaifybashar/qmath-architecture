@@ -21,7 +21,7 @@ const nameOf = (key: string) => `mark:${key}`;
 
 /** Keeps in this tab what the server does not have, like the draft of a note. */
 function store(owner: string, { problem: _problem, busy: _busy, ...mark }: MyMark) {
-  if (mark.unsaved || mark.draft) keepDraft(owner, nameOf(mark.key), mark);
+  if (isWaiting(mark)) keepDraft(owner, nameOf(mark.key), mark);
   else dropDraft(owner, nameOf(mark.key));
 }
 
@@ -39,7 +39,17 @@ function isMyMark(v: unknown): v is MyMark {
 
 /** The marks and comments of `owner` that wait in this tab, in all books. */
 export const waitingMarks = (owner: string): MyMark[] => storedDrafts(owner, nameOf('')).filter(isMyMark);
-export const isStored = (owner: string, mark: MyMark) => waitingMarks(owner).some((m) => m.key === mark.key && m.draft?.text === mark.draft?.text);
+/** The server does not have all of it. */
+export const isWaiting = (mark: MyMark) => mark.unsaved !== undefined || mark.draft !== undefined;
+/** Of `waiting`, the marks that `server` does not have yet. The others are forgotten in this tab: the page was left before the answer came. */
+export const stillWaiting = (owner: string, waiting: MyMark[], server: Mark[]) =>
+  waiting.filter((mark) => {
+    const there = server.find((s) => s.annotationId === mark.annotationId);
+    const same = there?.colour === mark.colour && (mark.draft === undefined || mark.draft.text === there.comment);
+    if (same) dropDraft(owner, nameOf(mark.key));
+    return !same;
+  });
+export const isStored = (owner: string, mark: MyMark) => waitingMarks(owner).some((m) => m.key === mark.key && m.draft?.text === mark.draft?.text && m.colour === mark.colour);
 
 export function newMark(text: HTMLElement, passage: Passage, at: Pick<Mark, 'bookId' | 'edition' | 'sectionId'>): MyMark {
   const annotationId = ulid();
@@ -61,11 +71,14 @@ export function useMarks(owner: string, at: Pick<Mark, 'bookId' | 'edition' | 's
   // Changed or deleted here since the list was asked for: the list can be older.
   const changed = useRef(new Set<string>());
   const gone = useRef(new Set<string>());
+  /** The last kind that the server had of each mark. */
+  const confirmed = useRef(new Map<string, Mark['colour']>());
 
   const set = (next: MyMark[]) => setMarks((now.current = next));
   const get = (key: string) => now.current.find((m) => m.key === key);
-  const put = (mark: MyMark) => {
-    changed.current.add(mark.key);
+  /** `counts` is false for what is typed: it does not make a list older, which has the comment of another device. */
+  const put = (mark: MyMark, counts = true) => {
+    if (counts) changed.current.add(mark.key);
     if (mark.kind === 'highlight') store(owner, mark);
     set([...now.current.filter((m) => m.key !== mark.key), mark]);
   };
@@ -75,7 +88,10 @@ export function useMarks(owner: string, at: Pick<Mark, 'bookId' | 'edition' | 's
     set(now.current.filter((m) => m.key !== mark.key));
   };
   /** The mark as the server gave it, with what the student has done here since. */
-  const answered = (mark: Mark, { key, colour, draft }: MyMark) => put({ ...mark, key, colour, draft: draft && draft.text !== mark.comment ? draft : undefined });
+  const answered = (mark: Mark, { key, colour, draft }: MyMark) => {
+    confirmed.current.set(key, mark.colour);
+    put({ ...mark, key, colour, draft: draft && draft.text !== mark.comment ? draft : undefined });
+  };
 
   const load = async () => {
     changed.current.clear();
@@ -86,6 +102,8 @@ export function useMarks(owner: string, at: Pick<Mark, 'bookId' | 'edition' | 's
       for (const mark of got.body) {
         const known = mine.get(mark.annotationId);
         if (known ? changed.current.has(known.key) || isBusy(known.key) : gone.current.has(mark.annotationId)) continue;
+        // The answer to it was lost, and the student has chosen another kind since. "Save" sends that.
+        if (known?.unsaved && known.colour !== mark.colour) continue;
         answered(mark, { ...known, ...mark, key: known?.key ?? mark.annotationId });
       }
       // What is not in the list stays: a mark that changed while the list was read can be missing from it.
@@ -106,7 +124,9 @@ export function useMarks(owner: string, at: Pick<Mark, 'bookId' | 'edition' | 's
       // Another mark has this ID, so the next request is for a new one.
       const sent: MyMark = { ...mark, unsaved: 'sent', busy: true, problem: undefined, ...(reasonOf(mark.problem) === 'ID_USED' ? { annotationId: ulid() } : {}) };
       put(sent);
-      const got = await marksApi.create(sent, owner);
+      let got = await marksApi.create(sent, owner);
+      // An earlier request got there, its answer did not, and the student has chosen another kind since.
+      if (got.ok && got.body.colour !== sent.colour) got = await marksApi.change(owner, sent.annotationId, { colour: sent.colour ?? 'important' });
       const latest = get(key);
       if (latest) {
         if (got.ok) answered(got.body, latest.colour === sent.colour ? { ...latest, colour: got.body.colour } : latest);
@@ -158,7 +178,7 @@ export function useMarks(owner: string, at: Pick<Mark, 'bookId' | 'edition' | 's
       if (!latest) return undefined;
       if (got.ok) return void answered(got.body, latest);
       if (got.problem.status === 404) return void put({ ...lost(latest), problem: got.problem });
-      if (latest.colour === colour) put({ ...latest, colour: before.colour });
+      if (latest.colour === colour) put({ ...latest, colour: confirmed.current.get(key) ?? before.colour });
       return got.problem;
     });
   };
