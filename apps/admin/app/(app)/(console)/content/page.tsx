@@ -14,6 +14,7 @@ import { callAdmin, requireSection } from '../../../../features/ops/admin-call';
 import { Notice } from '../../../../features/ops/views';
 import '../../../../features/cms/pipeline.css';
 import '../../../../features/ops/ops.css';
+import '../../../../features/cms/cms.css';
 
 type S = AdminComponents['schemas'];
 type CmsCoursePage = S['CmsCoursePage'];

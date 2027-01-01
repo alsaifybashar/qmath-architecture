@@ -45,6 +45,14 @@ The console follows your browser's language. This guide uses the English button 
 - Two topics cannot build on each other, also not through others.
 - Links have no review step. They count when you save or import them, and reach a student at the next exercise or the next night.
 
+**Topics in the textbooks.** A topic can point to at most 5 sections of the books in the library. Students then see "Read about this in the book" with links to them: below a lesson that has a published exercise on the topic, in practice on the topic and under the topic in "My mistakes". Never during an exam.
+
+- Choose the section that explains the topic, not every section that mentions it. One or two are often enough.
+- Search in the language of the book. The search looks in titles, headings and index terms.
+- Links have no review step. Students get them a few minutes after you save.
+- If a new edition of a book drops a section, students no longer see its link. The Content page then names the topic, and the topic form marks the section, so that you can choose another.
+- On the dev site, Vercel may skip the build of the admin app when only a book has changed. The search then still finds the old edition. Redeploy `qmath-admin` in Vercel.
+
 ## 2. Lesson text
 
 A lesson is Markdown with LaTeX maths. The lesson title is already the page heading, so start your own headings at `##`.
@@ -449,7 +457,7 @@ While there is only **one active admin account**, that person can approve their 
 
 ### Write or change by hand
 
-1. **Chapters and topics.** Open **New chapter** or **Topics** under the course. To say what a topic builds on, save it first, open it in the list and tick the earlier topics. Chapter titles and topic names have no review step, so check them before you publish.
+1. **Chapters and topics.** Open **New chapter** or **Topics** under the course. To say what a topic builds on, save it first, open it in the list and tick the earlier topics. In the same form you search the textbooks and add the sections that explain the topic. Chapter titles and topic names have no review step, so check them before you publish.
 2. **A lesson.** Open **New lesson** under the course, enter both titles and choose the chapter. The lesson page opens. The Content page lists every lesson of the course in order.
 3. **Lesson text.** On the lesson page, choose the language, change the body and the widgets, check the live preview, write a change note and press **Save draft**. Each save is a new version in one language.
 4. **An exercise.** On the Content page, press **New exercise** next to the lesson and fill in the form.
@@ -523,6 +531,7 @@ The published version stays live until the new one is published.
 | Topics of a question | **Edit question**, tick the right topics and save. Then review and publish every item it is used as. Results that students already have stay on the old topic |
 | Topic name | Content page → **Topics** under the course → the topic, then **Save topic**. The new name is published with the next lesson, exercise or exam question |
 | What a topic builds on | Content page → **Topics** under the course → the topic: tick or untick the earlier topics, then **Save topic**. It needs no publishing |
+| The textbook sections of a topic | Content page → **Topics** under the course → the topic: search and **Add**, or **Remove**, then **Save topic**. It needs no publishing |
 | Question type | Not possible in the console. Create a new item and unpublish the old one, or ask the maintainer |
 
 A correction does not change results that students already have. Nothing can be deleted, only unpublished.
@@ -540,7 +549,7 @@ A correction does not change results that students already have. Nothing can be 
 | Symbolic answer key | 500 characters |
 | Matrix or basis | 5 rows and 5 columns |
 | Typical errors | 5 per question, 500 characters per language |
-| Topics | 1 to 20 per question. A topic builds on at most 10 others |
+| Topics | 1 to 20 per question. A topic builds on at most 10 others and points to at most 5 sections of textbooks |
 | Change note | 1 to 500 characters |
 | Exam | 1 to 240 minutes, 1 to 100 questions |
 | Import file | 500 kB, 100 exercises, 100 exam questions and 50 different topics. At most 10 questions with random numbers, exercises and exam questions together |

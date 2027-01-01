@@ -816,13 +816,13 @@ describe('content admin port', () => {
 
   describe('topics', () => {
     it('creates a topic of the course under a new ID and renames it', async () => {
-      const { port, calls } = setup((text) => (text.includes('from content.courses c') ? [courseRow()] : text.startsWith('update content.topics') ? [{ builds_on: ['T0'] }] : []));
+      const { port, calls } = setup((text) => (text.includes('from content.courses c') ? [courseRow()] : text.startsWith('update content.topics') ? [{ builds_on: ['T0'], book_sections: [] }] : []));
       const { topicId } = await port.createTopic(EDITOR, COURSE, { title });
-      expect(calls.find((c) => c.text.startsWith('insert into content.topics'))?.values).toEqual([topicId, COURSE, title, EDITOR.adminId, []]);
+      expect(calls.find((c) => c.text.startsWith('insert into content.topics'))?.values).toEqual([topicId, COURSE, title, EDITOR.adminId, [], '[]']);
       calls.length = 0;
-      expect(await port.renameTopic(EDITOR, COURSE, ITEM, { title })).toEqual({ topicId: ITEM, title, buildsOn: ['T0'] });
+      expect(await port.renameTopic(EDITOR, COURSE, ITEM, { title })).toEqual({ topicId: ITEM, title, buildsOn: ['T0'], bookSections: [] });
       // One update, which keeps the links.
-      expect(calls.map((c) => c.values)).toEqual([[COURSE, ITEM, title, null]]);
+      expect(calls.map((c) => c.values)).toEqual([[COURSE, ITEM, title, null, null]]);
     });
 
     it('404s an unknown course and a topic of another course, and refuses markup in a name', async () => {
@@ -831,6 +831,24 @@ describe('content admin port', () => {
       expect(await code(port.renameTopic(EDITOR, COURSE, ITEM, { title }))).toBe('NOT_FOUND');
       expect(await code(port.createTopic(EDITOR, COURSE, { title: { en: '<b>x</b>', sv: 'x' } }))).toBe('VALIDATION_FAILED');
       expect(calls.some((c) => c.text.includes('insert into'))).toBe(false);
+    });
+
+    it('points a topic to sections of books, each once, and then asks for a new catalogue', async () => {
+      const section = (sectionId: string) => ({ bookId: 'a-book', sectionId, title: `1 ${sectionId}` });
+      const { port, calls } = setup((text, values) =>
+        text.includes('from content.courses c') ? [courseRow()] : text.startsWith('update content.topics') ? [{ builds_on: [], book_sections: JSON.parse(String(values[4])) as unknown }] : [],
+      );
+      const bookSections = [section('a'), section('b'), section('a')];
+      const once = bookSections.slice(0, 2);
+      expect(await port.createTopic(EDITOR, COURSE, { title, bookSections })).toMatchObject({ bookSections: once });
+      expect(calls.some((c) => c.text.includes('pgmq.send'))).toBe(false);
+      expect(await port.renameTopic(EDITOR, COURSE, ITEM, { title, bookSections })).toEqual({ topicId: ITEM, title, buildsOn: [], bookSections: once });
+      expect(calls.at(-1)).toMatchObject({ text: expect.stringContaining("pgmq.send('content_publish'"), values: ['{"catalog":true}'] });
+      expect(await port.renameTopic(EDITOR, COURSE, ITEM, { title, bookSections: [] })).toMatchObject({ bookSections: [] });
+
+      const unknown = setup();
+      expect(await code(unknown.port.renameTopic(EDITOR, COURSE, ITEM, { title, bookSections }))).toBe('NOT_FOUND');
+      expect(unknown.calls.some((c) => c.text.includes('pgmq.send'))).toBe(false);
     });
 
     describe('that build on others', () => {
@@ -853,13 +871,13 @@ describe('content admin port', () => {
         calls.length = 0;
         expect(await port.renameTopic(EDITOR, COURSE, B, { title, buildsOn: [A, A] })).toEqual({ topicId: B, title, buildsOn: [A] });
         expect(calls[0]?.text).toContain('for update');
-        expect(calls.at(-1)?.values).toEqual([COURSE, B, title, [A]]);
+        expect(calls.at(-1)?.values).toEqual([COURSE, B, title, [A], null]);
       });
 
       it('removes the links with an empty list', async () => {
         const { port, calls } = course(topic(A), topic(B, A));
         expect(await port.renameTopic(EDITOR, COURSE, B, { title, buildsOn: [] })).toEqual({ topicId: B, title, buildsOn: [] });
-        expect(calls.at(-1)?.values).toEqual([COURSE, B, title, []]);
+        expect(calls.at(-1)?.values).toEqual([COURSE, B, title, [], null]);
       });
 
       it.each<[string, ReturnType<typeof topic>[], string, string]>([
