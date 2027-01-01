@@ -13,16 +13,15 @@ import { accountMessages } from '../../../../features/account/messages';
 import { shownTheme } from '../../../../features/account/profile-theme';
 import { NotificationSettings } from '../../../../features/account/notifications';
 import { ForgetOnSubmit, SignOut } from '../../../../features/account/sign-out';
-import { accountPath, callRoute, requireSignedIn, sessionClient } from '../../../../features/account/session';
+import { accountPath, callRoute, requireSignedIn } from '../../../../features/account/session';
 
 export const generateMetadata = pageMetadata((locale) => accountMessages(locale).accountHeading);
 
 export default async function AccountPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ saved?: string }> }) {
-  const [{ locale }, { saved }, { auth }] = await Promise.all([params, searchParams, sessionClient()]);
+  const [{ locale }, { saved }] = await Promise.all([params, searchParams]);
   if (!isLocale(locale)) notFound();
-  await requireSignedIn(locale);
-  const [{ data: factors }, me, exports] = await Promise.all([
-    auth.mfa.listFactors(),
+  const factors = await requireSignedIn(locale);
+  const [me, exports] = await Promise.all([
     callRoute(getMe, 'GET', '/api/profile/v1/me'),
     callRoute(listExports, 'GET', '/api/profile/v1/me/exports'),
   ]);
@@ -32,7 +31,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const timezone = value('timezone') ?? 'Europe/Stockholm';
   const zones = Intl.supportedValuesOf('timeZone');
   const theme = await shownTheme();
-  const totp = factors?.totp.find((f) => f.status === 'verified');
+  const totp = factors[0];
   const localeField = <input type="hidden" name="locale" value={locale} />;
 
   return (

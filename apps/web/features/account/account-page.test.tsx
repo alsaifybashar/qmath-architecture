@@ -4,8 +4,7 @@ import { expect, it, vi } from 'vitest';
 let displayName: string;
 vi.mock('./session', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  requireSignedIn: async () => undefined,
-  sessionClient: async () => ({ auth: { mfa: { listFactors: async () => ({ data: { totp: [] } }) } } }),
+  requireSignedIn: async () => [],
   callRoute: async () => ({ status: 200, body: { displayName, locale: 'en', timezone: 'UTC', theme: 'system' } }),
 }));
 vi.mock('./profile-theme', () => ({ shownTheme: async () => 'dark' }));

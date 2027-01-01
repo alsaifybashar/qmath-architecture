@@ -132,8 +132,33 @@ describe('refreshSession', () => {
     const set = vi.fn();
     const client = createSessionClient({ getAll: () => [{ name: 'sb-127-auth-token', value: JSON.stringify(session('old', 1_000)) }], set }, config);
     const token = expect(sessionAccessToken(client)).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
-    await vi.advanceTimersByTimeAsync(4_000);
+    await vi.advanceTimersByTimeAsync(2_000);
     await token;
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it.each(Object.entries(down))('stops calling Auth soon after giving up when it %s', async (_, auth) => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(auth);
+    vi.stubGlobal('fetch', fetch);
+    const refresh = expect(refreshSession(request(authCookie(session('old', 1_000))), config)).rejects.toBeDefined();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await refresh;
+    const calls = fetch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetch).toHaveBeenCalledTimes(calls);
+  });
+
+  it('keeps the session on a 429 and does not ask again', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(async () => Response.json({ code: 429, error_code: 'over_request_rate_limit', msg: 'wait' }, { status: 429 }));
+    vi.stubGlobal('fetch', fetch);
+    const set = vi.fn();
+    const client = createSessionClient({ getAll: () => [{ name: 'sb-127-auth-token', value: JSON.stringify(session('old', 1_000)) }], set }, config);
+    const token = expect(sessionAccessToken(client)).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await token;
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(set).not.toHaveBeenCalled();
   });
 

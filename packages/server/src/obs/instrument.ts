@@ -58,7 +58,8 @@ export function createInstrumentation(options: InstrumentationOptions): Instrume
       });
     },
     onRequestError: (error, request, context) => {
-      if (!enabled) return;
+      // A page that says "unavailable" is expected while a service is down. By name: Next.js bundles the class more than once.
+      if (!enabled || (error instanceof Error && error.name === 'ProblemError' && 'status' in error && error.status === 503)) return;
       sentry.withScope((scope) => {
         scope.setTags(requestTags(request));
         sentry.captureRequestError(error, request, context);

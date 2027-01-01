@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { problems } from '../problem.js';
 import { createInstrumentation } from './instrument.js';
 import type { SentryLike } from './instrument.js';
 import { createLogger } from './logger.js';
@@ -35,6 +36,7 @@ describe('createInstrumentation', () => {
     instrumentation.register();
     const boom = new Error('boom');
     instrumentation.onRequestError(boom, request, context);
+    instrumentation.onRequestError(problems.dependencyUnavailable(), request, context);
     expect(calls).toEqual([
       { fn: 'init' },
       { fn: 'captureRequestError', tags: { method: 'POST', module: 'exams', correlationId: 'corr-12345678' }, error: boom },

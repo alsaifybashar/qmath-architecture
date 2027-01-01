@@ -1,4 +1,5 @@
-import { createSessionClient, safeNextPath, sendAuthLink, sessionAccessToken, type CookieStore, type SessionClient } from '@qmath/authz';
+import { authAnswer, createSessionClient, safeNextPath, sendAuthLink, sessionAccessToken, type CookieStore, type SessionClient } from '@qmath/authz';
+import { problems } from '@qmath/server';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '../../i18n/config';
@@ -82,16 +83,27 @@ export function totpStep(level: AssuranceLevel | null, factors: { status: string
 }
 
 /**
+ * The step for this session, with its verified TOTP factors. Throws `503 DEPENDENCY_UNAVAILABLE` when Auth does not
+ * answer or fails: an account must never pass as one without a second factor because its factors could not be read.
+ */
+export async function signInStep(client: SessionClient) {
+  await sessionAccessToken(client);
+  const { mfa } = client.auth;
+  const [{ data: level }, { data: factors, error }] = await authAnswer(Promise.all([mfa.getAuthenticatorAssuranceLevel(), mfa.listFactors()]));
+  const totp = factors?.totp ?? [];
+  // Auth ended the session, for example by a sign-out on another device.
+  const step = error?.name === 'AuthSessionMissingError' ? 'sign-in' : totpStep(level, totp);
+  if (error !== null && step !== 'sign-in') throw problems.dependencyUnavailable();
+  return { step, totp };
+}
+
+/**
  * Gate for the account page and its actions: no session goes to sign-in, and a session that still owes its TOTP code
  * goes to the TOTP step, so a password alone cannot change or delete an account that has a second factor.
  */
-export async function requireSignedIn(locale: Locale): Promise<void> {
-  const client = await sessionClient();
-  // Throws within seconds when Auth cannot renew the session; the calls below would wait far longer.
-  await sessionAccessToken(client);
-  const { auth } = client;
-  const [{ data: level }, { data: factors }] = await Promise.all([auth.mfa.getAuthenticatorAssuranceLevel(), auth.mfa.listFactors()]);
-  const step = totpStep(level, factors?.totp);
+export async function requireSignedIn(locale: Locale) {
+  const { step, totp } = await signInStep(await sessionClient());
   if (step === 'sign-in') redirect(signInPath(locale, accountPath(locale)));
   if (step === 'verify') redirect(mfaPath(locale, accountPath(locale)));
+  return totp;
 }
