@@ -13,6 +13,8 @@
   --qm-gutter: clamp(1rem, 3.4vw, 3rem);
   /* All signed-in pages, menu included (shell.css). Public pages are 90rem. */
   --qm-page: 112rem;
+  /* Drawings only (logo, course art): never text or a control edge. */
+  --qm-art-gold: #fcb419;
   --qm-radius: 0.75rem;
   --qm-radius-lg: 1rem;
   /* Old glass tokens stay as aliases, so feature styles written for them keep working until they are moved to the plain ones. */
@@ -499,12 +501,19 @@ button[aria-disabled='true'] {
 .qm-brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--qm-space-2);
-  color: var(--qm-link);
-  font-size: 1.75rem;
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  text-decoration: none;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  color: var(--qm-text);
+}
+
+.qm-logo-mark {
+  width: 2rem;
+  height: 2rem;
+}
+
+.qm-logo-word {
+  width: 5.5rem;
+  height: 1.6rem;
 }
 
 .qm-main {

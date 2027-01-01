@@ -1,17 +1,46 @@
 /* --- library --- */
 
-/* "Continue reading" beside the search, or above it on a narrow screen. */
+/* The page has no visible title. The heading stays for screen readers. */
+.qm-book-heading {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The search is at the top right, "Continue reading" to its left. On a narrow screen the search comes first. */
 .qm-book-top {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--qm-space-6) 2.5rem;
+  gap: var(--qm-space-6);
   align-items: start;
-  margin-bottom: 2.5rem;
+  margin-bottom: var(--qm-space-6);
+}
+
+.qm-book-search {
+  position: relative;
+  grid-row: 1;
+}
+
+.qm-book-continue {
+  display: grid;
+  gap: var(--qm-space-4);
 }
 
 @media (min-width: 62rem) {
   .qm-book-top {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+
+  .qm-book-search {
+    grid-column: 2;
+  }
+
+  .qm-book-continue {
+    grid-row: 1;
+    grid-column: 1;
   }
 }
 
@@ -27,6 +56,7 @@
 
 @media (min-width: 48rem) {
   .qm-book-go {
+    grid-template-columns: 9rem minmax(0, 1fr);
     min-height: 12.5rem;
   }
 }
@@ -66,24 +96,78 @@
   line-clamp: 3;
 }
 
-.qm-book-search {
-  max-width: 52rem;
-}
-
 .qm-book-search label {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
   gap: var(--qm-space-2);
-  font-weight: 700;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 3rem;
+  padding-inline: var(--qm-space-4);
+  border: 2px solid var(--qm-border);
+  border-radius: 999px;
+  background: var(--qm-bg);
 }
 
-.qm-book-search > p {
-  margin: var(--qm-space-2) 0 0;
-  color: var(--qm-muted);
+.qm-book-search label:focus-within {
+  border-color: var(--qm-primary);
+  outline: 2px solid var(--qm-primary);
+  outline-offset: 0;
 }
 
-.qm-book-search [role='status']:empty {
+.qm-book-search label svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: var(--qm-muted);
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.qm-book-search input,
+.qm-book-search input:focus {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
   margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--qm-text);
+  font: inherit;
+}
+
+/* Under the field, over the page: there while the student is in the field or has typed something. */
+.qm-book-results {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + var(--qm-space-2));
+  right: 0;
+  left: 0;
+  display: none;
+  overflow-y: auto;
+  max-height: min(32rem, 70vh);
+  padding: var(--qm-space-3) var(--qm-space-4);
+  border: 2px solid var(--qm-hairline);
+  border-radius: var(--qm-radius-lg);
+  background: var(--qm-bg);
+}
+
+.qm-book-search:focus-within .qm-book-results,
+.qm-searching .qm-book-results {
+  display: block;
+}
+
+.qm-book-results > p {
+  margin: 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-book-results [role='status']:not(:empty) {
+  margin-top: var(--qm-space-2);
 }
 
 .qm-book-search ul {
@@ -109,49 +193,78 @@
   font-weight: 700;
 }
 
+/* Subjects with few books stand side by side. */
+.qm-book-subjects {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--qm-space-4);
+  align-items: flex-start;
+}
+
 .qm-book-shelf {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
-  gap: 1.75rem 1.25rem;
-  margin: 0 0 2.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-4);
+  margin: 0 0 var(--qm-space-6);
   padding: 0;
   list-style: none;
 }
 
-@media (min-width: 60rem) {
-  .qm-book-shelf {
-    grid-template-columns: repeat(auto-fill, 11rem);
+.qm-book-shelf li {
+  display: grid;
+  width: 16rem;
+  max-width: 100%;
+}
+
+@media (max-width: 30rem) {
+  .qm-book-subjects > section,
+  .qm-book-shelf li {
+    width: 100%;
   }
 }
 
 .qm-book-shelf a {
   display: grid;
+  gap: var(--qm-space-1);
+  align-content: start;
+  justify-items: center;
+  padding: var(--qm-space-4) var(--qm-space-4) var(--qm-space-6);
+  border: 2px solid transparent;
   border-radius: var(--qm-radius-lg);
+  background: var(--qm-surface);
+  text-align: center;
   text-decoration: none;
+  transition: border-color 120ms, transform 120ms;
 }
 
-.qm-book-shelf svg {
-  margin-bottom: var(--qm-space-2);
+.qm-book-shelf a:hover {
+  border-color: var(--qm-primary);
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qm-book-shelf a {
+    transition: none;
+  }
 }
 
 .qm-book-cover {
-  box-sizing: border-box;
+  display: block;
   width: 100%;
-  border-left: 0.5rem solid var(--qm-primary-edge);
-  border-radius: var(--qm-space-1) var(--qm-radius) var(--qm-radius) var(--qm-space-1);
-  background: var(--qm-primary);
-  fill: none;
-  stroke: var(--qm-primary-text);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 5;
+  max-width: 13rem;
+}
+
+.qm-book-cover svg {
+  display: block;
+  width: 100%;
 }
 
 .qm-book-shelf b {
+  font-size: 1.125rem;
   line-height: 1.25;
 }
 
-.qm-book-shelf span {
+.qm-book-shelf span:not(.qm-book-cover) {
   color: var(--qm-muted);
   font-size: var(--qm-text-sm);
 }

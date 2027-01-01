@@ -43,5 +43,5 @@ export const middleware = createPlaneMiddleware({
 // down. Premium bundles (/content/v1/premium/*) still pass through it for the entitlement check (README §5.2).
 export const config = {
   runtime: 'nodejs',
-  matcher: ['/((?!_next/|content/(?!v1/premium/)|config/|favicon\\.ico|health\\.json|robots\\.txt).*)'],
+  matcher: ['/((?!_next/|content/(?!v1/premium/)|config/|favicon\\.ico|icon\\.svg|health\\.json|robots\\.txt).*)'],
 };
