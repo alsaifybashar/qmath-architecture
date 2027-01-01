@@ -7,7 +7,7 @@ export interface Hit extends SearchEntry {
   section: string | undefined;
 }
 
-/** The entries that hold every word of the query, headings before index terms, in the order of the books. */
+/** The entries that hold every word of the query, headings before index terms, in the order of the books. What is exactly the query comes first. */
 export function findInBooks(books: readonly { book: BookEntry; entries: readonly SearchEntry[] }[], query: string): Hit[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
@@ -20,5 +20,6 @@ export function findInBooks(books: readonly { book: BookEntry; entries: readonly
       })
       .map((e) => ({ ...e, book, section: e.anchor === undefined && e.kind === 'heading' ? undefined : titles.get(e.sectionId) }));
   });
-  return [...hits.filter((h) => h.kind === 'heading'), ...hits.filter((h) => h.kind === 'term')];
+  const rank = (h: Hit) => (fold(h.text).split(/\s+/).join(' ') === words.join(' ') ? 0 : 2) + (h.kind === 'heading' ? 0 : 1);
+  return hits.sort((a, b) => rank(a) - rank(b));
 }

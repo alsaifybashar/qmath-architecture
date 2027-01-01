@@ -82,6 +82,7 @@ function isEntry(v: unknown): v is BookEntry {
     isRecord(v) &&
     isId(v['id']) &&
     hasStrings(v, 'edition', 'lang', 'title') &&
+    /^[a-z]{2,3}(-[A-Z]{2})?$/.test(v['lang'] as string) &&
     /^[a-z0-9.-]+$/.test(v['edition'] as string) &&
     isList(v['authors'], isString) &&
     SUBJECTS.includes(v['subject'] as Subject) &&

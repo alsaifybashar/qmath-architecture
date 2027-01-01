@@ -79,6 +79,7 @@ const vectors: Section = {
 <h4>Code</h4>
 <pre class="bk-code" id="code-1" data-block>v = vector([1, 2])
 print(2 * v, "a long line of code that does not fit on the screen of a phone, so it scrolls")</pre>
+<p class="bk-cell"><a href="https://example.org/made-up/sec-vectors.html#cell-1" rel="noreferrer">Empty Sage cell: open it on the author’s page</a></p>
 <ul><li><p id="li-1" data-block>One</p><ol type="a"><li id="li-1-1" data-block>first</li><li id="li-1-2" data-block>second<br>line</li></ol></li><li id="li-2" data-block>Two</li></ul>
 <dl><dt id="dt-1" data-block>Scalar</dt><dd id="dd-1" data-block>A number, such as <code>c</code>.</dd></dl>
 <blockquote><p id="quote-1" data-block>A quotation.</p></blockquote>

@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { PageTop } from '../../components/shell/page-top';
 import type { Locale } from '../../i18n/config';
 import { bookHref, isId, isSection, libraryHref, numbered, sectionHref, sectionPath, type Book, type Section, type SectionEntry } from './books';
 import { SectionFigures, SectionMarks } from './extras';
 import { libraryMessages } from './messages';
 import { AboutBook, Pending, Sections, useTitle } from './parts';
+import { findPlace, followPlace, holdPlace } from './place';
 import { buildSection } from './section-html';
 import { changeSize, loadSize, saveSize } from './text-size';
 import { useBook, useBookFile } from './use-book-file';
@@ -19,16 +21,21 @@ function showPart(text: HTMLElement) {
   if (!target || !text.contains(target)) return;
   for (let d = target.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
   target.tabIndex = -1;
-  target.scrollIntoView();
+  holdPlace({ id: target.id, offset: 16, height: 0 });
   target.focus({ preventScroll: true });
 }
 
-/** What is wider than its box scrolls inside it, so the keyboard has to reach it. Nothing else is a stop on the way. */
-function markScrollable(text: HTMLElement) {
-  const boxes = [...text.querySelectorAll<HTMLElement>('.katex-display, .bk-scroll, .bk-code')].map((box) => ({ box, wide: box.scrollWidth > box.clientWidth }));
+/**
+ * What is wider than its box scrolls inside it, so the keyboard has to reach it. Nothing else is a stop on the way. Only what the browser has laid
+ * out is measured (library.css): asking for the size of the rest would lay out the whole section at once.
+ */
+export function markScrollable(text: HTMLElement) {
+  const boxes = [...text.querySelectorAll<HTMLElement>('.katex-display, .bk-scroll, .bk-code')]
+    .filter((box) => box.checkVisibility?.({ contentVisibilityAuto: true }) ?? true)
+    .map((box) => ({ box, wide: box.scrollWidth > box.clientWidth }));
   for (const { box, wide } of boxes) {
     if (wide) box.tabIndex = 0;
-    else box.removeAttribute('tabindex');
+    else if (box.getAttribute('tabindex') === '0') box.removeAttribute('tabindex');
   }
 }
 
@@ -55,22 +62,20 @@ function SectionText({ locale, book, section }: { locale: Locale; book: Book; se
   }, [book, section, locale]);
   useEffect(() => {
     if (!text) return;
-    const show = () => showPart(text);
-    show();
-    window.addEventListener('hashchange', show);
+    const unfollow = followPlace(text, section.id, () => showPart(text));
     const mark = () => markScrollable(text);
-    // Runs once at the start too, but then the fonts of the formulas can be missing, and what is far below has no size yet (library.css).
+    // Runs once at the start too. The fonts of the formulas and the parts far below come later, each with an event of its own.
     const observer = new ResizeObserver(mark);
     observer.observe(text);
     document.fonts?.addEventListener('loadingdone', mark);
     text.addEventListener('contentvisibilityautostatechange', mark);
     return () => {
-      window.removeEventListener('hashchange', show);
+      unfollow();
       observer.disconnect();
       document.fonts?.removeEventListener('loadingdone', mark);
       text.removeEventListener('contentvisibilityautostatechange', mark);
     };
-  }, [text]);
+  }, [text, section.id]);
   return (
     <>
       {text ? null : <Pending loaded={{ state: failed ? 'error' : 'loading' }} missing="" locale={locale} />}
@@ -109,10 +114,15 @@ function Contents({ locale, book, current }: { locale: Locale; book: Book; curre
   }, []);
   return (
     <nav ref={panel} id="qm-book-contents" popover="auto" className="qm-book-contents" aria-label={m.contents}>
-      <button type="button" className="qm-button-quiet" popoverTarget="qm-book-contents" popoverTargetAction="hide">
-        {m.close}
-      </button>
-      <h2>{m.contents}</h2>
+      <header>
+        <h2>{m.contents}</h2>
+        <button type="button" className="qm-button-quiet" popoverTarget="qm-book-contents" popoverTargetAction="hide">
+          {m.close}
+        </button>
+      </header>
+      <a className="qm-book-find" href={libraryHref(locale)}>
+        {m.search}
+      </a>
       <div lang={book.lang}>
         {book.chapters.map((c) => (
           <details key={c.id} open={c.sections.some((s) => s.id === current)}>
@@ -148,11 +158,17 @@ function Pager({ locale, book, current }: { locale: Locale; book: Book; current:
 function Reader({ locale, book, entry, children }: { locale: Locale; book: Book; entry: SectionEntry; children: ReactNode }) {
   const m = libraryMessages(locale);
   const [size, setSize] = useState(loadSize);
+  const article = useRef<HTMLElement>(null);
   const [changed, setChanged] = useState(false);
   const step = (by: 1 | -1) => {
     const next = changeSize(size, by);
-    setSize(next);
-    setChanged(true);
+    const text = article.current?.querySelector<HTMLElement>('.qm-book-text');
+    const place = text ? findPlace(text) : undefined;
+    flushSync(() => {
+      setSize(next);
+      setChanged(true);
+    });
+    if (place) holdPlace(place);
     saveSize(next);
   };
   const sizeButton = (by: 1 | -1, label: string, sign: string) => (
@@ -162,6 +178,9 @@ function Reader({ locale, book, entry, children }: { locale: Locale; book: Book;
   );
   return (
     <div className="qm-reader">
+      <a href="#qm-book-article" className="qm-skip-link">
+        {m.skip}
+      </a>
       <div className="qm-reader-bar">
         <button type="button" className="qm-reader-contents" popoverTarget="qm-book-contents">
           {m.contents}
@@ -176,7 +195,7 @@ function Reader({ locale, book, entry, children }: { locale: Locale; book: Book;
         </span>
       </div>
       <Contents locale={locale} book={book} current={entry.id} />
-      <article style={{ '--qm-book-size': size / 100 } as CSSProperties}>
+      <article ref={article} id="qm-book-article" tabIndex={-1} style={{ '--qm-book-size': size / 100 } as CSSProperties}>
         <p className="qm-back qm-page-back">
           <a href={bookHref(locale, book.id)} lang={book.lang}>
             {book.title}

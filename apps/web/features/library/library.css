@@ -130,9 +130,15 @@
 
 /* --- reader --- */
 
-/* The bar covers the top of the page, on a phone the tabs cover the end of it. */
+/* On a phone the tabs cover the end of the page. */
 :root:has(.qm-reader) {
-  scroll-padding-block: 5rem;
+  scroll-padding-bottom: 5rem;
+}
+
+/* The bar covers the top. Not as padding of the page: the browser would then scroll to a button of the bar each time it gets the focus. */
+.qm-reader > article,
+.qm-reader > article :is(a, summary, [id], [tabindex]) {
+  scroll-margin-top: 5rem;
 }
 
 .qm-reader-bar {
@@ -152,8 +158,8 @@
 .qm-reader-bar button,
 .qm-reader-bar button:active {
   min-height: 2.75rem;
-  padding: var(--qm-space-1) var(--qm-space-2);
-  min-width: 3rem;
+  min-width: 44px;
+  padding: var(--qm-space-1);
   border-color: var(--qm-border);
   box-shadow: none;
   color: var(--qm-text);
@@ -205,13 +211,29 @@
   overflow-y: auto;
 }
 
+/* "Close" stays in view while the list scrolls. */
+.qm-book-contents > header {
+  position: sticky;
+  top: calc(-1 * var(--qm-space-4));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: calc(-1 * var(--qm-space-4));
+  padding-block: var(--qm-space-2);
+  background: var(--qm-bg);
+}
+
 .qm-book-contents h2 {
-  margin: var(--qm-space-2) 0 var(--qm-space-3);
+  margin: 0;
   font-size: 1.125rem;
 }
 
-.qm-book-contents > button {
-  float: right;
+.qm-book-find {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
 }
 
 .qm-book-contents summary {
@@ -232,6 +254,7 @@
 }
 
 .qm-reader > article {
+  outline: none;
   max-width: 46rem;
   margin: 0 auto;
 }
@@ -256,7 +279,7 @@
   }
 
   .qm-reader-bar .qm-reader-contents,
-  .qm-book-contents > button {
+  .qm-book-contents > header > button {
     display: none;
   }
 
@@ -271,13 +294,18 @@
     border: 0;
     border-radius: 0;
   }
+
+  .qm-book-contents > header {
+    top: 0;
+    margin-top: 0;
+  }
 }
 
 /* Safari 16 has no popover: there the list stands above the text. */
 @supports not selector(:popover-open) {
   @media (max-width: 61.99rem) {
     .qm-reader-bar .qm-reader-contents,
-    .qm-book-contents > button {
+    .qm-book-contents > header > button {
       display: none;
     }
 
@@ -427,7 +455,7 @@
 
 .qm-book-text .bk-box[data-kind='definition'] {
   border-color: var(--qm-primary);
-  background: color-mix(in srgb, var(--qm-primary) 6%, var(--qm-bg));
+  background: var(--qm-ground);
 }
 
 .qm-book-text .bk-box[data-kind='definition'] > .bk-box-title {
@@ -504,7 +532,7 @@
 .qm-book-text .bk-code {
   padding: var(--qm-space-3) var(--qm-space-4);
   border-radius: var(--qm-radius);
-  background: var(--qm-surface);
+  background: var(--qm-ground);
   overflow-x: auto;
 }
 
@@ -515,10 +543,6 @@
 
 .qm-book-text pre code {
   font-size: inherit;
-}
-
-.qm-book-text .bk-box[data-kind='activity'] .bk-code {
-  background: var(--qm-bg);
 }
 
 .qm-book-text .bk-scroll {
@@ -546,6 +570,58 @@
     /* Room for the focus ring. */
     overflow-clip-margin: var(--qm-space-2);
   }
+}
+
+/*
+ * What is wider than its box shows a shadow at the side where it goes on. The first two layers move with the content and cover the shadow at the end.
+ */
+.qm-book-text {
+  --qm-ground: var(--qm-bg);
+}
+
+.qm-book-text .bk-box[data-kind='definition'] {
+  --qm-ground: color-mix(in srgb, var(--qm-primary) 6%, var(--qm-bg));
+}
+
+.qm-book-text :is(.bk-box[data-kind='activity'], .bk-code) {
+  --qm-ground: var(--qm-surface);
+}
+
+.qm-book-text .bk-box[data-kind='activity'] .bk-code {
+  --qm-ground: var(--qm-bg);
+}
+
+.qm-book-text .bk-box[data-kind='exercise'] .bk-code {
+  --qm-ground: var(--qm-surface);
+}
+
+/* A part stands on the ground of its box. */
+.qm-book-text .bk-box .bk-box[data-kind='activity'] {
+  --qm-ground: inherit;
+}
+
+.qm-book-text :is(.katex-display, .bk-scroll, .bk-code)[tabindex='0'] {
+  --qm-shade: color-mix(in srgb, var(--qm-text) 45%, transparent);
+
+  background:
+    linear-gradient(to right, var(--qm-ground) 30%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--qm-ground) 30%, transparent) right / 2.5rem 100% no-repeat local,
+    linear-gradient(to right, var(--qm-shade), transparent) left / 0.75rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--qm-shade), transparent) right / 0.75rem 100% no-repeat scroll,
+    var(--qm-ground);
+}
+
+/* A link to an empty code cell of the author. There are many, so they stay in the background. */
+.qm-book-text .bk-cell {
+  font-size: var(--qm-text-sm);
+}
+
+.qm-book-text .bk-cell a {
+  color: var(--qm-muted);
+}
+
+.qm-book-text .bk-cell a:hover {
+  color: var(--qm-link);
 }
 
 /* --- formulas: a wide one scrolls inside its own box, not with the page --- */

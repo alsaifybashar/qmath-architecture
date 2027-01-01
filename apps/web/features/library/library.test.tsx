@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
 import { SUBJECTS, isBook, isIndex, isSearch, isSection, loadBookFile, type Book } from './books';
 import { libraryMessages } from './messages';
-import { SectionView } from './reader';
+import { SectionView, markScrollable } from './reader';
 import { findInBooks } from './search';
 import { buildSection } from './section-html';
 import { testBook, testFiles, testIndex, testSearch, testSections } from './test-book';
@@ -38,6 +38,7 @@ beforeEach(() => {
     if (files[path] === undefined) return new Response('', { status: 404 });
     const file = files[path];
     if (file instanceof Error) throw file;
+    if (file instanceof Promise) return file;
     return typeof file === 'string' ? new Response(file) : Response.json(file);
   });
   root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -46,7 +47,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   document.body.replaceChildren();
   localStorage.clear();
-  window.location.hash = '';
+  window.history.replaceState(null, '', '/');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -71,6 +72,9 @@ describe('the files', () => {
     ['list of changes', { changes: undefined }],
     ['ID', { id: '../x' }],
     ['subject', { subject: 'poetry' }],
+    ['edition', { edition: '../v1' }],
+    ['language', { lang: 'en_US' }],
+    ['language, but an empty one', { lang: '' }],
     ['macros', { macros: { '\\x': 1 } }],
     ['chapters', { chapters: [{ id: 'c', number: '1', title: 'x' }] }],
   ])('refuses a book with no usable %s', (_name, change) => expect(isBook({ ...testBook, ...change })).toBe(false));
@@ -89,6 +93,10 @@ describe('the files', () => {
   });
 });
 
+it('refuses search entries that cannot be an address', () => {
+  for (const change of [{ sectionId: '../x' }, { sectionId: undefined }, { anchor: 'a b' }, { kind: 'chapter' }]) expect(isSearch({ entries: [{ ...testSearch.entries[0], ...change }] })).toBe(false);
+});
+
 describe('search', () => {
   const [book] = testIndex.books;
   const find = (query: string) => findInBooks(book ? [{ book, entries: testSearch.entries }] : [], query).map((h) => [h.text, h.section]);
@@ -99,6 +107,17 @@ describe('search', () => {
       ['Multiples', 'Vectors and their multiples'],
       ['multiple of a vector', 'Vectors and their multiples'],
     ]);
+  });
+
+  it('puts what is exactly the query first, and headings before terms however the file is ordered', () => {
+    if (!book) throw new Error('no book');
+    const entries = [
+      { kind: 'term' as const, text: 'basis', sectionId: 's1', anchor: 'a' },
+      { kind: 'term' as const, text: 'basis of a space', sectionId: 's1', anchor: 'b' },
+      { kind: 'heading' as const, text: 'Change of basis', sectionId: 's2' },
+      { kind: 'heading' as const, text: 'Basis', sectionId: 's3' },
+    ];
+    expect(findInBooks([{ book, entries }], ' BASIS ').map((h) => h.text)).toEqual(['Basis', 'basis', 'Change of basis', 'basis of a space']);
   });
 
   it('allows for accents and curly apostrophes, wants every word, and finds nothing for spaces', () => {
@@ -144,7 +163,7 @@ describe('buildSection', () => {
   it('completes the addresses of images and of links inside the book', async () => {
     const built = await build(testSections[1]?.html ?? '');
     expect(built.querySelector('img')?.getAttribute('src')).toBe(`${EDITION}/images/arrow.svg`);
-    expect([...built.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/sv/library/made-up/sec-lines#lines-p1', '/sv/library/made-up/sec-vectors#act-1-b-hint-p1', 'https://example.org/more']);
+    expect([...built.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/sv/library/made-up/sec-lines#lines-p1', '/sv/library/made-up/sec-vectors#act-1-b-hint-p1', 'https://example.org/more', 'https://example.org/made-up/sec-vectors.html#cell-1']);
   });
 });
 
@@ -184,6 +203,39 @@ describe('the library page', () => {
     expect($('[role="search"] [role="status"]')?.textContent).toBe(m.searchFailed);
   });
 
+  const second = { ...testIndex.books[0], id: 'second', title: 'Second Book' };
+  const secondSearch = '/content/books/second/2026-12-31.a/search.json';
+  const status = () => $('[role="search"] [role="status"]')?.textContent;
+
+  it('shows what one book has when the other fails or hangs, and only the first results of many', async () => {
+    files['/content/books/index.json'] = { books: [second, ...testIndex.books] };
+    await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
+    await search('multiple');
+    expect(status()).toBe(`3 ställen hittades. ${m.searchFailed}`);
+    await act(async () => root.render(null));
+
+    files[secondSearch] = new Promise(() => undefined);
+    await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
+    expect(status()).toBe(`3 ställen hittades. ${m.loading}`);
+    await act(async () => root.render(null));
+
+    files[secondSearch] = { entries: Array.from({ length: 25 }, (_, i) => ({ kind: 'term', text: `multiple ${i}`, sectionId: 's' })) };
+    await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
+    expect(status()).toBe(m.found(28, 20));
+    expect(document.querySelectorAll('.qm-book-search li')).toHaveLength(20);
+  });
+
+  it('keeps the query in the address, and shows its results again', async () => {
+    await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
+    await search('multiple');
+    expect(window.location.search).toBe('?q=multiple');
+    await act(async () => root.render(null));
+    await open(<LibraryView locale="sv" />, () => $('.qm-book-search li') !== null);
+    expect($<HTMLInputElement>('input[type="search"]')?.value).toBe('multiple');
+    await search('');
+    expect(window.location.search).toBe('');
+  });
+
   it.each([
     ['no index', undefined, m.noBooks],
     ['an empty index', { books: [] }, m.noBooks],
@@ -198,7 +250,7 @@ describe('the contents of a book', () => {
   it('lists every section, with the licence, the source and the changes', async () => {
     await open(<BookView locale="sv" bookId="made-up" />, () => $('.qm-book-chapters') !== null);
     expect(hrefs('.qm-book-chapters')).toEqual(testSections.map((s) => `/sv/library/made-up/${s.id}`));
-    expect($('a.qm-button')?.getAttribute('href')).toBe('/sv/library/made-up/ch-start-intro');
+    expect($('a.qm-button')?.getAttribute('href')).toBe('/sv/library/made-up/sec-vectors');
     expect(hrefs('.qm-book-about')).toEqual([testBook.source.url, testBook.licence.url]);
     expect($('.qm-book-about')?.textContent).toMatch(/31 december 2026.*Kodrutor visas som text\./);
   });
@@ -218,6 +270,7 @@ describe('the reader', () => {
     expect($('.qm-book-text')?.lang).toBe('en');
     expect($('h1')?.textContent).toBe('1.1 Vectors and their multiples');
     expect(document.title).toContain('1.1 Vectors and their multiples');
+    expect(hrefs('.qm-book-contents')[0]).toBe('/sv/library');
     expect(hrefs('.qm-book-about')).toEqual(['https://example.org/made-up/sec-vectors.html', testBook.licence.url]);
     expect(hrefs('.qm-book-pager')).toEqual(['/sv/library/made-up/ch-start-intro', '/sv/library/made-up/sec-lines']);
     expect($('.qm-book-contents [aria-current="page"]')?.textContent).toBe('1.1 Vectors and their multiples');
@@ -250,6 +303,38 @@ describe('the reader', () => {
     await read();
     await vi.waitFor(() => expect(document.activeElement?.id).toBe('act-1-b-hint-p1'));
     expect($('#act-1-b-hint-p1')?.closest('details')?.open).toBe(true);
+  });
+
+  it('goes to a part when the address changes', async () => {
+    await read();
+    window.location.hash = '#ex-1-p1';
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('ex-1-p1'));
+  });
+
+  it('makes a stop only of what is wider than its box and is laid out', async () => {
+    await read();
+    const text = $('.qm-book-text') as HTMLElement;
+    const [first, second, third] = [...text.querySelectorAll<HTMLElement>('.katex-display, .bk-scroll, .bk-code')];
+    if (!first || !second || !third) throw new Error('no boxes');
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this === first || this === third ? 900 : 100;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    third.checkVisibility = () => false;
+    second.tabIndex = -1;
+    markScrollable(text);
+    expect([first, second, third].map((b) => b.getAttribute('tabindex'))).toEqual(['0', '-1', null]);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+    markScrollable(text);
+    expect(first.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('explains formulas that cannot be drawn', async () => {
+    vi.spyOn(katex, 'renderToString').mockImplementation(() => {
+      throw new Error('no KaTeX');
+    });
+    await open(<SectionView locale="en" bookId="made-up" sectionId="sec-vectors" />, alerted);
+    expect($('[role="alert"]')?.textContent).toBe(m.loadFailed);
   });
 
   it('explains a missing section without asking for a file outside the book', async () => {

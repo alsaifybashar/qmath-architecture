@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { PageTop } from '../../components/shell/page-top';
 import type { Locale } from '../../i18n/config';
-import { INDEX_PATH, SUBJECTS, bookHref, isIndex, isSearch, libraryHref, loadBookFile, searchPath, sectionHref, type BookEntry, type SearchEntry, type Subject } from './books';
+import { INDEX_PATH, SUBJECTS, bookHref, isIndex, isSearch, libraryHref, loadBookFile, searchPath, sectionHref, type BookEntry, type Loaded, type SearchEntry, type Subject } from './books';
 import { libraryMessages } from './messages';
 import { AboutBook, Pending, Sections, useTitle } from './parts';
 import { findInBooks } from './search';
@@ -46,29 +46,47 @@ function Shelf({ books, locale }: { books: BookEntry[]; locale: Locale }) {
   );
 }
 
-/** Searches the static files in the browser. They load when the student goes to the field. */
+const queryOf = () => new URLSearchParams(window.location.search).get('q') ?? '';
+
+/** Searches the static files in the browser. They load when the student goes to the field. Mounted only in the browser, so it can read the address. */
 function BookSearch({ books, locale }: { books: BookEntry[]; locale: Locale }) {
   const m = libraryMessages(locale);
-  const [wanted, setWanted] = useState(false);
-  const [query, setQuery] = useState('');
-  const [files, setFiles] = useState<{ found: { book: BookEntry; entries: SearchEntry[] }[]; complete: boolean }>();
+  const [query, setQuery] = useState(queryOf);
+  const [wanted, setWanted] = useState(query !== '');
+  // By the ID of the book. Each file counts as soon as it is there: one that hangs does not hold up the others.
+  const [files, setFiles] = useState<Record<string, Loaded<{ entries: SearchEntry[] }>>>({});
   useEffect(() => {
     if (!wanted) return;
-    void Promise.all(books.map(async (book) => ({ book, file: await loadBookFile(searchPath(book), isSearch) }))).then((all) => {
-      const found = all.flatMap(({ book, file }) => (file.state === 'ok' ? [{ book, entries: file.data.entries }] : []));
-      setFiles({ found, complete: found.length === all.length });
-    });
+    for (const book of books) void loadBookFile(searchPath(book), isSearch).then((file) => setFiles((all) => ({ ...all, [book.id]: file })));
   }, [wanted, books]);
+  // In the address, so that Back from a section shows the results again.
+  const search = (text: string) => {
+    setQuery(text);
+    const url = new URL(window.location.href);
+    if (text.trim() === '') url.searchParams.delete('q');
+    else url.searchParams.set('q', text);
+    try {
+      window.history.replaceState(null, '', url);
+    } catch {
+      /* Safari refuses more than 100 changes in 30 seconds. The search itself goes on. */
+    }
+  };
   const searching = query.trim() !== '';
-  const hits = searching && files ? findInBooks(files.found, query) : [];
-  const failed = files?.complete === false;
+  const found = books.flatMap((book) => {
+    const file = files[book.id];
+    return file?.state === 'ok' ? [{ book, entries: file.data.entries }] : [];
+  });
+  const hits = searching ? findInBooks(found, query) : [];
+  const pending = books.some((b) => files[b.id] === undefined);
+  const failed = books.some((b) => files[b.id]?.state === 'error');
+  const says = [hits.length > 0 || (!pending && !failed) ? m.found(hits.length, SHOWN) : null, failed ? m.searchFailed : null, pending ? m.loading : null];
   return (
     <div role="search" className="qm-book-search">
       <label>
         {m.search}
-        <input type="search" value={query} onFocus={() => setWanted(true)} onChange={(e) => setQuery(e.target.value)} autoComplete="off" />
+        <input type="search" value={query} onFocus={() => setWanted(true)} onChange={(e) => search(e.target.value)} autoComplete="off" />
       </label>
-      <p role="status">{!searching ? null : !files ? m.loading : failed && hits.length === 0 ? m.searchFailed : [m.found(hits.length, SHOWN), ...(failed ? [m.searchFailed] : [])].join(' ')}</p>
+      <p role="status">{searching ? says.filter(Boolean).join(' ') : null}</p>
       {hits.length > 0 ? (
         <ul aria-label={m.results}>
           {hits.slice(0, SHOWN).map((h, i) => (
@@ -130,7 +148,9 @@ export function BookView({ locale, bookId }: { locale: Locale; bookId: string })
     );
   }
   const { title, authors, lang, chapters } = book.data;
-  const first = chapters.flatMap((c) => c.sections)[0];
+  const sections = chapters.flatMap((c) => c.sections);
+  // Not the preface or the colophon.
+  const first = sections.find((s) => s.number !== '') ?? sections[0];
   return (
     <>
       <PageTop heading={title} back={back} />

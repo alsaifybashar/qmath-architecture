@@ -23,6 +23,8 @@ export interface LibraryMessages {
   startReading: string;
   contents: string;
   close: string;
+  skip: string;
+  /** Begins with what the button shows. */
   smaller: string;
   larger: string;
   textSize: (percent: number) => string;
@@ -67,8 +69,9 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     startReading: 'Start reading',
     contents: 'Contents',
     close: 'Close',
-    smaller: 'Smaller text',
-    larger: 'Larger text',
+    skip: 'Skip to the text',
+    smaller: 'A−, smaller text',
+    larger: 'A+, larger text',
     textSize: (percent) => `Text size ${percent}%`,
     previous: 'Previous',
     next: 'Next',
@@ -107,8 +110,9 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     startReading: 'Börja läsa',
     contents: 'Innehåll',
     close: 'Stäng',
-    smaller: 'Mindre text',
-    larger: 'Större text',
+    skip: 'Hoppa till texten',
+    smaller: 'A−, mindre text',
+    larger: 'A+, större text',
     textSize: (percent) => `Textstorlek ${percent} %`,
     previous: 'Föregående',
     next: 'Nästa',
