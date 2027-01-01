@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { pageMetadata } from '../../../../components/shell/page-metadata';
 import { libraryMessages } from '../../../../features/library/messages';
 import { LibraryView } from '../../../../features/library/views';
+import { studentId } from '../../../../features/practice/student-id';
 import { isLocale } from '../../../../i18n/config';
 
 export const generateMetadata = pageMetadata((locale) => libraryMessages(locale).heading);
@@ -10,5 +11,5 @@ export const generateMetadata = pageMetadata((locale) => libraryMessages(locale)
 export default async function LibraryPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  return <LibraryView locale={locale} />;
+  return <LibraryView locale={locale} owner={await studentId()} />;
 }

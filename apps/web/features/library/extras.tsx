@@ -9,8 +9,8 @@ export interface ExtrasProps {
   text: HTMLElement;
 }
 
-/** The place for the student's marks (LIB-05). */
-export const SectionMarks = (_: ExtrasProps) => null;
+/** The student's marks. */
+export { SectionMarks } from './marks/marks';
 
 /** The place for our interactive figures (LIB-08). */
 export const SectionFigures = (_: ExtrasProps) => null;

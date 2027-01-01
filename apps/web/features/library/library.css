@@ -1,8 +1,52 @@
 /* --- library --- */
 
+/* "Continue reading" beside the search, or above it on a narrow screen. */
+.qm-book-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--qm-space-6) 2.5rem;
+  align-items: start;
+  margin-bottom: 2.5rem;
+}
+
+@media (min-width: 62rem) {
+  .qm-book-top {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.qm-book-go {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--qm-space-4);
+  align-items: center;
+  box-sizing: border-box;
+  /* Room for a long name, which the browser learns only later. */
+  min-height: 17.5rem;
+}
+
+@media (min-width: 48rem) {
+  .qm-book-go {
+    min-height: 12.5rem;
+  }
+}
+
+.qm-book-go h2 {
+  margin: 0;
+}
+
+.qm-book-go p {
+  display: -webkit-box;
+  margin: var(--qm-space-1) 0 var(--qm-space-3);
+  color: var(--qm-muted);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
 .qm-book-search {
   max-width: 52rem;
-  margin-bottom: 2.5rem;
 }
 
 .qm-book-search label {
@@ -66,9 +110,12 @@
 }
 
 .qm-book-shelf svg {
+  margin-bottom: var(--qm-space-2);
+}
+
+.qm-book-cover {
   box-sizing: border-box;
   width: 100%;
-  margin-bottom: var(--qm-space-2);
   border-left: 0.5rem solid var(--qm-primary-edge);
   border-radius: var(--qm-space-1) var(--qm-radius) var(--qm-radius) var(--qm-space-1);
   background: var(--qm-primary);
@@ -153,6 +200,13 @@
   padding: var(--qm-space-2) var(--qm-gutter);
   border-bottom: 2px solid var(--qm-hairline);
   background: var(--qm-bg);
+}
+
+/* A large text on a phone: the bar would take most of the screen. Also in place.ts. */
+@media (max-width: 15rem) {
+  .qm-reader-bar {
+    position: static;
+  }
 }
 
 .qm-reader-bar button,

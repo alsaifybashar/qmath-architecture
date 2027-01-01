@@ -6,6 +6,8 @@ import { PageTop } from '../../components/shell/page-top';
 import type { Locale } from '../../i18n/config';
 import { bookHref, isId, isSection, libraryHref, numbered, sectionHref, sectionPath, type Book, type Section, type SectionEntry } from './books';
 import { SectionFigures, SectionMarks } from './extras';
+import { PANEL_ID, TOOLS_ID } from './marks/marks';
+import { markMessages } from './marks/messages';
 import { libraryMessages } from './messages';
 import { AboutBook, Pending, Sections, useTitle } from './parts';
 import { findPlace, followPlace, holdPlace } from './place';
@@ -39,7 +41,7 @@ export function markScrollable(text: HTMLElement) {
 }
 
 /** One element that React leaves alone once it is filled: marks are ranges over its text nodes (LIB-05). */
-function SectionText({ locale, book, section }: { locale: Locale; book: Book; section: Section }) {
+function SectionText({ locale, book, section, owner }: { locale: Locale; book: Book; section: Section; owner: string | undefined }) {
   const holder = useRef<HTMLDivElement>(null);
   const [text, setText] = useState<HTMLElement>();
   const [failed, setFailed] = useState(false);
@@ -82,7 +84,7 @@ function SectionText({ locale, book, section }: { locale: Locale; book: Book; se
       {text ? (
         <>
           <SectionFigures locale={locale} book={book} section={section} text={text} />
-          <SectionMarks locale={locale} book={book} section={section} text={text} />
+          <SectionMarks locale={locale} book={book} section={section} text={text} owner={owner} />
         </>
       ) : null}
     </>
@@ -154,8 +156,9 @@ function Pager({ locale, book, current }: { locale: Locale; book: Book; current:
 }
 
 /** Mounted only in the browser, after the files have come, so it can read the text size at once. */
-function Reader({ locale, book, entry, children }: { locale: Locale; book: Book; entry: SectionEntry; children: ReactNode }) {
+function Reader({ locale, book, entry, owner, children }: { locale: Locale; book: Book; entry: SectionEntry; owner: string | undefined; children: ReactNode }) {
   const m = libraryMessages(locale);
+  const marks = markMessages(locale);
   const [size, setSize] = useState(loadSize);
   const article = useRef<HTMLElement>(null);
   const [changed, setChanged] = useState(false);
@@ -176,7 +179,7 @@ function Reader({ locale, book, entry, children }: { locale: Locale; book: Book;
     </button>
   );
   return (
-    <div className="qm-reader">
+    <div className="qm-reader" data-marks={owner === undefined ? undefined : ''}>
       <a href="#qm-book-article" className="qm-skip-link">
         {m.skip}
       </a>
@@ -189,6 +192,7 @@ function Reader({ locale, book, entry, children }: { locale: Locale; book: Book;
         </span>
         {sizeButton(-1, m.smaller, 'A−')}
         {sizeButton(1, m.larger, 'A+')}
+        {owner === undefined ? null : <span id={TOOLS_ID} className="qm-marks-ui" />}
         <span role="status" className="qm-reader-size">
           {changed ? m.textSize(size) : null}
         </span>
@@ -200,7 +204,18 @@ function Reader({ locale, book, entry, children }: { locale: Locale; book: Book;
             {book.title}
           </a>
         </p>
-        {book.lang === locale ? null : <p className="qm-reader-language">{m.bookIn(book.lang)}</p>}
+        <p className="qm-reader-language">
+          {book.lang === locale ? null : `${m.bookIn(book.lang)} `}
+          {owner === undefined ? (
+            <>
+              {marks.visitor} <a href={`/${locale}/sign-in?next=${encodeURIComponent(sectionHref(locale, book.id, entry.id))}`}>{marks.signIn}</a>
+            </>
+          ) : (
+            <>
+              {marks.hint} <span className="qm-mark-tap-hint">{marks.tapHint}</span>
+            </>
+          )}
+        </p>
         <h1 lang={book.lang}>
           {entry.number ? <span>{entry.number} </span> : null}
           {entry.title}
@@ -209,11 +224,13 @@ function Reader({ locale, book, entry, children }: { locale: Locale; book: Book;
         <Pager locale={locale} book={book} current={entry.id} />
         <AboutBook book={book} section={entry} locale={locale} />
       </article>
+      {owner === undefined ? null : <aside id={PANEL_ID} popover="auto" className="qm-marks-ui qm-book-marks" aria-label={marks.yourMarks} />}
     </div>
   );
 }
 
-export function SectionView({ locale, bookId, sectionId }: { locale: Locale; bookId: string; sectionId: string }) {
+/** `owner` is the signed-in student, from the session on the server. */
+export function SectionView({ locale, bookId, sectionId, owner }: { locale: Locale; bookId: string; sectionId: string; owner?: string | undefined }) {
   const m = libraryMessages(locale);
   const { entry: known, book } = useBook(bookId);
   const section = useBookFile(known && isId(sectionId) ? sectionPath(known, sectionId) : undefined, isSection);
@@ -237,8 +254,8 @@ export function SectionView({ locale, bookId, sectionId }: { locale: Locale; boo
     );
   }
   return (
-    <Reader locale={locale} book={book.data} entry={entry}>
-      {section.state === 'ok' ? <SectionText locale={locale} book={book.data} section={section.data} /> : <Pending loaded={section} missing={m.sectionNotFound} locale={locale} />}
+    <Reader locale={locale} book={book.data} entry={entry} owner={owner}>
+      {section.state === 'ok' ? <SectionText locale={locale} book={book.data} section={section.data} owner={owner} /> : <Pending loaded={section} missing={m.sectionNotFound} locale={locale} />}
     </Reader>
   );
 }
