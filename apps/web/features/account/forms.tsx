@@ -1,11 +1,11 @@
 'use client';
 
-import { startTransition, useActionState, useEffect, useRef, type ReactNode } from 'react';
+import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from 'react';
 import { enrolTotp, verifyTotp, type ActionState, type TotpEnrolment } from './actions';
 import type { Locale } from '../../i18n/config';
 import type { AccountMessages } from './messages';
 
-const OK: ReadonlySet<string> = new Set(['signUpSent', 'confirmationSent', 'resetSent', 'passwordChanged', 'saved', 'deletionScheduled']);
+const OK: ReadonlySet<string> = new Set(['confirmationSent', 'resetSent', 'passwordChanged', 'saved', 'deletionScheduled']);
 
 /** A form bound to a Server Action, with its outcome announced (`status` for success, `alert` for errors). */
 export function ActionForm({
@@ -14,15 +14,17 @@ export function ActionForm({
   results,
   initial = {},
   keepValues = false,
+  successLink,
   children,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
-  submit: string;
+  submit: ReactNode;
   results: AccountMessages['results'];
   /** An outcome to show from the start, when the action ended in a redirect to this form. */
   initial?: ActionState;
-  /** For saved settings. React resets a form after its action, and a select goes back to the value it was first drawn with. */
+  /** For saved settings, and so that a refused sign-in leaves the email and the password to correct. React resets a form after its action, and a select goes back to the value it was first drawn with. */
   keepValues?: boolean;
+  successLink?: { href: string; label: string; result: string };
   children?: ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, initial);
@@ -33,6 +35,10 @@ export function ActionForm({
   useEffect(() => {
     if (arrived !== undefined) message.current?.focus();
   }, [arrived]);
+  // In a low window the message is below the edge. Not in jsdom.
+  useEffect(() => {
+    if (state.result !== undefined) message.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [state]);
   return (
     <form
       action={formAction}
@@ -53,7 +59,30 @@ export function ActionForm({
       {result === undefined ? null : (
         <p ref={message} tabIndex={-1} role={OK.has(result) ? 'status' : 'alert'}>{results[result].replace('{detail}', state.detail ?? '')}</p>
       )}
+      {successLink && result === successLink.result ? <a href={successLink.href}>{successLink.label}</a> : null}
     </form>
+  );
+}
+
+/** A password that the student can read while typing it. */
+export function PasswordField({ id, label, isNew = false, forgot, m }: { id: string; label: string; isNew?: boolean; forgot?: string; m: Pick<AccountMessages, 'show' | 'hide' | 'password' | 'passwordHint' | 'forgotHeading'> }) {
+  const [isShown, setIsShown] = useState(false);
+  return (
+    <>
+      <div className="qm-field-top">
+        <label htmlFor={id}>{label}</label>
+        {forgot === undefined ? null : <a href={forgot}>{m.forgotHeading}</a>}
+      </div>
+      <div className="qm-password">
+        <input id={id} name="password" type={isShown ? 'text' : 'password'} autoComplete={isNew ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false} {...(isNew ? { minLength: 12, 'aria-describedby': `${id}-hint` } : {})} required />
+        {/* Not in an `aria-label`: that would make it a second field called "Password" for a label search. */}
+        <button type="button" onClick={() => setIsShown(!isShown)}>
+          {isShown ? m.hide : m.show}
+          <span className="qm-auth-hidden"> {m.password.toLowerCase()}</span>
+        </button>
+      </div>
+      {isNew ? <small id={`${id}-hint`}>{m.passwordHint}</small> : null}
+    </>
   );
 }
 

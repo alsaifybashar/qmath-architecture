@@ -3,32 +3,43 @@ import { pageMetadata } from '../../../../components/shell/page-metadata';
 import { isLocale } from '../../../../i18n/config';
 import { getMessages } from '../../../../i18n/messages';
 import { signUp } from '../../../../features/account/actions';
-import { ActionForm } from '../../../../features/account/forms';
+import { ActionForm, PasswordField } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
+import { ProviderForms } from '../../../../features/account/provider-forms';
+import { enabledProviders } from '../../../../features/account/providers';
+import { safeNextPath } from '@qmath/authz';
 
 export const generateMetadata = pageMetadata((locale) => accountMessages(locale).signUpHeading);
 
-export default async function SignUpPage({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
+export default async function SignUpPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ next?: string }> }) {
+  const [{ locale }, query] = await Promise.all([params, searchParams]);
   if (!isLocale(locale)) notFound();
   const m = accountMessages(locale);
   const { legal } = getMessages(locale);
+  const next = query.next ? safeNextPath(query.next, `/${locale}/dashboard`) : '';
+  const hidden = (
+    <>
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="next" value={next} />
+    </>
+  );
   return (
     <>
       <h1>{m.signUpHeading}</h1>
-      <ActionForm action={signUp} submit={m.signUp} results={m.results}>
-        <input type="hidden" name="locale" value={locale} />
+      <p>{m.signUpLead}</p>
+      <ProviderForms providers={enabledProviders()} m={m}>
+        {hidden}
+      </ProviderForms>
+      <ActionForm keepValues action={signUp} submit={m.signUp} results={m.results}>
+        {hidden}
         <label htmlFor="email">{m.email}</label>
         <input id="email" name="email" type="email" autoComplete="email" required />
-        <label htmlFor="password">{m.password}</label>
-        <input id="password" name="password" type="password" autoComplete="new-password" minLength={12} aria-describedby="password-hint" required />
-        <small id="password-hint">{m.passwordHint}</small>
-        <p>
-          {legal.signUpConsent} <a href={`/${locale}/terms`}>{legal.terms}</a> · <a href={`/${locale}/privacy`}>{legal.privacy}</a>
-        </p>
+        <label htmlFor="displayName">{m.displayName}</label>
+        <input id="displayName" name="displayName" autoComplete="nickname" maxLength={80} required />
+        <PasswordField id="password" label={m.password} isNew m={m} />
       </ActionForm>
-      <p>
-        <a href={`/${locale}/sign-in`}>{m.haveAccount}</a>
+      <p className="qm-auth-terms">
+        {legal.signUpConsent} <a href={`/${locale}/terms`}>{legal.terms}</a> · <a href={`/${locale}/privacy`}>{legal.privacy}</a>
       </p>
     </>
   );
