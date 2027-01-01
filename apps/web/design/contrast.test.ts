@@ -46,6 +46,14 @@ describe.each(themes)('%s theme', (name) => {
     });
   });
 
+  // Behind the glass can be any colour of the island scene, so the two extremes are checked.
+  it.each(['#000000', '#ffffff'])('text on glass over %s (4.5:1)', (behind) => {
+    const share = Number(/--qm-frost: color-mix\(in srgb, var\(--qm-bg\) (\d+)%, transparent\)/.exec(css)?.[1]) / 100;
+    const back = rgb(behind);
+    const glass = `#${rgb(get('bg')).map((c, i) => Math.round(c * share + (back[i] ?? 0) * (1 - share)).toString(16).padStart(2, '0')).join('')}`;
+    expect(contrast(get('text'), glass)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each([
     ['primary-text', 'primary'],
     ['accent-text', 'accent'],
