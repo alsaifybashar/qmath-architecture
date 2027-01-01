@@ -20,8 +20,8 @@ export interface LessonMessages {
   /** The list of a lesson's headings. */
   contents: string;
   askTutor: string;
-  /** Above the links to sections of textbooks; `lang` when they are in another language than the page. */
-  readInBook: (lang: string | undefined) => string;
+  /** Above the links to sections of textbooks; `language` is its name when they are in another one than the page. */
+  readInBook: (language: string | undefined) => string;
   /** The section with questions from the lessons before this one. */
   earlier: string;
   earlierNote: string;
@@ -61,7 +61,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     chapters: 'Chapters',
     contents: 'In this lesson',
     askTutor: 'Ask the tutor about this lesson',
-    readInBook: (lang) => `Read about this in the book${lang === undefined ? '' : ` (in ${new Intl.DisplayNames('en', { type: 'language' }).of(lang)})`}`,
+    readInBook: (language) => `Read about this in the book${language === undefined ? '' : ` (in ${language})`}`,
     earlier: 'Do you still remember?',
     earlierNote: 'Questions from the lessons before this one. They are only for you: nothing is saved or counted.',
     fromLesson: (title) => `From the lesson ${title}`,
@@ -97,7 +97,7 @@ const MESSAGES: Record<Locale, LessonMessages> = {
     chapters: 'Kapitel',
     contents: 'I den här lektionen',
     askTutor: 'Fråga handledaren om den här lektionen',
-    readInBook: (lang) => `Läs om detta i boken${lang === undefined ? '' : ` (på ${new Intl.DisplayNames('sv', { type: 'language' }).of(lang)})`}`,
+    readInBook: (language) => `Läs om detta i boken${language === undefined ? '' : ` (på ${language})`}`,
     earlier: 'Kommer du fortfarande ihåg?',
     earlierNote: 'Frågor från lektionerna före den här. De är bara till för dig: inget sparas eller räknas.',
     fromLesson: (title) => `Från lektionen ${title}`,

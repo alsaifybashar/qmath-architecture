@@ -20,8 +20,9 @@ interface Book {
 }
 const isIndex = (v: unknown): v is Index => Array.isArray((v as Partial<Index> | null)?.books);
 const isBook = (v: unknown): v is Book => {
-  const chapters = (v as Partial<Book> | null)?.chapters;
-  return Array.isArray(chapters) && chapters.every((c) => Array.isArray(c?.sections));
+  const { chapters, lang } = (v ?? {}) as Partial<Book>;
+  // `BookLinks` names the language, which throws for a code that is none.
+  return /^[a-z]{2}$/.test(String(lang)) && Array.isArray(chapters) && chapters.every((c) => Array.isArray(c?.sections));
 };
 
 const BOOKS = '/content/books';
@@ -85,7 +86,7 @@ export function BookLinks({ locale, sections, titles }: { locale: Locale; sectio
   });
   if (links.length === 0) return null;
   const lang = links[0]?.lang;
-  const other = lang !== locale && links.every((l) => l.lang === lang) ? lang : undefined;
+  const other = lang !== undefined && lang !== locale && links.every((l) => l.lang === lang) ? new Intl.DisplayNames(locale, { type: 'language' }).of(lang) : undefined;
   return (
     <div className="qm-book-links">
       <p id={label}>{lessonMessages(locale).readInBook(other)}</p>

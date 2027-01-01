@@ -491,8 +491,8 @@ describe('content publisher', () => {
   it('publishes both locales of an exam question version as one private grading pack with the answer key and solutions', async () => {
     const { publish, writes, sql } = setup({ job: examJob, version: both });
     expect((await publish()).succeeded).toBe(1);
-    // The catalogues follow, as the question can bring a topic they do not name yet; the outlines hold lessons only.
-    expect(writes.map((w) => `${w.bucket}:${w.key}`)).toEqual([`private:grading-packs/${ITEM}/2.json`, 'public:en/catalog.json', 'public:sv/catalog.json']);
+    // The search files and catalogues follow, as the question can bring a topic they do not name yet; the outlines hold lessons only.
+    expect(writes.map((w) => `${w.bucket}:${w.key}`)).toEqual([`private:grading-packs/${ITEM}/2.json`, 'public:en/search.json', 'public:sv/search.json', 'public:en/catalog.json', 'public:sv/catalog.json']);
     expect(sql('from content.questions')[0]?.values).toEqual([ITEM, 2]);
     const pack = JSON.parse(writes[0]?.json ?? '');
     expect(pack.bodies).toEqual({ en: { markdown: 'What is 2+2?' }, sv: { markdown: 'Vad är 2+2?' } });

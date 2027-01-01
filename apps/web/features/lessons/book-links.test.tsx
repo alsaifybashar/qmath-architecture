@@ -102,6 +102,7 @@ describe('a lesson', () => {
     ['the catalogue is older than the field', () => course(undefined)],
     ['the catalogue does not load', () => void Reflect.deleteProperty(files, '/content/v1/en/catalog.json')],
     ['the book does not load', () => void Reflect.deleteProperty(files, `/content/books/${BOOK}/2026-12-28/book.json`)],
+    ['the book has no proper language', () => void (files[`/content/books/${BOOK}/2026-12-28/book.json`] = { ...book, lang: 'x' })],
     ['the list of books does not load', () => void Reflect.deleteProperty(files, '/content/books/index.json')],
   ])('shows its text and no heading without links when %s', async (_, change) => {
     course([section('sec-span')]);
