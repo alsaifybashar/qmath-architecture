@@ -45,7 +45,7 @@ describe('eigen', () => {
   it('says what is seen, special cases included', () => {
     expect(said([[1, 2], [2, 1]], [1, 1])).toBe('v and Av lie on the same line.\nv = (1, 1), Av = (3, 3).\nAv = 3 · v, so v is an eigenvector with the eigenvalue 3.');
     expect(said([[1, 2], [2, 1]], [1, -1])).toContain('eigenvalue -1.');
-    expect(said([[1, 2], [2, 1]], [1, 0])).toContain('do not lie on the same line.\nv = (1, 0), Av = (1, 2).\nAngle between them: 63°.');
+    expect(said([[1, 2], [2, 1]], [1, 0])).toContain('do not lie on the same line.\nv = (1, 0), Av = (1, 2).\nAngle between them: ≈ 63°.');
     expect(said([[1, 2], [2, 1]], [1, 1.01])).toContain('do not lie');
     expect(said([[1, 2], [2, 1]], [0, 0])).toContain('never an eigenvector');
     expect(said([[1, 2], [2, 4]], [2, -1])).toContain('Av is the zero vector, so v is an eigenvector with the eigenvalue 0.');
@@ -65,6 +65,11 @@ describe('numbers that do not fit in three decimals', () => {
     expect(said(GOLDEN, eigen(GOLDEN).lines[0] ?? [0, 0])).toContain('Av ≈ 1.618 · v, so v is an eigenvector with the eigenvalue ≈ 1.618.');
     expect(lines(GOLDEN)).toBe('The eigenvalues are ≈ 1.618 and ≈ -0.618. Each has its own line of eigenvectors.');
     expect(lines(GOLDEN, 'sv')).toContain('≈ 1,618 och ≈ −0,618');
+    for (const text of [lines([[1 / 3, 1], [0, 1 / 3]]), lines([[1 / 3, 0], [0, 1 / 3]]), lines([[1 / 3, 0], [0, 2]]), said([[1 / 3, 1], [0, 1 / 3]], [1, 0]), said([[1 / 3, 0], [0, 1 / 3]], [1, 1]), describeAreaChange([[1 / 3, 0], [0, 1]], 'en'), describeMatrix([[1 / 3, 0], [0, 1]], [], 'en').split('Det')[1]])
+      expect(text).toMatch(/≈ 0\.333(?!3)/);
+    expect(lines([[0.000123, 0], [0, 0]])).toContain('are 0.000123 and 0.');
+    expect(said([[0.000123, 0], [0, 0]], [1, 0])).toContain('eigenvalue 0.000123.');
+    expect(lines([[0.00001, 0], [0, 2]])).toContain('are 2 and 1·10⁻⁵.');
     expect(lines([[0.12345, 0], [0, 0.12345]])).toContain('The only eigenvalue is ≈ 0.123. Every');
     expect(lines([[0.12345, 1], [0, 0.12345]])).toContain('The only eigenvalue is ≈ 0.123. All');
     expect(lines([[0.000123, 0], [0, 2]])).toContain('are 2 and 0.000123.');
@@ -81,9 +86,11 @@ describe('numbers that do not fit in three decimals', () => {
 
   it('an angle is in whole degrees, but never falsely 0°, 1° or 180°', () => {
     const angle = (degrees: number) => said([[1, 0], [Math.tan((degrees * Math.PI) / 180), 1]], [1, 0]).split('\n')[2];
-    expect([42.3, 1.4, 0.97, 0.32, 0.04].map(angle)).toEqual(['42', '1', '0.9', '0.3', 'less than 0.1'].map((text) => `Angle between them: ${text}°.`));
-    expect(said([[-1, 0], [0.01, -1]], [1, 0])).toContain('179.4°');
-    expect(describeEigen([[1, 0], [0.01, 1]], [1, 0], 5, 'sv')).toContain('0,5°');
+    expect([42.3, 1.4, 0.97, 0.32, 0.04].map(angle)).toEqual(['≈ 42', '≈ 1', '≈ 0.9', '≈ 0.3', 'less than 0.1'].map((text) => `Angle between them: ${text}°.`));
+    expect(said([[-1, 0], [0.01, -1]], [1, 0])).toContain('≈ 179.4°');
+    expect([89.95, 90.05].map(angle)).toEqual(Array(2).fill('Angle between them: ≈ 90°.'));
+    expect([90, 45].map((degrees) => said([[0, -1], [1, degrees === 90 ? 0 : 1]], degrees === 90 ? [2, 1] : [0, 1]).split('\n')[2])).toEqual(['Angle between them: 90°.', 'Angle between them: 45°.']);
+    expect(describeEigen([[1, 0], [0.01, 1]], [1, 0], 5, 'sv')).toContain('≈ 0,5°');
   });
 });
 
@@ -155,6 +162,12 @@ describe('moving a vector', () => {
 describe('the names of the vectors', () => {
   /** The four sides of a name; a letter is about 12 wide and 22 high. */
   const box = ({ names, at: [x, y] }: { names: string[]; at: Pair }) => ({ left: x - 6 * names.join(', ').length, right: x + 6 * names.join(', ').length, top: y - 11, bottom: y + 11 });
+
+  it('stand nearer to their own tip than to another', () => {
+    const [own] = placeNames([{ name: 'Av₁', at: [50, 0], isHandle: false }, { name: 's', at: [80, 0], isHandle: false }], [], 212);
+    const [x, y] = own?.at ?? [NaN, NaN];
+    expect(Math.hypot(x - 50, y)).toBeLessThan(Math.hypot(x - 80, y));
+  });
 
   it('stand clear of handles and arrows, and are never cut off', () => {
     for (let i = 0; i < 72; i++) {
@@ -231,10 +244,14 @@ describe('projection', () => {
     near(plane.rest, [-36 / 49, -24 / 49, 72 / 49]);
     near(plane.p, [134 / 49, 171 / 49, 124 / 49]);
     near(project([1, 2, 3], [[1, 0, 0], [1, 1, 0]]).p, [1, 2, 0]);
+    // Three times the first vector, but not to the last digit of the computer.
+    const same = project([1, 2, 3], [[0.1, 0.2, 0.3], [0.3, 0.6, 0.9]]);
+    expect(same.basis).toHaveLength(1);
+    near(same.p, [1, 2, 3]);
   });
 
   it('says what it is, special cases included', () => {
-    expect(describeProjection([1, 3], [[3, 1]], 5, 'en')).toBe('b = (1, 3), p = (1.8, 0.6), b − p = (-0.8, 2.4).\np is the point on the line that is closest to b.\nDistance from b to the line: 2.53.');
+    expect(describeProjection([1, 3], [[3, 1]], 5, 'en')).toBe('b = (1, 3), p = (1.8, 0.6), b − p = (-0.8, 2.4).\np is the point on the line that is closest to b.\nDistance from b to the line: ≈ 2.53.');
     expect(describeProjection([0.3, 0.9], [[0.1, 0.3]], 5, 'en')).toContain('b already lies on the line, so p = b.\nDistance from b to the line: 0.');
     expect(describeProjection([-1, 3], [[3, 1]], 5, 'en')).toContain('p = (0, 0), b − p = (-1, 3).\nb is perpendicular to the line');
     expect(describeProjection([1, 3], [[0, 0]], 5, 'en')).toBe('b = (1, 3), p = (0, 0), b − p = (1, 3).\nThe vector to project onto is zero. It spans only the origin, so p is the zero vector.');

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { act, createElement, type ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderLocale } from '../src/messages.js';
+import Combination from '../src/widgets/combination.js';
 import Eigen from '../src/widgets/eigen.js';
 import Matrix from '../src/widgets/matrix.js';
 import Projection from '../src/widgets/projection.js';
@@ -13,6 +14,7 @@ interface Page {
   document: Document;
   KeyboardEvent: typeof KeyboardEvent;
   Event: typeof Event;
+  HTMLElement: typeof HTMLElement;
   HTMLInputElement: typeof HTMLInputElement;
 }
 const { Window } = require('happy-dom') as { Window: new () => Page };
@@ -55,8 +57,14 @@ const pass = (ms: number) => {
   frames.clear();
   act(() => due.forEach((frame) => frame(now)));
 };
-const press = (name: string) =>
-  act(() => Array.from(document.querySelectorAll('button')).find((b) => b.textContent === name)?.dispatchEvent(new window.Event('click', { bubbles: true })));
+const press = (name: string, label?: string) =>
+  act(() => Array.from(document.querySelectorAll('button')).find((b) => (label === undefined ? b.textContent === name : b.getAttribute('aria-label') === label))?.dispatchEvent(new window.Event('click', { bubbles: true })));
+const handle = (i = 0) => document.querySelectorAll('[role=slider]')[i];
+/** A finger or the mouse on a handle, in pixels of a picture that is 424 wide and 100 from the left and 50 from the top. */
+const point = (type: string, x: number, y: number, i = 0) => {
+  const event = Object.assign(new window.Event(type, { bubbles: true }), { button: 0, pointerId: 1, clientX: x, clientY: y });
+  act(() => handle(i)?.dispatchEvent(event));
+};
 const button = () => document.querySelector('button')?.textContent;
 const heard = () => document.querySelector('.qm-widget-said')?.textContent ?? '';
 const vector = () => document.querySelector('[role=slider]')?.getAttribute('aria-valuetext');
@@ -70,6 +78,7 @@ const slide = (i: number, to: number) => {
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set?.call(input, String(to));
   act(() => input.dispatchEvent(new window.Event('input', { bubbles: true })));
 };
+const MATRICES = [[[1, 2], [2, 1]], [[1, -0.5], [0, 1]], [[0, 8], [0, 0]]];
 const EIGEN = { type: 'eigen', matrix: [[1, 2], [2, 1]], vector: [2, 0] };
 
 describe('a turn that the student starts', () => {
@@ -142,5 +151,109 @@ describe('the controls', () => {
     expect([key('ArrowUp'), vector()]).toEqual([true, 'v = (2, 0.1)']);
     expect([key('Home'), key('End'), vector()]).toEqual([true, true, 'v = (2, 0.1)']);
     expect(key('Tab')).toBe(false);
+  });
+});
+
+describe('dragging', () => {
+  beforeEach(() => {
+    Object.assign(window.HTMLElement.prototype, {
+      getBoundingClientRect: () => ({ left: 100, top: 50, width: 424, height: 424 }),
+      setPointerCapture: () => undefined,
+    });
+  });
+
+  it('moves the vector as far as the finger, to the right and up', () => {
+    open(Combination, { type: 'combination', vectors: [[2, 1], [1, 2]] });
+    // 36 pixels are 1. The finger takes hold 8 pixels beside the tip of w, and w does not jump there.
+    const [x, y] = [100 + 212 + 36 + 8, 50 + 212 - 72];
+    point('pointermove', x + 72, y, 1);
+    expect(handle(1)?.getAttribute('aria-valuetext')).toBe('w = (1, 2)');
+    point('pointerdown', x, y, 1);
+    point('pointermove', x + 72, y - 36, 1);
+    expect(handle(1)?.getAttribute('aria-valuetext')).toBe('w = (3, 3)');
+    point('pointerup', x + 72, y - 36, 1);
+    point('pointermove', x, y, 1);
+    expect(handle(1)?.getAttribute('aria-valuetext')).toBe('w = (3, 3)');
+    expect(vector()).toBe('v = (2, 1)');
+  });
+
+  it('a tap in the picture moves the nearest vector there', () => {
+    open(Combination, { type: 'combination', vectors: [[2, 1], [1, 2]] });
+    const tap = Object.assign(new window.Event('click', { bubbles: true }), { clientX: 100 + 212 + 36, clientY: 50 + 212 - 108 });
+    act(() => document.querySelector('.qm-widget-stage')?.dispatchEvent(tap));
+    expect([vector(), handle(1)?.getAttribute('aria-valuetext')]).toEqual(['v = (2, 1)', 'w = (1, 3)']);
+  });
+
+  it.each<[string, () => void]>([
+    ['a drag', () => (point('pointerdown', 384, 262), point('pointermove', 384, 226))],
+    ['a key', () => key('ArrowUp')],
+    ['a slider', () => slide(0, 0)],
+    ['a ready matrix', () => press('', 'The matrix with rows (1, -0.5) and (0, 1)')],
+  ])('%s stops the turn', (_, act) => {
+    open(Eigen, { ...EIGEN, matrices: MATRICES });
+    press('Turn v around');
+    pass(16);
+    pass(1250);
+    act();
+    expect(frames.size).toBe(0);
+    expect(button()).toBe('Turn v around');
+  });
+
+  it('a figure that leaves the page stops too', () => {
+    open(Eigen, EIGEN);
+    press('Turn v around');
+    pass(16);
+    expect(frames.size).toBe(1);
+    act(() => root.unmount());
+    expect(frames.size).toBe(0);
+  });
+});
+
+describe('the names of the vectors', () => {
+  it('stay where they are while a vector moves, and a handle keeps its name', () => {
+    open(Combination, { type: 'combination', vectors: [[2, 1], [1, 2]], weights: [1.5, -1] });
+    const places = () => new Map(Array.from(document.querySelectorAll('.qm-widget-stage text')).map((text) => [text.textContent, [Number(text.getAttribute('x')), Number(text.getAttribute('y')) - 6] as const]));
+    const away = ([a, b]: readonly number[] = [], [c, d]: readonly number[] = []) => Math.hypot((a ?? NaN) - (c ?? NaN), (b ?? NaN) - (d ?? NaN));
+    let before = places();
+    let jumps = 0;
+    for (let i = 1; i <= 24; i++) {
+      key('ArrowLeft');
+      const names = places();
+      for (const [name, at] of names) if (away(before.get(name), at) > 30) jumps++;
+      expect(away(names.get('v'), [36 * (2 - i / 10), -36])).toBeLessThan(45);
+      expect(away(names.get('w'), [36, -72])).toBeLessThan(45);
+      before = names;
+    }
+    // Where an arrow passes the tip of another, a name has to. It was 10 when each picture was drawn on its own.
+    expect(jumps).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('what the student finds', () => {
+  const verdict = () => document.querySelector('.qm-widget-verdict')?.textContent;
+
+  it('has a mark only for an eigenvector', () => {
+    open(Eigen, EIGEN);
+    expect(verdict()).toBe('v and Av do not lie on the same line.');
+    for (let i = 0; i < 20; i++) key('ArrowUp');
+    expect(vector()).toBe('v = (2, 2)');
+    expect(verdict()).toMatch(/^✓ /);
+    key('ArrowUp');
+    expect(verdict()).toBe('v and Av do not lie on the same line.');
+  });
+
+  it.each([[Eigen, { ...EIGEN, matrices: MATRICES }], [Matrix, { type: 'transform', matrix: [[1, 2], [2, 1]], matrices: MATRICES }], [Eigen, { ...EIGEN, matrices: MATRICES, fixedMatrix: true }]])('the matrices from the text can be chosen (%#)', (component, widget) => {
+    open(component, widget);
+    const chosen = () => Array.from(document.querySelectorAll('[aria-pressed]')).map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')]);
+    expect(document.querySelector('[role=group]')?.textContent).toMatch(/^Matrices from the text/);
+    expect(chosen()).toEqual([['The matrix with rows (1, 2) and (2, 1)', 'true'], ['The matrix with rows (1, -0.5) and (0, 1)', 'false'], ['The matrix with rows (0, 8) and (0, 0)', 'false']]);
+    press('', 'The matrix with rows (1, -0.5) and (0, 1)');
+    expect(chosen().map(([, isChosen]) => isChosen)).toEqual(['false', 'true', 'false']);
+    expect(document.body.innerHTML).toContain('= \\begin{pmatrix} 1 &amp; -0.5 \\\\ 0 &amp; 1 \\end{pmatrix}<');
+    if (document.querySelector('input')) {
+      slide(0, 0);
+      expect(document.body.textContent).toContain('a = -8');
+      expect(chosen().map(([, isChosen]) => isChosen)).toEqual(['false', 'false', 'false']);
+    }
   });
 });

@@ -21,10 +21,11 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   const { range } = widget;
   const found = useMemo(() => eigen(matrix), [matrix]);
   const state = eigenState(matrix, v);
-  const text = (format: typeof formatNumber) => describeEigen(matrix, v, range, locale, format) + (showsLines ? `\n${describeEigenLines(found, locale, format)}` : '');
+  const linesText = (format: typeof formatNumber) => (showsLines ? describeEigenLines(found, locale, format) : '');
+  const text = (format: typeof formatNumber) => describeEigen(matrix, v, range, locale, format);
   // While v turns, a screen reader keeps the last text; where v stops is then a change that it reads.
   const [before, setBefore] = useState('');
-  const said = isRunning ? before : text(sayNumber);
+  const said = isRunning ? before : `${text(sayNumber)}\n${linesText(sayNumber)}`.trimEnd();
   const imageClass = state.kind === 'on' ? 'qm-widget-shape' : 'qm-widget-mark';
   const arrows: ArrowShape[] = [
     { name: 'Av', to: state.image, className: imageClass, isDashed: state.kind !== 'on' },
@@ -44,35 +45,41 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
     );
   };
   return (
-    <figure className="qm-widget">
+    <figure className="qm-widget qm-widget-wide">
       <p>{widget.fixedVectors ? m.eigenOf : `${m.eigenOf} ${m.eigenGoal}`}</p>
-      <Plane
-        extent={range}
-        locale={locale}
-        label={said}
-        arrows={isShorter ? arrows.reverse() : arrows}
-        handles={widget.fixedVectors ? [] : [{ name: 'v', at: v, onMove: (to, reach) => (stop(), setV(toLine(to, found.lines, reach, range))) }]}
-      >
-        {(svg) =>
-          showsLines ? (
-            <g className="qm-widget-shape" strokeDasharray="2 6">
-              <Lines segments={found.lines.map((line) => through([0, 0], line, range))} svg={svg} />
-            </g>
-          ) : null
-        }
-      </Plane>
-      <p className="qm-widget-control">
-        {widget.fixedVectors ? null : (
-          <button type="button" className="qm-button" onClick={turn}>
-            {isRunning ? m.pause : m.turnVector}
-          </button>
-        )}
-        <button type="button" onClick={() => setShowsLines((shown) => !shown)}>
-          {showsLines ? m.hideLines : m.showLines}
-        </button>
-      </p>
-      <Verdict seen={text(formatNumber)} said={said} isFound={state.kind === 'on'} />
-      <MatrixEntries matrix={matrix} first={widget.matrix} isFixed={widget.fixedMatrix} locale={locale} onChange={(next) => (stop(), setMatrix(next))} />
+      <div className="qm-widget-sides">
+        <div>
+          <Plane
+            extent={range}
+            locale={locale}
+            label={said}
+            arrows={isShorter ? arrows.reverse() : arrows}
+            handles={widget.fixedVectors ? [] : [{ name: 'v', at: v, onMove: (to, reach) => (stop(), setV(toLine(to, found.lines, reach, range))) }]}
+          >
+            {(svg) =>
+              showsLines ? (
+                <g className="qm-widget-shape" strokeDasharray="2 6">
+                  <Lines segments={found.lines.map((line) => through([0, 0], line, range))} svg={svg} />
+                </g>
+              ) : null
+            }
+          </Plane>
+        </div>
+        <div>
+          <p className="qm-widget-control">
+            {widget.fixedVectors ? null : (
+              <button type="button" className="qm-button" onClick={turn}>
+                {isRunning ? m.pause : m.turnVector}
+              </button>
+            )}
+            <button type="button" onClick={() => setShowsLines((shown) => !shown)}>
+              {showsLines ? m.hideLines : m.showLines}
+            </button>
+          </p>
+          <Verdict seen={text(formatNumber)} more={linesText(formatNumber)} said={said} isFound={state.kind === 'on'} />
+          <MatrixEntries matrix={matrix} first={widget.matrix} ready={widget.matrices} isFixed={widget.fixedMatrix} locale={locale} onChange={(next) => (stop(), setMatrix(next))} />
+        </div>
+      </div>
       <Caption text={widget.caption} />
     </figure>
   );

@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { renderInline } from '../markdown.js';
 import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import { arrowPath, SURFACE, tipLabels, type Matrix, type Pair } from './compute.js';
@@ -36,13 +36,15 @@ interface PlaneProps {
   /** Whether the picture makes room for every name, for a view that already holds every vector. */
   isFitted?: boolean;
   handles?: readonly Handle[];
+  /** Further lines in the picture that no name may stand on. */
+  marks?: readonly Segment[];
   label: string;
   locale: RenderLocale;
   children: (svg: (point: Pair) => Pair) => ReactNode;
 }
 
 /** A square part of the plane with a grid, the names of the vectors and the handles that move them. */
-export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, isFitted = false, handles = [], label, locale, children }: PlaneProps) {
+export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, isFitted = false, handles = [], marks = [], label, locale, children }: PlaneProps) {
   const clip = useId();
   const stage = useRef<HTMLDivElement>(null);
   const svg = ([x, y]: Pair): Pair => [(x / extent) * HALF, (-y / extent) * HALF];
@@ -60,7 +62,16 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, isFitted = f
   });
   const fitted = isFitted ? tipLabels(tips, HALF) : undefined;
   const margin = fitted?.margin ?? MARGIN;
-  const names = fitted?.labels ?? placeNames(tips, arrows.map(({ from = [0, 0], to }) => [svg(from), svg(to)]), HALF + MARGIN);
+  // Where each name stood from its tip, so that it does not jump while a vector moves.
+  const places = useRef<ReadonlyMap<string, Pair>>(new Map());
+  const drawn = [...arrows.map(({ from = [0, 0], to }): Segment => [from, to]), ...marks];
+  const names = fitted?.labels ?? placeNames(tips, drawn.map(([from, to]) => [svg(from), svg(to)]), HALF + MARGIN, places.current);
+  useEffect(() => {
+    places.current = new Map(names.flatMap(({ names: joined, at: [x, y] }) => joined.map((name): [string, Pair] => {
+      const [left, top] = tips.find((tip) => tip.name === joined[0])?.at ?? [x, y];
+      return [name, [x - left, y - top]];
+    })));
+  });
   const classOf = (name: string | undefined) => arrows.find((arrow) => arrow.name === name)?.className;
   const whole = 2 * (HALF + margin);
   const m = renderMessages(locale);
@@ -171,10 +182,12 @@ function Arrow({ to, from = [0, 0], svg, className, isDashed = false }: ArrowSha
 export const SQUARE: Pair[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
 /** The matrix with its numbers and, when the student may change it, a slider for each entry. */
-export function MatrixEntries({ matrix, first, isFixed = false, locale, onChange }: { matrix: Matrix; first: Matrix; isFixed?: boolean; locale: RenderLocale; onChange: (matrix: Matrix) => void }) {
+export function MatrixEntries({ matrix, first, ready = [], isFixed = false, locale, onChange }: { matrix: Matrix; first: Matrix; ready?: readonly Matrix[] | undefined; isFixed?: boolean; locale: RenderLocale; onChange: (matrix: Matrix) => void }) {
+  const id = useId();
   const entries = matrix.flat();
-  const limit = Math.max(3, ...first.flat().map((n) => Math.ceil(Math.abs(n))));
-  const tex = entries.map((n) => formatNumber(n, locale).replace(',', '{,}'));
+  const limit = Math.max(3, ...[first, ...ready].flat(2).map((n) => Math.ceil(Math.abs(n))));
+  const tex = (of: Matrix) => `\\begin{pmatrix} ${of.map((row) => row.map((n) => formatNumber(n, locale).replace(',', '{,}')).join(' & ')).join(' \\\\ ')} \\end{pmatrix}`;
+  const m = renderMessages(locale);
   const letters = isFixed ? '' : '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ';
   const change = (i: number, value: number) => {
     const [a = 0, b = 0, c = 0, d = 0] = entries.map((old, j) => (i === j ? value : old));
@@ -182,7 +195,22 @@ export function MatrixEntries({ matrix, first, isFixed = false, locale, onChange
   };
   return (
     <>
-      <p dangerouslySetInnerHTML={{ __html: renderInline(`$A = ${letters}\\begin{pmatrix} ${tex[0]} & ${tex[1]} \\\\ ${tex[2]} & ${tex[3]} \\end{pmatrix}$`) }} />
+      {ready.length === 0 ? null : (
+        <div role="group" aria-labelledby={id} className="qm-widget-ready">
+          <p id={id}>{m.readyMatrices}</p>
+          {ready.map((one, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-label={m.readyMatrix(formatPoint(one[0], locale, sayNumber), formatPoint(one[1], locale, sayNumber))}
+              aria-pressed={one.flat().every((n, j) => n === entries[j])}
+              onClick={() => onChange(one)}
+              dangerouslySetInnerHTML={{ __html: renderInline(`$${tex(one)}$`) }}
+            />
+          ))}
+        </div>
+      )}
+      <p dangerouslySetInnerHTML={{ __html: renderInline(`$A = ${letters}${tex(matrix)}$`) }} />
       {isFixed ? null : entries.map((n, i) => <Slider key={i} name={'abcd'.charAt(i)} locale={locale} min={-limit} max={limit} value={n} onChange={(value) => change(i, value)} />)}
     </>
   );

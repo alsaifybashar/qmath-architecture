@@ -57,17 +57,20 @@ export const Values = (texts: { seen: string; said: string }) => (
 
 /**
  * `Values` with its first line as the answer to what the student tries, marked when it is found. The two texts always stand
- * apart, so that `said` can wait while `seen` runs.
+ * apart, so that `said` can wait while `seen` runs. `seen` keeps its room when it is short, so that what is below stays put.
  */
-export function Verdict({ seen, said, isFound }: { seen: string; said: string; isFound: boolean }) {
+export function Verdict({ seen, more, said, isFound }: { seen: string; more: string; said: string; isFound: boolean }) {
   const [verdict = '', ...rest] = seen.split('\n');
   return (
     <output className="qm-widget-values">
-      <span aria-hidden="true" className={`qm-widget-verdict ${isFound ? 'qm-widget-shape' : ''}`}>
-        {isFound ? '✓ ' : ''}
-        {verdict}
+      <span aria-hidden="true" className="qm-widget-now">
+        <span className={`qm-widget-verdict ${isFound ? 'qm-widget-shape' : ''}`}>
+          {isFound ? '✓ ' : ''}
+          {verdict}
+        </span>
+        {rest.join('\n')}
       </span>
-      <span aria-hidden="true">{rest.join('\n')}</span>
+      <span aria-hidden="true">{more}</span>
       <span className="qm-widget-said">{said}</span>
     </output>
   );

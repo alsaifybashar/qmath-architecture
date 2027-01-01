@@ -93,6 +93,8 @@ describe('parseWidget', () => {
     [{ type: 'eigen', matrix: [[1, 2], [2, 1]], vector: [6, 0] }, 'vector'],
     [{ type: 'eigen', matrix: [[1, 2], [2, 1]], fixedMatrx: true }, 'widget'],
     [{ type: 'eigen', matrix: [[1, 2], [2, 1]], range: 2.5 }, 'range'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], matrices: Array(7).fill([[1, 0], [0, 1]]) }, 'matrices'],
+    [{ type: 'eigen', matrix: [[1, 2], [2, 1]], matrices: [[[11, 0], [0, 1]]] }, 'matrices.0.0.0'],
     [{ type: 'eigen', matrix: [[1, 2], [2, Infinity]] }, 'matrix.1.1'],
     [{ type: 'combination', vectors: [[1, 2]] }, 'vectors'],
     [{ type: 'combination', vectors: [[1, 2], [3, 1]], range: 2 }, 'vectors'],
@@ -800,7 +802,25 @@ describe('the figures for linear algebra as they are drawn', () => {
   const count = (html: string, text: string) => html.split(text).length - 1;
 
   it('fill defaults', () =>
-    expect(parseWidget(EIGEN)).toEqual({ ok: true, widget: { ...EIGEN, vector: [2, 1], fixedMatrix: false, fixedVectors: false, range: 5 } }));
+    expect(parseWidget(EIGEN)).toEqual({ ok: true, widget: { ...EIGEN, matrices: [], vector: [2, 1], fixedMatrix: false, fixedVectors: false, range: 5 } }));
+
+  it.each([
+    ['Ae₂', { type: 'transform', matrix: [[1, 1], [-1, 0.5]], vectors: [[2, 1]] }, '<polygon points="([^"]*)" stroke-dasharray'],
+    ['Ae₂', { type: 'transform', matrix: [[1, 0.5], [0, 0.5]] }, '<polygon points="([^"]*)" stroke-dasharray'],
+    ['Ae₁', { type: 'transform', matrix: [[0.5, 0], [0.5, 1]] }, '<polygon points="([^"]*)" stroke-dasharray'],
+    ['p', { type: 'projection', vector: [1, 3], onto: [[3, 1]] }, '<polyline points="([^ "]+ [^ "]+ [^ "]+)"'],
+    ['p', { type: 'projection', vector: [-1, 3], onto: [[3, 1]] }, '<polyline points="([^ "]+ [^ "]+ [^ "]+)"'],
+  ])('the name %s stands clear of the square and the right angle (%#)', (name, widget, shape) => {
+    const { html } = show(widget);
+    const [x = NaN, y = NaN] = (new RegExp(`<text x="([^"]*)" y="([^"]*)"[^>]*>${name}<`).exec(html) ?? []).slice(1).map(Number);
+    const corners = (new RegExp(shape).exec(html)?.[1] ?? '').split(' ').map((corner) => corner.split(',').map(Number));
+    expect(corners.length).toBeGreaterThan(2);
+    const ends = name === 'p' ? corners : [...corners, corners[0] ?? []];
+    for (const [i, [a = NaN, b = NaN]] of ends.slice(0, -1).entries()) {
+      const [c = NaN, d = NaN] = ends[i + 1] ?? [];
+      for (let t = 0; t <= 1; t += 0.05) expect(Math.abs(a + t * (c - a) - x) < 6 * name.length && Math.abs(b + t * (d - b) - (y - 6)) < 11).toBe(false);
+    }
+  });
 
   it('give each movable vector a handle that says where it is', () => {
     const { html, values } = show({ ...EIGEN, vector: [2, 0.5] }, 'sv');
@@ -910,10 +930,10 @@ describe('the figures for linear algebra as they are drawn', () => {
   });
 
   it('tell above the picture what it shows, once', () => {
-    const goal = 'Move v until v and Av lie on the same line';
+    const goal = 'Try to move v so that v and Av lie on the same line';
     const { seen, label } = show(EIGEN);
-    expect(seen).toMatch(/^The matrix A turns the vector v into Av\. Move v until/);
-    expect(label).not.toContain('turns the vector');
+    expect(seen).toMatch(/^The matrix A takes the vector v to Av\. Try to move v so that/);
+    expect(label).not.toContain('takes the vector');
     expect(show({ ...EIGEN, fixedVectors: true }).seen).not.toContain(goal);
     for (const [widget, text] of [[{ type: 'transform', matrix: [[1, 0], [0, 1]] }, 'Den streckade kvadraten'], [{ type: 'combination', vectors: [[1, 0], [0, 1]] }, 'Vektorerna v och w'], [{ type: 'projection', vector: [1, 0], onto: [[0, 1]] }, 'Vektorn b och'], [{ type: 'fourier', values: [1, 2, 3] }, 'Summa av cosinustermer: 1 av 3']] as const) {
       const shown = show(widget, 'sv');

@@ -5,7 +5,7 @@ import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../m
 import type { ProjectionWidget } from './registry.js';
 import type { Pair } from './compute.js';
 import { describeProjection } from './describe.js';
-import { openView, project, seenFrom } from './linear.js';
+import { openView, project, seenFrom, type Segment } from './linear.js';
 import { Caption } from './caption.js';
 import { Lines, Plane, type ArrowShape } from './plane.js';
 import { LINE, Slider, StepSlider, Values } from './plot.js';
@@ -51,6 +51,7 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
       .map(({ name, v, className }) => ({ name, to: to(v), className })),
     { name: 'b', to: to(b), className: 'qm-widget-vector' },
   ];
+  const marks = (to: (v: Vector) => Pair) => corner.slice(1).map((end, i): Segment => [to(corner[i] ?? end), to(end)]);
   const flatPoint = ([x = 0, y = 0]: Vector): Pair => [x, y];
   const spacePoint = (v: Vector) => seenFrom(v, degrees);
   const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((axis) => axis.map((n) => n * range));
@@ -66,6 +67,7 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
             grid={0}
             locale={locale}
             label={said}
+            marks={marks(spacePoint)}
             arrows={[...arrows(spacePoint), ...axes.map((axis, i) => ({ name: 'xyz'.charAt(i), from: spacePoint(axis), to: spacePoint(axis) }))]}
           >
             {(svg) => (
@@ -97,6 +99,7 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
           extent={range}
           locale={locale}
           label={said}
+          marks={marks(flatPoint)}
           arrows={arrows(flatPoint)}
           handles={fixedVectors ? [] : [{ name: 'b', at: flatPoint(b), onMove: setB }, { name: 'a', at: flatPoint(onto[0] ?? []), onMove: (to) => setOnto([to]) }]}
         >

@@ -5,7 +5,7 @@ import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale
 import type { MatrixWidget, TransformWidget } from './registry.js';
 import { applyMatrix, matrixView, type Matrix as Entries, type Pair } from './compute.js';
 import { describeAreaChange, describeMatrix, movedVectors } from './describe.js';
-import { lattice } from './linear.js';
+import { lattice, type Segment } from './linear.js';
 import { Caption } from './caption.js';
 import { Lines, MatrixEntries, Plane, SQUARE } from './plane.js';
 import { LINE, Values } from './plot.js';
@@ -40,6 +40,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
           ...(i < 2 ? [] : [{ to: from, ...(plane ? { name, className: 'qm-widget-vector' } : { className: 'qm-widget-mark', isDashed: true }) }]),
           { name: plane ? `A${name}` : name, to, className: mark(i), isDashed: plane !== undefined && i > 1 },
         ])}
+        marks={[SQUARE, image].flatMap((shape) => shape.map((corner, i): Segment => [corner, shape[(i + 1) % 4] ?? corner]))}
         handles={plane && !plane.fixedVectors ? own.map(({ name, from }, i) => ({ name, at: from, onMove: (to) => setVectors((all) => all.map((old, j) => (i === j ? to : old))) })) : []}
       >
         {(svg) => {
@@ -57,7 +58,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
           );
         }}
       </Plane>
-      <MatrixEntries matrix={matrix} first={widget.matrix} isFixed={plane?.fixedMatrix === true} locale={locale} onChange={setMatrix} />
+      <MatrixEntries matrix={matrix} first={widget.matrix} ready={plane?.matrices} isFixed={plane?.fixedMatrix === true} locale={locale} onChange={setMatrix} />
       <Values seen={text(formatNumber)} said={said} />
       <Caption text={widget.caption} />
     </figure>

@@ -102,8 +102,11 @@ const fits = (points: readonly (readonly number[])[], w: { range: number }) => p
 const fitsIssue = (field: string) => ({ path: [field], message: 'every coordinate must fit in the picture, from -range to range' });
 
 // The figures for linear algebra are strict: a misspelt option would otherwise be left out without a word.
+/** Ready-made matrices to choose from, also when the numbers of `matrix` are fixed. */
+const matrices = z.array(z.tuple([pair, pair])).max(6).default([]);
+
 const eigen = z
-  .strictObject({ type: z.literal('eigen'), matrix: z.tuple([pair, pair]), vector: start, fixedMatrix: fixed, fixedVectors: fixed, range, caption })
+  .strictObject({ type: z.literal('eigen'), matrix: z.tuple([pair, pair]), matrices, vector: start, fixedMatrix: fixed, fixedVectors: fixed, range, caption })
   .refine((w) => fits([w.vector], w), fitsIssue('vector'));
 
 const combination = z
@@ -111,7 +114,7 @@ const combination = z
   .refine((w) => fits(w.vectors, w), fitsIssue('vectors'));
 
 const transform = z
-  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, fixedVectors: fixed, range, caption })
+  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, fixedVectors: fixed, range, caption })
   .refine((w) => fits(w.vectors, w), fitsIssue('vectors'));
 
 const point = z.array(entry).min(2).max(3);

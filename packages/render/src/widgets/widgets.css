@@ -136,6 +136,79 @@
   font-weight: 700;
 }
 
+/* On a wide container the result and the controls stand beside the picture. */
+.qm-widget-wide {
+  container-type: inline-size;
+}
+
+@container (min-width: 38rem) {
+  .qm-widget-sides {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: var(--qm-space-6);
+  }
+
+  /* The sliders are 44 px high themselves, and so the picture and all of them fit one screen. */
+  .qm-widget-sides .qm-widget-control:has(input) {
+    margin-top: 0;
+  }
+}
+
+/* Room for the longest text, so that the sliders below stay put while v turns. */
+.qm-widget-now {
+  display: block;
+  min-height: 5lh;
+}
+
+@container (max-width: 17rem) {
+  .qm-widget-now {
+    min-height: 6lh;
+  }
+}
+
+.qm-widget-ready {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qm-space-2);
+  margin-top: var(--qm-space-4);
+}
+
+.qm-widget-ready p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.qm-main .qm-widget-ready p {
+  max-width: none;
+}
+
+.qm-widget-ready button {
+  position: relative;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.25rem 0.5rem;
+}
+
+.qm-widget-ready button[aria-pressed='true'] {
+  outline: 3px solid currentColor;
+}
+
+/* On the corner, so that the buttons do not move when another is chosen. */
+.qm-widget-ready button[aria-pressed='true']::after {
+  position: absolute;
+  top: -0.6rem;
+  right: -0.5rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  outline: 2px solid currentColor;
+  background: var(--qm-bg, Canvas);
+  font-size: var(--qm-text-sm);
+  line-height: 1.25rem;
+  text-align: center;
+  content: '✓' / '';
+}
+
 /* No scroll anchor: else the browser scrolls the page to follow a vector that moves. */
 .qm-widget-stage {
   overflow-anchor: none;

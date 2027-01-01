@@ -53,27 +53,31 @@ const seenPoint = (range: number, locale: RenderLocale, format: Format) => (poin
 export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber, range = Infinity): string {
   const point = seenPoint(range, locale, format);
   const moved = movedVectors(matrix, vectors).map(({ name, from, to }) => `${name} = ${formatPoint(from, locale, format)} → ${point(to)}`);
-  return `${moved.join(', ')}. ${renderMessages(locale).determinant(format(determinant(matrix), locale))}`;
+  return `${moved.join(', ')}. ${renderMessages(locale).determinant(rounded(determinant(matrix), locale, format))}`;
 }
 
 type Format = typeof formatNumber;
 
+/** `text`, with "≈" when the number `shown` in it is not n itself, apart from rounding errors. */
+const near = (text: string, shown: number, n: number) => (Math.abs(shown - n) <= 1e-12 * Math.max(1, Math.abs(n)) ? text : `≈ ${text}`);
+
 /** A number with "≈" when its digits do not hold it exactly, and with as many digits as it takes to read otherwise than `other`. */
-function rounded(n: number, locale: RenderLocale, format: Format, other = NaN): string {
+function rounded(n: number, locale: RenderLocale, format: Format, other?: number): string {
+  const text = (at: number, digits: number) => (digits === 3 ? format(at, locale) : at.toLocaleString(locale, { maximumFractionDigits: digits }));
   let digits = 3;
-  while (digits < 12 && n.toFixed(digits) === other.toFixed(digits)) digits++;
-  const text = digits === 3 ? format(n, locale) : n.toLocaleString(locale, { maximumFractionDigits: digits });
-  // `formatNumber` shows three decimals or three digits, whichever says more.
-  const shown = [n.toFixed(digits), n.toPrecision(3)].map(Number);
-  return shown.some((value) => Math.abs(value - n) <= 1e-12 + 1e-9 * Math.abs(n)) ? text : `≈ ${text}`;
+  while (other !== undefined && digits < 12 && text(n, digits) === text(other, digits)) digits++;
+  // `formatNumber` shows three decimals or three digits, whichever says more, and a very small number with one digit more.
+  const short = Number(n.toPrecision(Math.abs(n) < 1e-4 ? 4 : 3));
+  const decimals = Number(n.toFixed(digits));
+  return near(text(n, digits), digits === 3 && Math.abs(short - n) < Math.abs(decimals - n) ? short : decimals, n);
 }
 
 /** Whole degrees, but a small angle is never called 0° or 1°, nor one just below 180° a straight one. */
 function describeAngle(degrees: number, locale: RenderLocale): string {
   const m = renderMessages(locale);
   if (degrees < 0.1) return m.tinyAngle;
-  const text = degrees < 1 || degrees > 179 ? Math.floor(degrees * 10) / 10 : Math.round(degrees);
-  return m.angle(text.toLocaleString(locale));
+  const shown = degrees < 1 || degrees > 179 ? Math.floor(degrees * 10) / 10 : Math.round(degrees);
+  return m.angle(near(shown.toLocaleString(locale), shown, degrees));
 }
 
 export function describeEigen(matrix: Matrix, v: Pair, range: number, locale: RenderLocale, format: Format = formatNumber): string {
@@ -84,8 +88,8 @@ export function describeEigen(matrix: Matrix, v: Pair, range: number, locale: Re
   if (state.kind === 'off') return `${m.eigenOff}\n${points}\n${describeAngle(state.degrees, locale)}`;
   if (state.value === 0) return `${m.eigenKernel}\n${points}`;
   const { value } = state;
-  const [first = NaN, second = NaN] = eigen(matrix).values;
-  const text = rounded(value, locale, format, Math.abs(first - value) < Math.abs(second - value) ? second : first);
+  const [own = value, other] = eigen(matrix).values.sort((a, b) => Math.abs(a - value) - Math.abs(b - value));
+  const text = rounded(own, locale, format, other);
   return `${m.eigenOn}\n${points}\n${m.eigenValue(`${text.startsWith('≈') ? '' : '= '}${text} · `, text)}`;
 }
 
@@ -134,7 +138,7 @@ export function describeProjection(b: readonly number[], onto: readonly (readonl
     `b = ${point(b)}, p = ${p.length === 2 ? seenPoint(range, locale, format)(p) : point(p)}, b − p = ${point(rest)}.`,
     ...(onto.length === 2 && basis.length === 1 ? [m.onlyLine] : []),
     what(),
-    ...(basis.length === 0 ? [] : [m.distance[kind](format(Math.hypot(...rest), locale))]),
+    ...(basis.length === 0 ? [] : [m.distance[kind](rounded(Math.hypot(...rest), locale, format))]),
   ].join('\n');
 }
 
