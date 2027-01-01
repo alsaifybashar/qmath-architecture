@@ -603,13 +603,17 @@
 }
 
 /* The dark theme turns light and dark around and keeps blue blue and red red: the card becomes the surface of the theme, and ink its text. */
-:root:is([data-theme='dark'], :not([data-theme])) {
+:root {
   --qm-drawing-filter: hue-rotate(187deg) contrast(0.78) sepia(0.19) invert(1) brightness(1.2);
 }
 
-@media (prefers-color-scheme: dark) {
+:root[data-theme='light'] {
+  --qm-drawing-filter: none;
+}
+
+@media (prefers-color-scheme: light) {
   :root[data-theme='system'] {
-    --qm-drawing-filter: hue-rotate(187deg) contrast(0.78) sepia(0.19) invert(1) brightness(1.2);
+    --qm-drawing-filter: none;
   }
 }
 
