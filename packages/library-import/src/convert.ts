@@ -3,7 +3,7 @@ import { attr, elementsOf, escape, escapeAttr, find, isElement, kindOf, textOf, 
 import type { Picture } from './config.js';
 import type { Image } from './image.js';
 import type { Section } from './schema.js';
-import { checkTex, macrosOf, readable } from './tex.js';
+import { checkTex, macrosOf, readable, withDefaults } from './tex.js';
 
 /** Boxes of the author's page and the kind they get in format.md. A box that is not here stops the conversion. */
 const BOXES: Record<string, string> = {
@@ -22,6 +22,9 @@ const BOXES: Record<string, string> = {
   'article.observation.remark-like': 'note',
 };
 
+/** Lists in columns are `ol.lower-alpha.cols2.multicolumn`; ours are in one column. */
+const COLUMNS = /\.cols\d\.multicolumn$/;
+
 const LISTS: Record<string, string> = { 'ol.lower-alpha': 'a', 'ol.decimal': '1', 'ol.lower-roman': 'i' };
 
 /** Elements that only group others. Their ID leads to the first thing inside. */
@@ -32,12 +35,13 @@ const WRAPPERS = new Set([
   'div.interactive-iframe-container',
   'div.instructions.interactive__instructions',
   'div.sbsgroup',
+  'div.solutions',
   'section.introduction',
   'section.paragraphs',
 ]);
 
 /** Parts of the author's page that are not the book: links to the paragraph itself, help for the figure explorer, the button of a figure we replace. */
-const LEFT_OUT = new Set(['div.autopermalink', 'details.instructions.diagcess__instructions', 'div.interactive-iframe-container__opener']);
+const LEFT_OUT = new Set(['div.autopermalink', 'hr.diffyqshr', 'details.instructions.diagcess__instructions', 'div.interactive-iframe-container__opener']);
 
 const PARAGRAPHS = new Set(['div.para', 'div.para.logical', 'div.para.copyright', 'div.para.license', 'div.credit']);
 const PARTS = new Set(['section.subsection', 'section.exercises', 'div.exercisegroup']);
@@ -55,6 +59,7 @@ const INSETS: Record<string, number> = {
   li: 0,
   'figure.figure.figure-like': 0,
   'div.sidebyside': 0,
+  'section.section': 0,
 };
 
 /** Elements inside a line. All others end the paragraph they stand in. */
@@ -70,6 +75,9 @@ const INLINE: Record<string, string> = {
   'span.process-math': 'formula',
   'details.ptx-footnote': 'footnote',
   'span.type': '',
+  'span.latex-logo': '',
+  'span.A': '',
+  'span.E': '',
   'span.title': '',
   'span.codenumber': '',
   'span.space.heading-divison-mark.heading-divison-mark__space': '',
@@ -88,6 +96,10 @@ export interface PageSource {
   /** The address on the author's site, for links to what we leave out. */
   url: string;
   bookId: string;
+  /** In a trial, the pages that are in the book. A link to another one goes to the author's page. */
+  pages?: Set<string>;
+  /** Paths of drawings of the author that need no entry in `pictures`. */
+  drawings?: RegExp;
   /** Pages of a chapter that only list its sections, and the section a link to them opens. */
   chapterPages: Map<string, string>;
   /** http addresses that were tried by hand and also answer with https. */
@@ -149,7 +161,9 @@ export function convertPage(html: string, pageId: string, source: PageSource): P
   const macroBlock = find(document, (el) => attr(el, 'id') === 'latex-macros');
   if (!macroBlock) throw new Error(`${pageId}: no macros`);
 
-  const macros = { ...macrosOf(textOf(macroBlock).trim().replace(/^\\\(([^]*)\\\)$/, '$1')), ...source.macros };
+  const definitions = textOf(macroBlock).trim().replace(/^\\\(([^]*)\\\)$/, '$1');
+  const macros = macrosOf(definitions, source.macros);
+  const optional = withDefaults(definitions);
   const counters = new Map([...html.matchAll(/@counter-style ([\w-]+) \{ system: extends ([\w-]+);/g)].map((m) => [m[1], m[2]]));
   const page: Page = {
     ...titleOf(root),
@@ -194,13 +208,20 @@ export function convertPage(html: string, pageId: string, source: PageSource): P
       return text !== '' && node.nodeName === '#text' ? stop(el, `text outside a paragraph: ${text.slice(0, 60)}`) : false;
     });
 
-  const formula = (el: Element, display: boolean): string => {
-    const text = textOf(el).trim();
+  const formula = (el: Element, display: boolean, numbered?: { number?: string }): string => {
+    let text = textOf(el).trim();
+    // A numbered formula of LaTeX. We show the number ourselves.
+    const equation = numbered && /^\\begin\{equation\}([^]*?)(?:\\tag\{([\d.]+)\}\s*)?\\end\{equation\}$/.exec(text);
+    if (equation) {
+      if (equation[2]) numbered.number = equation[2];
+      text = `\\begin{equation*}${equation[1]}\\end{equation*}`;
+    }
     const tex = display ? /^\\begin\{(equation|align|gather)\*\}[^]*\\end\{\1\*\}$/.exec(text)?.[0] : /^\\\(([^]*)\\\)$/.exec(text)?.[1];
     if (tex === undefined || el.childNodes.some(isElement)) return stop(el, `not a formula: ${text.slice(0, 80)}`);
     // `equation*` is what "on its own line" means; KaTeX needs the other two to line up the rows.
     const bare = tidy(tex.replace(/^\\begin\{equation\*\}([^]*)\\end\{equation\*\}$/, '$1'));
     if (/(?<!\\)%|\\(?:tag|label|eqref|ref)\b/.test(bare)) return stop(el, `a formula with a comment or a number: ${bare}`);
+    if (optional.some((name) => new RegExp(`\\\\${name}\\s*\\[`).test(bare))) return stop(el, `a formula that gives an argument which may be left out: ${bare}`);
     try {
       checkTex(bare, display, macros);
     } catch (error) {
@@ -215,6 +236,7 @@ export function convertPage(html: string, pageId: string, source: PageSource): P
     const inside = /^(?:([\w-]+)\.html)?(?:#([\w.-]+))?$/.exec(href);
     if (inside && href !== '') {
       const target = source.chapterPages.get(inside[1] ?? '') ?? inside[1] ?? pageId;
+      if (source.pages && !source.pages.has(target)) return `href="${escapeAttr(new URL(href, source.url).href)}" rel="noreferrer"`;
       // `finishLinks` replaces an anchor that has no element of its own.
       return `href="/library/${source.bookId}/${target}${inside[2] ? `#${inside[2]}` : ''}"`;
     }
@@ -355,13 +377,23 @@ export function convertPage(html: string, pageId: string, source: PageSource): P
     return `${source.url}${pageId}.html#${attr(near, 'id')}`;
   };
 
+  /** An image of LaTeX has its own size on the author's page: `width:215pt`, or a share of the text up to `max-width:4.5in`. */
+  const shownWidth = (el: Element, room: number): number => {
+    const style = attr(el, 'style') ?? '';
+    const length = (name: string): number | undefined => {
+      const [, value, unit] = new RegExp(`(?:^|;) *${name}: *([\\d.]+)(pt|in)`).exec(style) ?? [];
+      return value === undefined ? undefined : Number(value) * (unit === 'in' ? 96 : 4 / 3);
+    };
+    return Math.min(room, length('width') ?? room, length('max-width') ?? room);
+  };
+
   const image = (path: string, alt: string, el: Element, owner: string): string => {
     const picture = source.pictures[path];
     // The author draws the SVG files in `generated/`; all others can be the work of somebody else.
-    if (!picture && !/^generated\/.*\.svg$/.test(path)) return stop(el, `nothing is known about the licence of the picture ${path}`);
+    if (!picture && !(source.drawings ?? /^generated\/.*\.svg$/).test(path)) return stop(el, `nothing is known about the licence of the picture ${path}`);
     if (picture?.removed) return `<p id="${derive(owner)}" data-block><a href="${escapeAttr(placeOf(el))}" rel="noreferrer">Picture on the author’s page</a></p>`;
     const { name, width: ownWidth, height: ownHeight } = source.image(path);
-    const width = widthIn(el.parentNode as Element);
+    const width = shownWidth(el, widthIn(el.parentNode as Element));
     if (alt.trim() === '') stop(el, `the image ${path} has no description`);
     page.images.add(path);
     return `<img src="images/${name}" alt="${escapeAttr(tidy(alt))}" width="${Math.round(width)}" height="${Math.round((width * ownHeight) / ownWidth)}">${picture?.credit ? credit(picture.credit, owner) : ''}`;
@@ -402,13 +434,14 @@ export function convertPage(html: string, pageId: string, source: PageSource): P
       const level = title.tagName === 'h2' ? 'h2' : 'h3';
       return `<section class="bk-section" id="${id}"><${level}>${text}</${level}>${children(el, id, title)}</section>`;
     }
-    if (kind in LISTS) {
+    const list = kind.replace(COLUMNS, '');
+    if (list in LISTS) {
       const style = attr(el, 'style');
       const marks = /^list-style: ([\w-]+);$/.exec(style ?? '')?.[1];
-      if (style !== undefined && counters.get(marks) !== kind.slice(3)) return stop(el, `a list <${kind}> with the marks ${style}`);
+      if (style !== undefined && counters.get(marks) !== list.slice(3)) return stop(el, `a list <${kind}> with the marks ${style}`);
       const made = children(el, inner);
       alias(id, made);
-      return `<ol type="${LISTS[kind]}">${made}</ol>`;
+      return `<ol type="${LISTS[list]}">${made}</ol>`;
     }
     switch (kind) {
       case 'ul.disc':
@@ -423,8 +456,11 @@ export function convertPage(html: string, pageId: string, source: PageSource): P
       case 'dt':
       case 'dd':
         return cell(el, owner, el.tagName);
-      case 'div.displaymath.process-math':
-        return `<div class="bk-fx bk-display" id="${id ?? derive(owner)}" data-block>${formula(el, true)}</div>`;
+      case 'div.displaymath.process-math': {
+        const numbered: { number?: string } = {};
+        const made = formula(el, true, numbered);
+        return `<div class="bk-fx bk-display" id="${id ?? derive(owner)}" data-block${numbered.number ? ` data-number="${numbered.number}"` : ''}>${made}</div>`;
+      }
       case 'pre.code-display.tex2jax_ignore.clipboardable':
         return `<pre class="bk-code" id="${id ?? derive(owner)}" data-block>${escape(code(textOf(el)))}</pre>`;
       case 'div.ptx-sagecell.sagecell-sage': {
@@ -441,17 +477,21 @@ export function convertPage(html: string, pageId: string, source: PageSource): P
       case 'div.ChemAccess-element':
         return image(attr(el, 'data-src') ?? '', source.describe(attr(el, 'data-cml') ?? ''), el, owner);
       case 'img.contained':
+      case 'img.diffyimg':
+      case 'img.diffyimg.diffyfloatright':
         return image(attr(el, 'src') ?? '', attr(el, 'alt') ?? '', el, owner);
       case 'iframe':
         return interactive(el, owner);
+      case 'details.answer.solution-like.born-hidden-knowl':
       case 'details.image-description':
       case 'details.solution-like.born-hidden-knowl': {
         const [summary, body, ...more] = parts(el);
-        const label = kind === 'details.image-description' ? 'Description of the figure' : 'Instructions';
+        const answer = kind.startsWith('details.answer.');
+        const label = kind === 'details.image-description' ? 'Description of the figure' : answer ? 'Answer' : 'Instructions';
         const known = kind === 'details.image-description' ? 'summary' : 'summary.knowl__link';
-        if (!summary || !body || more.length > 0 || kindOf(summary) !== known || !/^(?:div|div\.solution-like\.knowl__content)$/.test(kindOf(body))) return stop(el, 'a folded part of an unknown form');
+        if (!summary || !body || more.length > 0 || kindOf(summary) !== known || !/^(?:div|div(?:\.answer)?\.solution-like\.knowl__content)$/.test(kindOf(body))) return stop(el, 'a folded part of an unknown form');
         // Only instructions of a figure are folded in this book. A hint or an answer would need its own label.
-        if (known !== 'summary' && textOf(summary).trim() !== 'Instructions.') return stop(el, `a folded part "${textOf(summary).trim()}"`);
+        if (known !== 'summary' && textOf(summary).trim() !== `${label}.`) return stop(el, `a folded part "${textOf(summary).trim()}"`);
         const made = children(body, attr(body, 'id') ?? inner);
         return `<details class="bk-more"><summary>${label}</summary>${made}</details>`;
       }
@@ -512,8 +552,8 @@ export interface TocChapter {
   sections: { id: string; number: string; title: string }[];
 }
 
-/** The chapters and the pages in them, from the contents beside each page. */
-export function readContents(html: string): TocChapter[] {
+/** The chapters and the pages in them, from the contents beside each page. With `only`, just these chapters. */
+export function readContents(html: string, only?: string[]): TocChapter[] {
   const toc = find(parse(html), (el) => attr(el, 'id') === 'ptx-toc');
   const list = toc?.childNodes.find(isElement);
   if (!list) throw new Error('No contents on the page');
@@ -527,7 +567,9 @@ export function readContents(html: string): TocChapter[] {
       const number = find(a, (el) => kindOf(el) === 'span.codenumber');
       return { id, kind: kindOf(li).replace(/\.(?:contains-)?active\b/g, ''), number: number ? textOf(number).trim().replace(/\.$/, '') : '', title: plain(name), inside };
     });
-  return items(list).flatMap(({ id, kind, number, title, inside }) => {
+  const found = items(list).filter(({ id }) => !only || only.includes(id));
+  if (only && found.length !== only.length) throw new Error(`The contents do not have the chapters ${only.join(', ')}`);
+  return found.flatMap(({ id, kind, number, title, inside }) => {
     const sections = inside ? items(inside).map((s) => ({ ...s })) : [];
     // The back matter is not a chapter, but each appendix in it is one, with one section.
     if (kind === 'li.toc-item.toc-backmatter') {

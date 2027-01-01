@@ -124,3 +124,11 @@ it('stores a PNG without loss and refuses other types', async () => {
   expect(await sharp(out.bytes).raw().toBuffer()).toEqual(raw);
   await expect(convertImage('a.gif', await sharp(png).gif().toBuffer())).rejects.toThrow('images of type gif');
 });
+
+it('keeps the style sheet of a drawing made from a PDF, in the author’s colours only', () => {
+  const sheet = (css: string) => svg(`<defs><style>${css}</style></defs><path class="a" d="M0 0"/>`);
+  const css = '.a{fill:none;stroke:#00f;stroke-width:6.25;transform:matrix(.1,0,0,-.1,0,274)}';
+  expect(cleanSvg(sheet(css), true).svg).toContain(`<style>${css}</style>`);
+  for (const bad of ['@import "x";', '.a{fill:url(#b)}', 'svg{fill:red}', '.a{fill:r\\65 d}', '.a{behavior:x}']) expect(() => cleanSvg(sheet(bad), true), bad).toThrow('SVG:');
+  expect(() => cleanSvg(sheet(css))).toThrow('a style sheet has no colours of ours yet');
+});

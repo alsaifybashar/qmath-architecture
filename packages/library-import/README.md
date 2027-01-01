@@ -17,6 +17,20 @@ pnpm -C packages/library-import library verify austin-linear-algebra   # compare
 - A new edition can move the marks of students. A mark stores only its own words. Where the same words stand in several places, the words around them tell which one was marked, and those are only in the files of the old edition: take them from git. The reader never guesses; such a mark is listed without a place.
 - `interactive.json` holds our interactive figures ([format](../../docs/plans/library/format.md)). It is written by hand, and `convert` never touches it. `test/books.test.ts` checks each widget, and that each `after` still names an element between the blocks. It cannot know whether the numbers in the text have changed: read the text around each figure again.
 
+## A book written in LaTeX
+
+`lebl-diffyqs` is a trial of one chapter ([next books](../../docs/plans/library/next-books.md)). A book with `trial` in `src/config.ts` is written to `.cache/{bookId}/books/`, never to the app, and a link out of its chapters goes to the author's page.
+
+The author publishes no XML (`xml.made`). His own Perl script makes it from his `.tex` files, which are code from outside: read it, then run it without a network and with only a copy of his files.
+
+```sh
+pnpm -C packages/library-import library fetch lebl-diffyqs
+# In a new folder, put the .tex files and convert-to-mbx.pl of the commit in config.ts, then:
+bwrap --unshare-all --die-with-parent --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --bind "$PWD" /work --chdir /work perl convert-to-mbx.pl
+# Copy diffyqs-out.xml to packages/library-import/.cache/lebl-diffyqs/source/, then convert and verify.
+LIBRARY_BOOKS="$PWD/.cache/lebl-diffyqs/books" pnpm exec vitest run test/books.test.ts   # from packages/library-import
+```
+
 ## Pictures of others
 
 The licence of a book does not always cover each picture in it. Look for a credit in the caption, and read the licence at its source. Keep a picture only if the licence clearly allows a copy, and then name its maker, licence and address in `credit`. If in doubt, set `removed`: the figure keeps its number, caption and description and gets a link to the author's page. `convert` stops at a picture that is not in the list.
