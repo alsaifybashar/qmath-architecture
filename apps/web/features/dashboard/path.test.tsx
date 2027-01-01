@@ -69,10 +69,10 @@ describe('the path of loadLearning', () => {
 });
 
 describe('LessonPath', () => {
-  const draw = (props: { done?: string[]; current?: string; chapters?: typeof three; billing?: boolean }, locale: (typeof LOCALES)[number] = 'en') => {
+  const draw = (props: { done?: string[]; current?: string; chapters?: typeof three; billing?: boolean; title?: string }, locale: (typeof LOCALES)[number] = 'en') => {
     const doc = document.createElement('div');
     const statuses = parseClientConfig({ modules: { billing: { enabled: props.billing ?? false } } });
-    doc.innerHTML = renderToStaticMarkup(<ModuleStatusContext value={{ statuses, settled: true }}><LessonPath outline={outline('A', ...(props.chapters ?? three))} done={props.done && new Set(props.done)} current={props.current} locale={locale} /></ModuleStatusContext>);
+    doc.innerHTML = renderToStaticMarkup(<ModuleStatusContext value={{ statuses, settled: true }}><LessonPath outline={Object.assign(outline('A', ...(props.chapters ?? three)), props.title && { title: props.title })} done={props.done && new Set(props.done)} current={props.current} locale={locale} /></ModuleStatusContext>);
     const names = [...doc.querySelectorAll('ol a')].map((a) => a.textContent?.trim());
     return { doc, names };
   };
@@ -80,10 +80,10 @@ describe('LessonPath', () => {
   it.each(LOCALES)('is an ordered list of links that says the state of each lesson in words (%s)', (locale) => {
     const m = pathMessages(locale);
     const { doc, names } = draw({ done: ['1'], current: '2' }, locale);
-    expect(names).toEqual([`Lesson 1, ${m.done}`, `${m.start} Lesson 2`]);
+    expect(names).toEqual([`Lesson 1, ${m.done}`, 'Lesson 2']);
     expect([...doc.querySelectorAll('ol a')].map((a) => a.getAttribute('href'))).toEqual(['1', '2'].map((id) => `/${locale}/courses/A/lessons/${id}`));
     expect(doc.querySelectorAll('[aria-current=step]')).toHaveLength(1);
-    expect(doc.querySelector('.qm-path-banner a')?.getAttribute('href')).toBe(`/${locale}/courses/A`);
+    expect(doc.querySelector('.qm-path-end a')?.getAttribute('href')).toBe(`/${locale}/courses/A`);
     expect(doc.textContent).toContain(m.chapter(1, 3));
   });
 
@@ -95,12 +95,35 @@ describe('LessonPath', () => {
   });
 
   it.each([
-    ['in order', ['1', '2', '3'], '4', ['Lesson 3, done', 'Start Lesson 4', 'Lesson 5, not done yet']],
-    ['out of order', ['1', '2', '5'], '3', ['Lesson 2, done', 'Start Lesson 3', 'Lesson 4, not done yet', 'Lesson 5, done']],
-    ['with one passed over', ['1', '3'], '4', ['Lesson 2, not done yet', 'Lesson 3, done', 'Start Lesson 4', 'Lesson 5, not done yet']],
-    ['from the first lesson', ['2', '3'], '1', ['Start Lesson 1', 'Lesson 2, done', 'Lesson 3, done', 'Lesson 4, not done yet', 'Lesson 5, not done yet']],
-  ])('has at most one done lesson before the current one, done %s', (_, done, current, names) => {
-    expect(draw({ done, current, chapters: [['1', '2', '3', '4', '5'].map((id) => lesson(id))] }).names).toEqual(names);
+    ['in order', ['1', '2', '3'], '4', ['Lesson 3, done', 'Lesson 4', 'Lesson 5, not done yet']],
+    ['out of order', ['1', '2', '5'], '3', ['Lesson 2, done', 'Lesson 3', 'Lesson 4, not done yet', 'Lesson 5, done']],
+    ['with one passed over', ['1', '3'], '4', ['Lesson 3, done', 'Lesson 4', 'Lesson 5, not done yet']],
+    ['from the first lesson', ['2', '3'], '1', ['Lesson 1', 'Lesson 2, done', 'Lesson 3, done', 'Lesson 4, not done yet']],
+    ['not known', undefined, undefined, ['Lesson 1', 'Lesson 2', 'Lesson 3', 'Lesson 4']],
+  ])('has the last done lesson, the current one and the next three, done %s', (_, done, current, names) => {
+    const { doc, names: shown } = draw({ ...(done && { done }), ...(current && { current }), chapters: [['1', '2', '3', '4', '5'].map((id) => lesson(id))] });
+    expect(shown).toEqual(names);
+    expect(doc.querySelector('ol + .qm-path-end a')?.textContent).toBe('All lessons');
+  });
+
+  it('says nothing that the card says: the course, the only chapter, and its title when it is the same', () => {
+    const own = draw({ done: ['1'], current: '2', chapters: [[lesson('1'), lesson('2')]] }).doc;
+    expect(own.querySelector('.qm-path-head')?.textContent).toBe('Chapter 1');
+    expect(own.querySelector('h2')?.className).toBe('');
+    const same = draw({ done: ['1'], current: '2', title: 'Chapter 1' }).doc;
+    expect(same.querySelector('h2')?.className).toBe('qm-path-sr');
+    expect(same.querySelector('ol')?.getAttribute('aria-labelledby')).toBe(same.querySelector('h2')?.id);
+  });
+
+  it('marks done, current and coming lessons differently, and a premium one with a lock until one has opened', () => {
+    const chapters = [[lesson('1'), lesson('2'), lesson('3'), lesson('4', true)]];
+    const icons = (props: Parameters<typeof draw>[0]) => [...draw({ chapters, billing: true, ...props }).doc.querySelectorAll('.qm-path-node')].map((n) => n.querySelector('path')?.getAttribute('d'));
+    const [tick, star, open, lock] = icons({ done: ['1'], current: '2' });
+    expect(open).toBeUndefined();
+    expect(new Set([tick, star, lock, undefined]).size).toBe(4);
+    expect(icons({ done: ['1'], current: '2', billing: false })[3]).toBeUndefined();
+    expect(icons({ done: ['1'], current: '2', chapters: [...chapters, [lesson('5', true)]] })[3]).toBe(lock);
+    expect(icons({ done: ['1', '5'], current: '2', chapters: [...chapters, [lesson('5', true)]] })[3]).toBeUndefined();
   });
 
   it('is on the chapter of the current lesson, or on the last one when all are done', () => {

@@ -184,9 +184,10 @@ function Card({ course: { courseId, title, counts, lastActivityAt, lessons }, st
   const path = typeof lessons === 'object' ? lessons : undefined;
   const next = path?.current === undefined ? undefined : findLesson(path.outline, path.current);
   const studied = lastActivityAt === undefined ? undefined : m.studied(dayText(lastActivityAt, locale));
+  const waiting = lessons === 'loading' ? pm.loading : pm.failed;
   const fresh = studied === undefined && !counts?.done;
   return (
-    <li className="qm-card" data-wide={wide && path !== undefined}>
+    <li className="qm-card" data-wide={wide}>
       <div className="qm-active-main">
         <h2 id={heading}>{title}</h2>
         <div className="qm-active-counts">
@@ -200,26 +201,20 @@ function Card({ course: { courseId, title, counts, lastActivityAt, lessons }, st
           {strong?.total ? <span data-wait={strong.done === undefined}>{m.strong(strong.done ?? 0, strong.total)}</span> : null}
         </div>
         <div className="qm-active-next">
-          <small>{[next ? m.next : undefined, studied].filter(Boolean).join(' · ')}</small>
-          {/* Beside an open path, the path says why. */}
-          {next ? <strong>{next.title}</strong> : path && wide ? null : <span>{!path ? (lessons === 'loading' ? pm.loading : pm.failed) : path.done ? pm.blocked : pm.progressDown}</span>}
+          {/* The path of the only course names the next lesson, or says why there is none. */}
+          <small>{wide ? (path ? studied : waiting) : [next ? m.next : undefined, studied].filter(Boolean).join(' · ')}</small>
+          {wide ? null : next ? <strong>{next.title}</strong> : <span>{!path ? waiting : path.done ? pm.blocked : pm.progressDown}</span>}
         </div>
         <a className={first ? 'qm-button' : 'qm-button qm-button-secondary'} href={next ? lessonHref(locale, courseId, next.lessonId) : courseHref(locale, courseId)} aria-describedby={heading}>
           {!next ? m.toCourse : fresh ? m.start : m.continue}
         </a>
       </div>
       {path && wide ? (
-        <div className="qm-active-path">
-          <LessonPath {...path} locale={locale} />
-        </div>
+        <LessonPath {...path} locale={locale} />
       ) : path ? (
         <details open={open} onToggle={(event) => onToggle(event.currentTarget.open)}>
           <summary aria-describedby={heading}>{m.showLessons}</summary>
-          {open ? (
-            <div className="qm-active-path">
-              <LessonPath {...path} locale={locale} />
-            </div>
-          ) : null}
+          {open ? <LessonPath {...path} locale={locale} /> : null}
         </details>
       ) : lessons === 'loading' && !wide ? (
         <div className="qm-active-fold" />

@@ -25,7 +25,7 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
   en: {
     label: 'Your active courses',
     lessons: (done, total) => `${done} of ${total} ${total === 1 ? 'lesson' : 'lessons'}`,
-    strong: (n, total) => `${n} of ${total} ${total === 1 ? 'topic' : 'topics'} strong`,
+    strong: (n, total) => `${n ? 'You master ' : ''}${n} of ${total} ${total === 1 ? 'topic' : 'topics'}${n ? '' : ' mastered yet'}`,
     next: 'Next lesson',
     studied: (day) => `studied ${day}`,
     today: 'today',
@@ -41,7 +41,7 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
   sv: {
     label: 'Dina aktiva kurser',
     lessons: (done, total) => `${done} av ${total} ${total === 1 ? 'lektion' : 'lektioner'}`,
-    strong: (n, total) => `${n} av ${total} ${total === 1 ? 'ämne starkt' : 'ämnen starka'}`,
+    strong: (n, total) => `Du behärskar ${n ? '' : 'ännu '}${n} av ${total} ${total === 1 ? 'ämne' : 'ämnen'}`,
     next: 'Nästa lektion',
     studied: (day) => `pluggade ${day}`,
     today: 'i dag',

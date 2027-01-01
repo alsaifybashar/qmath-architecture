@@ -105,6 +105,13 @@ describe('ActiveCourses', () => {
     expect(document.querySelector('details')).toBeNull();
     expect(document.querySelector('[aria-current=step]')?.getAttribute('href')).toBe('/en/courses/B/lessons/B2');
     expect(filled()).toEqual(['/en/courses/B/lessons/B2']);
+    // Each thing once: the path names the lesson, and the card the course and how much is done.
+    for (const once of ['Course B', 'Lesson B2', '1 of 3 lessons']) expect(card(0).textContent?.split(once)).toHaveLength(2);
+  });
+
+  it.each([1, 3])('says in words how many topics are mastered (%i)', (total) => {
+    expect(LOCALES.map((l) => activeMessages(l).strong(0, total))).toEqual([`0 of ${total} ${total === 1 ? 'topic' : 'topics'} mastered yet`, `Du behärskar ännu 0 av ${total} ${total === 1 ? 'ämne' : 'ämnen'}`]);
+    expect(LOCALES.map((l) => activeMessages(l).strong(1, total))).toEqual([`You master 1 of ${total} ${total === 1 ? 'topic' : 'topics'}`, `Du behärskar 1 av ${total} ${total === 1 ? 'ämne' : 'ämnen'}`]);
   });
 
   it.each(LOCALES)('shows two with the progress, the next lesson, the day and the strong topics (%s)', async (locale) => {

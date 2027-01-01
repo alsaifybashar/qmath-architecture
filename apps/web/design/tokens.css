@@ -429,7 +429,9 @@ button[aria-disabled='true'] {
 }
 
 .qm-site-header nav a[aria-current] {
-  color: inherit;
+  color: var(--qm-link);
+  text-decoration: underline 3px;
+  text-underline-offset: 0.5em;
 }
 
 .qm-brand {
@@ -458,6 +460,23 @@ button[aria-disabled='true'] {
 .qm-site-footer {
   max-width: 90rem;
   margin: 0 auto;
+}
+
+/* Small and quiet. `footer` in the selector wins over consent.css, which sets these links too. */
+footer.qm-site-footer nav {
+  gap: var(--qm-space-2) var(--qm-space-6);
+}
+
+footer.qm-site-footer :is(nav a, .qm-link-button) {
+  min-height: 1.5rem;
+  color: var(--qm-muted);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+footer.qm-site-footer :is(nav a, .qm-link-button):hover {
+  color: var(--qm-link);
+  text-decoration: underline;
 }
 
 :focus-visible {
@@ -542,11 +561,12 @@ button[aria-disabled='true'] {
   font-size: inherit;
 }
 
-/* Meter. Set --qm-meter to --qm-good where the bar means done or strong, to --qm-accent for time or XP. */
+/* Meter. Set --qm-meter to --qm-good where the bar means done or strong, to --qm-accent for time or XP. The edge shows how long the empty part is. */
 progress {
   display: inline-block;
+  box-sizing: border-box;
   height: 1rem;
-  border: 0;
+  border: 1px solid var(--qm-border);
   border-radius: 999px;
   background: var(--qm-track);
   color: var(--qm-meter, var(--qm-primary));
@@ -572,7 +592,6 @@ progress::-moz-progress-bar {
 /* The system colours leave out the track and the value. */
 @media (forced-colors: active) {
   progress {
-    box-sizing: border-box;
     border: 2px solid CanvasText;
   }
 

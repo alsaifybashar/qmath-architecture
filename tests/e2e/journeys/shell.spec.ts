@@ -67,7 +67,7 @@ const edges = (page: Page) =>
 // `/account` sends a visitor without a session to the sign-in page. It has the same layout.
 const SIGNED_IN = ['dashboard', 'courses', 'courses/none', 'courses/none/lessons/none', 'exams', 'island', 'island/progress', 'planner', 'tutor', 'inbox', 'notes', 'mistakes', 'practice/review', 'billing'];
 
-for (const width of [1440, 1920]) {
+for (const width of [960, 1440, 1920]) {
   test(`wide: at ${width} px the rail is at the left edge and every page has the same edges`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     let first: Awaited<ReturnType<typeof edges>> | undefined;
@@ -84,13 +84,13 @@ for (const width of [1440, 1920]) {
     // Public pages keep their own column of 90rem.
     await page.goto(`${WEB_URL}/sv/privacy`);
     await expect(nav(page)).toHaveCount(0);
-    expect((await box(page, '.qm-main')).width).toBe(1440);
-    expect((await box(page, '.qm-site-header')).width).toBe(1440);
+    expect((await box(page, '.qm-main')).width).toBe(Math.min(width, 1440));
+    expect((await box(page, '.qm-site-header')).width).toBe(Math.min(width, 1440));
   });
 }
 
 test('wide: the open menu lies over the page and beside the consent banner', async ({ page }) => {
-  for (const [width, height] of [[1280, 720], [1440, 900]] as const) {
+  for (const [width, height] of [[960, 800], [1280, 720], [1440, 900]] as const) {
     await open(page, width, height);
     const before = await edges(page);
     const clear = async () => {
@@ -108,6 +108,20 @@ test('wide: the open menu lies over the page and beside the consent banner', asy
     await page.keyboard.press('Tab');
     await nav(page).getByRole('link', { name: 'Konto' }).focus();
     await clear();
+  }
+});
+
+test('the sidebar takes the place of the tabs at 960 px, and the footer links are small with room between them', async ({ page }) => {
+  await open(page, 959, 800);
+  const tabs = await box(page, '.qm-app-nav');
+  expect([tabs.x, tabs.width, tabs.y + tabs.height]).toEqual([0, 959, 800]);
+  await page.setViewportSize({ width: 960, height: 800 });
+  expect((await box(page, '.qm-app-nav')).width).toBe(76);
+  const links = await Promise.all((await page.locator('.qm-site-footer nav a').all()).map((a) => a.boundingBox()));
+  for (const [i, link] of links.entries()) {
+    expect(link?.height).toBe(24);
+    const next = links[i + 1];
+    if (next) expect(next.x - (link?.x ?? NaN) - (link?.width ?? NaN)).toBeGreaterThanOrEqual(16);
   }
 });
 
