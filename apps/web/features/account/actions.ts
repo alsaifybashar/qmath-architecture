@@ -53,10 +53,7 @@ export async function signInWithPassword(_: ActionState, formData: FormData): Pr
 export async function signInWithProvider(_: ActionState, formData: FormData): Promise<ActionState> {
   const locale = formLocale(formData);
   const provider = enabledProviders().find((p) => p === formData.get('provider'));
-  const next = formData.get('intent') === 'signup'
-    ? signupWelcome(locale, text(formData, 'next'))
-    : safeNextPath(text(formData, 'next'), homePath(locale));
-  const redirectTo = await callbackUrl(postAuthPath(locale, next));
+  const redirectTo = await callbackUrl(postAuthPath(locale, safeNextPath(text(formData, 'next'), homePath(locale))));
   if (provider === undefined || redirectTo === undefined) return { result: 'signInFailed' };
   const { data, error } = await (await sessionClient()).auth.signInWithOAuth({
     provider,
@@ -128,7 +125,7 @@ export async function completeProfile(_: ActionState, formData: FormData): Promi
   if (displayName.length < 1 || displayName.length > 80) return { result: 'displayNameInvalid' };
   const { status } = await callRoute(patchMe, 'PATCH', '/api/profile/v1/me', { displayName });
   if (status !== 200) return failure(status);
-  // Only a first sign-in lacks a name, so this is where a provider account from the sign-in page is offered MFA.
+  // A new provider account lacks a name, so this is where it is offered MFA.
   redirect(next.startsWith(`/${locale}/setup-mfa`) ? next : setupMfaPath(locale, next));
 }
 

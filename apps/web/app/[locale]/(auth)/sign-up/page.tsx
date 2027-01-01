@@ -29,7 +29,6 @@ export default async function SignUpPage({ params, searchParams }: { params: Pro
       <p>{m.signUpLead}</p>
       <ProviderForms providers={enabledProviders()} m={m}>
         {hidden}
-        <input type="hidden" name="intent" value="signup" />
       </ProviderForms>
       <ActionForm keepValues action={signUp} submit={m.signUp} results={m.results}>
         {hidden}

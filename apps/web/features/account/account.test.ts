@@ -220,14 +220,6 @@ describe('social sign-in', () => {
     expect(await actions.signInWithProvider({}, form({ provider: 'apple' }))).toEqual({ result: 'signInFailed' });
     expect(auth.signInWithOAuth).toHaveBeenCalledTimes(1);
   });
-
-  it('sends provider signup through the profile and optional MFA steps', async () => {
-    auth.signInWithOAuth.mockResolvedValue({ data: { url: 'https://idp.example/google' }, error: null });
-    await expect(actions.signInWithProvider({}, form({ locale: 'en', provider: 'google', intent: 'signup' }))).rejects.toThrow('REDIRECT https://idp.example/google');
-    expect(auth.signInWithOAuth).toHaveBeenLastCalledWith(expect.objectContaining({
-      options: expect.objectContaining({ redirectTo: expect.stringContaining('setup-mfa') }),
-    }));
-  });
 });
 
 describe('TOTP', () => {
@@ -301,6 +293,11 @@ describe('the gate of the account page with Auth down', () => {
 });
 
 describe('first session routing', () => {
+  it('lets a student without a name reach the account page at once', async () => {
+    await expect(PostAuthPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({ next: '/en/account' }) }))
+      .rejects.toThrow(/^REDIRECT \/en\/account$/);
+  });
+
   it('continues when a profile has a name, and completes a blank provider profile', async () => {
     route.GET.mockResolvedValue(json(200, { displayName: 'Ada' }));
     await expect(PostAuthPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({ next: '/en/courses' }) }))

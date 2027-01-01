@@ -49,7 +49,6 @@ describe('signup page', () => {
     const normal = renderToStaticMarkup(await SignUpPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({}) }));
     expect(normal).toContain('id="displayName"');
     expect(words(normal)).toContain('Continue with Google');
-    expect(normal).toContain('name="intent" value="signup"');
     expect(normal).toContain('/en/terms');
   });
 });
