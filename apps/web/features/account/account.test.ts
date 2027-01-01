@@ -163,26 +163,6 @@ describe('email sign-in, sign-up and password reset', () => {
       .rejects.toThrow('REDIRECT /en/check-email?next=%2Fen%2Fdashboard');
   });
 
-  it('requires the adult confirmation in the pilot before sending anything to Auth', async () => {
-    vi.stubEnv('FORMLA_SIGNUP_PILOT', '1');
-    try {
-      const credentials = { locale: 'sv', email: 'a@example.test', displayName: 'Ada', password: 'long-enough-pass' };
-      expect(await actions.signUp({}, form(credentials))).toEqual({ result: 'signupAdultRequired' });
-      expect(auth.signUp).not.toHaveBeenCalled();
-
-      auth.signUp.mockResolvedValue(ok);
-      await expect(actions.signUp({}, form({ ...credentials, adultConfirmed: 'on' }))).rejects.toThrow('REDIRECT /sv/check-email');
-      expect(auth.signUp).toHaveBeenLastCalledWith(expect.objectContaining({
-        options: {
-          emailRedirectTo: expect.stringContaining('setup-mfa'),
-          data: { locale: 'sv', adultConfirmed: true, displayName: 'Ada' },
-        },
-      }));
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
   it('answers a resend request the same way whatever happens, and links back through /auth/callback', async () => {
     auth.resend.mockResolvedValueOnce(ok).mockResolvedValueOnce({ data: {}, error: { code: 'over_email_send_rate_limit' } });
     for (let i = 0; i < 2; i++) expect(await actions.resendConfirmation({}, form({ locale: 'sv', email: ' a@example.test' }))).toEqual({ result: 'confirmationSent' });
@@ -241,15 +221,12 @@ describe('social sign-in', () => {
     expect(auth.signInWithOAuth).toHaveBeenCalledTimes(1);
   });
 
-  it('sends provider signup through the profile and optional MFA steps, but blocks it in the adult-only pilot', async () => {
+  it('sends provider signup through the profile and optional MFA steps', async () => {
     auth.signInWithOAuth.mockResolvedValue({ data: { url: 'https://idp.example/google' }, error: null });
     await expect(actions.signInWithProvider({}, form({ locale: 'en', provider: 'google', intent: 'signup' }))).rejects.toThrow('REDIRECT https://idp.example/google');
     expect(auth.signInWithOAuth).toHaveBeenLastCalledWith(expect.objectContaining({
       options: expect.objectContaining({ redirectTo: expect.stringContaining('setup-mfa') }),
     }));
-    vi.stubEnv('FORMLA_SIGNUP_PILOT', '1');
-    expect(await actions.signInWithProvider({}, form({ locale: 'en', provider: 'google', intent: 'signup' }))).toEqual({ result: 'signInFailed' });
-    expect(auth.signInWithOAuth).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -74,8 +74,6 @@ async function recordFact(event: ConsumedEvent, { tx }: HandlerContext): Promise
 }
 
 /** Handlers for the learning events; the consumer route (ANL-06) merges them with the privacy and consent handlers. */
-export function learningFactHandlers(paused = false): EventHandlers {
-  // Keep consuming during the pause so a rollout reversal cannot collect earlier learning events.
-  const handler = paused ? async () => undefined : recordFact;
-  return Object.fromEntries(LEARNING_EVENTS.map((t) => [t, handler])) as EventHandlers;
+export function learningFactHandlers(): EventHandlers {
+  return Object.fromEntries(LEARNING_EVENTS.map((t) => [t, recordFact])) as EventHandlers;
 }

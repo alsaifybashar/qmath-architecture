@@ -11,7 +11,6 @@ import { isLocale, type Locale } from '../../i18n/config';
 import type { ResultKey } from './messages';
 import { applySavedTheme, setThemeCookie, shownTheme } from './profile-theme';
 import { enabledProviders } from './providers';
-import { signupPilotEnabled } from './signup-pilot';
 import { accountPath, callRoute, completeProfilePath, formLocale, homePath, mailLink, postAuthPath, requireSignedIn, sessionClient, setupMfaPath, signInPath } from './session';
 
 export interface ActionState {
@@ -53,7 +52,6 @@ export async function signInWithPassword(_: ActionState, formData: FormData): Pr
 /** Microsoft personal accounts use Supabase's `azure` provider, which needs the `email` scope. */
 export async function signInWithProvider(_: ActionState, formData: FormData): Promise<ActionState> {
   const locale = formLocale(formData);
-  if (formData.get('intent') === 'signup' && signupPilotEnabled()) return { result: 'signInFailed' };
   const provider = enabledProviders().find((p) => p === formData.get('provider'));
   const next = formData.get('intent') === 'signup'
     ? signupWelcome(locale, text(formData, 'next'))
@@ -70,8 +68,6 @@ export async function signInWithProvider(_: ActionState, formData: FormData): Pr
 
 /** Supabase answers an address that already has an account like a new one, so the form does not reveal who has one. */
 export async function signUp(_: ActionState, formData: FormData): Promise<ActionState> {
-  const adult = signupPilotEnabled();
-  if (adult && formData.get('adultConfirmed') !== 'on') return { result: 'signupAdultRequired' };
   const password = String(formData.get('password') ?? '');
   if (password.length < MIN_PASSWORD) return { result: 'passwordTooShort' };
   const displayName = profileName(formData);
@@ -79,8 +75,7 @@ export async function signUp(_: ActionState, formData: FormData): Promise<Action
   const locale = formLocale(formData);
   const emailRedirectTo = await callbackUrl(postAuthPath(locale, signupWelcome(locale, text(formData, 'next'))));
   if (emailRedirectTo === undefined) return { result: 'failed' };
-  const data = adult ? { locale, adultConfirmed: true, displayName } : { locale, displayName };
-  const { error } = await mailLink((auth) => auth.signUp({ email: text(formData, 'email'), password, options: { emailRedirectTo, data } }));
+  const { error } = await mailLink((auth) => auth.signUp({ email: text(formData, 'email'), password, options: { emailRedirectTo, data: { locale, displayName } } }));
   if (error === null) {
     const next = text(formData, 'next');
     redirect(`/${locale}/check-email${next ? `?next=${encodeURIComponent(safeNextPath(next, homePath(locale)))}` : ''}`);

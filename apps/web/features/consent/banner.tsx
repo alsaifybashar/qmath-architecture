@@ -14,7 +14,7 @@ type Choice = Pick<Consent, 'analytics' | 'deviceSignals' | 'marketingEmail'>;
  * all". A choice applies on this device at once and is recorded in the profile ledger when signed in, or after
  * sign-in in the same browser session. "Privacy settings" reopens it, so consent can be withdrawn at any time.
  */
-export function ConsentBanner({ locale, trackingPaused = false }: { locale: Locale; trackingPaused?: boolean }) {
+export function ConsentBanner({ locale }: { locale: Locale }) {
   const m = consentMessages(locale);
   const { legal } = getMessages(locale);
   const id = useId();
@@ -59,8 +59,7 @@ export function ConsentBanner({ locale, trackingPaused = false }: { locale: Loca
   }, []);
 
   async function decide(next: Choice) {
-    const activeChoices = trackingPaused ? { ...next, analytics: false, deviceSignals: false } : next;
-    const consent: Consent = { ...activeChoices, policyVersion: POLICY_VERSION };
+    const consent: Consent = { ...next, policyVersion: POLICY_VERSION };
     setConsent(consent);
     moveFocus.current = true;
     setOpen(false);
@@ -92,13 +91,12 @@ export function ConsentBanner({ locale, trackingPaused = false }: { locale: Loca
     ['deviceSignals', m.deviceSignals, m.deviceSignalsHint],
     ['marketingEmail', m.marketingEmail, undefined],
   ] as const;
-  const availableToggles = trackingPaused ? toggles.filter(([key]) => key === 'marketingEmail') : toggles;
   return (
     <section className="qm-consent" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} ref={heading} tabIndex={-1}>
         {m.heading}
       </h2>
-      <p>{trackingPaused ? m.trackingPaused : m.body}</p>
+      <p>{m.body}</p>
       <p>{m.essentialNote}</p>
       <p>
         {legal.bannerLinks} <a href={`/${locale}/privacy`}>{legal.privacy}</a> · <a href={`/${locale}/cookies`}>{legal.cookies}</a>
@@ -110,7 +108,7 @@ export function ConsentBanner({ locale, trackingPaused = false }: { locale: Loca
             void decide(choice);
           }}
         >
-          {availableToggles.map(([key, label, hint]) => (
+          {toggles.map(([key, label, hint]) => (
             <p key={key}>
               <label>
                 <input type="checkbox" checked={choice[key]} onChange={(e) => setChoice((c) => ({ ...c, [key]: e.target.checked }))} aria-describedby={hint ? `${id}-${key}` : undefined} /> {label}
@@ -127,11 +125,9 @@ export function ConsentBanner({ locale, trackingPaused = false }: { locale: Loca
         </form>
       ) : (
         <p className="qm-consent-actions">
-          {trackingPaused ? null : (
-            <button type="button" onClick={() => void decide({ analytics: true, deviceSignals: true, marketingEmail: false })}>
-              {m.acceptAll}
-            </button>
-          )}
+          <button type="button" onClick={() => void decide({ analytics: true, deviceSignals: true, marketingEmail: false })}>
+            {m.acceptAll}
+          </button>
           <button type="button" onClick={() => void decide({ analytics: false, deviceSignals: false, marketingEmail: false })}>
             {m.essentialOnly}
           </button>

@@ -40,12 +40,6 @@ describe('learningFactHandlers', () => {
     expect(Object.keys(learningFactHandlers()).sort()).toEqual([...learning].sort());
   });
 
-  it('consumes learning events without reading consent or storing data while tracking is paused', async () => {
-    const { tx, calls } = recorder({ analytics: true });
-    await learningFactHandlers(true)['lesson.completed']?.(consumed('lesson.completed'), ctx(tx));
-    expect(calls).toEqual([]);
-  });
-
   it('stores a consented event under the pseudonym, keyed by meta.eventId, without the user ID', async () => {
     const { tx, calls } = recorder({ analytics: true });
     const event = consumed('lesson.completed', { courseId: COURSE });

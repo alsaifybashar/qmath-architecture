@@ -43,7 +43,7 @@ select ok(not has_table_privilege('authenticated', 'profile.identity_map', 'sele
 select is(
   (select array_agg(p.proname::text order by p.proname::text) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'profile' and has_function_privilege('supabase_auth_admin', p.oid, 'execute')),
-  array['access_token_hook', 'before_self_service_signup'], 'Supabase Auth can execute only its profile hooks');
+  array['access_token_hook'], 'Supabase Auth can execute no other profile function');
 
 select is(
   (select array_agg(r.rolname::text order by r.rolname) from pg_roles r

@@ -44,16 +44,12 @@ describe('social sign-in on the sign-in page', () => {
 });
 
 describe('signup page', () => {
-  it('collects a display name and shows configured providers outside the adult-only pilot', async () => {
+  it('collects a display name and shows configured providers', async () => {
     vi.stubEnv('AUTH_PROVIDERS', 'google');
     const normal = renderToStaticMarkup(await SignUpPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({}) }));
     expect(normal).toContain('id="displayName"');
     expect(words(normal)).toContain('Continue with Google');
     expect(normal).toContain('name="intent" value="signup"');
     expect(normal).toContain('/en/terms');
-    vi.stubEnv('FORMLA_SIGNUP_PILOT', '1');
-    const pilot = renderToStaticMarkup(await SignUpPage({ params: Promise.resolve({ locale: 'en' }), searchParams: Promise.resolve({}) }));
-    expect(pilot).toContain('name="adultConfirmed"');
-    expect(words(pilot)).not.toContain('Continue with Google');
   });
 });

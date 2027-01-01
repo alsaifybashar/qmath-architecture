@@ -15,7 +15,7 @@ type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error
 
 const consentRow = (analytics: boolean, deviceSignals = false, tombstoned = false) => [{ analytics, device_signals: deviceSignals, tombstoned }];
 
-function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined; pauseOptionalTracking?: boolean } = {}) {
+function setup(respond: Responder = () => [], options: { maintenance?: boolean; token?: string | undefined } = {}) {
   const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
   const records = new Map<string, IdempotencyRecord>();
   const store: IdempotencyStore = {
@@ -52,7 +52,6 @@ function setup(respond: Responder = () => [], options: { maintenance?: boolean; 
     logger,
     configured: () => true,
     version: 'abc123',
-    pauseOptionalTracking: options.pauseOptionalTracking ?? false,
     now: () => Date.parse('2026-12-12T10:00:00Z'),
   };
   return { api: createAnalyticsApi(deps), calls, metrics, logs };
@@ -84,13 +83,6 @@ const withPseudo: Responder = (text, values) => {
 };
 
 describe('POST /v1/events', () => {
-  it('drops all signed browser batches during the signup pilot without looking up consent or storing data', async () => {
-    const { api, calls } = setup(undefined, { pauseOptionalTracking: true });
-    const { result } = await call(api.ingestEvents, { body: batch });
-    expect(result?.body).toEqual({ accepted: 0, dropped: 3 });
-    expect(calls).toEqual([]);
-  });
-
   it('stores consented events under the pseudonym as the system actor, never the user ID', async () => {
     const { api, calls, metrics } = setup((text, values) => (text.includes('analytics.consent') ? consentRow(true) : withPseudo(text, values)));
     const { result } = await call(api.ingestEvents, { body: batch });

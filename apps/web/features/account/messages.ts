@@ -7,7 +7,6 @@ export type ResultKey =
   | 'resetSent'
   | 'passwordTooShort'
   | 'displayNameInvalid'
-  | 'signupAdultRequired'
   | 'passwordChanged'
   | 'codeRejected'
   | 'saved'
@@ -52,7 +51,6 @@ export interface AccountMessages {
   setupMfaLead: string;
   skipMfa: string;
   continueToApp: string;
-  signupAdultLabel: string;
   haveAccount: string;
   authLine: string;
   continueWith: string;
@@ -142,7 +140,6 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     setupMfaLead: 'Add an authenticator app for an extra sign-in step. You can also do this later in Account.',
     skipMfa: 'Skip for now',
     continueToApp: 'Continue to Formla',
-    signupAdultLabel: 'I am 18 or older',
     haveAccount: 'Already have an account?',
     authLine: 'Mathematics you understand, one step at a time.',
     continueWith: 'Continue with',
@@ -213,7 +210,6 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       resetSent: 'If an account uses that address, we sent it a link to set a new password.',
       passwordTooShort: 'Use at least 12 characters.',
       displayNameInvalid: 'Enter a display name of 1 to 80 characters.',
-      signupAdultRequired: 'Confirm that you are 18 or older to continue.',
       passwordChanged: 'Your password was changed.',
       codeRejected: 'That code did not work. Try the current code.',
       saved: 'Saved.',
@@ -257,7 +253,6 @@ const MESSAGES: Record<Locale, AccountMessages> = {
     setupMfaLead: 'Lägg till en autentiseringsapp som ett extra steg vid inloggning. Du kan också göra det senare under Konto.',
     skipMfa: 'Hoppa över tills vidare',
     continueToApp: 'Fortsätt till Formla',
-    signupAdultLabel: 'Jag är 18 år eller äldre',
     haveAccount: 'Har du redan ett konto?',
     authLine: 'Matematik du förstår, ett steg i taget.',
     continueWith: 'Fortsätt med',
@@ -328,7 +323,6 @@ const MESSAGES: Record<Locale, AccountMessages> = {
       resetSent: 'Om ett konto använder adressen har vi skickat en länk för att välja ett nytt lösenord.',
       passwordTooShort: 'Använd minst 12 tecken.',
       displayNameInvalid: 'Ange ett visningsnamn på 1 till 80 tecken.',
-      signupAdultRequired: 'Bekräfta att du är 18 år eller äldre för att fortsätta.',
       passwordChanged: 'Ditt lösenord är bytt.',
       codeRejected: 'Koden fungerade inte. Försök med den aktuella koden.',
       saved: 'Sparat.',

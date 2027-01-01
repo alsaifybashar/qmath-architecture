@@ -7,7 +7,6 @@ import { AccountLinks } from '../../components/shell/account-links';
 import { LanguageSwitch } from '../../components/shell/language-switch';
 import { SiteLinks } from '../../components/shell/site-links';
 import { notFoundMetadata } from '../../components/shell/not-found';
-import { signupPilotEnabled } from '../../features/account/signup-pilot';
 import { ConsentBanner } from '../../features/consent/banner';
 import { hasSessionCookie } from '../../features/account/session-cookie';
 import { isLocale } from '../../i18n/config';
@@ -28,7 +27,6 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
   if (!isLocale(locale)) notFound();
   const { nav, legal, home } = getMessages(locale);
   const signedIn = hasSessionCookie((await cookies()).getAll());
-  const trackingPaused = signupPilotEnabled();
   return (
     <>
       <header className="qm-site-header">
@@ -51,9 +49,9 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
           <a href={`/${locale}/cookies`}>{legal.cookies}</a>
         </nav>
         {/* No non-essential event leaves the browser before the student has chosen here (PRV-01). */}
-        <ConsentBanner locale={locale} trackingPaused={trackingPaused} />
+        <ConsentBanner locale={locale} />
       </footer>
-      {trackingPaused ? null : <Tracking />}
+      <Tracking />
     </>
   );
 }

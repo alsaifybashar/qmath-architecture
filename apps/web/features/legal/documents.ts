@@ -42,7 +42,6 @@ const en: Record<LegalKind, LegalDocument> = {
             'Payments, when subscriptions are offered: Stripe handles your card details; we keep a minimised reference to each invoice (contract and bookkeeping law).',
             'Your consent choices: what you allowed and when (legal obligation to prove consent).',
             'With your consent only: usage analytics and device information under a pseudonym, and news by email. You can withdraw consent at any time under Privacy settings.',
-            'During the sign-up pilot, optional usage and device tracking is paused.',
             'Security and operations: technical logs, from which email addresses, names, tutor questions, answers and access tokens are removed, and an audit log of what our administrators do (legitimate interest in keeping the service secure).',
           ],
           'We do not sell personal data and do not use it for advertising.',
@@ -136,7 +135,6 @@ const en: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Give a working email address and keep your sign-in details to yourself. You are responsible for what is done with your account.',
-            'You must be at least 18 to create an account.',
             'Tell us at once if you think someone else has used your account.',
             'You can delete your account at any time in the app.',
           ],
@@ -264,7 +262,6 @@ const sv: Record<LegalKind, LegalDocument> = {
             'Betalningar, när abonnemang erbjuds: Stripe hanterar dina kortuppgifter; vi sparar en minimerad referens till varje faktura (avtal och bokföringslagen).',
             'Dina samtyckesval: vad du tillät och när (rättslig förpliktelse att kunna visa samtycke).',
             'Endast med ditt samtycke: användningsstatistik och enhetsinformation under pseudonym, samt nyheter via e-post. Du kan när som helst återkalla samtycket under Integritetsinställningar.',
-            'Under registreringspiloten pausar vi frivillig användningsstatistik och insamling av enhetsuppgifter.',
             'Säkerhet och drift: tekniska loggar, där e-postadresser, namn, frågor till handledaren, svar och åtkomsttoken tas bort, och en granskningslogg över vad våra administratörer gör (berättigat intresse av att hålla tjänsten säker).',
           ],
           'Vi säljer inte personuppgifter och använder dem inte för reklam.',
@@ -357,7 +354,6 @@ const sv: Record<LegalKind, LegalDocument> = {
         blocks: [
           [
             'Ange en fungerande e-postadress och håll dina inloggningsuppgifter för dig själv. Du ansvarar för det som görs med ditt konto.',
-            'Du måste ha fyllt 18 år för att skapa ett konto.',
             'Meddela oss direkt om du tror att någon annan har använt ditt konto.',
             'Du kan när som helst radera ditt konto i appen.',
           ],
