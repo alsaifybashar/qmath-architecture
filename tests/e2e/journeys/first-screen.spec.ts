@@ -47,9 +47,35 @@ const top = async (locator: Locator) => (await locator.boundingBox())?.y ?? NaN;
 async function onFirstScreen(page: Page, height: number) {
   const go = page.locator('.qm-active a.qm-button:not(.qm-button-secondary)');
   await expect(go).toHaveCount(1);
-  const bar = (page.viewportSize()?.width ?? 0) < 1152 ? await top(page.locator('.qm-nav-tabs')) : height;
+  const bar = (page.viewportSize()?.width ?? 0) < 960 ? await top(page.locator('.qm-nav-tabs')) : height;
   expect((await top(go)) + ((await go.boundingBox())?.height ?? NaN)).toBeLessThan(bar);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
+
+for (const [width, height] of [[1000, 800], [1150, 800], [1366, 768]] as const) {
+  test(`dashboard at ${width}x${height}: "Continue" stands well inside the first screen, beside the sidebar, and says which lesson it opens`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, 'dashboard', 2);
+    await expect(page.getByRole('link', { name: 'To the island' })).toBeVisible();
+    const go = await page.getByRole('link', { name: 'Continue' }).boundingBox();
+    expect((go?.y ?? NaN) + (go?.height ?? NaN)).toBeLessThanOrEqual(0.75 * height);
+    const rail = await page.locator('.qm-app-nav').boundingBox();
+    expect([rail?.x, rail?.width]).toEqual([0, 76]);
+    const card = page.locator('.qm-active-list > li');
+    await expect(page.getByRole('link', { name: 'Continue' })).toHaveAccessibleDescription('Calculus Lesson 3');
+    for (const once of ['Calculus', '2 of 8 lessons']) await expect(card.getByText(once)).toHaveCount(1);
+    await expect(card.getByText('Chapter 1 of 1')).toHaveCount(0);
+    // The last done lesson, the current one and the next three, then all of them.
+    await expect(card.locator('ol > li')).toHaveCount(5);
+    await expect(card.locator('[aria-current=step]')).toHaveText('Lesson 3');
+    await page.getByRole('link', { name: 'Continue' }).focus();
+    for (const name of [/^Lesson 2 ?, done$/, /^Lesson 3$/, /^Lesson 4 ?, not done yet$/, /^Lesson 5/, /^Lesson 6/, /^All lessons$/]) {
+      await page.keyboard.press('Tab');
+      const link = card.getByRole('link', { name });
+      await expect(link).toBeFocused();
+      await expect(link).toBeInViewport({ ratio: 1 });
+    }
+  });
 }
 
 for (const [width, height] of [[390, 844], [1366, 768]] as const) {

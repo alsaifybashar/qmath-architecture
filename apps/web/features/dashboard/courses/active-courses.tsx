@@ -181,12 +181,13 @@ function Card({ course: { courseId, title, counts, lastActivityAt, lessons }, st
   const m = activeMessages(locale);
   const pm = pathMessages(locale);
   const heading = useId();
+  const lesson = useId();
   const path = typeof lessons === 'object' ? lessons : undefined;
   const next = path?.current === undefined ? undefined : findLesson(path.outline, path.current);
   const studied = lastActivityAt === undefined ? undefined : m.studied(dayText(lastActivityAt, locale));
   const fresh = studied === undefined && !counts?.done;
   return (
-    <li className="qm-card" data-wide={wide && path !== undefined}>
+    <li className="qm-card" data-wide={wide}>
       <div className="qm-active-main">
         <h2 id={heading}>{title}</h2>
         <div className="qm-active-counts">
@@ -201,25 +202,19 @@ function Card({ course: { courseId, title, counts, lastActivityAt, lessons }, st
         </div>
         <div className="qm-active-next">
           <small>{[next ? m.next : undefined, studied].filter(Boolean).join(' · ')}</small>
-          {/* Beside an open path, the path says why. */}
-          {next ? <strong>{next.title}</strong> : path && wide ? null : <span>{!path ? (lessons === 'loading' ? pm.loading : pm.failed) : path.done ? pm.blocked : pm.progressDown}</span>}
+          {/* Beside an open path, the path says why. The other words are short, so that the name that comes late moves nothing. */}
+          {next ? <strong id={lesson}>{next.title}</strong> : path && wide ? null : <span>{!path ? (lessons === 'loading' ? pm.loading : pm.failed) : path.done ? pm.blocked : m.noProgress}</span>}
         </div>
-        <a className={first ? 'qm-button' : 'qm-button qm-button-secondary'} href={next ? lessonHref(locale, courseId, next.lessonId) : courseHref(locale, courseId)} aria-describedby={heading}>
+        <a className={first ? 'qm-button' : 'qm-button qm-button-secondary'} href={next ? lessonHref(locale, courseId, next.lessonId) : courseHref(locale, courseId)} aria-describedby={next ? `${heading} ${lesson}` : heading}>
           {!next ? m.toCourse : fresh ? m.start : m.continue}
         </a>
       </div>
       {path && wide ? (
-        <div className="qm-active-path">
-          <LessonPath {...path} locale={locale} />
-        </div>
+        <LessonPath {...path} locale={locale} />
       ) : path ? (
         <details open={open} onToggle={(event) => onToggle(event.currentTarget.open)}>
           <summary aria-describedby={heading}>{m.showLessons}</summary>
-          {open ? (
-            <div className="qm-active-path">
-              <LessonPath {...path} locale={locale} />
-            </div>
-          ) : null}
+          {open ? <LessonPath {...path} locale={locale} /> : null}
         </details>
       ) : lessons === 'loading' && !wide ? (
         <div className="qm-active-fold" />

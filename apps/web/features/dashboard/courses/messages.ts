@@ -17,6 +17,8 @@ export interface ActiveMessages {
   showLessons: string;
   more: (n: number) => string;
   finished: string;
+  /** Until the progress of this course comes. One line in a narrow card. */
+  noProgress: string;
   /** Over the choice of courses, when nobody can say which are started, or not yet. */
   unknown: string;
 }
@@ -25,7 +27,7 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
   en: {
     label: 'Your active courses',
     lessons: (done, total) => `${done} of ${total} ${total === 1 ? 'lesson' : 'lessons'}`,
-    strong: (n, total) => `${n} of ${total} ${total === 1 ? 'topic' : 'topics'} strong`,
+    strong: (n, total) => (n ? `You’ve mastered ${n} of ${total} ${total === 1 ? 'topic' : 'topics'}` : `0 of ${total} ${total === 1 ? 'topic' : 'topics'} mastered – yet`),
     next: 'Next lesson',
     studied: (day) => `studied ${day}`,
     today: 'today',
@@ -36,12 +38,13 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
     showLessons: 'Show lessons',
     more: (n) => `${n} more active ${n === 1 ? 'course' : 'courses'}`,
     finished: 'You have finished this course. Choose the next one.',
+    noProgress: 'Your progress is not here yet',
     unknown: 'Your progress is not here yet. Nothing is lost.',
   },
   sv: {
     label: 'Dina aktiva kurser',
     lessons: (done, total) => `${done} av ${total} ${total === 1 ? 'lektion' : 'lektioner'}`,
-    strong: (n, total) => `${n} av ${total} ${total === 1 ? 'ämne starkt' : 'ämnen starka'}`,
+    strong: (n, total) => `Du behärskar ${n} av ${total} ${total === 1 ? 'ämne' : 'ämnen'}${n ? '' : ' – ännu'}`,
     next: 'Nästa lektion',
     studied: (day) => `pluggade ${day}`,
     today: 'i dag',
@@ -52,6 +55,7 @@ const MESSAGES: Record<Locale, ActiveMessages> = {
     showLessons: 'Visa lektioner',
     more: (n) => `${n} ${n === 1 ? 'aktiv kurs' : 'aktiva kurser'} till`,
     finished: 'Du är klar med kursen. Välj nästa.',
+    noProgress: 'Dina framsteg är inte här än',
     unknown: 'Dina framsteg är inte här än. Inget har gått förlorat.',
   },
 };

@@ -87,6 +87,14 @@
   }
 }
 
+/* Studying comes first (ADR-0069): about 40 % from here on. */
+@media (min-width: 40rem) {
+  .qm-dash-top .qm-hero,
+  .qm-dash-sky {
+    --qm-hero-height: max(19rem, 40svh);
+  }
+}
+
 /* On a low screen the island gives way, so that "Continue" is on the first screen. */
 @media (max-height: 42rem) {
   .qm-dash-top .qm-hero,
@@ -144,12 +152,6 @@
 }
 
 @media (min-width: 60rem) {
-  .qm-dash-top .qm-hero,
-  .qm-dash-sky {
-    --qm-hero-height: max(20rem, 50svh);
-    --qm-hero-inset: 8rem 0 2.5rem;
-  }
-
   /* Below the level and the link, unless the next rule finds room between them. */
   .qm-dash-top .qm-hero-news {
     --qm-hero-news-top: 9rem;
@@ -157,7 +159,7 @@
 }
 
 /* Between the level and the link there is room for the island, and for the note. The width is in rem, so large text does not squeeze them there. */
-@container (min-width: 52rem) {
+@container (min-width: 50rem) {
   .qm-dash-top .qm-hero {
     --qm-hero-inset: 0 0 2.5rem;
   }

@@ -95,7 +95,7 @@ describe('the path of useLearning', () => {
       await after(3_000);
       expect(document.querySelector('[aria-current=step]')).toBeNull();
       await after(1_500);
-      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+      expect(lessons()).toEqual(['Title L1, done', 'Title L2']);
     });
 
     const late = { ...base, '/progress/courses/C': { body: { lessons: [{ lessonId: 'L1', status: 'completed' }] }, ms: 4_000 } };
@@ -110,7 +110,7 @@ describe('the path of useLearning', () => {
       expect(lessons()).toEqual(['Title L1', 'Title L2']);
       await act(async () => link?.blur());
       await after(0);
-      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+      expect(lessons()).toEqual(['Title L1, done', 'Title L2']);
     });
 
     it('comes late: does not swap the path under the pointer', async () => {
@@ -124,7 +124,7 @@ describe('the path of useLearning', () => {
       over.mockReturnValue(false);
       await act(async () => area?.dispatchEvent(new Event('pointerout', { bubbles: true })));
       await after(0);
-      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+      expect(lessons()).toEqual(['Title L1, done', 'Title L2']);
     });
 
     it('comes late: is shown on a touch screen, where a tap leaves :hover behind', async () => {
@@ -133,7 +133,7 @@ describe('the path of useLearning', () => {
       await after(3_000);
       vi.spyOn(document.querySelector('.area') as Element, 'matches').mockReturnValue(true);
       await after(3_000);
-      expect(lessons()).toEqual(['Title L1, done', 'Start Title L2']);
+      expect(lessons()).toEqual(['Title L1, done', 'Title L2']);
     });
 
     it('comes late: asks for each file and the progress once', async () => {

@@ -66,3 +66,16 @@ describe.each(themes)('%s theme', (name) => {
 it('`system` is the light theme', () => {
   expect(theme('system-light')).toEqual(theme('light'));
 });
+
+/** What tokens.css declares for exactly this selector, outside of any media query. */
+const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split('}')[0];
+
+it('the empty part of a bar has the edge of a control, which is tested above (3:1)', () => {
+  expect(rule('progress')).toMatch(/border: [1-9]\d*px solid var\(--qm-border\);/);
+});
+
+it('the active language has a line, not only another weight or colour', () => {
+  expect(rule('.qm-site-header nav a[aria-current]')).toMatch(/text-decoration: underline/);
+  const page = readFileSync(new URL('../components/shell/language-switch.tsx', import.meta.url), 'utf8');
+  expect(page.match(/aria-current=\{locale === '(en|sv)' \?/g)).toHaveLength(2);
+});
