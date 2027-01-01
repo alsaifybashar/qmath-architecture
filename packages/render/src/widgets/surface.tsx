@@ -6,6 +6,7 @@ import { renderMessages, type RenderLocale } from '../messages.js';
 import type { SurfaceWidget } from './registry.js';
 import { SURFACE, surfaceLines } from './compute.js';
 import { Caption } from './caption.js';
+import { Track, ValueLabel } from './plot.js';
 
 /** z = f(x, y) as a wireframe the student can turn by hand or set spinning. */
 export default function Surface({ widget, locale }: { widget: SurfaceWidget; locale: RenderLocale }) {
@@ -25,16 +26,16 @@ export default function Surface({ widget, locale }: { widget: SurfaceWidget; loc
   }, [playing]);
   return (
     <figure className="qm-widget">
-      <svg viewBox={`0 0 ${SURFACE.size} ${SURFACE.size}`} role="img" aria-label={m.surfaceOf(widget.fn)}>
+      <svg viewBox={`0 0 ${SURFACE.size} ${SURFACE.size}`} role="img" aria-label={m.surfaceOf(widget.fn)} className="qm-widget-plane">
         {lines.map((points, i) => (
           <polyline key={i} points={points} className="qm-widget-curve qm-widget-mesh" />
         ))}
       </svg>
       <p className="qm-widget-control">
-        <label htmlFor={`${id}-angle`}>
-          {m.rotate}: {degrees}°
-        </label>
-        <input id={`${id}-angle`} type="range" min={0} max={359} value={degrees} onChange={(e) => setDegrees(Number(e.target.value))} />
+        <ValueLabel htmlFor={`${id}-angle`} name={`${m.rotate}: `} room="359°">
+          {degrees}°
+        </ValueLabel>
+        <Track id={`${id}-angle`} min={0} max={359} value={degrees} onChange={(e) => setDegrees(Number(e.target.value))} />
         <button type="button" onClick={() => setPlaying((p) => !p)} aria-pressed={playing}>
           {playing ? m.pause : m.play}
         </button>
