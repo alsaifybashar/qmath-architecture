@@ -144,6 +144,8 @@ tasks:
       - supabase/tests/content/**
       - apps/admin/features/cms/**
       - apps/admin/turbo.json
+      - "apps/admin/app/(app)/(console)/content/**"
+      - docs/operations/runbooks/rb-07-dead-letters.md
       - docs/architecture/contracts/api.md
       - docs/architecture/README.md
       - docs/operations/authoring-guide.md
