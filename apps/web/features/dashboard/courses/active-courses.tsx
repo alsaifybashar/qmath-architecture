@@ -181,10 +181,10 @@ function Card({ course: { courseId, title, counts, lastActivityAt, lessons }, st
   const m = activeMessages(locale);
   const pm = pathMessages(locale);
   const heading = useId();
+  const lesson = useId();
   const path = typeof lessons === 'object' ? lessons : undefined;
   const next = path?.current === undefined ? undefined : findLesson(path.outline, path.current);
   const studied = lastActivityAt === undefined ? undefined : m.studied(dayText(lastActivityAt, locale));
-  const waiting = lessons === 'loading' ? pm.loading : pm.failed;
   const fresh = studied === undefined && !counts?.done;
   return (
     <li className="qm-card" data-wide={wide}>
@@ -201,11 +201,11 @@ function Card({ course: { courseId, title, counts, lastActivityAt, lessons }, st
           {strong?.total ? <span data-wait={strong.done === undefined}>{m.strong(strong.done ?? 0, strong.total)}</span> : null}
         </div>
         <div className="qm-active-next">
-          {/* The path of the only course names the next lesson, or says why there is none. */}
-          <small>{wide ? (path ? studied : waiting) : [next ? m.next : undefined, studied].filter(Boolean).join(' · ')}</small>
-          {wide ? null : next ? <strong>{next.title}</strong> : <span>{!path ? waiting : path.done ? pm.blocked : pm.progressDown}</span>}
+          <small>{[next ? m.next : undefined, studied].filter(Boolean).join(' · ')}</small>
+          {/* Beside an open path, the path says why. The other words are short, so that the name that comes late moves nothing. */}
+          {next ? <strong id={lesson}>{next.title}</strong> : path && wide ? null : <span>{!path ? (lessons === 'loading' ? pm.loading : pm.failed) : path.done ? pm.blocked : m.noProgress}</span>}
         </div>
-        <a className={first ? 'qm-button' : 'qm-button qm-button-secondary'} href={next ? lessonHref(locale, courseId, next.lessonId) : courseHref(locale, courseId)} aria-describedby={heading}>
+        <a className={first ? 'qm-button' : 'qm-button qm-button-secondary'} href={next ? lessonHref(locale, courseId, next.lessonId) : courseHref(locale, courseId)} aria-describedby={next ? `${heading} ${lesson}` : heading}>
           {!next ? m.toCourse : fresh ? m.start : m.continue}
         </a>
       </div>

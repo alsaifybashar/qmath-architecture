@@ -69,8 +69,9 @@ export function LessonPath({ outline, done, current, locale }: PathProps) {
 function Nodes({ outline, lessons, done, current, locale }: PathProps & { lessons: readonly OutlineLesson[] }) {
   const m = pathMessages(locale);
   const billing = useShown('billing');
-  // shortcut: the page does not know the tier, only whether a premium lesson has opened. Until one has, they show a lock.
-  const opens = lessonsOf(outline).some((l) => l.premium && (l.lessonId === current || done?.has(l.lessonId)));
+  // shortcut: the page does not know the tier, only that the student was led past a premium lesson. Upgrade when a premium student is led past one, or when a route tells the page the tier.
+  const all = lessonsOf(outline);
+  const closed = done !== undefined && (current === undefined || all.slice(0, all.findIndex((l) => l.lessonId === current)).some((l) => l.premium && !done.has(l.lessonId)));
   const at = lessons.findIndex((l) => (current === undefined ? !done?.has(l.lessonId) : l.lessonId === current));
   const before = (at === -1 ? lessons : lessons.slice(0, at)).filter((l) => done?.has(l.lessonId)).slice(-1);
   const shown = at === -1 ? before : [...before, ...lessons.slice(at, at + 1 + COMING)];
@@ -80,7 +81,7 @@ function Nodes({ outline, lessons, done, current, locale }: PathProps & { lesson
       {shown.map((l) => {
         const state = l.lessonId === current ? 'current' : done?.has(l.lessonId) ? 'done' : 'open';
         const premium = l.premium && billing;
-        const icon = state === 'done' ? TICK : state === 'current' ? STAR : premium && !opens ? LOCK : undefined;
+        const icon = state === 'done' ? TICK : state === 'current' ? STAR : premium && closed ? LOCK : undefined;
         return (
           <li key={l.lessonId}>
             <a href={lessonHref(locale, outline.courseId, l.lessonId)} data-state={state} aria-current={state === 'current' ? 'step' : undefined}>

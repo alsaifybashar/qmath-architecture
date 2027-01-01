@@ -53,7 +53,7 @@ async function onFirstScreen(page: Page, height: number) {
 }
 
 for (const [width, height] of [[1000, 800], [1150, 800], [1366, 768]] as const) {
-  test(`dashboard at ${width}x${height}: "Continue" stands well inside the first screen, beside the sidebar, and each thing is said once`, async ({ page }) => {
+  test(`dashboard at ${width}x${height}: "Continue" stands well inside the first screen, beside the sidebar, and says which lesson it opens`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page, 'dashboard', 2);
     await expect(page.getByRole('link', { name: 'To the island' })).toBeVisible();
@@ -62,7 +62,8 @@ for (const [width, height] of [[1000, 800], [1150, 800], [1366, 768]] as const) 
     const rail = await page.locator('.qm-app-nav').boundingBox();
     expect([rail?.x, rail?.width]).toEqual([0, 76]);
     const card = page.locator('.qm-active-list > li');
-    for (const once of ['Calculus', 'Lesson 3', '2 of 8 lessons']) await expect(card.getByText(once)).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Continue' })).toHaveAccessibleDescription('Calculus Lesson 3');
+    for (const once of ['Calculus', '2 of 8 lessons']) await expect(card.getByText(once)).toHaveCount(1);
     await expect(card.getByText('Chapter 1 of 1')).toHaveCount(0);
     // The last done lesson, the current one and the next three, then all of them.
     await expect(card.locator('ol > li')).toHaveCount(5);

@@ -89,7 +89,7 @@ describe('LessonPath', () => {
 
   it('has only the name of the next chapter', () => {
     const { doc } = draw({ done: ['1'], current: '2' });
-    expect(doc.querySelector('h3')?.textContent).toBe('Up next: Chapter 2');
+    expect(doc.querySelector('h3')?.textContent).toBe('Next chapter: Chapter 2');
     expect(doc.textContent).not.toMatch(/Lesson [3-6]/);
     expect(draw({ done: ['1', '2', '3', '4', '5'], current: '6' }).doc.querySelector('h3')).toBeNull();
   });
@@ -115,15 +115,31 @@ describe('LessonPath', () => {
     expect(same.querySelector('ol')?.getAttribute('aria-labelledby')).toBe(same.querySelector('h2')?.id);
   });
 
-  it('marks done, current and coming lessons differently, and a premium one with a lock until one has opened', () => {
-    const chapters = [[lesson('1'), lesson('2'), lesson('3'), lesson('4', true)]];
-    const icons = (props: Parameters<typeof draw>[0]) => [...draw({ chapters, billing: true, ...props }).doc.querySelectorAll('.qm-path-node')].map((n) => n.querySelector('path')?.getAttribute('d'));
-    const [tick, star, open, lock] = icons({ done: ['1'], current: '2' });
-    expect(open).toBeUndefined();
-    expect(new Set([tick, star, lock, undefined]).size).toBe(4);
-    expect(icons({ done: ['1'], current: '2', billing: false })[3]).toBeUndefined();
-    expect(icons({ done: ['1'], current: '2', chapters: [...chapters, [lesson('5', true)]] })[3]).toBe(lock);
-    expect(icons({ done: ['1', '5'], current: '2', chapters: [...chapters, [lesson('5', true)]] })[3]).toBeUndefined();
+  describe('the mark of a lesson', () => {
+    const chapters = [[lesson('1'), lesson('2', true), lesson('3'), lesson('4'), lesson('5', true)]];
+    const marks = (props: Parameters<typeof draw>[0]) =>
+      Object.fromEntries([...draw({ chapters, billing: true, ...props }).doc.querySelectorAll('li')].map((li) => [/\d/.exec(li.textContent ?? '')?.[0], li.querySelector('path')?.getAttribute('d')]));
+    const badges = (props: Parameters<typeof draw>[0]) => draw({ chapters, billing: true, ...props }).doc.querySelectorAll('.qm-badge').length;
+
+    it('differs between done, current, to come, and closed after one that was passed over', () => {
+      const shown = marks({ done: ['1'], current: '3' });
+      expect(Object.keys(shown)).toEqual(['1', '3', '4', '5']);
+      expect(shown['4']).toBeUndefined();
+      expect(new Set(Object.values(shown)).size).toBe(4);
+      expect(marks({ done: ['1'], current: '3', billing: false })['5']).toBeUndefined();
+    });
+
+    it('is the lock when no lesson can be opened', () => {
+      expect(marks({ done: ['1'] })['2']).toBe(marks({ done: ['1'], current: '3' })['5']);
+      expect(marks({ done: ['1'], chapters: [[lesson('1'), lesson('5', true)]] })['5']).toBeDefined();
+    });
+
+    it('is the open circle, with the word, when the progress failed or nothing says that the lesson is closed', () => {
+      expect(marks({})).toEqual({ 1: undefined, 2: undefined, 3: undefined, 4: undefined });
+      expect(badges({})).toBe(1);
+      expect(marks({ done: ['1', '2'], current: '3' })['5']).toBeUndefined();
+      expect(badges({ done: ['1', '2'], current: '3' })).toBe(2);
+    });
   });
 
   it('is on the chapter of the current lesson, or on the last one when all are done', () => {

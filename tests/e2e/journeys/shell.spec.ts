@@ -123,6 +123,11 @@ test('the sidebar takes the place of the tabs at 960 px, and the footer links ar
     const next = links[i + 1];
     if (next) expect(next.x - (link?.x ?? NaN) - (link?.width ?? NaN)).toBeGreaterThanOrEqual(16);
   }
+  await page.getByRole('button', { name: 'Endast nödvändiga' }).click();
+  const settings = await box(page, '.qm-site-footer .qm-link-button');
+  const last = await box(page, '.qm-site-footer nav a:last-child');
+  expect(settings.height).toBe(24);
+  expect(settings.y - last.y - last.height).toBeGreaterThanOrEqual(8);
 });
 
 test('forced colours: the current entry has its own background, as a tab and in the sidebar', async ({ page }) => {

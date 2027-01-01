@@ -467,6 +467,10 @@ footer.qm-site-footer nav {
   gap: var(--qm-space-2) var(--qm-space-6);
 }
 
+footer.qm-site-footer .qm-consent-footer {
+  margin-top: var(--qm-space-2);
+}
+
 footer.qm-site-footer :is(nav a, .qm-link-button) {
   min-height: 1.5rem;
   color: var(--qm-muted);

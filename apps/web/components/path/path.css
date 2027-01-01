@@ -46,7 +46,9 @@
   display: flex;
   gap: var(--qm-space-3);
   align-items: center;
+  box-sizing: border-box;
   min-height: 2.75rem;
+  padding-block: var(--qm-space-1);
   border-radius: var(--qm-radius);
   text-decoration: none;
 }
@@ -113,8 +115,10 @@
 }
 
 .qm-path .qm-badge {
+  display: block;
   color: var(--qm-muted);
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .qm-path-end {

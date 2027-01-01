@@ -90,11 +90,6 @@
   min-height: calc(1.5 * (var(--qm-text-sm) + var(--qm-text-md)));
 }
 
-/* With one course the path names the lesson. */
-[data-wide='true'] .qm-active-next {
-  min-height: calc(1.5 * var(--qm-text-sm));
-}
-
 .qm-active-next small {
   display: block;
 }
@@ -177,15 +172,29 @@
     grid-column: 1 / -1;
   }
 
-  /* One course: the numbers, and "Continue" beside them. Below, the path from edge to edge. */
+  /* One course: the numbers, and the next lesson with "Continue" beside them. Below, the path from edge to edge. */
   [data-wide='true'] .qm-active-main {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template:
+      'title next' auto
+      'counts next' 1fr
+      'counts go' auto / minmax(0, 1fr) minmax(0, 1fr);
     column-gap: var(--qm-space-6);
   }
 
-  [data-wide='true'] .qm-active-main > h2,
-  [data-wide='true'] .qm-active-main > .qm-active-next {
-    grid-row: 1;
+  [data-wide='true'] .qm-active-main > h2 {
+    grid-area: title;
+  }
+
+  [data-wide='true'] .qm-active-counts {
+    grid-area: counts;
+  }
+
+  [data-wide='true'] .qm-active-next {
+    grid-area: next;
+  }
+
+  [data-wide='true'] .qm-active-main > .qm-button {
+    grid-area: go;
   }
 
   [data-wide='true'] .qm-path-nodes {
@@ -213,7 +222,7 @@
     flex-direction: column;
     gap: var(--qm-space-2);
     align-items: start;
-    padding-right: var(--qm-space-3);
+    padding: 0 var(--qm-space-3) 0 0;
   }
 }
 
