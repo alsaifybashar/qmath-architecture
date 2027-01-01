@@ -231,7 +231,8 @@
 /* The goal and the timer side by side on a phone, and below each other with large text. A wide page has them over the island. */
 .qm-isle {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  /* Never more than two: three times 40 % does not fit. */
+  grid-template-columns: repeat(auto-fit, minmax(max(min(10rem, 100%), 40%), 1fr));
   gap: var(--qm-space-6) var(--qm-space-4);
 }
 
@@ -278,8 +279,14 @@
   display: none;
 }
 
+/* Room for a line of what the session gave, so that the island below does not move when it ends. */
+.qm-isle > .qm-isle-clock [role='status'] {
+  width: 100%;
+  min-height: 1.5rem;
+}
+
 /* Still read out. */
-.qm-isle-clock :is(h2, [role='status']:has(> .qm-focus-ends:only-child)) {
+.qm-isle-clock :is(h2, .qm-focus-ends) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -288,11 +295,12 @@
   white-space: nowrap;
 }
 
-.qm-isle > .qm-isle-review {
+/* On a narrow page, what would make the panel over the island high: the first XP and the review. */
+.qm-isle > .qm-isle-row {
   margin: 0;
 }
 
-.qm-isle-review a {
+.qm-isle-row a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;

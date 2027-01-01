@@ -15,7 +15,7 @@ import { useTopicLessons } from '../search/topic-lessons';
 import { archiveMessages } from './archive/messages';
 import { reviewHref, weekName } from './archive/weeks';
 import { DailyGoal, useGoalState } from './focus/goal';
-import { loadIsland, useStudy } from './focus/store';
+import { knowStudent, loadIsland, useStudy } from './focus/store';
 import { FocusTimer, useTimerState } from './focus/timer';
 import { IslandHero } from './hero/hero';
 import { LevelPanel, LevelSteps } from './hero/level-panel';
@@ -56,7 +56,6 @@ function NextOnIsland({ island, locale, children }: { island: Island; locale: Lo
     <section className="qm-frost qm-isle-next" aria-labelledby="qm-isle-next">
       <h2 id="qm-isle-next">{m.nextHeading}</h2>
       <p>{next ? m.nextAdds(next.level, heroMessages(locale).adds(next.adds), next.xpLeft) : m.complete(island.level)}</p>
-      {island.xp === 0 ? <p>{m.empty}</p> : null}
       {children}
     </section>
   );
@@ -81,38 +80,17 @@ function useWide() {
 /** The island of this week, from `GET /api/gamification/v1/island` (ADR-0059), and how far the student has come: the game and nothing else (ADR-0068). The list has everything the 3D scene has, for when that is missing. */
 export function IslandView({ locale, owner }: { locale: Locale; owner: string | undefined }) {
   const m = islandMessages(locale);
-  const d = dashboardMessages(locale);
   const { island, session, failure } = useStudy();
-  // Whether a clock has run on this visit. On a narrow page the timer then stands above the island, also after the session.
-  const ran = useRef(false);
-  ran.current ||= session !== undefined;
-  const goalState = useGoalState();
-  const timerState = useTimerState();
-  const [shownLevel, setShownLevel] = useState<number>();
-  const [chosen, setChosen] = useState<string>();
-  const [listOpen, setListOpen] = useState(false);
-  const [broken, setBroken] = useState(false);
-  const onBroken = useCallback(() => {
-    setBroken(true);
-    setListOpen(true);
-  }, []);
-  const onPick = useCallback((topicId: string | undefined) => {
-    setChosen(topicId);
-    if (topicId !== undefined) setListOpen(true);
-  }, []);
-  const catalog = useBundle(catalogPath(locale), isCatalog);
   const [wide, measure] = useWide();
-  const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : undefined), [catalog]);
-  const lessonsOf = useTopicLessons(locale, island?.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false) ?? false);
   const keepFocus = useKeepFocus('qm-content');
 
-  useEffect(() => void loadIsland(), []);
+  useEffect(() => {
+    // So that a return as another student clears what the one before chose.
+    knowStudent(owner);
+    void loadIsland();
+  }, [owner]);
   // Back from practice shows the new XP.
   useReloadOnRestore();
-  // Started from the card below the island, the clock moves above it: the student keeps seeing it.
-  useEffect(() => {
-    if (session && !wide) document.querySelector('.qm-isle-clock')?.scrollIntoView?.({ block: 'nearest' });
-  }, [session?.sessionId]);
 
   if (failure === 'signedOut') return <SignInPrompt locale={locale} page />;
   if (!island) {
@@ -136,6 +114,37 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
       </>
     );
   }
+  return <Isle locale={locale} island={island} session={session} wide={wide} measure={measure} />;
+}
+
+/** Everything the student chooses here lives in this part, so it goes when the island does: for another student, or signed out. */
+function Isle({ locale, island, session, wide, measure }: { locale: Locale; island: Island; session: ReturnType<typeof useStudy>['session']; wide: boolean; measure: ReturnType<typeof useWide>[1] }) {
+  const m = islandMessages(locale);
+  const d = dashboardMessages(locale);
+  // Whether a clock has run on this visit. On a narrow page the timer then stands above the island, also after the session.
+  const ran = useRef(false);
+  ran.current ||= session !== undefined;
+  const goalState = useGoalState();
+  const timerState = useTimerState();
+  const [shownLevel, setShownLevel] = useState<number>();
+  const [chosen, setChosen] = useState<string>();
+  const [listOpen, setListOpen] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const onBroken = useCallback(() => {
+    setBroken(true);
+    setListOpen(true);
+  }, []);
+  const onPick = useCallback((topicId: string | undefined) => {
+    setChosen(topicId);
+    if (topicId !== undefined) setListOpen(true);
+  }, []);
+  const catalog = useBundle(catalogPath(locale), isCatalog);
+  const listed = useMemo(() => (catalog.state === 'ok' ? topicsById(catalog.data) : undefined), [catalog]);
+  const lessonsOf = useTopicLessons(locale, island.topics.some((t) => listed?.get(t.topicId)?.hasExercises === false));
+  // Started from the card below the island, the clock moves above it: the student keeps seeing it.
+  useEffect(() => {
+    if (session && !wide) document.querySelector('.qm-isle-clock')?.scrollIntoView?.({ block: 'nearest' });
+  }, [session?.sessionId]);
 
   const topics = island.topics.map((t, n) => {
     const topic = listed?.get(t.topicId);
@@ -153,7 +162,7 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   const look = wide ? 'qm-frost' : 'qm-card';
   const above = !wide && ran.current;
   const goal = <DailyGoal key="goal" island={island} m={m} className={look} state={goalState} />;
-  const timer = <FocusTimer key="timer" island={island} courses={catalog.state === 'ok' ? catalog.data.courses : []} locale={locale} m={m} className={above ? `${look} qm-isle-clock` : look} state={timerState} />;
+  const timer = <FocusTimer key="timer" island={island} courses={catalog.state === 'ok' ? catalog.data.courses : []} locale={locale} m={m} className={look} compact={above} state={timerState} />;
   const review = island.reviewWeek;
   const scene = (
     <IslandHero key="island" island={island} shownLevel={shownLevel} interactive topics={topics} chosen={chosen} onChoose={onPick} onBroken={onBroken} locale={locale}>
@@ -164,6 +173,7 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
             <p className="qm-isle-week">{weekName(island.weekStart, locale, m)}</p>
           </LevelPanel>
           <NextOnIsland island={island} locale={locale}>
+            {wide && island.xp === 0 ? <p>{m.empty}</p> : null}
             {wide && review !== undefined ? <ReviewWaits week={review} locale={locale} /> : null}
           </NextOnIsland>
         </div>
@@ -178,13 +188,18 @@ export function IslandView({ locale, owner }: { locale: Locale; owner: string | 
   );
   return (
     <div ref={measure} className="qm-isle" data-wide={wide}>
-      {/* In the order in which they are seen, also for the keyboard. On a phone the review has its own row, so that the island stays free. */}
+      {/* In the order in which they are seen, also for the keyboard. On a phone the first XP and the review have their own rows, so that the island stays free. */}
       {wide
         ? [scene]
         : [
             above ? timer : null,
             scene,
-            review === undefined ? null : <ReviewWaits key="review" week={review} locale={locale} className="qm-isle-review" />,
+            island.xp === 0 ? (
+              <p key="empty" className="qm-isle-row">
+                {m.empty}
+              </p>
+            ) : null,
+            review === undefined ? null : <ReviewWaits key="review" week={review} locale={locale} className="qm-isle-row" />,
             goal,
             above ? null : timer,
           ]}

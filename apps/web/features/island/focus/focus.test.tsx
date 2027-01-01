@@ -83,7 +83,8 @@ const back = async () => {
   await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
   await after(0);
 };
-const leave = () => act(async () => root.unmount());
+// Also after a test that showed nothing, which in a shuffled order can be the first.
+const leave = () => act(async () => root?.unmount());
 const reload = async (page: ReactNode) => {
   await leave();
   await show(page);
@@ -306,6 +307,21 @@ describe('the focus timer', () => {
     expect(button(m.focusEnd)).toBeDefined();
     await after(60_000);
     expect(button(m.focusEnd)).toBeUndefined();
+  });
+
+  it('puts the focus on "Start" when the time of a clock with the focus runs out', async () => {
+    await show(<IslandPage locale="en" />);
+    start = () => {
+      island = { ...week, focus: running(1) };
+      return Response.json(island.focus, { status: 201 });
+    };
+    button(m.focusStart)?.focus();
+    await press(m.focusStart);
+    expect(document.activeElement).toBe(button(m.focusEnd));
+    await after(60_000);
+    island = week;
+    await after(20_000);
+    expect(document.activeElement).toBe(button(m.focusStart));
   });
 
   it('forgets an old problem when the session changes', async () => {

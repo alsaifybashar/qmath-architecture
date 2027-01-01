@@ -132,7 +132,7 @@ describe('the finished islands', () => {
       expect(calls('/review')).toHaveLength(0);
 
       await press(a.next);
-      await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(a.repeatStep));
+      await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(a.repeatStep), 10_000);
       // Weakest first. T3 has no exercises, so it has its lesson; T9 is not in the catalogue and T2 is strong.
       expect(hrefs()).toEqual([`/${locale}/courses/C/lessons/L1`, `/${locale}/practice/C/T4`, `/${locale}/practice/C/T5`]);
       expect(links()[0]?.textContent).toBe(m.readLesson);

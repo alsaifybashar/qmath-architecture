@@ -153,6 +153,8 @@
 /* One piece of glass for all buttons: each blur costs time in every frame. */
 .qm-hero-tools {
   position: absolute;
+  /* Above the panels of the page, which come after it. */
+  z-index: 1;
   top: var(--qm-space-4);
   right: var(--qm-space-4);
   display: flex;

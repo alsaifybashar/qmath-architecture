@@ -76,7 +76,7 @@ function subscribe(listener: () => void) {
 function clear(failure?: State['failure']) {
   changed();
   asking++;
-  waiting = 0;
+  waiting = clockOff = 0;
   settling = student = base = seen = undefined;
   state = { failure, returns: state.returns };
   for (const tell of listeners) tell();

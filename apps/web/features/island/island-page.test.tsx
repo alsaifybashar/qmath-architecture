@@ -7,7 +7,7 @@ import { parseClientConfig } from '../../components/shell/client-config';
 import { shellMessages } from '../../components/shell/messages';
 import { ModuleStatusContext } from '../../components/shell/module-status';
 import Page from '../../app/[locale]/(app)/island/page';
-import { loadIsland } from './focus/store';
+import { loadIsland, reopenStudy } from './focus/store';
 import { insightMessages } from './insights/messages';
 import { archiveMessages } from './archive/messages';
 import type { Island } from './layout';
@@ -23,6 +23,7 @@ const three = vi.hoisted(() => ({
 }));
 // React in the browser cannot render its server component; island-id.test.ts covers it.
 vi.mock('./island-page', async () => ({ IslandPage: (await import('./island-view')).IslandView }));
+vi.mock('../practice/student-id', () => ({ studentId: async () => 'A' }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/en/island', notFound: () => undefined }));
 vi.mock('./scene', () => ({
   createScene: (options: typeof three.options) => {
@@ -238,7 +239,9 @@ describe('the island page', () => {
     cards = { ...far({ total: 0, items: [], goals: [goal(0)] }) };
     await show();
     expect(nextPanel()).toContain(m.nextAdds(2, heroMessages('en').adds(['camp']), 40));
-    expect(nextPanel()).toContain(m.empty);
+    // A row of its own below the island on a phone, as the review.
+    expect(document.querySelector('.qm-hero + .qm-isle-row')?.textContent).toBe(m.empty);
+    expect(nextPanel()).not.toContain(m.empty);
     expect(document.querySelector('.qm-isle-marks')).toBeNull();
     expect(three.scene.show).toHaveBeenCalledWith(expect.objectContaining({ level: 1 }), false);
     expect(journey()).toContain(journeyMessages('en').start);
@@ -283,7 +286,7 @@ describe('the island page', () => {
     answer = () => Response.json({ ...week, reviewWeek: '2026-12-28' });
     await show(locale);
     // A row of its own below the island on a phone, so that the panel over the island stays low.
-    const row = document.querySelector('.qm-hero + .qm-isle-review');
+    const row = document.querySelector('.qm-hero + .qm-isle-row');
     expect(row?.textContent).toContain(islandMessages(locale).reviewWaits);
     expect(row?.querySelector('a')?.getAttribute('href')).toBe(`/${locale}/island/review/2026-12-28`);
     expect(row?.querySelector('a')?.textContent).toBe(archiveMessages(locale).openReview);
@@ -293,11 +296,11 @@ describe('the island page', () => {
     root = createRoot(document.body.firstElementChild as Element);
     await show(locale);
     expect(nextPanel()).toContain(islandMessages(locale).reviewWaits);
-    expect(document.querySelector('.qm-isle-review')).toBeNull();
+    expect(document.querySelector('.qm-isle-row')).toBeNull();
     vi.restoreAllMocks();
   });
 
-  const order = () => [...document.querySelectorAll('.qm-isle > :is(.qm-hero, .qm-focus), .qm-isle-panels .qm-focus')].map((part) => part.className.split(' ').at(-1));
+  const order = () => [...document.querySelectorAll('.qm-isle > :is(.qm-hero, .qm-focus), .qm-isle-panels .qm-focus')].map((part) => ['qm-hero', 'qm-focus-goal', 'qm-focus'].find((name) => part.classList.contains(name)));
   /** The width of the page, in pixels. The returned function changes it, as a turned tablet does. */
   const width = (start: number) => {
     let now = start;
@@ -346,12 +349,16 @@ describe('the island page', () => {
     expect(order()).toEqual(running);
     // The same block, now one compact row, and the focus is still in it.
     expect(card?.classList.contains('qm-isle-clock')).toBe(true);
+    // The heading is clipped in the row, so the focus is on the new button.
+    expect(document.activeElement).toBe(button(m.focusEnd));
     expect(card?.contains(document.activeElement)).toBe(true);
     await press(m.focusEnd);
     await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
     expect(order()).toEqual(running);
     expect(card?.textContent).toContain(m.focusResult(5, 1));
-    expect(document.activeElement?.id).toBe('qm-focus');
+    expect(document.activeElement).toBe(button(m.focusStart));
+    // The card grows by the result only; a second session starts with the same choice.
+    expect(card?.querySelector('details')).toBeNull();
 
     await act(async () => root.unmount());
     // The store still has the island of the visit before, without a session.
@@ -383,6 +390,63 @@ describe('the island page', () => {
     expect(timer().querySelector('select')?.value).toBe('T2');
     expect(timer().querySelector('summary')?.textContent).toBe(`${m.focusMinutes}: 60 · Limits`);
     expect(text()).toContain(m.goalFailed);
+    vi.restoreAllMocks();
+  });
+
+  it('says on the compact row that the time is up', async () => {
+    width(360);
+    const m = islandMessages('en');
+    answer = () => Response.json({ ...week, focus: { sessionId: 'S1', startedAt: new Date(Date.now() - 60_000).toISOString(), endsAt: new Date(Date.now() - 1000).toISOString() } });
+    await show();
+    const line = [...document.querySelectorAll('.qm-isle-clock p')].find((p) => p.textContent === m.timeUp);
+    expect(line).toBeDefined();
+    expect(line?.classList.contains('qm-focus-ends')).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  it('drops what one student chose when another comes back to the tab', async () => {
+    const m = islandMessages('en');
+    width(360);
+    const focus = session();
+    let user = 'A';
+    cards['/api/profile/v1/me'] = () => Response.json({ userId: user });
+    cards['/api/gamification/v1/goal'] = () => Response.json({ dailyXp: 70 });
+    cards['/api/gamification/v1/focus-sessions'] = () => Response.json(focus, { status: 201 });
+    cards['/api/gamification/v1/focus-sessions/S1/end'] = () => Response.json({ minutes: 5, xp: 1 });
+    await show();
+    const pick = (text: string) => act(async () => [...document.querySelectorAll<HTMLButtonElement>('.qm-focus-choices button')].find((b) => b.textContent?.startsWith(text))?.click());
+    await pick('60');
+    await pick('70');
+    await act(async () => {
+      const select = document.querySelector('select') as HTMLSelectElement;
+      select.value = 'T2';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await press(m.focusStart);
+    await press(m.focusEnd);
+    expect(text()).toContain(m.goalSaved);
+    expect(document.querySelector('.qm-isle-clock')).not.toBeNull();
+
+    // The same student: everything stays.
+    await act(async () => reopenStudy());
+    expect(text()).toContain(m.goalSaved);
+    expect(document.querySelector('.qm-isle-clock')).not.toBeNull();
+
+    user = 'B';
+    let arrive: () => void = () => undefined;
+    answer = () => new Promise<Response>((r) => (arrive = () => r(Response.json(week)))) as unknown as Response;
+    let back: Promise<void> | undefined;
+    await act(async () => void (back = reopenStudy()));
+    await act(async () => {
+      arrive();
+      await back;
+    });
+    await settle();
+    expect(text()).not.toContain(m.goalSaved);
+    expect(document.querySelector('.qm-isle-clock')).toBeNull();
+    const timer = document.querySelector('.qm-focus:not(.qm-focus-goal)');
+    expect(timer?.querySelector('.qm-number')?.textContent).toBe('25:00');
+    expect(timer?.querySelector('select')?.value).toBe('');
     vi.restoreAllMocks();
   });
 

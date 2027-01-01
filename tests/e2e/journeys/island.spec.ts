@@ -75,6 +75,20 @@ test.describe('the island of the week (ADR-0059)', () => {
     expect(await landmark.evaluate((row) => row.getBoundingClientRect().top + window.scrollY)).toBe(before);
   });
 
+  test('the island of the dashboard can be paused on a phone', async () => {
+    const size = page.viewportSize() ?? { width: 1280, height: 720 };
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/en/dashboard');
+    const pause = page.getByRole('button', { name: 'Pause the movement' });
+    // A real click: nothing may lie over the button.
+    await pause.click();
+    await see(pause).toHaveAttribute('aria-pressed', 'true');
+    await pause.click();
+    await see(pause).toHaveAttribute('aria-pressed', 'false');
+    await page.setViewportSize(size);
+    await page.goto('/en/island');
+  });
+
   test('a focus session goes on after a reload, until the student ends it', async () => {
     await timer().getByRole('button', { name: 'Start' }).click();
     await see(timer().getByRole('timer')).toHaveText(/^24:\d\d$/);
