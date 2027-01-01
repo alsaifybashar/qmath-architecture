@@ -108,11 +108,18 @@ Widgets are the only interactive or graphical content. In the lesson text, write
 
 | Type | What it shows | Fields |
 |---|---|---|
-| `graph` | The curve y = f(x), alone or with up to 3 more curves, and a point that reads their values | `fn`; `xMin`, `xMax` (default -5 and 5); up to 4 `sliders`, each with `name`, `min`, `max` and optional `step`, `value`; up to 3 `curves`, each with `fn` and optional `label`; `at`, where the point starts (default no point); `caption` |
+| `graph` | The curve y = f(x), alone or with up to 3 more curves, and a point that reads their values | `fn`; `xMin`, `xMax` (default -5 and 5); up to 4 `sliders`, each with `name`, `min`, `max` and optional `step`, `value`; up to 3 `curves`, each with `fn` and optional `label`; `yMin` and `yMax`, both or neither, so that the height stays while a slider moves; `at`, where the point starts (default no point); `intro`, a sentence above the graph in both languages, `{ "en": "...", "sv": "..." }`; `caption` |
 | `surface` | The surface z = f(x, y), which can be turned | `fn`; `range` (default 3, at most 100); `caption` |
 | `tangent` | The curve y = f(x) with a point the student moves, its tangent and the slope | `fn`; `xMin`, `xMax` (default -5 and 5); `at`, where the point starts (default the middle); `h`, the distance to a second point (default no second point); `caption` |
 | `area` | The area between y = f(x) and the x-axis, split into rectangles whose sum is shown | `fn`; `xMin`, `xMax` (default -5 and 5); `from` and `to`, where the limits start (default `xMin` and `xMax`); `rectangles`, 1 to 100 (default 4); `caption` |
 | `matrix` | What a 2×2 matrix does to the unit square, the base vectors and your own vectors, with the determinant | `matrix`: the two rows; `vectors`: up to 4 pairs; all numbers from -10 to 10; `caption` |
+| `transform` | The same as `matrix`, also with the whole grid moved, the vectors movable and the area told | `matrix`, `vectors`; `hideArea`: `true` leaves out the determinant and the area, for a text before determinants; `matrices`, `fixedMatrix`, `fixedVectors`, `range` (below); `caption` |
+| `eigen` | v and Av, which the student moves until both lie on one line | `matrix`; `vector` (default `[2, 1]`); `power`: `true` gives a button for one step of the power method instead of the turn; `intro`, in both languages as in `graph`, takes the place of the sentence that tells what to try; `matrices`, `fixedMatrix`, `fixedVectors`, `range` (below); `caption` |
+| `singular` | A unit vector x and Ax, with the largest and the smallest length of Ax | `matrix`; `matrices`, `fixedMatrix`, `range` (below); `caption` |
+| `combination` | av + bw, tip to tail on the grid of v and w | `vectors`: two pairs; `weights` (default `[1, 1]`); `weightNames` (default `["a", "b"]`); `hideSpan`: `true` leaves out what the span is and whether v and w are linearly dependent, for a text that asks it; `fixedVectors`, `range` (below); `caption` |
+| `projection` | The projection of b onto a line or, in space, onto a line or a plane | `vector`: 2 or 3 numbers; `onto`: 1 vector, or 2 in space; `names` (default `{ "p": "p", "a": "a" }`); `fixedVectors`, `range` (below); `caption` |
+| `fourier` | Values and the sum of their first cosine terms | `values`: 2 to 16 numbers; `terms`, how many at the start (default 1); `caption` |
+| `cosine` | One vector of the cosine basis and its weight F | `term`, from 0; `size`, how many components (2 to 16, default 8); `value` of F, from -2 to 2 (default 1); `caption` |
 | `steps` | A worked example, shown one step at a time | `steps`: 1 to 30 texts of at most 2,000 characters; `caption` |
 
 - `fn` is a formula, not LaTeX, of at most 200 characters. Write every `*`: `2*x`, not `2x`.
@@ -127,6 +134,7 @@ Widgets are the only interactive or graphical content. In the lesson text, write
 - With `h`, `tangent` also draws a second point on the curve at `x + h` and the secant, the line through both points. The student moves `h` with a slider from `-|h|` to `|h|`, starting at your `h`, and reads the slope of the secant beside that of the tangent. `h` is a number other than 0, at most the width of the graph, `xMax - xMin`. It may be negative. With `h`, `fn` has at most 192 characters.
 - There is no secant at `h` = 0, where the curve has no value at one of the points, when `x + h` is outside the graph, or when rounding would spoil the slope. The text then says why. A jump between the points does not stop the secant.
 - In `area`, each rectangle is as high as the curve at its middle. Area below the x-axis counts as negative. The limits must lie between `xMin` and `xMax`.
+- From `transform` to `cosine`, a field that is not in the table is an error. `range` is how far the picture goes in each direction, a whole number from 1 to 20 (default 5), and the vectors you give must lie inside it. `matrices` holds up to 8 ready-made matrices to choose from. `fixedMatrix` and `fixedVectors`, if `true`, keep the student from changing the numbers or the vectors. With `fixedMatrix`, `matrices` must also hold `matrix`, or the student could not choose it again.
 - A slider name is one lowercase letter, not `e`, `x` or `y`.
 - A `caption` has at most 300 characters. Captions and steps may contain Markdown and maths.
 - In the JSON, write every backslash twice: `$\\frac{1}{2}$`.

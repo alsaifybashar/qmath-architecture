@@ -22,8 +22,8 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
   }, [widget, sliders]);
   const [params, setParams] = useState(() => Object.fromEntries(sliders.map((s) => [s.name, s.value ?? s.min])));
   const [x, setX] = useState(widget.at);
-  const { xMin, xMax } = widget;
-  const { paths: [d = '', ...more], ...box } = useMemo(() => plotPaths(fs, xMin, xMax, params), [fs, xMin, xMax, params]);
+  const { xMin, xMax, yMin, yMax } = widget;
+  const { paths: [d = '', ...more], ...box } = useMemo(() => plotPaths(fs, xMin, xMax, params, [], yMin === undefined || yMax === undefined ? undefined : [yMin, yMax]), [fs, xMin, xMax, yMin, yMax, params]);
   const m = renderMessages(locale);
   const names = curveNames(widget);
   const isPlain = names.length === 1 && x === undefined;
@@ -36,6 +36,7 @@ export default function Graph({ widget, locale }: { widget: GraphWidget; locale:
   const texts = x === undefined ? undefined : { seen: describe(x, formatNumber), said: describe(x, sayNumber) };
   return (
     <figure className="qm-widget">
+      {widget.intro === undefined ? null : <p>{widget.intro[locale]}</p>}
       <Plot plot={{ d, ...box }} xMin={xMin} xMax={xMax} label={texts === undefined ? title : `${title}. ${texts.said}`} locale={locale}>
         {more.map((path, i) => (
           <path key={i} d={path} strokeWidth={2} {...LINE} {...CURVES[i + 1]} />

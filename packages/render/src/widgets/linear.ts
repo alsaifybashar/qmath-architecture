@@ -1,4 +1,4 @@
-import { applyMatrix, type Matrix, type Pair } from './compute.js';
+import { applyMatrix, determinant, type Matrix, type Pair } from './compute.js';
 
 /** Below this a length is a rounding error of 0, and below `PARALLEL` the sine of an angle is one. */
 const ZERO = 1e-12;
@@ -37,6 +37,17 @@ export function eigen([[a, b], [c, d]]: Matrix): Eigen {
     return [q / Math.hypot(p, q), -p / Math.hypot(p, q)];
   });
   return { values, lines, every: false };
+}
+
+/**
+ * The singular values, largest first, and the lines of the unit vectors x for which Ax is longest and shortest. Their product is |det A|:
+ * the root of the smaller eigenvalue of AᵀA would turn a rounding error of 1e-16 into 1e-8.
+ */
+export function singularValues(matrix: Matrix): Eigen {
+  const [[a, b], [c, d]] = matrix;
+  const found = eigen([[a * a + c * c, a * b + c * d], [a * b + c * d, b * b + d * d]]);
+  const largest = Math.sqrt(Math.max(0, found.values[0] ?? 0));
+  return { ...found, values: found.values.map((_, i) => (i === 0 ? largest : largest === 0 ? 0 : Math.abs(determinant(matrix)) / largest)) };
 }
 
 export type EigenState = { image: Pair } & ({ kind: 'zero' } | { kind: 'on'; value: number } | { kind: 'off'; degrees: number });
@@ -142,12 +153,12 @@ export function seenFrom([x = 0, y = 0, z = 0]: readonly number[], degrees: numb
   return [x * cos - y * sin, z * Math.cos(Math.PI / 6) + (x * sin + y * cos) * Math.sin(Math.PI / 6)];
 }
 
-/** An angle to start from at which the plane with this basis is not seen from its edge. */
+/** An angle to start from at which the plane with this basis is not seen from its edge, and if possible no axis hides another. */
 export function openView([q = [], r = []]: readonly (readonly number[])[]): number {
-  return [240, 270, 210, 300, 180, 330, 150, 0, 120, 30, 90, 60].find((degrees) => Math.abs(cross(seenFrom(q, degrees), seenFrom(r, degrees))) > 0.35) ?? 240;
+  return [240, 300, 330, 210, 120, 150, 30, 60, 270, 180, 0, 90].find((degrees) => Math.abs(cross(seenFrom(q, degrees), seenFrom(r, degrees))) > 0.35) ?? 240;
 }
 
-const wave = (j: number, k: number, size: number) => Math.cos(((2 * k + 1) * j * Math.PI) / (2 * size));
+export const wave = (j: number, k: number, size: number) => Math.cos(((2 * k + 1) * j * Math.PI) / (2 * size));
 
 /** F₀, F₁, …: how much of each cosine cos((2k + 1)jπ/2N) the N values hold (the discrete cosine transform). */
 export const cosineParts = (values: readonly number[]) =>

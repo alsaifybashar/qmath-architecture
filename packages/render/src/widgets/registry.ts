@@ -14,6 +14,8 @@ const formula = (variables: (w: Sliders) => string[]) => (w: Sliders & { fn: str
   }
 };
 
+const sentence = z.string().trim().min(1).max(300);
+const intro = z.strictObject({ en: sentence, sv: sentence }).optional();
 const caption = z.string().max(300).optional();
 
 const slider = z
@@ -46,9 +48,13 @@ const graph = z
     sliders: z.array(slider).max(4).optional(),
     curves: z.array(curve).max(3, 'at most 3 curves besides fn').optional(),
     at: z.number().optional(),
+    yMin: z.number().optional(),
+    yMax: z.number().optional(),
+    intro,
   })
   .refine(ordered, orderedIssue)
   .refine(pointInside, pointIssue)
+  .refine(({ yMin, yMax }) => (yMin === undefined ? yMax === undefined : yMax !== undefined && yMin < yMax), { path: ['yMax'], message: 'yMin and yMax belong together, and yMax must be above yMin' })
   .superRefine(formula(graphVariables))
   .superRefine((w, ctx) => {
     const names = curveNames(w);
@@ -101,25 +107,38 @@ const fixed = z.boolean().default(false);
 const fits = (points: readonly (readonly number[])[], w: { range: number }) => points.flat().every((n) => Math.abs(n) <= w.range);
 const fitsIssue = (field: string) => ({ path: [field], message: 'every coordinate must fit in the picture, from -range to range' });
 
-// The figures for linear algebra are strict: a misspelt option would otherwise be left out without a word.
 /** Ready-made matrices to choose from, also when the numbers of `matrix` are fixed. */
-const matrices = z.array(z.tuple([pair, pair])).max(6).default([]);
+const matrices = z.array(z.tuple([pair, pair])).max(8).default([]);
+const hasWayBack = (w: { matrix: unknown; matrices: unknown[]; fixedMatrix: boolean }) => !w.fixedMatrix || w.matrices.length === 0 || w.matrices.some((one) => String(one) === String(w.matrix));
+const wayBackIssue = { path: ['matrices'], message: 'with fixedMatrix, matrices must also contain matrix, or the student could not choose it again' };
 
+// The figures for linear algebra are strict: a misspelt option would otherwise be left out without a word.
 const eigen = z
-  .strictObject({ type: z.literal('eigen'), matrix: z.tuple([pair, pair]), matrices, vector: start, fixedMatrix: fixed, fixedVectors: fixed, range, caption })
-  .refine((w) => fits([w.vector], w), fitsIssue('vector'));
+  .strictObject({ type: z.literal('eigen'), matrix: z.tuple([pair, pair]), matrices, vector: start, fixedMatrix: fixed, fixedVectors: fixed, power: fixed, intro, range, caption })
+  .refine((w) => fits([w.vector], w), fitsIssue('vector'))
+  .refine(hasWayBack, wayBackIssue)
+  .refine((w) => !(w.power && w.fixedVectors), { path: ['power'], message: 'power moves the vector, so it does not go with fixedVectors' });
+
+const singular = z
+  .strictObject({ type: z.literal('singular'), matrix: z.tuple([pair, pair]), matrices, fixedMatrix: fixed, range, caption })
+  .refine(hasWayBack, wayBackIssue);
+
+const letter = z.string().regex(/^[a-z]$/, 'one lowercase letter');
 
 const combination = z
-  .strictObject({ type: z.literal('combination'), vectors: z.tuple([pair, pair]), weights: pair.default([1, 1]), fixedVectors: fixed, range, caption })
+  .strictObject({ type: z.literal('combination'), vectors: z.tuple([pair, pair]), weights: pair.default([1, 1]), weightNames: z.tuple([letter, letter]).default(['a', 'b']), fixedVectors: fixed, hideSpan: fixed, range, caption })
   .refine((w) => fits(w.vectors, w), fitsIssue('vectors'));
 
 const transform = z
-  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, fixedVectors: fixed, range, caption })
-  .refine((w) => fits(w.vectors, w), fitsIssue('vectors'));
+  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, fixedVectors: fixed, hideArea: fixed, range, caption })
+  .refine((w) => fits(w.vectors, w), fitsIssue('vectors'))
+  .refine(hasWayBack, wayBackIssue);
 
+/** A letter, also with a hat. */
+const vectorName = z.string().regex(/^[a-z]\u0302?$/, 'one lowercase letter, with or without a hat');
 const point = z.array(entry).min(2).max(3);
 const projection = z
-  .strictObject({ type: z.literal('projection'), vector: point, onto: z.array(point).min(1).max(2), fixedVectors: fixed, range, caption })
+  .strictObject({ type: z.literal('projection'), vector: point, onto: z.array(point).min(1).max(2), names: z.strictObject({ p: vectorName, a: vectorName }).default({ p: 'p', a: 'a' }), fixedVectors: fixed, range, caption })
   .refine((w) => w.onto.every((v) => v.length === w.vector.length), { path: ['onto'], message: 'every vector needs as many coordinates as vector' })
   .refine((w) => w.vector.length === 3 || w.onto.length === 1, { path: ['onto'], message: 'two vectors need three coordinates each' })
   .refine((w) => fits([w.vector], w), fitsIssue('vector'))
@@ -129,10 +148,14 @@ const fourier = z
   .strictObject({ type: z.literal('fourier'), values: z.array(z.number().min(-1000).max(1000)).min(2).max(16), terms: z.int().min(1).default(1), caption })
   .refine((w) => w.terms <= w.values.length, { path: ['terms'], message: 'at most as many terms as values' });
 
+const cosine = z
+  .strictObject({ type: z.literal('cosine'), term: z.int().min(0), size: z.int().min(2).max(16).default(8), value: z.number().min(-2).max(2).default(1), caption })
+  .refine((w) => w.term < w.size, { path: ['term'], message: 'the terms are numbered from 0, so term must be below size' });
+
 const steps = z.object({ type: z.literal('steps'), steps: z.array(z.string().min(1).max(2000)).min(1).max(30), caption });
 
 /** The widget registry (README §5.2): each type's parameters, validated before anything renders. */
-export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, steps]);
+export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, steps]);
 
 export type Widget = z.infer<typeof widgetSchema>;
 export type GraphWidget = Extract<Widget, { type: 'graph' }>;
@@ -145,6 +168,8 @@ export type CombinationWidget = Extract<Widget, { type: 'combination' }>;
 export type TransformWidget = Extract<Widget, { type: 'transform' }>;
 export type ProjectionWidget = Extract<Widget, { type: 'projection' }>;
 export type FourierWidget = Extract<Widget, { type: 'fourier' }>;
+export type SingularWidget = Extract<Widget, { type: 'singular' }>;
+export type CosineWidget = Extract<Widget, { type: 'cosine' }>;
 export type StepsWidget = Extract<Widget, { type: 'steps' }>;
 
 /** Restarts a widget whose definition the author changes in the preview, except `steps`, which would jump back to step 1. */

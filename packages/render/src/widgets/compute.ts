@@ -167,12 +167,12 @@ function sharedRange(curves: readonly { ys: readonly number[]; poles: readonly (
 
 /**
  * Samples each y = f(x) and returns SVG paths in one PLOT-sized box, with the y range taken from the finite values and
- * the finite ones in `include`. A path breaks at gaps, jumps and asymptotes instead of drawing across them, and
+ * the finite ones in `include`, or `fixed`. A path breaks at gaps, jumps and asymptotes instead of drawing across them, and
  * reaches both sides of a jump, so a step narrower than two samples still shows. Beside other curves, where the range is
  * not its own, a path also follows its curve out of the picture; alone it does so only at a pole that nothing else shows,
  * such as that of ln(abs(x-0.013)), and otherwise stays as lessons have always shown it.
  */
-export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, params: Record<string, number>, include: readonly number[] = []): Box & { paths: string[] } {
+export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, params: Record<string, number>, include: readonly number[] = [], fixed?: Pair): Box & { paths: string[] } {
   const xs = Array.from({ length: PLOT.samples + 1 }, (_, i) => xMin + ((xMax - xMin) * i) / PLOT.samples);
   const alone = fs.length === 1;
   const curves = fs.map((f) => {
@@ -180,7 +180,7 @@ export function plotPaths(fs: readonly Compiled[], xMin: number, xMax: number, p
     const ys = alone ? xs.map(at) : samplesOf(at, xs);
     return { at, ys, poles: polesOf(at, xs, ys) };
   });
-  let [yMin, yMax] = sharedRange(curves);
+  let [yMin, yMax] = fixed ?? sharedRange(curves);
   const wanted = include.filter(Number.isFinite);
   [yMin, yMax] = [Math.min(yMin, ...wanted), Math.max(yMax, ...wanted)];
   if (yMax - yMin < 1e-9) [yMin, yMax] = [yMin - 1, yMax + 1];

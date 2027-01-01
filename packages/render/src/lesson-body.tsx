@@ -18,10 +18,13 @@ const COMPONENTS: { [T in Widget['type']]: ComponentType<{ widget: Extract<Widge
   transform: lazy(() => import('./widgets/matrix.js')),
   projection: lazy(() => import('./widgets/projection.js')),
   fourier: lazy(() => import('./widgets/fourier.js')),
+  singular: lazy(() => import('./widgets/singular.js')),
+  cosine: lazy(() => import('./widgets/cosine.js')),
   steps: lazy(() => import('./widgets/steps.js')),
 };
 
-function WidgetSlot({ raw, locale, preview }: { raw: unknown; locale: RenderLocale; preview: boolean }) {
+/** One widget, or a note when the registry refuses it. */
+export function WidgetSlot({ raw, locale, preview = false }: { raw: unknown; locale: RenderLocale; preview?: boolean }) {
   const m = renderMessages(locale);
   const parsed = parseWidget(raw);
   if (!parsed.ok) {
