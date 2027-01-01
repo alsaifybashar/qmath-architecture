@@ -19,6 +19,14 @@ const CLOSEST = 4;
 const CHOSEN_ZOOM = 1.6;
 const GROW_MS = 600;
 const NARROW = 560;
+/** The camera swings this far to each side, in radians, and back in this many seconds. */
+const SWAY = (9 * Math.PI) / 180;
+const SWAY_S = 45;
+/** At most 30 frames a second while only the sway moves the camera. A little under the exact 33.3, because the times of the frames are rounded. */
+const CALM_FRAME_MS = 32;
+/** From here on the camera stands where it should, in radians or units. */
+const ARRIVED = 0.002;
+const AXES = ['azimuth', 'elevation', 'zoom', 'x', 'z'] as const;
 /** What must fit at zoom 1: the tile from corner to corner, and from its lower edge to the top of the highest object. */
 const WIDE = TILE * Math.SQRT2 * 1.05;
 const HIGH = 9.2;
@@ -27,26 +35,32 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 const easeOutBack = (x: number) => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;
 
 export interface IslandScene {
-  /** Draws an island. What the one before it did not have grows out of the ground. */
-  show(layout: Layout): void;
+  /** Draws an island. What the one before it did not have grows out of the ground, unless `grow` is false. */
+  show(layout: Layout, grow?: boolean): void;
   /** Moves the camera to a landmark, or back to the whole island. */
   choose(topicId: string | undefined): void;
   turn(radians: number): void;
   zoom(factor: number): void;
+  /** Paused is as with reduced motion: one frame for each change, and nothing moves by itself. */
+  pause(on: boolean): void;
   dispose(): void;
 }
 
 interface Options {
-  /** Takes the canvas, and all pointer and key input. */
+  /** Takes the canvas, and all pointer and key input when the scene is interactive. */
   view: HTMLElement;
   /** Its children with `data-topic` follow their landmark. */
   labels: HTMLElement;
+  /** False: no pointer, wheel or key input, so the page scrolls over the scene. */
+  interactive?: boolean;
+  /** True: the camera swings slowly to and fro, at 30 frames a second at most. Only for a page with a pause button. */
+  sway?: boolean;
   onPick: (topicId: string | undefined) => void;
   onLost: () => void;
 }
 
 /** Throws when the browser has no WebGL. */
-export function createScene({ view, labels, onPick, onLost }: Options): IslandScene {
+export function createScene({ view, labels, interactive = true, sway = false, onPick, onLost }: Options): IslandScene {
   const renderer = new WebGLRenderer({ alpha: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = BasicShadowMap;
@@ -80,9 +94,15 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
   let inView = true;
   let request = 0;
   let last = 0;
+  let paused = false;
+  /** Seconds of sway so far. It stands still while the student steers, so the camera never jumps. */
+  let swayed = 0;
+  const pointers = new Map<number, PointerEvent>();
+  const quiet = () => calm.matches || paused;
+  const steered = () => pointers.size > 0 || AXES.some((axis) => Math.abs(target[axis] - current[axis]) > ARRIVED);
 
   const wake = () => {
-    if (request === 0 && inView && !document.hidden) request = requestAnimationFrame(frame);
+    if (request === 0 && inView && !document.hidden) request = requestAnimationFrame(tick);
   };
 
   const landmarks = () => layout?.objects.filter((o): o is Landmark => o.kind === 'landmark') ?? [];
@@ -97,27 +117,35 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
     }
   }
 
+  function tick(now: number) {
+    request = 0;
+    if (sway && !quiet() && !growing && !steered() && now - last < CALM_FRAME_MS) wake();
+    else frame(now);
+  }
+
   function frame(now: number) {
     request = 0;
     if (!layout || width === 0 || height === 0) return;
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = clamp((now - last) / 1000, 0, 0.05);
     last = now;
-    const step = calm.matches ? 1 : 1 - Math.exp(-dt * 5);
-    for (const key of ['azimuth', 'elevation', 'zoom', 'x', 'z'] as const) current[key] += (target[key] - current[key]) * step;
-    const { azimuth, elevation, zoom: closeness, x, z } = current;
+    const step = quiet() ? 1 : 1 - Math.exp(-dt * 5);
+    if (sway && !quiet() && chosen === undefined && !steered()) swayed += dt;
+    for (const axis of AXES) current[axis] += (target[axis] - current[axis]) * step;
+    const { elevation, zoom: closeness, x, z } = current;
+    const azimuth = current.azimuth + SWAY * Math.sin((swayed / SWAY_S) * 2 * Math.PI);
     camera.position.set(x + Math.sin(azimuth) * Math.cos(elevation) * 30, Math.sin(elevation) * 30, z + Math.cos(azimuth) * Math.cos(elevation) * 30);
     camera.lookAt(x, 0, z);
     camera.zoom = closeness;
     camera.updateProjectionMatrix();
-    if (!calm.matches) for (const [node, move] of movers) move(node, now, dt);
+    if (!quiet()) for (const [node, move] of movers) move(node, now, dt);
     if (growing) {
-      const done = calm.matches ? 1 : clamp((now - growing.since) / GROW_MS, 0.001, 1);
+      const done = quiet() ? 1 : clamp((now - growing.since) / GROW_MS, 0.001, 1);
       growing.node.scale.y = Math.max(0.001, easeOutBack(done));
       if (done === 1) growing = undefined;
     }
     pixels.render(scene, camera);
     placeLabels();
-    if (!calm.matches) wake();
+    if (!quiet()) wake();
   }
 
   function build(known?: ReadonlySet<string>) {
@@ -168,7 +196,6 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
     wake();
   }
 
-  const pointers = new Map<number, PointerEvent>();
   let moved = 0;
   let gap = 0;
   const ray = new Raycaster();
@@ -184,71 +211,73 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
 
   const off = new AbortController();
   const { signal } = off;
-  view.addEventListener(
-    'pointerdown',
-    (e) => {
-      if (e.button !== 0) return;
-      pointers.set(e.pointerId, e);
-      if (pointers.size === 1) moved = 0;
-      gap = 0;
-      view.setPointerCapture(e.pointerId);
-    },
-    { signal },
-  );
-  view.addEventListener(
-    'pointermove',
-    (e) => {
-      const before = pointers.get(e.pointerId);
-      if (!before) return;
-      // The button was let go where no pointerup came from, as in a menu.
-      if (e.pointerType === 'mouse' && e.buttons === 0) return void pointers.delete(e.pointerId);
-      pointers.set(e.pointerId, e);
-      const dx = e.clientX - before.clientX;
-      const dy = e.clientY - before.clientY;
-      moved += Math.abs(dx) + Math.abs(dy);
-      const [a, b] = [...pointers.values()];
-      if (a && b) {
-        const now = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        if (gap > 0 && now > 0) zoom(now / gap);
-        gap = now;
-      } else turn(-dx * 0.007, e.pointerType === 'touch' ? 0 : dy * 0.005); // A vertical swipe scrolls the page.
-    },
-    { signal },
-  );
-  view.addEventListener('pointercancel', (e) => void pointers.delete(e.pointerId), { signal });
-  view.addEventListener(
-    'pointerup',
-    (e) => {
-      if (pointers.delete(e.pointerId) && pointers.size === 0 && moved <= 8) pick(e);
-    },
-    { signal },
-  );
-  // Only after a click in the scene or with Ctrl (also a pinch on a trackpad), so that the page scrolls past it.
-  view.addEventListener(
-    'wheel',
-    (e) => {
-      if ((e.ctrlKey || document.activeElement === view) && (zoom(1 - Math.sign(e.deltaY) * 0.08) || e.ctrlKey)) e.preventDefault();
-    },
-    { signal, passive: false },
-  );
-  view.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const act = {
-        ArrowLeft: () => turn(-0.2),
-        ArrowRight: () => turn(0.2),
-        ArrowUp: () => turn(0, 0.12),
-        ArrowDown: () => turn(0, -0.12),
-        '+': () => zoom(1.1),
-        '-': () => zoom(0.9),
-      }[e.key];
-      if (!act) return;
-      e.preventDefault();
-      act();
-    },
-    { signal },
-  );
+  if (interactive) {
+    view.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.button !== 0) return;
+        pointers.set(e.pointerId, e);
+        if (pointers.size === 1) moved = 0;
+        gap = 0;
+        view.setPointerCapture(e.pointerId);
+      },
+      { signal },
+    );
+    view.addEventListener(
+      'pointermove',
+      (e) => {
+        const before = pointers.get(e.pointerId);
+        if (!before) return;
+        // The button was let go where no pointerup came from, as in a menu.
+        if (e.pointerType === 'mouse' && e.buttons === 0) return void pointers.delete(e.pointerId);
+        pointers.set(e.pointerId, e);
+        const dx = e.clientX - before.clientX;
+        const dy = e.clientY - before.clientY;
+        moved += Math.abs(dx) + Math.abs(dy);
+        const [a, b] = [...pointers.values()];
+        if (a && b) {
+          const now = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+          if (gap > 0 && now > 0) zoom(now / gap);
+          gap = now;
+        } else turn(-dx * 0.007, e.pointerType === 'touch' ? 0 : dy * 0.005); // A vertical swipe scrolls the page.
+      },
+      { signal },
+    );
+    view.addEventListener('pointercancel', (e) => void pointers.delete(e.pointerId), { signal });
+    view.addEventListener(
+      'pointerup',
+      (e) => {
+        if (pointers.delete(e.pointerId) && pointers.size === 0 && moved <= 8) pick(e);
+      },
+      { signal },
+    );
+    // Only after a click in the scene or with Ctrl (also a pinch on a trackpad), so that the page scrolls past it.
+    view.addEventListener(
+      'wheel',
+      (e) => {
+        if ((e.ctrlKey || document.activeElement === view) && (zoom(1 - Math.sign(e.deltaY) * 0.08) || e.ctrlKey)) e.preventDefault();
+      },
+      { signal, passive: false },
+    );
+    view.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const act = {
+          ArrowLeft: () => turn(-0.2),
+          ArrowRight: () => turn(0.2),
+          ArrowUp: () => turn(0, 0.12),
+          ArrowDown: () => turn(0, -0.12),
+          '+': () => zoom(1.1),
+          '-': () => zoom(0.9),
+        }[e.key];
+        if (!act) return;
+        e.preventDefault();
+        act();
+      },
+      { signal },
+    );
+  }
   canvas.addEventListener('webglcontextlost', onLost, { signal });
   document.addEventListener('visibilitychange', wake, { signal });
   calm.addEventListener('change', wake, { signal });
@@ -282,8 +311,8 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
   light();
 
   return {
-    show(next) {
-      const known = layout && !calm.matches ? new Set(layout.objects.map((o) => o.id)) : undefined;
+    show(next, grow = true) {
+      const known = layout && grow && !quiet() ? new Set(layout.objects.map((o) => o.id)) : undefined;
       layout = next;
       build(known);
       if (chosen !== undefined) aim();
@@ -295,6 +324,10 @@ export function createScene({ view, labels, onPick, onLost }: Options): IslandSc
     },
     turn: (radians) => turn(radians),
     zoom: (factor) => void zoom(factor),
+    pause(on) {
+      paused = on;
+      wake();
+    },
     dispose() {
       off.abort();
       clearInterval(clock);

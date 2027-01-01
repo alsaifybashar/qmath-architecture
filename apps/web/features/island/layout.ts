@@ -138,6 +138,23 @@ export function layoutOf({ biome, topics, weekStart }: Pick<Island, 'biome' | 't
   return { biome, level, radius, seed, objects };
 }
 
+const BUILDINGS = ['camp', 'cabin', 'dock', 'mill', 'lighthouse'] as const;
+/** `bigger` is a bigger house and more trees, when nothing is built. */
+export type Addition = (typeof BUILDINGS)[number] | 'bigger';
+
+/** What the island has at level `to` and did not have at `from`, as the scene draws it. */
+export function additions(island: Pick<Island, 'biome' | 'topics' | 'weekStart'>, from: number, to: number): Addition[] {
+  const [before, after] = [from, to].map((level) => new Set(layoutOf(island, level).objects.map((o) => o.id)));
+  const built = BUILDINGS.filter((id) => after?.has(id) && !before?.has(id));
+  return built.length > 0 ? built : ['bigger'];
+}
+
+/** The next level, the XP that are left to it and what it adds. Undefined at the highest level. */
+export function nextLevel(island: Island): { level: number; xpLeft: number; adds: Addition[] } | undefined {
+  const { level, xp, xpPerLevel } = island;
+  return level >= MAX_LEVEL ? undefined : { level: level + 1, xpLeft: level * xpPerLevel - xp, adds: additions(island, level, level + 1) };
+}
+
 export type TimeOfDay = 'morning' | 'day' | 'evening' | 'night';
 export const timeOfDay = (hour: number): TimeOfDay => (hour >= 5 && hour < 10 ? 'morning' : hour >= 10 && hour < 17 ? 'day' : hour >= 17 && hour < 21 ? 'evening' : 'night');
 

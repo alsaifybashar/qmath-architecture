@@ -1,6 +1,6 @@
 import { Mesh, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
-import { BIOMES, MAX_LEVEL, daysLeft, layoutOf, timeOfDay, weekNumber, type Biome, type Island, type Landmark, type Layout } from './layout';
+import { BIOMES, MAX_LEVEL, additions, daysLeft, layoutOf, nextLevel, timeOfDay, weekNumber, type Biome, type Island, type Landmark, type Layout } from './layout';
 import { Materials } from './pixel-art';
 import { TILE, TILE_TURN, buildIsland, type Move } from './shapes';
 
@@ -139,4 +139,36 @@ it('counts the days that are left', () => {
 
 it('knows the time of day', () => {
   expect([0, 4, 5, 9, 10, 16, 17, 20, 21, 23].map(timeOfDay)).toEqual(['night', 'night', 'morning', 'morning', 'day', 'day', 'evening', 'evening', 'night', 'night']);
+});
+
+describe('nextLevel', () => {
+  const at = (biome: Biome, level: number): Island => ({
+    ...island(biome),
+    level,
+    xp: (level - 1) * 40 + 18,
+    xpPerLevel: 40,
+    today: { date: '2026-12-30', xp: 0, focusMin: 0, selfReportedXp: 0, selfReportedMax: 20 },
+    dailyGoal: 40,
+  });
+  const ADDS = { 1: 'camp', 2: 'bigger', 3: 'cabin', 4: 'dock', 5: 'mill', 6: 'lighthouse' };
+
+  it.each(Object.keys(BIOMES) as Biome[])('says what each level adds to %s', (biome) => {
+    for (const [level, adds] of Object.entries(ADDS)) expect(nextLevel(at(biome, Number(level)))).toEqual({ level: Number(level) + 1, xpLeft: 22, adds: [adds] });
+    expect(nextLevel(at(biome, MAX_LEVEL))).toBeUndefined();
+  });
+
+  it('keeps the promise of a bigger house and more trees', () => {
+    for (const biome of Object.keys(BIOMES) as Biome[]) {
+      const [before, after] = [2, 3].map((level) => {
+        const { objects } = layoutOf(island(biome), level);
+        return { house: objects.find((o) => o.id === 'house')?.size ?? 0, trees: objects.filter((o) => o.kind === BIOMES[biome].tree).length };
+      });
+      expect(after?.house).toBeGreaterThan(before?.house ?? 0);
+      expect(after?.trees).toBeGreaterThan(before?.trees ?? 0);
+    }
+  });
+
+  it('has everything that more than one level added', () => {
+    expect(additions(island('tropical'), 1, 5)).toEqual(['camp', 'cabin', 'dock']);
+  });
 });

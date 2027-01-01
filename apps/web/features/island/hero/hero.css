@@ -1,0 +1,293 @@
+/* The page sets --qm-hero-height, and --qm-hero-inset where its cards or panels would cover the island. Zoomed in, the island is cut off at the inset. */
+.qm-hero {
+  --qm-sky: color-mix(in srgb, var(--qm-good) 26%, var(--qm-bg));
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  height: var(--qm-hero-height, 24rem);
+  overflow: hidden;
+  border-radius: var(--qm-radius-lg);
+  background: linear-gradient(var(--qm-sky), color-mix(in srgb, var(--qm-sky) 45%, var(--qm-bg)));
+}
+
+.qm-hero:has([data-time='morning']) {
+  --qm-sky: color-mix(in srgb, var(--qm-accent) 20%, var(--qm-bg));
+}
+
+.qm-hero:has([data-time='evening']) {
+  --qm-sky: color-mix(in srgb, var(--qm-bad) 24%, var(--qm-bg));
+}
+
+.qm-hero:has([data-time='night']) {
+  --qm-sky: color-mix(in srgb, var(--qm-primary) 30%, var(--qm-bg));
+}
+
+/* Behind the panels of the page, whether these have a position or not. */
+.qm-hero-sky,
+.qm-hero-island {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+}
+
+.qm-hero-island {
+  inset: var(--qm-hero-inset, 0);
+}
+
+/* As wide as the sky, so that a percentage moves it from edge to edge. */
+.qm-hero-cloud {
+  --qm-cloud-rest: 24%;
+  position: absolute;
+  top: 9%;
+  width: 100%;
+  transform: translateX(var(--qm-cloud-rest));
+  animation: qm-hero-drift 90s linear -28s infinite;
+  pointer-events: none;
+}
+
+.qm-hero-cloud:nth-child(2) {
+  --qm-cloud-rest: 82%;
+  top: 34%;
+  animation-duration: 130s;
+  animation-delay: -109s;
+}
+
+.qm-hero-cloud:nth-child(3) {
+  --qm-cloud-rest: 6%;
+  top: 60%;
+  animation-duration: 110s;
+  animation-delay: -12s;
+}
+
+/* White in both themes, as the colours of the island. */
+.qm-hero-cloud svg {
+  display: block;
+  width: 9rem;
+  fill: color-mix(in srgb, white 70%, var(--qm-sky));
+  shape-rendering: crispEdges;
+}
+
+.qm-hero-cloud:nth-child(2) svg {
+  width: 6rem;
+}
+
+.qm-hero-cloud:nth-child(3) svg {
+  width: 7rem;
+}
+
+@keyframes qm-hero-drift {
+  from {
+    transform: translateX(-9rem);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.qm-hero[data-paused='true'] .qm-hero-cloud {
+  animation-play-state: paused;
+}
+
+.qm-hero-view,
+.qm-hero-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.qm-hero-view[role='group'] {
+  cursor: grab;
+  /* A vertical swipe scrolls the page, all else turns or zooms. */
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.qm-hero-view[role='group']:active {
+  cursor: grabbing;
+}
+
+.qm-hero-view:focus-visible {
+  outline-color: var(--qm-text);
+  outline-offset: -4px;
+  border-radius: var(--qm-radius-lg);
+}
+
+.qm-hero canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+/* About as large as the scene that takes its place. */
+.qm-hero .qm-hero-picture {
+  position: absolute;
+  top: -7%;
+  left: 1.5%;
+  width: 97%;
+  height: 108%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.qm-hero-labels {
+  pointer-events: none;
+}
+
+.qm-hero-labels span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: var(--qm-space-1) var(--qm-space-3);
+  border-radius: 999px;
+  font-size: var(--qm-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* One piece of glass for all buttons: each blur costs time in every frame. */
+.qm-hero-tools {
+  position: absolute;
+  top: var(--qm-space-4);
+  right: var(--qm-space-4);
+  display: flex;
+  border-radius: 999px;
+}
+
+.qm-hero-tools > div {
+  display: flex;
+}
+
+.qm-hero-tools button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--qm-text);
+  font-size: var(--qm-text-lg);
+}
+
+.qm-hero-tools button:hover {
+  background: var(--qm-bg);
+}
+
+.qm-hero-tools button:active {
+  transform: none;
+}
+
+.qm-hero-tools svg {
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
+}
+
+.qm-hero-news {
+  position: absolute;
+  right: var(--qm-space-4);
+  bottom: 3.5rem;
+  left: var(--qm-space-4);
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.qm-hero-news p {
+  display: grid;
+  margin: 0;
+  padding: var(--qm-space-2) var(--qm-space-6) var(--qm-space-3);
+  text-align: center;
+  animation: qm-hero-rise 500ms ease-out;
+}
+
+.qm-hero-news strong {
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+@keyframes qm-hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+.qm-level-panel {
+  --qm-meter: var(--qm-accent);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--qm-space-3);
+  align-items: center;
+  box-sizing: border-box;
+  padding: var(--qm-space-3) var(--qm-space-4);
+}
+
+.qm-level-badge {
+  display: grid;
+  place-items: center;
+  grid-row: 1 / span 2;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: var(--qm-accent);
+  color: var(--qm-accent-text);
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+
+.qm-level-panel p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-3);
+  justify-content: space-between;
+  margin: 0;
+  font-size: var(--qm-text-sm);
+}
+
+.qm-level-panel strong {
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+.qm-level-panel progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 0.625rem;
+  margin-top: var(--qm-space-2);
+}
+
+/* Between the level and the buttons, where it covers nothing that has just grown. */
+@media (min-width: 60rem) {
+  .qm-hero-news {
+    top: var(--qm-space-4);
+    bottom: auto;
+  }
+}
+
+@media (max-width: 39.99rem) {
+  /* Below each other, beside the level. */
+  .qm-hero-tools,
+  .qm-hero-tools > div {
+    flex-direction: column;
+  }
+}
+
+/* Nothing moves then, so there is nothing to pause. */
+@media (prefers-reduced-motion: reduce) {
+  .qm-hero-cloud,
+  .qm-hero-news p {
+    animation: none;
+  }
+
+  .qm-hero-pause {
+    display: none;
+  }
+
+  .qm-hero-tools:not(:has(div)) {
+    display: none;
+  }
+}
