@@ -191,7 +191,8 @@ test.describe('the island of the week (ADR-0059)', () => {
         await open({ json: insights });
         await see(finding()).toContainText('From 188 answers');
         await see(finding().getByRole('link', { name: 'Go through my mistakes' })).toHaveAttribute('href', '/en/mistakes');
-        await see(page.locator('.qm-analytics .qm-button:not(.qm-button-secondary):visible')).toHaveCount(1);
+        // The filled button of the page belongs to the courses (ADR-0061).
+        await see(page.locator('.qm-analytics .qm-button:not(.qm-button-secondary):visible')).toHaveCount(0);
         const numbers = page.getByRole('region', { name: 'Your numbers right now' });
         await see(numbers).toBeHidden();
         await page.getByText('Show more about my studies').focus();
@@ -225,7 +226,8 @@ test.describe('the island of the week (ADR-0059)', () => {
         const headings = await page.locator('.qm-ins-more h2').allTextContents();
         const from = headings.indexOf('Your numbers right now');
         expect(headings.slice(from, from + 3)).toEqual(['Your numbers right now', 'Your topics', 'Right on the first try over time']);
-        await see(page.locator('.qm-analytics .qm-button:not(.qm-button-secondary):visible')).toHaveCount(1);
+        // The filled button of the page belongs to the courses (ADR-0061).
+        await see(page.locator('.qm-analytics .qm-button:not(.qm-button-secondary):visible')).toHaveCount(0);
         // The narrowest wide page, and one with the topic beside its list.
         for (const wide of [1024, 1280]) {
           await page.setViewportSize({ width: wide, height: 800 });
