@@ -251,6 +251,11 @@ describe('ActiveCourses', () => {
       expect(document.querySelector('[aria-current=step]')?.getAttribute('href')).toBe('/en/courses/A/lessons/A2');
     });
 
+    it('when the student is signed out, and does not wait for the limit to say so', async () => {
+      await show({ ...two, '/progress/courses/A': { status: 401 }, '/progress/courses/B': { hangs: true } });
+      expect(signedOut).toHaveBeenCalled();
+    });
+
     it.each([3_000, 4_000])('when the student is signed out after %i ms and another course hangs', async (ms) => {
       await show({ ...two, '/progress/courses/A': { status: 401, ms }, '/progress/courses/B': { hangs: true } });
       await after(ms - 1);
