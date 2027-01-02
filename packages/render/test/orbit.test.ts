@@ -112,7 +112,8 @@ describe('the words', () => {
   it('tell where the system goes', () => {
     expect(describeOrbit(SPECIES, undefined, [4.2, 3.1], 1, 20, 'en')).toBe('x₁ = (4.2, 3.1)\nMost paths come in along one line and go out along another. The origin is a saddle.');
     expect(describeOrbit([[0.6, 0], [0, 0.8]], 1.1, [1, 2, 6], 2, 5, 'en')).toBe('x₂ = (1, 2, 6)\nThe first two coordinates go to 0, so every path comes closer to the third axis.');
-    expect(describeNetwork(['1'], [0.00001], [0], 3, 'en')).toContain('1:\u00a0≈\u00a00');
+    expect(describeNetwork(['1', '2'], [0.00001, 1], [0, 1], 3, 'en')).toContain('1:\u00a0≈\u00a00 ·');
+    expect(describeNetwork(['1', '2'], [0.0005, 0.0003], [0, 1], 3, 'en')).toContain('0.0005');
     expect(describeNetwork(['P', 'Q'], [800, 200], [720, 280], 1, 'en')).toBe('k = 1\nP:\u00a0800 · Q:\u00a0200');
     expect(describeNetwork(['P', 'Q'], [667, 333], [666.8, 333.2], 9, 'en')).toContain('almost nothing');
   });
