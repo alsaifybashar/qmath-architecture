@@ -3,7 +3,6 @@
 import type { GamificationComponents } from '@qmath/contracts/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShown } from '../../components/shell/module-status';
-import { POLICY_VERSION } from '../consent/consent';
 import { call } from '../exercises/api';
 
 export type Presence = GamificationComponents['schemas']['Presence'];
@@ -11,7 +10,8 @@ export type Presence = GamificationComponents['schemas']['Presence'];
 export const REPORT_MS = 5 * 60_000;
 const TIMEOUT_MS = 10_000;
 
-const put = <T>(path: string, body: object) => call<T>(`/gamification/v1${path}`, { method: 'PUT', body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+export const ask = <T>(path: string, body?: object) =>
+  call<T>(`/gamification/v1${path}`, { ...(body && { method: 'PUT', body: JSON.stringify(body) }), signal: AbortSignal.timeout(TIMEOUT_MS) });
 
 /**
  * Says that the student is on the course: now, and every 5 minutes while the tab is visible (ADR-0070). Undefined `courseId`
@@ -24,7 +24,7 @@ export function usePresence(courseId: string | undefined) {
   const report = useCallback(async () => {
     if (courseId === undefined) return;
     const turn = ++newest.current;
-    const r = await put<Presence>('/presence', { courseId });
+    const r = await ask<Presence>('/presence', { courseId });
     if (turn !== newest.current) return;
     setFailed(!r.ok);
     if (r.ok) setPresence(r.body);
@@ -45,20 +45,7 @@ export function usePresence(courseId: string | undefined) {
       document.removeEventListener('visibilitychange', due);
     };
   }, [report]);
-  /** False when the choice was not saved. */
-  const share = useCallback(
-    async (on: boolean) => {
-      const saved = (await put('/presence/sharing', { share: on, policyVersion: POLICY_VERSION })).ok;
-      if (saved) {
-        setPresence((p) => p && { ...p, sharing: on });
-        await report();
-      }
-      return saved;
-    },
-    [report],
-  );
-  /** `presence` is the last answer, also after a failure: the student can always take the choice back. */
-  return { presence, failed, share };
+  return { presence, failed };
 }
 
 /** For pages of a course without the map. Shows nothing. */

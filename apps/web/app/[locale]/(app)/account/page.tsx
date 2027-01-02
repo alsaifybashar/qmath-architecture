@@ -15,6 +15,8 @@ import { shownTheme } from '../../../../features/account/profile-theme';
 import { NotificationSettings } from '../../../../features/account/notifications';
 import { ForgetOnSubmit, SignOut } from '../../../../features/account/sign-out';
 import { accountPath, callRoute, requireSignedIn } from '../../../../features/account/session';
+import { studyMapOn } from '../../../../features/study-map/enabled';
+import { SharingSetting } from '../../../../features/study-map/sharing-setting';
 
 export const generateMetadata = pageMetadata((locale) => accountMessages(locale).accountHeading);
 
@@ -103,6 +105,8 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
       </section>
 
       <NotificationSettings m={m} />
+
+      {studyMapOn() ? <SharingSetting locale={locale} /> : null}
 
       <section id="exports" className="qm-panel qm-quiet" aria-labelledby="exports-heading">
         <h2 id="exports-heading">{m.exportHeading}</h2>
