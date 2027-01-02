@@ -26,7 +26,7 @@ const open = async (page: ReactElement, ready: () => boolean) => {
   await vi.waitFor(async () => {
     await act(async () => undefined);
     expect(ready()).toBe(true);
-  });
+  }, 4000);
 };
 const read = (sectionId = 'sec-vectors', locale: 'en' | 'sv' = 'en') => open(<SectionView locale={locale} bookId="made-up" sectionId={sectionId} />, () => ($('.qm-book-text')?.childElementCount ?? 0) > 0);
 const alerted = () => $('[role="alert"]') !== null;

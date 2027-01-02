@@ -1,14 +1,17 @@
 import { studentFromClaims } from '@qmath/authz';
 import type { TokenVerifier } from '@qmath/authz';
-import { checkMaintenance, encodeCursor, hashBody, parseJsonBody, parsePageParams, problems, readBody, readIdempotencyKey, ulid } from '@qmath/server';
+import { checkMaintenance, clientIp, encodeCursor, hashBody, parseJsonBody, parsePageParams, problems, readBody, readIdempotencyKey, ulid } from '@qmath/server';
 import type { HttpResult, IdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
 import { settleFocus } from '../engine/ledger.js';
 import { EMPTY_CITY, checkPlacement, parsePlacement, toAchievements, toCity, toPoints } from '../domain/city.js';
 import { DEFAULT_GOAL, PROGRESS_DAYS, addDays, biomeOf, islandLevel, parseFocus, parseGoal, parseWeek, selfReportedMax, stockholmDate, toFocus, toSummary, weekStart } from '../domain/island.js';
 import type { Island, IslandReview, Progress } from '../domain/island.js';
+import { campusOf } from '../domain/campus.js';
+import { PRESENT_MS, parseReport, parseSharing, toPresence } from '../domain/presence.js';
 import * as repo from '../repo/gamification-repo.js';
 import * as islands from '../repo/island-repo.js';
+import * as presence from '../repo/presence-repo.js';
 
 const MODULE = 'gamification';
 const PRIVATE_HEADERS = { 'cache-control': 'private, no-store' };
@@ -29,6 +32,8 @@ export interface GamificationApiDeps {
   /** True when every environment variable the module needs is present. */
   configured: () => boolean;
   version: string;
+  /** The study map (ADR-0070). Off: its routes answer 404. */
+  studyMap?: boolean;
   now?: () => number;
 }
 
@@ -220,6 +225,34 @@ export function createGamificationApi(deps: GamificationApiDeps) {
     return ok(200, body);
   };
 
+  /** The student is on the course now. Answers with how many others are, never with who. */
+  const reportPresence: GamificationHandler = async (request, ctx) => {
+    const { identity } = await authenticate(request);
+    if (!deps.studyMap) throw problems.notFound();
+    const { courseId } = parseReport(parseJsonBody(await readBody(request)));
+    const userId = identity.qmathUserId;
+    const at = now();
+    const body = await deps.db.run(system, async (tx) => {
+      const sharing = await presence.sharesCampus(tx, userId);
+      // The address is only looked at while the student shares the university, and it goes no further.
+      const campus = sharing ? campusOf(clientIp(ctx.headers)) : undefined;
+      await presence.report(tx, { userId, tenantId: identity.tenant, courseId, campus, at: new Date(at).toISOString() });
+      return toPresence(await presence.others(tx, userId, courseId, new Date(at - PRESENT_MS).toISOString()), sharing, campus);
+    });
+    return ok(200, body);
+  };
+
+  const setCampusSharing: GamificationHandler = async (request) => {
+    const { identity } = await authenticate(request);
+    if (!deps.studyMap) throw problems.notFound();
+    const { share, policyVersion } = parseSharing(parseJsonBody(await readBody(request)));
+    const at = new Date(now()).toISOString();
+    await deps.db.run(system, (tx) =>
+      share ? presence.grant(tx, identity.qmathUserId, identity.tenant, policyVersion, at).then(() => undefined) : presence.withdraw(tx, identity.qmathUserId, at),
+    );
+    return ok(200, { share });
+  };
+
   const getHealth: GamificationHandler = async () => {
     if (!deps.configured()) throw problems.dependencyUnavailable({ detail: 'Configuration is incomplete' });
     try {
@@ -243,6 +276,8 @@ export function createGamificationApi(deps: GamificationApiDeps) {
     getProgress,
     listAchievements,
     getPoints,
+    reportPresence,
+    setCampusSharing,
     getHealth,
   };
 }

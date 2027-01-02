@@ -320,8 +320,9 @@ Every module follows one pattern: a schema with its tables, route handlers under
 - **XP:** the ledger is the source: one row per credited thing, with its day and topics. An event with several topics counts its XP once for the island and for each of its topics. Completed planner items and focus sessions share a daily cap of half a goal. An advisory lock per student serialises consumer, focus routes and cap.
 - **Focus sessions:** fixed length, at most one open per student (partial unique index). The end is settled at the next `GET /island` or start; the XP counts for the day on which the time was up.
 - **Progress page:** `/island/progress` (`features/island/progress`) shows `/progress` as a heatmap of 53 weeks, a table, this month and bars by topic, how a student earns XP, the strength of each topic from adaptive's `/mastery`, and the achievements. Each part shows without the others.
-- **Routes:** `/api/gamification/v1/island`, `/islands`, `/islands/{weekStart}`, `/islands/{weekStart}/review`, `/goal`, `/focus-sessions`, `/focus-sessions/{id}/end`, `/progress`, `/achievements`, `/points`; deprecated: `/city`, `/city/placements`.
-- **Tables:** `islands`, `focus_sessions`, `goals`, `achievements`, `ledger` (one row per credited thing, unique, so XP is awarded once), and `cities` and `placements` until the contract step.
+- **Study map (ADR-0070):** the course page shows how many others are studying the course now (`features/study-map`), over a 3D scene of Campus Valla drawn with `@deck.gl` 10 from one static file. The course, lesson and practice pages report with `PUT /presence` on opening and every 5 minutes while the tab is visible; "now" is the last 10 minutes. The server hides every number below 10 and rounds the others down to 5. Only for a student who turned on the switch does it look up the university, from the IP address and a list of ranges in the code (`domain/campus.ts`); the address is never stored or logged. The walks of the dots are invented. `GAMIFICATION_STUDY_MAP` turns all of it on; it stays unset in production until the DPO has signed.
+- **Routes:** `/api/gamification/v1/island`, `/islands`, `/islands/{weekStart}`, `/islands/{weekStart}/review`, `/goal`, `/focus-sessions`, `/focus-sessions/{id}/end`, `/presence`, `/presence/sharing`, `/progress`, `/achievements`, `/points`; deprecated: `/city`, `/city/placements`.
+- **Tables:** `islands`, `focus_sessions`, `goals`, `presence` (one row per student, deleted within two hours), `campus_sharing`, `achievements`, `ledger` (one row per credited thing, unique, so XP is awarded once), and `cities` and `placements` until the contract step.
 - **Events.** In: `user.created`, `lesson.completed`, `exercise.attempted`, `exam.graded`, `planner.item.completed`, `study.streak.updated`, `profile.mastery.updated`, `user.deleted`, `user.export.requested`. Out: `achievement.unlocked`, `city.level.changed` (the level of the island of this week, once per rise, also from a focus session). Notifications subscribes to level 7 only.
 - **Rebuild:** `gamification.rebuild_islands()` sets the XP of each island to the sum of its ledger rows and never lowers one. The migration of the switch ran it once. The database owner runs it again after a release in which the older app still wrote ledger rows after that migration.
 - **Failure behaviour:** optional UI; the island collapses to a placeholder; events catch up from the queue. Lessons, practice and exams never wait for it.
@@ -372,6 +373,7 @@ Every module follows one pattern: a schema with its tables, route handlers under
 | `ai-spend-snapshot` | hourly | Σ pools, threshold events |
 | `gdpr-tracker-check` | hourly | Alert on trackers pending > 72 h; day-20 alert on the 30-day deadline |
 | `erasure-execute` | hourly | Start erasures whose 7-day grace has ended |
+| `gamification-presence-purge` | hourly | Delete study map rows older than 1 hour (ADR-0070) |
 | `profile-inactivity` | 03:10 | Warn accounts inactive for 24 months; start the erasure 30 days after an unanswered warning (§11.5) |
 | `analytics-daily-aggregate` | 02:15 | Build curated and aggregate tables |
 | `offsite-backup` | 02:30 | GitHub Actions: `pg_dump` → S3 eu-north-1 (§12.2) |
@@ -479,6 +481,8 @@ Each job records its last success in `platform.job_runs`; a stale entry alerts (
 | Raw analytics events and device signals | 30 days |
 | Curated (pseudonymous) analytics | 24 months |
 | Anonymous aggregates (k ≥ 10) | Indefinite |
+| Study map: the course a student is studying and, with their choice, the university | At most 2 hours |
+| Study map: the choice to be counted at a university | Account lifetime |
 | In-app notifications | 90 days |
 | Billing invoice references | 7 years (minimised) |
 | Billing: cancellation of an erasure request (IDs and times only) | 35 days |

@@ -104,7 +104,7 @@ describe('GDPR', () => {
     const { tx, calls, outbox, envelope } = recorder((text) => (text.includes('count(*)') ? [{ n: 3 }] : []));
     await run('user.deleted', tx);
     const deletes = calls.filter((c) => c.text.includes('delete from gamification.')).map((c) => /gamification\.(\w+)/.exec(c.text)?.[1]);
-    expect(deletes).toEqual(['placements', 'cities', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals']);
+    expect(deletes).toEqual(['placements', 'cities', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals', 'presence', 'campus_sharing']);
     expect(calls.some((c) => c.text.includes('tombstones'))).toBe(true);
     expect(outbox()).toEqual(['gdpr.erasure.completed']);
     expect(envelope('gdpr.erasure.completed').data).toMatchObject({ module: 'gamification', userId: USER, deletedCounts: { placements: 3, ledger: 3 } });

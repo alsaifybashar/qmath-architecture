@@ -56,8 +56,3 @@ export function truncateIp(ip: string | undefined): string | null {
       return null;
   }
 }
-
-/** The caller's address as the Vercel edge reports it. */
-export function clientIp(headers: Record<string, string>): string | undefined {
-  return headers['x-vercel-forwarded-for'] ?? headers['x-real-ip'] ?? headers['x-forwarded-for']?.split(',')[0];
-}
