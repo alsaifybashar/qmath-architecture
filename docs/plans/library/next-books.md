@@ -19,10 +19,12 @@ What the trial does not prove:
 
 LIB-14, 2027-01-01. The whole book is converted: 57 sections and 325 drawings, 13.5 MB. The two books together take 27 MB of the 150 MB.
 
-- **It is on `/library` as soon as it is merged**, as the first book is; the menu has no entry for the library yet. The owner approves it before that entry appears, or it leaves `index.json`.
+- **It is on `/library` as soon as it is merged**, as the first book is. The owner approved it on 2027-01-02.
 - **The drawings keep the authors' colours**, on a white card in both themes. Their curves are pure blue, red and green, and their shaded solids have hundreds of shades, so a look of ours needs the owner's choice of colours.
 - **The online exercises (WeBWorK) are links.** Most come from the Open Problem Library, whose licence (CC BY-NC-SA 3.0) does not allow commercial use.
 - **Four pictures are links**: three screenshots of an applet and one photograph. No licence for them could be read.
+- **The text was checked on 2027-01-02** by an agent that built none of it, with a script of its own: about 150,000 words, 18,524 formulas, 1,599 links inside the book and 325 pictures are as on the authors' pages. Nobody has proofread the mathematics.
+- **Left as it is:** 7.2 says "at right" of Figure 7.2.4, which stands below on a phone; the number still names it.
 
 ## What every new drawing needs
 

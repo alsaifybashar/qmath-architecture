@@ -98,3 +98,12 @@ The text is kept as the author wrote it, mistakes included, so that `verify` can
 |---|---|
 | Colophon | The description of the licence picture ends with "ADD ALT TEXT TO THIS IMAGE" |
 | 6.4 | The credit of the photograph links to a page that is gone |
+
+`active-calculus`, edition 2026-12-30. Found by the check of the text on 2027-01-02.
+
+| Section | Place | On the page |
+|---|---|---|
+| 4.3 | Preview Activity 4.3.1 | The descriptions of the two applets have changed places |
+| 6.2 | Descriptions of Figures 6.2.5 and 6.2.7 | r(x) and R(x) for r(y) and R(y), in the picture at right |
+| Appendix C | Answer 1.2.5.9 | The table has g(−3.01) = −1 and g(−3.1) = −1; both should be 1 |
+| Appendix C | `ez-6-2-7-2-1-1-1-1-1-1-1` | A point is printed as TeX, because the formula is not marked as one |
