@@ -445,8 +445,7 @@ body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
   fill: currentcolor;
 }
 
-.qm-reader-icon > span,
-.qm-reader-size {
+.qm-reader-icon > span {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1088,8 +1087,12 @@ body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
     color-scheme: light;
   }
 
-  .qm-reader {
-    display: block;
+  .qm-reading {
+    padding-top: 0;
+  }
+
+  .qm-reading::before {
+    display: none;
   }
 
   /* Nobody can scroll to the end of a line. */
