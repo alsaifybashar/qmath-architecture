@@ -13,6 +13,7 @@ import { holdPlace } from './place';
 import { findInBooks } from './search';
 import { buildSection } from './section-html';
 import { testBook, testFiles, testIndex, testSearch, testSections } from './test-book';
+import { COMING } from './coming-soon';
 import { BookView, LibraryView } from './views';
 
 const EDITION = '/content/books/made-up/2026-12-31.a';
@@ -214,10 +215,20 @@ describe('the library page', () => {
 
   it('shows the books by subject, each in its own language', async () => {
     await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Linjär algebra']);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(SUBJECTS.map((s) => m.subjects[s]));
     expect(hrefs('.qm-book-shelf')).toEqual(['/sv/library/made-up']);
     expect($('.qm-book-shelf b')?.lang).toBe('en');
     expect($('.qm-book-shelf')?.textContent).toContain('På engelska');
+    // A book that is not here yet cannot be opened.
+    expect(document.querySelectorAll('.qm-book-soon')).toHaveLength(COMING.length);
+    expect($('.qm-book-soon a')).toBeNull();
+    expect($('.qm-book-soon strong')?.textContent).toBe(m.comingSoon);
+  });
+
+  it('drops the "coming soon" card of a book that is in the index', async () => {
+    files['/content/books/index.json'] = { books: [{ ...testIndex.books[0], id: COMING[0]?.id }] };
+    await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
+    expect(document.querySelectorAll('.qm-book-soon')).toHaveLength(COMING.length - 1);
   });
 
   it('finds a section by a word, and loads the search files only when the student goes to the field', async () => {
