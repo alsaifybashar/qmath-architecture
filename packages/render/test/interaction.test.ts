@@ -374,7 +374,7 @@ describe('what the student finds', () => {
   it.each([[Eigen, { ...EIGEN, matrices: MATRICES }], [Matrix, { type: 'transform', matrix: [[1, 2], [2, 1]], matrices: MATRICES }], [Eigen, { ...EIGEN, matrices: MATRICES, fixedMatrix: true }]])('the matrices from the text can be chosen (%#)', (component, widget) => {
     open(component, widget);
     const chosen = () => Array.from(document.querySelectorAll('[aria-pressed]')).map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')]);
-    expect(document.querySelector('[role=group]')?.textContent).toMatch(/^Matrices from the text/);
+    expect(document.querySelector('[role=group]')?.textContent).toMatch(/^Matrices to choose from/);
     expect(chosen()).toEqual([['The matrix with rows (1, 2) and (2, 1)', 'true'], ['The matrix with rows (1, -0.5) and (0, 1)', 'false'], ['The matrix with rows (0, 8) and (0, 0)', 'false']]);
     press('', 'The matrix with rows (1, -0.5) and (0, 1)');
     expect(chosen().map(([, isChosen]) => isChosen)).toEqual(['false', 'true', 'false']);
@@ -713,6 +713,51 @@ describe('the moving figures of the book', () => {
     });
     SAYS[after]?.forEach((text, i) => expect(said[i]).toContain(text));
     expect(SAYS[after]).toHaveLength(said.length);
+  });
+
+  it.each(stories.map(({ after, widget }) => [after, widget] as const))('%s moves on the way to every step that changes it', (_after, widget) => {
+    open(COMPONENTS[widget.type], widget);
+    const place = Array.from(document.querySelectorAll('input')).findIndex((input) => input.getAttribute('aria-label') === 'Place in the explanation');
+    const seen = (at: number) => (slide(place, at), Array.from(document.querySelectorAll('figure svg, .qm-widget-rows')).map((e) => e.innerHTML + e.getAttribute('style')).join());
+    const keys = ((widget.story ?? []) as Record<string, unknown>[]).map((step) => ({ ...step, say: undefined }) as Record<string, unknown>);
+    let state: Record<string, unknown> = {};
+    keys.forEach((key, i) => {
+      const changes = Object.entries(key).some(([name, value]) => value !== undefined && JSON.stringify(state[name] ?? (widget as unknown as Record<string, unknown>)[name]) !== JSON.stringify(value));
+      state = { ...state, ...key, apply: undefined, drop: undefined };
+      if (i === 0 || !changes) return;
+      const [start, half, end] = [20 * i - 20, 20 * i - 10, 20 * i].map(seen);
+      expect(half, `step ${i + 1}: halfway and the start`).not.toBe(start);
+      expect(half, `step ${i + 1}: halfway and the end`).not.toBe(end);
+    });
+  });
+
+  it('shows the matrices that have no words of their own', () => {
+    const shown = (after: string, step: number) => {
+      open(Matrix, figures.find((one) => one.after === after)?.widget);
+      slide(0, 20 * step);
+      const text = document.querySelector('annotation')?.textContent ?? '';
+      act(() => root.unmount());
+      return text.replaceAll(' ', '');
+    };
+    expect(shown('sec-matrices-lin-combs-6-10', 2)).toContain('0&0\\\\0&0');
+    expect(shown('sec-transforms-geom-4-11', 1)).toContain('0.707&-0.707\\\\0.707&0.707');
+  });
+
+  it('draws the lines where the three planes meet, and a dot where all do', () => {
+    const planes = figures.find(({ after }) => after === 'fig-three-planes')?.widget;
+    open(Space, planes);
+    const marks = (step: number) => (slide(0, 20 * step), [document.querySelectorAll('.qm-widget-plane circle[r="8"]').length, document.querySelectorAll('.qm-widget-plane polyline[stroke-width="2.5"]').length]);
+    expect([marks(1), marks(2), marks(4)]).toEqual([[0, 1], [1, 3], [0, 3]]);
+  });
+
+  it('keeps every row, weight and hidden vector when the student takes over', () => {
+    const find = (one: string) => figures.find(({ after }) => after === one)?.widget;
+    open(Space, find('figure-span-plane'));
+    slide(0, 40);
+    const before = document.querySelector('output')?.textContent;
+    slide(1, 100);
+    expect(document.querySelector('output')?.textContent).toBe(before);
+    expect(before).toContain('−2w₁ − w₂');
   });
 
   it('shrinks Av to the new v in the power method, and shows the next Av only after the next step', () => {

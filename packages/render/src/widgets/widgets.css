@@ -761,6 +761,13 @@
   width: 100%;
 }
 
+@media (max-width: 23rem) {
+  .qm-widget-cells svg {
+    max-width: 11rem;
+    margin-inline: auto;
+  }
+}
+
 .qm-widget-cells text {
   fill: var(--qm-text);
   font-size: 40px;

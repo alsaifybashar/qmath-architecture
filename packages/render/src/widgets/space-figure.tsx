@@ -77,17 +77,17 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
   const ends = steps.reduce<Point[]>((all, step) => [...all, (all.at(-1) ?? []).map((n, i) => n + (step[i] ?? 0))], [[0, 0, 0]]);
   const hasSum = sum !== undefined && steps.some((step) => !isZero(step));
   const text = (format: typeof formatNumber, show = part < 1 ? [] : shownAfter) =>
-    describeSpace({ vectors: vectors.filter(({ name }) => show.includes(name) || there(name) === 1), weights: sum === undefined ? undefined : weights, all: vectors, sum: sum ?? '', hideSpan: hideSpan || seen.to.span !== undefined, complement: across === 1 ? complement.length : undefined, planes: whole.map(({ name, i }) => ({ name, equation: equations[i] ?? [] })) }, locale, format);
+    describeSpace({ vectors: vectors.filter(({ name }) => show.includes(name) || there(name) === 1), weights: sum === undefined ? undefined : weights, all: vectors, sum: sum ?? '', hideSpan: hideSpan || seen.to.span !== undefined, complement: across === 1 ? complement.length : undefined, planes: whole.map(({ name, i }) => ({ name, equation: equations[i] ?? [] })), range }, locale, format);
   const said = story.heard(text(sayNumber));
   const wideEquations = widget.planes.map(({ name }) => ({ name, equation: [WIDE, WIDE, WIDE, WIDE] }));
-  const room = longest([describeSpace({ vectors: keys.some((key) => key.at !== first.at) ? vectors.map(({ name }) => ({ name, at: [WIDE, WIDE, WIDE] })) : vectors, weights: sum === undefined ? undefined : vectors.map(() => WIDE), all: vectors, sum: sum ?? '', hideSpan: hideSpan || widget.story?.every((step) => step.span) === true, complement: widget.story?.some((step) => step.complement) ? 1 : undefined, planes: wideEquations }, locale, formatNumber)]);
+  const room = longest([describeSpace({ vectors: keys.some((key) => key.at !== first.at) ? vectors.map(({ name }) => ({ name, at: [WIDE, WIDE, WIDE] })) : vectors, weights: sum === undefined ? undefined : vectors.map(() => WIDE), all: vectors, sum: sum ?? '', hideSpan: hideSpan || widget.story?.every((step) => step.span) === true, complement: widget.story?.some((step) => step.complement) ? 1 : undefined, planes: wideEquations, range }, locale, formatNumber) + (planes.length === 3 ? `\n${m.sharing.outside}` : '')]);
   const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((axis) => axis.map((n) => n * range));
   const arrows: ArrowShape[] = [
     ...(hasSum
       ? steps.flatMap((step, i) => (isZero(step) ? [] : [{ from: to(ends[i] ?? []), to: to(ends[i + 1] ?? []), className: VECTORS[i], isDashed: true }]))
       : []),
     // The way that a vector has come in this step.
-    ...vectors.flatMap(({ at }, i) => (String(seen.from.at[i]) !== String(seen.to.at[i]) ? [{ from: to(seen.from.at[i] ?? []), to: to(at), isDashed: true }] : [])),
+    ...vectors.flatMap(({ at }, i) => (there(vectors[i]?.name ?? '') > 0 && String(seen.from.at[i]) !== String(seen.to.at[i]) ? [{ from: to(seen.from.at[i] ?? []), to: to(at), isDashed: true }] : [])),
     ...vectors.flatMap(({ name, at }, i) => (there(name) > 0 ? [{ name, to: to(at.map((n) => n * there(name))), className: VECTORS[i] }] : [])),
     ...(hasSum ? [{ name: sum, to: to(ends.at(-1) ?? []), className: 'qm-widget-shape' }] : []),
     ...axes.map((axis, i) => ({ name: 'xyz'.charAt(i), from: to(axis), to: to(axis) })),

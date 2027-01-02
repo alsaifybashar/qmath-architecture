@@ -64,6 +64,8 @@ describe('the registry', () => {
   it.each<[string, object]>([
     ['clusters', { type: 'data', points, centers: unit, story: [{ say }, { say, join: true }] }],
     ['a line', { type: 'data', points, line: [0, 1] }],
+    ['a rank with a small second value', { type: 'rank', values: [1.6, 0.6], left: unit, right: unit }],
+    ['a power step with rounded decimals', { type: 'eigen', matrix: [[3, 0], [1, 2]], vector: [1, 0], power: true, story: [{ say }, { say, apply: true }, { say, vector: [1, 0.3333] }] }],
     ['a rank', { type: 'rank', values: [2, 1], left: unit, right: unit }],
     ['an angle', { type: 'projection', vector: [1, 2], onto: [[1, 0]], angle: true, names: { p: 'p', a: 'v', b: 'w' } }],
     ['a vector that moves', { type: 'space', vectors, story: [{ say, span: ['v'] }, { say, at: [[0, 1, 0]], complement: true }] }],
@@ -72,6 +74,8 @@ describe('the registry', () => {
     ['points that are all at the origin', { type: 'data', points: [[0, 0], [0, 0]], degrees: 0 }],
     ['two vectors with one name', { type: 'projection', vector: [1, 2], onto: [[1, 0]], angle: true, names: { p: 'p', a: 'b' } }],
     ['a span that changes under its complement', { type: 'space', vectors: [...vectors, { name: 'w', at: [0, 1, 0] }], story: [{ say, span: ['v'], complement: true }, { say, span: ['v', 'w'] }] }],
+    ['what is shown changes under its complement', { type: 'space', vectors: [...vectors, { name: 'w', at: [0, 1, 0] }], story: [{ say, show: ['v'], complement: true }, { say, show: ['v', 'w'] }] }],
+    ['a power step to zero', { type: 'eigen', matrix: [[2, 1], [1, 2]], vector: [1, 0], power: true, story: [{ say }, { say, apply: true }, { say, vector: [0, 0] }] }],
     ['columns beside vectors', { type: 'transform', matrix: unit, columns: true, vectors: [[1, 1]] }],
     ['one name for two vectors', { type: 'transform', matrix: unit, vectors: points, names: ['u', 'u'] }],
     ['a power step that is not Av divided', { type: 'eigen', matrix: [[2, 1], [1, 2]], vector: [1, 0], power: true, story: [{ say }, { say, apply: true }, { say }] }],

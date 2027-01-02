@@ -30,8 +30,8 @@ export default function Rank({ widget, locale }: { widget: RankWidget; locale: R
   const rest = whole.map((row, i) => row.map((n, j) => n - (sum[i]?.[j] ?? 0)));
   const most = Math.max(...[whole, ...widget.values.map((_, i) => addedTerms(widget, i + 1))].flat(2).map(Math.abs));
   const said = story.heard(describeRank(widget, done, true, locale, sayNumber));
-  // While a term comes in, only whole numbers: decimals would flicker.
-  const digit = k === done ? 10 : 1;
+  // Whole numbers while a term comes in, because decimals would flicker, and where decimals would not fit in a cell.
+  const digit = k === done && most < 100 ? 10 : 1;
   return (
     <figure className="qm-widget">
       <p>{widget.intro?.[locale] ?? m.rankOf}</p>
