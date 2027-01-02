@@ -556,7 +556,7 @@ describe('the numbers of a matrix', () => {
     open(Matrix, { type: 'transform', matrix: [[1, 0], [0, 1]], story: [{ say: { en: 'a', sv: 'a' } }, { say: { en: 'b', sv: 'b' }, matrix: [[1, 0.12345], [0, 1]] }] });
     expect(formula()).toContain('=');
     expect(formula()).not.toContain('≈');
-    expect([...document.querySelectorAll('.qm-widget-sides > div')].every((part) => part.childElementCount > 0)).toBe(true);
+    expect(Array.from(document.querySelectorAll('.qm-widget-sides > div')).every((part) => part.childElementCount > 0)).toBe(true);
     slide(0, 20);
     expect(formula()).toContain('≈');
   });
