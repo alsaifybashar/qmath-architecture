@@ -18,9 +18,8 @@ const unit = ([a, b]: Pair): Pair => [a / Math.hypot(a, b), b / Math.hypot(a, b)
 
 /** A unit vector x and Ax: the student moves x around the circle until Ax is longest or shortest. Ax is drawn to both directions, so that the numbers are right there. */
 export default function Singular({ widget, locale }: { widget: SingularWidget; locale: RenderLocale }) {
-  const [matrix, setMatrix] = useState<Matrix>(widget.matrix);
+  const [ownMatrix, setMatrix] = useState<Matrix>(widget.matrix);
   const [ownX, setX] = useState<Pair>([1, 0]);
-  const { values, lines } = useMemo(() => singularValues(matrix), [matrix]);
   const { range } = widget;
   const says = widget.story ?? [];
   const story = useStory(says.length);
@@ -29,6 +28,8 @@ export default function Singular({ widget, locale }: { widget: SingularWidget; l
     return given.map((key) => ({ ...key, direction: unit(key.direction) })) as typeof given;
   }, [widget]);
   const moment = story.isTold ? momentAt(keys, story.at) : undefined;
+  const matrix = moment ? widget.matrix : ownMatrix;
+  const { values, lines } = useMemo(() => singularValues(matrix), [matrix]);
   const x = moment ? turnTo(moment.from.direction, moment.to.direction, moment.part) : ownX;
   const isApplied = moment?.to.apply === true && moment.part < 1;
   const now = isApplied ? mixMatrix(IDENTITY, matrix, moment.part) : matrix;
@@ -40,6 +41,7 @@ export default function Singular({ widget, locale }: { widget: SingularWidget; l
   const take = () => {
     if (!story.isTold) return;
     story.leave();
+    setMatrix(matrix);
     setX(x);
   };
   const change = (next: Matrix) => (take(), setMatrix(next));
@@ -65,7 +67,8 @@ export default function Singular({ widget, locale }: { widget: SingularWidget; l
             locale={locale}
             label={said}
             arrows={[
-              ...(knowsImage || isApplied ? [{ ...(isApplied ? {} : { name: 'Ax' }), to: applyMatrix(now, x), className: 'qm-widget-mark' }] : []),
+              ...(knowsImage ? [{ name: 'Ax', to: applyMatrix(matrix, x), className: 'qm-widget-mark' }] : []),
+              ...(isApplied ? [{ to: applyMatrix(now, x), className: 'qm-widget-mark' }] : []),
               { name: 'x', to: x, className: 'qm-widget-vector' },
             ]}
             handles={[{ name: 'x', at: x, onMove: move }]}
@@ -79,7 +82,9 @@ export default function Singular({ widget, locale }: { widget: SingularWidget; l
                       <Lines segments={lattice([now[0][0], now[1][0]], [now[0][1], now[1][1]], range)} svg={svg} />
                     </g>
                   ) : null}
-                  {knowsImage || isApplied ? <polygon points={points(CIRCLE.map((p) => applyMatrix(now, p)))} fill="currentColor" fillOpacity={0.2} stroke="currentColor" className="qm-widget-shape" /> : null}
+                  {[...(knowsImage ? [matrix] : []), ...(isApplied ? [now] : [])].map((one, i) => (
+                    <polygon key={i} points={points(CIRCLE.map((p) => applyMatrix(one, p)))} fill="currentColor" fillOpacity={0.2} stroke="currentColor" className="qm-widget-shape" />
+                  ))}
                   <polygon points={points(CIRCLE)} strokeDasharray="6 4" {...LINE} />
                 </>
               );

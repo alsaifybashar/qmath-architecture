@@ -108,7 +108,17 @@ const fits = (points: readonly (readonly number[])[], w: { range: number }) => p
 const fitsIssue = (field: string) => ({ path: [field], message: 'every coordinate must fit in the picture, from -range to range' });
 
 /** The steps of a story. Each says one thing and names what the picture then shows; what it does not name stays as it was. */
-const story = <S extends z.ZodRawShape>(state: S) => z.array(z.strictObject({ say: z.strictObject({ en: sentence, sv: sentence }), ...state })).min(2).max(12).optional();
+type Flags = { apply?: unknown; drop?: unknown };
+const story = <S extends z.ZodRawShape>(state: S) => z
+    .array(z.strictObject({ say: z.strictObject({ en: sentence, sv: sentence }), ...state }))
+    .min(2)
+    .max(12)
+    .refine((story) => {
+      const steps = story as readonly Flags[];
+      const [drops, applies] = [steps.map((step) => step.drop), steps.map((step) => step.apply)];
+      return !drops[0] && !applies[0] && drops.filter(Boolean).length < 2 && !applies.some((one, i) => one && applies[i + 1]);
+    }, 'the first step has no apply or drop, drop comes once, and a step without apply stands between two with it')
+    .optional();
 const told = <K extends string>(w: { story?: readonly Partial<Record<K, unknown>>[] | undefined }, field: K) => (w.story ?? []).flatMap((step) => (step[field] === undefined ? [] : [step[field]]));
 const flag = z.literal(true).optional();
 

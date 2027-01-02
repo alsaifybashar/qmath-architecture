@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { Children, useEffect, useId, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { renderInline } from '../markdown.js';
 import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import { arrowShape, axisNumbers, SURFACE, tellsEnds, type Matrix, type Pair } from './compute.js';
@@ -218,7 +218,7 @@ export function Sides({ picture, result, children }: { picture: ReactNode; resul
   return (
     <div className="qm-widget-sides">
       <div>{picture}</div>
-      {children ? <div>{children}</div> : null}
+      {Children.toArray(children).length > 0 ? <div>{children}</div> : null}
       <div>{result}</div>
     </div>
   );
@@ -240,7 +240,7 @@ export function Product({ name, matrix, vector, image, isOpen, imageClass, local
       {part(`A${name} =`)}
       {part(brackets(matrix, locale))}
       {part(column(vector), 'qm-widget-vector')}
-      {part(equals(...vector, ...image) === '=' ? '=' : '\\approx')}
+      {part(equals(...matrix.flat(), ...vector, ...image) === '=' ? '=' : '\\approx')}
       {part(column(image), imageClass)}
     </p>
   );
@@ -251,7 +251,8 @@ export function MatrixNumbers({ matrix, ready = [], isFixed, locale, onChange }:
   const id = useId();
   const tex = (of: Matrix) => brackets(of, locale);
   const m = renderMessages(locale);
-  const letters = isFixed ? '' : '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ';
+  const sign = equals(...matrix.flat()) === '=' ? '=' : '\\approx';
+  const letters = isFixed ? '' : '= \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} ';
   return (
     <>
       {ready.length === 0 ? null : (
@@ -269,7 +270,7 @@ export function MatrixNumbers({ matrix, ready = [], isFixed, locale, onChange }:
           ))}
         </div>
       )}
-      <p className={isFixed ? undefined : 'qm-widget-formula'} dangerouslySetInnerHTML={{ __html: renderInline(`$A = ${letters}${tex(matrix)}$`) }} />
+      <p className={isFixed ? undefined : 'qm-widget-formula'} dangerouslySetInnerHTML={{ __html: renderInline(`$A ${letters}${sign} ${tex(matrix)}$`) }} />
     </>
   );
 }

@@ -29,7 +29,8 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   const gridShare = !moment ? 0 : moment.to.apply ? 1 : moment.from.apply ? 1 - moment.part : 0;
   const knowsImage = !moment || hasCome(keys, moment, 'apply');
   /** Lines that v does not lie on, however close the power method has brought it. */
-  const [missed, setMissed] = useState<Pair[]>([]);
+  const [ownMissed, setMissed] = useState<Pair[]>([]);
+  const missed = moment ? [] : ownMissed;
   const [showsLines, setShowsLines] = useState(false);
   const { isRunning, start, stop } = useRun();
   const m = renderMessages(locale);
@@ -45,13 +46,14 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   const said = story.heard(isRunning ? before : `${text(sayNumber)}\n${linesText(sayNumber)}`.trimEnd());
   const imageClass = state.kind === 'on' ? 'qm-widget-shape' : 'qm-widget-mark';
   const arrows: ArrowShape[] = [
-    ...(isApplied ? [{ to: applyMatrix(now, v), className: 'qm-widget-mark' }] : knowsImage ? [{ name: 'Av', to: state.image, className: imageClass }] : []),
+    ...(knowsImage ? [{ name: 'Av', to: state.image, className: imageClass }] : []),
+    ...(isApplied ? [{ to: applyMatrix(now, v), className: 'qm-widget-mark' }] : []),
     { name: 'v', to: v, className: 'qm-widget-vector' },
   ];
   // The shorter of two arrows on one line lies on top, so that both are seen.
   const isShorter = Math.hypot(...state.image) < Math.hypot(...v);
   /** The angle between them, drawn inside both arrows. */
-  const angle = !knowsImage || isApplied ? [] : arc(v, state.image, Math.min(range / 4, 0.5 * Math.hypot(...v), 0.5 * Math.hypot(...state.image)));
+  const angle = !knowsImage ? [] : arc(v, state.image, Math.min(range / 4, 0.5 * Math.hypot(...v), 0.5 * Math.hypot(...state.image)));
   /** What the student changes starts from what they see. */
   const take = () => {
     stop();
@@ -59,6 +61,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
     story.leave();
     setMatrix(matrix);
     setV(v);
+    setMissed([]);
   };
   /** One step of the power method. */
   const multiply = () => {
@@ -115,7 +118,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
         }
         result={
           <>
-            <Verdict seen={text(formatNumber)} said={said} room={roomFor.eigen(locale)} isFound={knowsImage && !isApplied && state.kind === 'on'} />
+            <Verdict seen={text(formatNumber)} said={said} room={roomFor.eigen(locale)} isFound={knowsImage && state.kind === 'on'} />
             {says.length === 0 ? null : <Product name="v" matrix={matrix} vector={v} image={state.image} isOpen={!knowsImage} imageClass={imageClass} locale={locale} />}
             <p className="qm-widget-control">
               {widget.fixedVectors || (says.length > 0 && !widget.power) ? null : widget.power ? (

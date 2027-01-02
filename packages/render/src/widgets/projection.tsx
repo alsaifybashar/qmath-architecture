@@ -18,20 +18,21 @@ type Vector = readonly number[];
 /** b, its projection p onto the span of the vectors a, and the rest b − p with its right angle; in space, the picture turns. */
 export default function Projection({ widget, locale }: { widget: ProjectionWidget; locale: RenderLocale }) {
   const [ownB, setB] = useState<Vector>(widget.vector);
-  const [onto, setOnto] = useState<Vector[]>(widget.onto);
+  const [ownOnto, setOnto] = useState<Vector[]>(widget.onto);
   const [ownDegrees, setDegrees] = useState(() => openView(project(widget.vector, widget.onto).basis));
   const says = widget.story ?? [];
-  const story = useStory(says.length);
+  const { isRunning, start, stop } = useRun();
+  const story = useStory(says.length, stop);
   const keys = useMemo(
     () => keysOf<object, { vector: Vector; degrees: number; drop: boolean }>({ vector: widget.vector, degrees: openView(project(widget.vector, widget.onto).basis), drop: false }, widget.story ?? [], { drop: false }),
     [widget],
   );
   const moment = story.isTold ? momentAt(keys, story.at) : undefined;
   const b = moment ? mixAll(moment.from.vector, moment.to.vector, moment.part) : ownB;
+  const onto = moment ? widget.onto : ownOnto;
   const degrees = moment ? Math.round(mix(moment.from.degrees, moment.to.degrees, moment.part)) : ownDegrees;
   /** How much of the way from b down to p is drawn. */
   const dropped = !moment || hasCome(keys, moment, 'drop') ? 1 : moment.to.drop ? moment.part : 0;
-  const { isRunning, start, stop } = useRun();
   const m = renderMessages(locale);
   const { range, fixedVectors, names: { p: pName, a: aName } } = widget;
   const isSpace = b.length === 3;
@@ -44,6 +45,7 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
     if (!story.isTold) return;
     story.leave();
     setB(b);
+    setOnto(onto);
     setDegrees(degrees);
   };
   const names = onto.length === 1 ? [aName] : [`${aName}₁`, `${aName}₂`];

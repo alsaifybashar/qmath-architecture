@@ -48,6 +48,10 @@ describe('the ways between two states', () => {
     expect([a, b]).toEqual([expect.closeTo(-Math.SQRT2), expect.closeTo(0)]);
     expect(turnTo([0, 0], [2, 4], 0.5)).toEqual([1, 2]);
   });
+
+  it.each<[Pair, Pair, Pair]>([[[-1, 0], [1, 0], [0, -1]], [[0, 1], [0, -1], [-1, 0]], [[1, 1], [-2, -2], [-1.5 * Math.SQRT1_2 * Math.SQRT2, 1.5]]])('turns %j anticlockwise to the opposite %j', (v, w, half) => {
+    expect(turnTo(v, w, 0.5)).toEqual(half.map((n) => expect.closeTo(n)));
+  });
 });
 
 describe('the registry', () => {
@@ -58,11 +62,15 @@ describe('the registry', () => {
     ['a step that says nothing', [{ say }, { vector: [1, 1] }], false],
     ['a step in one language', [{ say }, { say: { en: 'x' } }], false],
     ['a misspelt field', [{ say }, { say, vektor: [1, 1] }], false],
+    ['a matrix that moves the plane', [{ say }, { say, apply: true }, { say }, { say, apply: true }], true],
+    ['a start that moves', [{ say, apply: true }, { say }], false],
+    ['two movements in a row', [{ say }, { say, apply: true }, { say, apply: true }], false],
     ['a vector outside the picture', [{ say }, { say, vector: [5, 1] }], false],
   ])('judges %s', (_name, story, ok) => expect(eigen(story).ok).toBe(ok));
 
   it('wants a vector of the right size, and a direction', () => {
     expect(parseWidget({ type: 'projection', vector: [3, 4], onto: [[2, 1]], story: [{ say }, { say, vector: [1, 2, 3] }] }).ok).toBe(false);
+    expect(parseWidget({ type: 'projection', vector: [3, 4], onto: [[2, 1]], story: [{ say }, { say, drop: true }, { say }, { say, drop: true }] }).ok).toBe(false);
     expect(parseWidget({ type: 'singular', matrix: [[1, 2], [2, 1]], story: [{ say }, { say, direction: [0, 0] }] }).ok).toBe(false);
   });
 });

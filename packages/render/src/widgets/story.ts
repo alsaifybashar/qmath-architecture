@@ -25,10 +25,7 @@ export function momentAt<K>(keys: readonly [K, ...K[]], at: number): Moment<K> {
 /** The state at each step: what a step does not name stays as it was. `flags` name what belongs to one step only. */
 export function keysOf<S extends object, K extends object>(start: K, story: readonly S[], flags: Partial<K>): [K, ...K[]] {
   const keys: K[] = [];
-  for (const step of story) {
-    const given = Object.fromEntries(Object.entries(step).filter(([, value]) => value !== undefined));
-    keys.push({ ...start, ...keys.at(-1), ...flags, ...given });
-  }
+  for (const step of story) keys.push({ ...start, ...keys.at(-1), ...flags, ...step });
   return [keys[0] ?? start, ...keys.slice(1)];
 }
 
@@ -48,7 +45,9 @@ export function turnTo(v: Pair, w: Pair, part: number): Pair {
   const [long, short] = [Math.hypot(...v), Math.hypot(...w)];
   if (long === 0 || short === 0) return mixPair(v, w, part);
   const from = Math.atan2(v[1], v[0]);
-  const turn = Math.atan2(v[0] * w[1] - v[1] * w[0], v[0] * w[0] + v[1] * w[1]);
+  const across = (v[0] * w[1] - v[1] * w[0]) / (long * short);
+  const along = v[0] * w[0] + v[1] * w[1];
+  const turn = along < 0 && Math.abs(across) < 1e-9 ? Math.PI : Math.atan2(across * long * short, along);
   const [angle, size] = [from + turn * part, mix(long, short, part)];
   return [size * Math.cos(angle), size * Math.sin(angle)];
 }

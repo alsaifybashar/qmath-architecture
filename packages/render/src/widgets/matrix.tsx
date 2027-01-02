@@ -18,17 +18,21 @@ import { keysOf, mixMatrix, momentAt } from './story.js';
  */
 export default function Matrix({ widget, locale }: { widget: MatrixWidget | TransformWidget; locale: RenderLocale }) {
   const [ownMatrix, setMatrix] = useState<Entries>(widget.matrix);
-  const [vectors, setVectors] = useState<Pair[]>(widget.vectors);
+  const [ownVectors, setVectors] = useState<Pair[]>(widget.vectors);
   const plane = widget.type === 'transform' ? widget : undefined;
   const says = plane?.story ?? [];
   const story = useStory(says.length);
   const keys = useMemo(() => keysOf({ matrix: widget.matrix }, (widget.type === 'transform' ? widget.story : undefined) ?? [], {}), [widget]);
   const moment = story.isTold ? momentAt(keys, story.at) : undefined;
   const matrix = moment ? mixMatrix(moment.from.matrix, moment.to.matrix, moment.part) : ownMatrix;
-  const change = (next: Entries) => {
+  const vectors = moment ? widget.vectors : ownVectors;
+  /** What the student changes starts from what they see. */
+  const take = (next: { matrix?: Entries; vectors?: Pair[] }) => {
     if (story.isTold) story.leave();
-    setMatrix(next);
+    setMatrix(next.matrix ?? matrix);
+    setVectors(next.vectors ?? vectors);
   };
+  const change = (next: Entries) => take({ matrix: next });
   const moved = movedVectors(matrix, vectors);
   const image = SQUARE.map((p) => applyMatrix(matrix, p));
   const view = plane ? { extent: plane.range } : matrixView([...image, ...moved.flatMap(({ from, to }) => [from, to])]);
@@ -68,7 +72,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
               { name: plane ? `A${name}` : name, to, className: mark(i) },
             ])}
             marks={[SQUARE, image].flatMap((shape) => shape.map((corner, i): Segment => [corner, shape[(i + 1) % 4] ?? corner]))}
-            handles={plane && !plane.fixedVectors ? own.map(({ name, from }, i) => ({ name, at: from, onMove: (to) => setVectors((all) => all.map((old, j) => (i === j ? to : old))) })) : []}
+            handles={plane && !plane.fixedVectors ? own.map(({ name, from }, i) => ({ name, at: from, onMove: (to) => take({ vectors: vectors.map((old, j) => (i === j ? to : old)) }) })) : []}
           >
             {(svg) => {
               const points = (corners: Pair[]) => corners.map((p) => svg(p).join(',')).join(' ');
