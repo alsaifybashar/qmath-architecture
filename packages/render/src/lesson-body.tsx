@@ -26,6 +26,8 @@ const COMPONENTS: { [T in Widget['type']]: ComponentType<{ widget: Extract<Widge
   rows: lazy(() => import('./widgets/rows-figure.js')),
   space: lazy(() => import('./widgets/space-figure.js')),
   pose: lazy(() => import('./widgets/pose.js')),
+  data: lazy(() => import('./widgets/data-figure.js')),
+  rank: lazy(() => import('./widgets/rank.js')),
   steps: lazy(() => import('./widgets/steps.js')),
 };
 

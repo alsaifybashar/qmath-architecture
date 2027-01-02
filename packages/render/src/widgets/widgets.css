@@ -743,3 +743,10 @@
   outline: 2px solid var(--qm-good);
   outline-offset: -4px;
 }
+
+/* The cells of a matrix, two beside each other: large enough to read on a phone. */
+.qm-widget-cells text {
+  fill: var(--qm-text);
+  font-size: 40px;
+  font-variant-numeric: tabular-nums;
+}

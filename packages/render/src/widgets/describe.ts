@@ -4,7 +4,8 @@ import { formatNumber, formatPoint, renderMessages, type RenderLocale } from '..
 import { applyMatrix, determinant, midpointSum, type Matrix, type Pair, type Secant } from './compute.js';
 import type { Fraction, Rows } from './rows.js';
 import { common } from './space.js';
-import { cosineParts, cosineSum, eigen, eigenState, isZero, project, rank, type Eigen } from './linear.js';
+import { addedTerms, bestLine, groupsOf, objective, onLine, sumOfSquares, variance } from './data.js';
+import { cosineParts, cosineSum, dot, eigen, eigenState, isZero, project, rank, type Eigen } from './linear.js';
 
 /** The current values in words: shown under each widget and, with `sayNumber`, part of the picture's text alternative. */
 
@@ -243,11 +244,13 @@ interface InSpace {
   weights: readonly number[] | undefined;
   sum: string;
   hideSpan: boolean;
+  /** The dimension of the orthogonal complement, when it is drawn. */
+  complement?: number | undefined;
   planes: readonly { name: string; equation: readonly number[] }[];
 }
 
 /** The vectors, their combination and what they span, or the planes and what they share. */
-export function describeSpace({ vectors, all, weights, sum, hideSpan, planes }: InSpace, locale: RenderLocale, format: Format = formatNumber): string {
+export function describeSpace({ vectors, all, weights, sum, hideSpan, complement, planes }: InSpace, locale: RenderLocale, format: Format = formatNumber): string {
   const m = renderMessages(locale);
   const point = (v: readonly number[]) => formatPoint(v, locale, format);
   const total = (weights ?? []).reduce<number[]>((sum, c, i) => sum.map((n, j) => n + c * (all[i]?.at[j] ?? 0)), [0, 0, 0]);
@@ -257,6 +260,7 @@ export function describeSpace({ vectors, all, weights, sum, hideSpan, planes }: 
     ...(vectors.length === 0 ? [] : [`${vectors.map(({ name, at }) => `${name} ${equals(...at)} ${point(at)}`).join(', ')}.`]),
     ...(weights && weights.some((c) => c !== 0) ? [`${sum} ${equals(...weights)} ${terms(weights, all.map(({ name }) => name))} ${equals(...total)} ${point(total)}.`] : []),
     ...(vectors.length === 0 || hideSpan ? [] : [m.spans[project([0, 0, 0], vectors.map(({ at }) => at)).basis.length] ?? '']),
+    ...(complement === undefined ? [] : [m.complementOf[complement] ?? '']),
     ...planes.map(({ name, equation }) => `${name}: ${terms(equation.slice(0, 3), ['x', 'y', 'z'])} ${equals(...equation)} ${format(equation[3] ?? 0, locale)}`),
     ...(planes.length < 2 ? [] : [shared.kind === 'point' ? m.sharing.point(`${equals(...shared.at) === '=' ? '' : '≈ '}${point(shared.at)}`) : m.sharing[shared.kind]]),
   ].join('\n'));
@@ -266,6 +270,72 @@ export const describePose = (feet: Pair, head: Pair, locale: RenderLocale, forma
   const point = (at: Pair) => `${equals(...at) === '=' ? '' : '≈ '}${formatPoint(at, locale, format)}`;
   return renderMessages(locale).poseParts(point(feet), point(head));
 };
+
+/** The dot product of two vectors in the plane, and the angle between them. */
+export function describeDot(v: { name: string; at: readonly number[] }, w: { name: string; at: readonly number[] }, locale: RenderLocale, format: Format = formatNumber): string {
+  const m = renderMessages(locale);
+  const product = dot(v.at, w.at);
+  const sizes = Math.hypot(...v.at) * Math.hypot(...w.at);
+  const isRight = Math.abs(product) <= 1e-9 * sizes;
+  const n = isRight ? 0 : product;
+  return [
+    `${[v, w].map(({ name, at }) => `${name} ${equals(...at)} ${formatPoint(at, locale, format)}`).join(', ')}.`,
+    `${v.name} · ${w.name} ${equals(n)} ${format(n, locale)}`,
+    ...(isRight ? [m.orthogonal] : [describeAngle((Math.acos(Math.max(-1, Math.min(1, product / sizes))) * 180) / Math.PI, locale)]),
+  ].join('\n');
+}
+export const roomForDot = (a: string, b: string, locale: RenderLocale) => describeDot({ name: a, at: [WIDE, WIDE] }, { name: b, at: [WIDE, WIDE - 1] }, locale);
+
+interface InData {
+  kind: 'clusters' | 'line' | 'direction';
+  points: readonly Pair[];
+  centers: readonly Pair[];
+  isJoined: boolean;
+  line: Pair;
+  degrees: number;
+}
+
+/** The clusters and their objective, the sum of squares of a line, or the variance along a direction. */
+export function describeData({ kind, points, centers, isJoined, line, degrees }: InData, locale: RenderLocale, format: Format = formatNumber): string {
+  const m = renderMessages(locale);
+  if (kind === 'clusters') {
+    const groups = groupsOf(points, centers);
+    const at = `${centers.map((c, i) => `c${digits(i + 1)} ${equals(...c)} ${formatPoint(c, locale, format)}`).join(', ')}.`;
+    const members = centers.map((_, i) => `C${digits(i + 1)}: ${points.flatMap((_, j) => (groups[j] === i ? [`v${digits(j + 1)}`] : [])).join(', ') || '–'}`).join(' · ');
+    return isJoined ? `${at}\n${m.clusters(members, rounded(objective(points, centers), locale, format))}` : at;
+  }
+  if (kind === 'line') {
+    const [sum, best] = [sumOfSquares(points, line), bestLine(points)];
+    const isBest = best !== undefined && sum - sumOfSquares(points, best) < 1e-9 * Math.max(1, sum);
+    return `b ${equals(line[0])} ${format(line[0], locale)}, m ${equals(line[1])} ${format(line[1], locale)}.\n${m.squares(rounded(sum, locale, format))}${isBest ? `\n${m.fewestSquares}` : ''}`;
+  }
+  const [total, along] = [variance(points), variance(onLine(points, degrees))];
+  const share = (100 * along) / total;
+  const shown = Number(share.toFixed(1));
+  const across = total - along;
+  return `${m.varianceAlong(degrees, rounded(along, locale, format), rounded(across, locale, format))}\n${m.varianceTotal(rounded(total, locale, format), near(format(shown, locale), shown, share))}`;
+}
+export const roomForData = (kind: InData['kind'], points: readonly Pair[], count: number, locale: RenderLocale) => {
+  const m = renderMessages(locale);
+  const n = `≈ ${formatNumber(-WIDE, locale)}`;
+  if (kind === 'line') return `b ≈ ${formatNumber(WIDE, locale)}, m ≈ ${formatNumber(WIDE, locale)}.\n${m.squares(n)}\n${m.fewestSquares}`;
+  if (kind === 'direction') return `${m.varianceAlong(180, n, n)}\n${m.varianceTotal(n, `≈ ${formatNumber(88.8, locale)}`)}`;
+  return describeData({ kind, points, centers: Array.from({ length: count }, (_, i): Pair => [WIDE, WIDE - i]), isJoined: true, line: [0, 0], degrees: 0 }, locale);
+};
+
+/** The sum of the first k terms, and how much is still missing; for a screen reader also its rows. */
+export function describeRank(terms: Parameters<typeof addedTerms>[0], k: number, isSaid: boolean, locale: RenderLocale, format: Format = formatNumber): string {
+  const m = renderMessages(locale);
+  const [sum, whole] = [addedTerms(terms, k), addedTerms(terms, terms.values.length)];
+  const missing = Math.max(...whole.flatMap((row, i) => row.map((n, j) => Math.abs(n - (sum[i]?.[j] ?? 0)))));
+  const name = `A${digits(k)}`;
+  const parts = terms.values.slice(0, k).map((_, i) => `σ${digits(i + 1)}u${digits(i + 1)}v${digits(i + 1)}ᵀ`);
+  return [
+    `${name} = ${parts.join(' + ') || '0'}`,
+    missing < 1e-9 * (terms.values[0] ?? 1) ? m.rankDone : m.rankMissing(rounded(missing, locale, format)),
+    ...(isSaid ? sum.map((row, i) => m.rowSaid(i + 1, row.map((n) => format(n, locale)).join(locale === 'sv' ? '; ' : ', '))) : []),
+  ].join('\n');
+}
 
 /** A number that takes as much room as most. */
 export const WIDE = -8.888;

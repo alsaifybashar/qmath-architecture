@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { compile } from '../expr.js';
-import { rank } from './linear.js';
+import { dot, rank } from './linear.js';
 import { SECANT_FN_MAX, type Pair } from './compute.js';
 
 // The CSP has no unsafe-eval: stop zod probing `new Function` for its compiled fast path.
@@ -159,10 +159,11 @@ const transform = z
 const vectorName = z.string().regex(/^[a-z]\u0302?$/, 'one lowercase letter, with or without a hat');
 const point = z.array(entry).min(2).max(3);
 const projection = z
-  .strictObject({ type: z.literal('projection'), vector: point, onto: z.array(point).min(1).max(2), names: z.strictObject({ p: vectorName, a: vectorName }).default({ p: 'p', a: 'a' }), fixedVectors: fixed, story: story({ vector: point.optional(), degrees: z.int().min(0).max(359).optional(), drop: flag }), range, caption })
+  .strictObject({ type: z.literal('projection'), vector: point, onto: z.array(point).min(1).max(2), names: z.strictObject({ p: vectorName, a: vectorName, b: vectorName.optional() }).default({ p: 'p', a: 'a' }), angle: fixed, fixedVectors: fixed, story: story({ vector: point.optional(), degrees: z.int().min(0).max(359).optional(), drop: flag }), range, caption })
   .refine((w) => (told(w, 'vector') as number[][]).every((v) => v.length === w.vector.length), { path: ['story'], message: 'every vector needs as many coordinates as vector' })
   .refine((w) => fits(told(w, 'vector') as number[][], w), fitsIssue('story'))
   .refine((w) => w.onto.every((v) => v.length === w.vector.length), { path: ['onto'], message: 'every vector needs as many coordinates as vector' })
+  .refine((w) => (w.angle ? w.vector.length === 2 && !(w.story ?? []).some((step) => 'drop' in step) : w.names.b === undefined), { path: ['angle'], message: 'angle is for two vectors in the plane, without drop, and only with it has b another name' })
   .refine((w) => w.vector.length === 3 || w.onto.length === 1, { path: ['onto'], message: 'two vectors need three coordinates each' })
   .refine((w) => fits([w.vector], w), fitsIssue('vector'))
   .refine((w) => fits(w.onto, w), fitsIssue('onto'));
@@ -241,7 +242,7 @@ const space = z
     hideSpan: fixed,
     degrees: turn.default(330),
     intro,
-    story: story({ show: z.array(objectName).optional(), weights: z.array(entry).optional(), equations: z.array(equation).optional(), degrees: turn.optional() }),
+    story: story({ show: z.array(objectName).optional(), weights: z.array(entry).optional(), equations: z.array(equation).optional(), degrees: turn.optional(), at: z.array(point3).optional(), span: z.array(objectName).optional(), complement: z.boolean().optional() }),
     range,
     caption,
   })
@@ -250,16 +251,40 @@ const space = z
   .refine((w) => fits(w.vectors.map(({ at }) => at), w), fitsIssue('vectors'))
   .refine((w) => (w.sum === undefined ? w.weights === undefined && told(w, 'weights').length === 0 : [...(w.weights ? [w.weights] : []), ...(told(w, 'weights') as number[][])].every((one) => one.length === w.vectors.length)), { path: ['weights'], message: 'weights goes with sum, one for each vector' })
   .refine((w) => (told(w, 'show') as string[][]).flat().every((name) => [...w.vectors, ...w.planes].some((one) => one.name === name)), { path: ['story'], message: 'show can only name what the figure has' })
+  .refine((w) => (told(w, 'at') as number[][][]).every((all) => w.vectors.length > 0 && all.length === w.vectors.length && fits(all, w)), { path: ['story'], message: 'at has one point for each vector, and each fits in the picture' })
+  .refine((w) => (told(w, 'span') as string[][]).flat().every((name) => w.vectors.some((one) => one.name === name)) && (w.vectors.length > 0 || told(w, 'complement').length === 0), { path: ['story'], message: 'span and complement go with the vectors of the figure' })
   .refine((w) => (told(w, 'equations') as unknown[][]).every((all) => all.length === w.planes.length), { path: ['story'], message: 'one equation for each plane' });
 
 const moveRow = z.tuple([entry, entry, entry]);
 const move = z.tuple([moveRow, moveRow]);
 const pose = z.strictObject({ type: z.literal('pose'), move: move.default([[1, 0, 0], [0, 1, 0]]), intro, story: story({ move: move.optional() }), range, caption });
 
+const KINDS = ['centers', 'line', 'degrees'] as const;
+const angle = z.int().min(0).max(180);
+const centers = z.array(pair).min(2).max(3);
+const data = z
+  .strictObject({ type: z.literal('data'), points: z.array(pair).min(2).max(12), centers: centers.optional(), line: pair.optional(), degrees: angle.optional(), intro, story: story({ centers: centers.optional(), join: flag, line: pair.optional(), degrees: angle.optional(), drop: flag }), range, caption })
+  .refine((w) => KINDS.filter((kind) => w[kind] !== undefined).length === 1, { path: ['points'], message: 'give one of centers, line and degrees' })
+  .refine((w) => {
+    const allowed = ['say', ...KINDS.filter((kind) => w[kind] !== undefined), ...(w.centers ? ['join'] : w.degrees === undefined ? [] : ['drop'])];
+    return (w.story ?? []).every((step) => Object.keys(step).every((key) => allowed.includes(key)));
+  }, { path: ['story'], message: 'a step names what the figure has: centers and join, line, or degrees and drop' })
+  .refine((w) => (told(w, 'centers') as Pair[][]).every((all) => all.length === w.centers?.length), { path: ['story'], message: 'as many centers in every step' })
+  .refine((w) => fits([...w.points, ...(w.centers ?? []), ...(told(w, 'centers') as Pair[][]).flat()], w), fitsIssue('points'))
+  .refine((w) => w.degrees === undefined || [0, 1].every((i) => Math.abs(w.points.reduce((sum, p) => sum + (p[i] ?? 0), 0)) < 1e-9), { path: ['points'], message: 'with degrees the points are demeaned: each coordinate adds to 0' });
+
+const unitVectors = z.array(z.array(entry).min(2).max(5)).min(1).max(5);
+const isOrthonormal = (all: readonly (readonly number[])[]) => all.every((u) => u.length === all[0]?.length) && all.every((u, i) => all.slice(0, i + 1).every((v, j) => Math.abs(dot(u, v) - (i === j ? 1 : 0)) < 1e-6));
+const rankOf = z
+  .strictObject({ type: z.literal('rank'), values: z.array(z.number().positive().max(10_000)).min(1).max(5), left: unitVectors, right: unitVectors, intro, story: story({ k: count.optional() }), caption })
+  .refine((w) => w.values.every((s, i) => s <= (w.values[i - 1] ?? s)), { path: ['values'], message: 'the singular values go from the largest to the smallest' })
+  .refine((w) => [w.left, w.right].every((all) => all.length === w.values.length && isOrthonormal(all)), { path: ['left'], message: 'left and right have one vector for each value, each 1 long and orthogonal to the others' })
+  .refine((w) => (told(w, 'k') as number[]).every((k) => k <= w.values.length), { path: ['story'], message: 'every k must be at most the number of values' });
+
 const steps = z.object({ type: z.literal('steps'), steps: z.array(z.string().min(1).max(2000)).min(1).max(30), caption });
 
 /** The widget registry (README §5.2): each type's parameters, validated before anything renders. */
-export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, shift, orbit, network, rows, space, pose, steps]);
+export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, shift, orbit, network, rows, space, pose, data, rankOf, steps]);
 
 export type Widget = z.infer<typeof widgetSchema>;
 export type GraphWidget = Extract<Widget, { type: 'graph' }>;
@@ -280,6 +305,8 @@ export type NetworkWidget = Extract<Widget, { type: 'network' }>;
 export type RowsWidget = Extract<Widget, { type: 'rows' }>;
 export type SpaceWidget = Extract<Widget, { type: 'space' }>;
 export type PoseWidget = Extract<Widget, { type: 'pose' }>;
+export type DataWidget = Extract<Widget, { type: 'data' }>;
+export type RankWidget = Extract<Widget, { type: 'rank' }>;
 export type StepsWidget = Extract<Widget, { type: 'steps' }>;
 
 /** Restarts a widget whose definition the author changes in the preview, except `steps`, which would jump back to step 1. */

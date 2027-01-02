@@ -40,12 +40,14 @@ interface PlaneProps {
   /** Whether the extent changes while a slider moves: the range then stays in sight, so that its line does not come and go. */
   isMoving?: boolean;
   label: string;
+  /** What the student can move, when the handles are not the tips of arrows. */
+  hint?: string;
   locale: RenderLocale;
   children: (svg: (point: Pair) => Pair) => ReactNode;
 }
 
 /** A square part of the plane with a grid, the names of the vectors and the handles that move them. */
-export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = [], marks = [], isMoving = false, label, locale, children }: PlaneProps) {
+export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = [], marks = [], isMoving = false, label, hint, locale, children }: PlaneProps) {
   const clip = useId();
   const stage = useRef<HTMLDivElement>(null);
   const svg = ([x, y]: Pair): Pair => [(x / extent) * HALF, (-y / extent) * HALF];
@@ -147,7 +149,7 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = []
         ))}
       </div>
       {count === 0 ? null : <Range x={[-extent, extent]} y={[-extent, extent]} isOnAxes={tellsEnds(ticks, [-extent, extent], locale)} isMoving={isMoving} locale={locale} />}
-      {handles.length > 0 ? <p className="qm-widget-hint">{m.moveHint(handles.map(({ name }) => name).join(locale === 'sv' ? ' eller ' : ' or '))}</p> : null}
+      {handles.length > 0 ? <p className="qm-widget-hint">{hint ?? m.moveHint(handles.map(({ name }) => name).join(locale === 'sv' ? ' eller ' : ' or '))}</p> : null}
     </>
   );
 }

@@ -4,9 +4,11 @@ import { act, createElement, type ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderLocale } from '../src/messages.js';
 import Combination from '../src/widgets/combination.js';
+import Data from '../src/widgets/data-figure.js';
 import Eigen from '../src/widgets/eigen.js';
 import Network from '../src/widgets/network.js';
 import Pose from '../src/widgets/pose.js';
+import Rank from '../src/widgets/rank.js';
 import Rows from '../src/widgets/rows-figure.js';
 import Space from '../src/widgets/space-figure.js';
 import Orbit from '../src/widgets/orbit-figure.js';
@@ -583,9 +585,39 @@ it('promises the paths of other starts and a start to move only where they are',
   expect(intro()).not.toMatch(/thin curves|Move x₀/);
 });
 
+describe('points', () => {
+  const output = () => document.querySelector('output')?.textContent ?? '';
+  it('let the centers go to the centroids, one step of the algorithm at a time', () => {
+    open(Data, { type: 'data', points: [[-2, 1], [1, 1], [1, 2], [3, 2]], centers: [[1, 1], [1, 2]] });
+    expect(output()).toContain('C₁: v₁, v₂ · C₂: v₃, v₄');
+    const press = () => act(() => document.querySelector<HTMLButtonElement>('.qm-button')?.click());
+    press();
+    expect(output()).toContain('c₁ = (-0.5, 1), c₂ = (2, 2)');
+    expect(output()).toContain('C₁: v₁ · C₂: v₂, v₃, v₄');
+  });
+
+  it('that have dropped onto the line stay there when the student turns it', () => {
+    const steps = [{ say: { en: 'a', sv: 'a' } }, { say: { en: 'b', sv: 'b' }, drop: true }];
+    open(Data, { type: 'data', points: [[2, 1], [-2, -1]], degrees: 0, story: steps });
+    const heights = () => Array.from(document.querySelectorAll('.qm-widget-plane circle[r="8"]')).map((dot) => Math.abs(Number(dot.getAttribute('cy'))));
+    expect(Math.max(...heights())).toBeGreaterThan(1);
+    slide(0, 20);
+    slide(1, 180);
+    expect(Math.max(...heights())).toBeCloseTo(0, 6);
+  });
+});
+
+it('puts a term of a matrix back when k is moved', () => {
+  open(Rank, { type: 'rank', values: [4, 2], left: [[1, 0], [0, 1]], right: [[1, 0], [0, 1]] });
+  slide(0, 2);
+  expect(document.querySelector('output')?.textContent).toContain('Nothing is missing.');
+  slide(0, 0);
+  expect(document.querySelector('output')?.textContent).toContain('still missing: 4.');
+});
+
 describe('the moving figures of the book', () => {
   const figures = (JSON.parse(readFileSync(new URL('../../../apps/web/public/content/books/austin-linear-algebra/2026-12-28/interactive.json', import.meta.url), 'utf8')) as { figures: { after: string; widget: { type: string; story?: unknown[] } }[] }).figures;
-  const COMPONENTS: Record<string, unknown> = { combination: Combination, eigen: Eigen, network: Network, orbit: Orbit, pose: Pose, projection: Projection, rows: Rows, shift: Shift, singular: Singular, space: Space, transform: Matrix };
+  const COMPONENTS: Record<string, unknown> = { combination: Combination, data: Data, eigen: Eigen, network: Network, orbit: Orbit, pose: Pose, projection: Projection, rank: Rank, rows: Rows, shift: Shift, singular: Singular, space: Space, transform: Matrix };
   /** What the figure says at each step: the numbers that the book has beside it. */
   const SAYS: Record<string, string[]> = {
     'fig-eigen-intro-2': ['v = (1, 0)', 'Av = (1, 2)', 'Av = (3, 3)', 'eigenvalue 3', 'Av = (1, -1)', 'eigenvalue -1'],
@@ -617,6 +649,22 @@ describe('the moving figures of the book', () => {
   });
   const stories = figures.filter(({ widget }) => widget.story);
 
+  Object.assign(SAYS, {
+    'fig-similar-vectors': ['v · w = 11 Angle between them: ≈ 15°', 'v · w = 0 The vectors are orthogonal.', 'v · w = -3 Angle between them: ≈ 105°'],
+    'sec-dot-product-5-11': ['c₁ = (1, 2), c₂ = (3, 2).', 'C₁: v₁, v₂, v₃ · C₂: v₄ Objective: 2.75.', 'c₁ ≈ (0, 1.333), c₂ = (3, 2). C₁: v₁, v₂, v₃ · C₂: v₄ Objective: ≈ 1.667.', 'Objective: ≈ 1.667.'],
+    'example-orthog-comp-line': ['v = (1, −2, 3).', 'complement is a plane', 'a = (2, 1, 0), b = (−3, 0, 1). The orthogonal complement is a plane', 'complement is a plane'],
+    'sec-orthogonal-bases-5-9': ['b = (3, 4)', 'b̂ = (4, 2), b − b̂ = (-1, 2)', 'b = (4.5, 1), b̂ = (4, 2)', 'b̂ = (-2, -1)'],
+    'sec-orthogonal-bases-5-10': ['b = (3, 4.5, 6)', 'b̂ = (5, 2, 5), b − b̂ = (-2, 2.5, 1)', 'b̂ = (5, 2, 5)'],
+    'example-gram-schmidt': ['w₁ = (2, −1, 2).', 'w₂ = (−3, 3, 0)', 'w₂ = (−1, 2, 2)', 'w₂ = (−1, 2, 2)', 'w₃ = (−2, 7, 1)', 'w₁ = (2, −1, 2), w₂ = (−1, 2, 2), w₃ = (2, 2, −1)', 'w₃ = (2, 2, −1)'],
+    'fig-least-squares-def': ['squares: 14.', 'squares: 6.', 'squares: 3.2. No other line has a smaller sum.'],
+    'fig-diag-factors': ['', '(1, 0) → (0.707, -0.707)', '(1, 0) → (2.121, 0.707)', 'e₁ = (1, 0) → (1, 2), e₂ = (0, 1) → (2, 1)'],
+    'prop-variance-additivity': ['along it: 5. Across it: 2.5. Total: 7.5.', 'along it: ≈ 6.545. Across it: ≈ 0.955. Total: 7.5.', 'along it: ≈ 0.955. Across it: ≈ 6.545. Total: 7.5.'],
+    'fig-quad-project': ['along it: ≈ 4.667', 'along it: 9. Across it: ≈ 0.333. Total: ≈ 9.333.', 'along it: ≈ 0.333. Across it: 9.'],
+    'sec-pca-4-7': ['keeps 50%', 'keeps ≈ 96.4%', 'keeps ≈ 96.4%', 'keeps 50%'],
+    'sec-svd-intro-4-8': ['', 'e₁ = (1, 0) → (0, 1), e₂ = (0, 1) → (1, 0)', 'e₂ = (0, 1) → (2.828, 0)', 'e₁ = (1, 0) → (1, -1), e₂ = (0, 1) → (2, 2)'],
+    'sec-svd-uses-5-7': ['A₀ = 0 The largest number still missing: 72.', 'missing: 32.', 'A₂ = σ₁u₁v₁ᵀ + σ₂u₂v₂ᵀ The largest number still missing: 12.', 'missing: 2.', 'Nothing is missing.'],
+  });
+
   it('are all written down here', () => expect(stories.map(({ after }) => after).sort()).toEqual(Object.keys(SAYS).sort()));
 
   it.each(stories.map(({ after, widget }) => [after, widget] as const))('%s says the numbers of the book at each step', (after, widget) => {
@@ -631,7 +679,7 @@ describe('the moving figures of the book', () => {
     expect(SAYS[after]).toHaveLength(said.length);
   });
 
-  it.each(stories.filter(({ widget }) => ['orbit', 'network', 'shift', 'space', 'pose'].includes(widget.type) || 'names' in widget && (widget.names as string[]).length === 2).map(({ after, widget }) => [after, widget] as const))('%s brings its own numbers back after a change', (_after, widget) => {
+  it.each(stories.filter(({ widget }) => ['orbit', 'network', 'shift', 'space', 'pose', 'data', 'rank'].includes(widget.type) || 'names' in widget && (widget.names as string[]).length === 2).filter(({ widget }) => !('centers' in widget)).map(({ after, widget }) => [after, widget] as const))('%s brings its own numbers back after a change', (_after, widget) => {
     open(COMPONENTS[widget.type], widget);
     slide(0, 20);
     const shown = document.querySelector('output')?.textContent;
