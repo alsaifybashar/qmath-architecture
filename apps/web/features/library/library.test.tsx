@@ -4,7 +4,7 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCALES } from '../../i18n/config';
-import { SUBJECTS, isBook, isIndex, isSearch, isSection, loadBookFile, type Book } from './books';
+import { isBook, isIndex, isSearch, isSection, loadBookFile, type Book } from './books';
 import { markMessages } from './marks/messages';
 import { libraryMessages } from './messages';
 import { SectionView, markScrollable } from './reader';
@@ -213,16 +213,17 @@ describe('the library page', () => {
     });
   };
 
-  it('shows the books by subject, each in its own language', async () => {
+  it('shows one card for each book, with its title only, in the language of the book', async () => {
     await open(<LibraryView locale="sv" />, () => $('.qm-book-shelf') !== null);
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(SUBJECTS.map((s) => m.subjects[s]));
+    expect(document.querySelectorAll('h2')).toHaveLength(0);
     expect(hrefs('.qm-book-shelf')).toEqual(['/sv/library/made-up']);
     expect($('.qm-book-shelf b')?.lang).toBe('en');
-    expect($('.qm-book-shelf')?.textContent).toContain('På engelska');
+    expect($('.qm-book-shelf a b')?.textContent).toBe(testIndex.books[0]?.title);
+    expect($('.qm-book-shelf a')?.querySelectorAll(':scope > *')).toHaveLength(2);
     // A book that is not here yet cannot be opened.
     expect(document.querySelectorAll('.qm-book-soon')).toHaveLength(COMING.length);
     expect($('.qm-book-soon a')).toBeNull();
-    expect($('.qm-book-soon strong')?.textContent).toBe(m.comingSoon);
+    expect($('.qm-book-soon .qm-book-hidden')?.textContent).toBe(m.comingSoon);
   });
 
   it('drops the "coming soon" card of a book that is in the index', async () => {
@@ -524,7 +525,6 @@ describe('the reader', () => {
 it('has every string in both languages', () => {
   const [en, sv] = LOCALES.map(libraryMessages);
   expect(Object.keys(sv ?? {})).toEqual(Object.keys(en ?? {}));
-  for (const m of [en, sv]) for (const s of SUBJECTS) expect(m?.subjects[s]).toMatch(/\S/);
   expect(en?.inLanguage('en')).toBe('In English');
   expect(sv?.inLanguage('en')).toBe('På engelska');
 });

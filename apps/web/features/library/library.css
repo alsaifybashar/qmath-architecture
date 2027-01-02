@@ -1,7 +1,7 @@
 /* --- library --- */
 
-/* The page has no visible title. The heading stays for screen readers. */
-.qm-book-heading {
+/* For screen readers only: the page has no visible title, and a card that is coming shows it with its dashed edge. */
+.qm-book-hidden {
   position: absolute;
   overflow: hidden;
   width: 1px;
@@ -10,90 +10,22 @@
   white-space: nowrap;
 }
 
-/* The search is at the top right, "Continue reading" to its left. On a narrow screen the search comes first. */
+/* The search is at the top right. */
 .qm-book-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--qm-space-6);
-  align-items: start;
+  display: flex;
+  justify-content: flex-end;
   margin-bottom: var(--qm-space-6);
 }
 
 .qm-book-search {
   position: relative;
-  grid-row: 1;
+  width: min(21rem, 100%);
 }
 
-.qm-book-continue {
-  display: grid;
-  gap: var(--qm-space-4);
-}
-
-@media (min-width: 62rem) {
-  .qm-book-top {
-    grid-template-columns: minmax(0, 1fr) 21rem;
-  }
-
+@media (max-width: 48rem) {
   .qm-book-search {
-    grid-column: 2;
+    width: 100%;
   }
-
-  .qm-book-continue {
-    grid-row: 1;
-    grid-column: 1;
-  }
-}
-
-.qm-book-go {
-  display: grid;
-  grid-template-columns: 6rem minmax(0, 1fr);
-  gap: var(--qm-space-4);
-  align-items: center;
-  box-sizing: border-box;
-  /* Room for a long name, which the browser learns only later. */
-  min-height: 17.5rem;
-}
-
-@media (min-width: 48rem) {
-  .qm-book-go {
-    grid-template-columns: 9rem minmax(0, 1fr);
-    min-height: 12.5rem;
-  }
-}
-
-/* A large text on a phone: no room for the name beside the cover. */
-@media (max-width: 15rem) {
-  .qm-book-go {
-    grid-template-columns: minmax(0, 1fr);
-    padding-inline: var(--qm-space-3);
-  }
-
-  .qm-book-go .qm-book-cover {
-    max-width: 6rem;
-  }
-
-  .qm-book-go h2 {
-    font-size: 1.125rem;
-  }
-
-  .qm-book-go .qm-button {
-    padding-inline: var(--qm-space-2);
-  }
-}
-
-.qm-book-go h2 {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.qm-book-go p {
-  display: -webkit-box;
-  margin: var(--qm-space-1) 0 var(--qm-space-3);
-  color: var(--qm-muted);
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
 }
 
 .qm-book-search label {
@@ -198,34 +130,26 @@
   font-weight: 700;
 }
 
-/* Subjects with few books stand side by side. */
-.qm-book-subjects {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--qm-space-4);
-  align-items: flex-start;
-}
-
+/* Every card has the width of its column and the height of the tallest one. */
 .qm-book-shelf {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+  grid-auto-rows: 1fr;
   gap: var(--qm-space-4);
   margin: 0 0 var(--qm-space-6);
   padding: 0;
   list-style: none;
 }
 
-.qm-book-shelf li {
-  display: grid;
-  width: 16rem;
-  max-width: 100%;
+@media (min-width: 48rem) {
+  .qm-book-shelf {
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  }
 }
 
-@media (max-width: 30rem) {
-  .qm-book-subjects > section,
-  .qm-book-shelf li {
-    width: 100%;
-  }
+.qm-book-shelf li {
+  display: grid;
+  min-width: 0;
 }
 
 .qm-book-shelf :is(a, .qm-book-soon) {
@@ -233,7 +157,7 @@
   gap: var(--qm-space-1);
   align-content: start;
   justify-items: center;
-  padding: var(--qm-space-4) var(--qm-space-4) var(--qm-space-6);
+  padding: var(--qm-space-4);
   border: 2px solid transparent;
   border-radius: var(--qm-radius-lg);
   background: var(--qm-surface);
@@ -245,15 +169,6 @@
 /* Not here yet: a dashed edge, and nothing to press. */
 .qm-book-shelf .qm-book-soon {
   border: 2px dashed var(--qm-border);
-}
-
-.qm-book-soon strong {
-  margin-top: var(--qm-space-2);
-  padding: var(--qm-space-1) var(--qm-space-3);
-  border: 2px solid var(--qm-primary);
-  border-radius: 999px;
-  color: var(--qm-link);
-  font-size: var(--qm-text-sm);
 }
 
 .qm-book-shelf a:hover {
@@ -281,11 +196,18 @@
 .qm-book-shelf b {
   font-size: 1.125rem;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
-.qm-book-shelf span:not(.qm-book-cover) {
-  color: var(--qm-muted);
-  font-size: var(--qm-text-sm);
+/* Two cards across a phone: a long word such as "Electromagnetics" has to fit on one line. */
+@media (max-width: 30rem) {
+  .qm-book-shelf :is(a, .qm-book-soon) {
+    padding-inline: var(--qm-space-2);
+  }
+
+  .qm-book-shelf b {
+    font-size: 1rem;
+  }
 }
 
 /* --- contents of a book --- */

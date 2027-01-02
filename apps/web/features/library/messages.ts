@@ -1,5 +1,4 @@
 import type { Locale } from '../../i18n/config';
-import type { Subject } from './books';
 
 export interface LibraryMessages {
   heading: string;
@@ -9,7 +8,6 @@ export interface LibraryMessages {
   noBooks: string;
   bookNotFound: string;
   sectionNotFound: string;
-  subjects: Record<Subject, string>;
   /** `lang` is the language of the book. */
   inLanguage: (lang: string) => string;
   search: string;
@@ -55,17 +53,6 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     noBooks: 'There are no books here yet.',
     bookNotFound: 'This book could not be found.',
     sectionNotFound: 'This section could not be found in the book.',
-    subjects: {
-      'linear-algebra': 'Linear algebra',
-      calculus: 'Calculus',
-      'differential-equations': 'Differential equations',
-      analysis: 'Real analysis',
-      'numerical-analysis': 'Numerical methods',
-      'probability-statistics': 'Probability and statistics',
-      'abstract-algebra': 'Abstract algebra',
-      physics: 'Physics',
-      electromagnetics: 'Electromagnetics',
-    },
     inLanguage: (lang) => `In ${language('en', lang)}`,
     search: 'Search in the books',
     searchHint: 'Looks in headings and index words, not in all of the text. Use the language of the book.',
@@ -101,17 +88,6 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     noBooks: 'Det finns inga böcker här än.',
     bookNotFound: 'Boken hittades inte.',
     sectionNotFound: 'Avsnittet hittades inte i boken.',
-    subjects: {
-      'linear-algebra': 'Linjär algebra',
-      calculus: 'Analys',
-      'differential-equations': 'Differentialekvationer',
-      analysis: 'Reell analys',
-      'numerical-analysis': 'Numeriska metoder',
-      'probability-statistics': 'Sannolikhet och statistik',
-      'abstract-algebra': 'Abstrakt algebra',
-      physics: 'Fysik',
-      electromagnetics: 'Elektromagnetism',
-    },
     inLanguage: (lang) => `På ${language('sv', lang)}`,
     search: 'Sök i böckerna',
     searchHint: 'Söker i rubriker och registerord, inte i hela texten. Använd bokens språk.',

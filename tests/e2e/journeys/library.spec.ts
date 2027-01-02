@@ -143,7 +143,8 @@ test.describe('marks in a book', () => {
     await see(second).toHaveURL(new RegExp(`${SECTION}#${BLOCK}$`));
     await see(second.locator(`[id="${BLOCK}"]`)).toBeInViewport();
     await second.goto('/en/library');
-    await see(second.getByRole('link', { name: 'Continue reading', exact: true })).toHaveAttribute('href', SECTION);
+    // A begun book opens where the student was.
+    await see(second.getByRole('link', { name: 'Understanding Linear Algebra', exact: true })).toHaveAttribute('href', SECTION);
     await second.context().close();
   });
 
@@ -157,13 +158,11 @@ test.describe('marks in a book', () => {
     await page.waitForURL((url) => !url.pathname.includes('/account'));
     expect(await stored(page)).not.toMatch(/private|Thursday/);
     await signIn(page, await createStudent(stack));
-    // Before this student has opened a section: after that, "Continue reading" would be their own. "Start reading" also stands there without an answer.
+    // Before this student has opened a section: after that, the card would lead to their own.
     const position = page.waitForResponse((r) => r.url().endsWith('/v1/reading-positions/austin-linear-algebra'));
     await page.goto('/en/library');
     expect(await (await position).json()).toMatchObject({ sectionId: null });
-    // The card is of the first book of the library, whichever that is.
-    await see(page.getByRole('link', { name: 'Start reading' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Continue reading' })).toHaveCount(0);
+    await see(page.getByRole('link', { name: 'Understanding Linear Algebra', exact: true })).toHaveAttribute('href', '/en/library/austin-linear-algebra');
     await expect(page.getByRole('main')).not.toContainText('eigenvalues');
 
     await openSection(page);
