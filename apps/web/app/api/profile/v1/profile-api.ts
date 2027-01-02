@@ -1,4 +1,4 @@
-import { bearerToken, createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
+import { bearerToken, createFactorCheck, createSessionClient, createTokenVerifier, sessionAccessToken } from '@qmath/authz';
 import { createIdempotencyRunner, MaintenanceChecker } from '@qmath/server';
 import { createModuleDb, maintenanceSource, pgIdempotencyStore } from '@qmath/modules';
 import { createProfileApi, type ProfileApi } from '@qmath/modules/profile';
@@ -20,6 +20,7 @@ export function profileApi(): ProfileApi {
     verify: createTokenVerifier({ supabaseUrl }),
     token: async (request) =>
       bearerToken(request.headers.get('authorization')) ?? (await sessionAccessToken(createSessionClient(await cookies()))),
+    hasVerifiedFactor: createFactorCheck(),
     idempotency: createIdempotencyRunner({ store: pgIdempotencyStore(db, 'profile') }),
     maintenance: new MaintenanceChecker({
       module: 'profile',

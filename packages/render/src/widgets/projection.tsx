@@ -1,36 +1,60 @@
 'use client';
 
-import { useState } from 'react';
-import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
+import { useMemo, useState } from 'react';
+import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { ProjectionWidget } from './registry.js';
 import type { Pair } from './compute.js';
-import { describeProjection, roomFor } from './describe.js';
+import { describeProjection, equals, roomFor } from './describe.js';
 import { openView, project, seenFrom, type Segment } from './linear.js';
 import { Caption } from './caption.js';
 import { Lines, Plane, Sides, type ArrowShape } from './plane.js';
 import { LINE, Slider, StepSlider, Values } from './plot.js';
+import { Player, useStory } from './player.js';
+import { hasCome, keysOf, mix, mixAll, momentAt } from './story.js';
 import { useRun } from './use-run.js';
 
 type Vector = readonly number[];
 
 /** b, its projection p onto the span of the vectors a, and the rest b − p with its right angle; in space, the picture turns. */
 export default function Projection({ widget, locale }: { widget: ProjectionWidget; locale: RenderLocale }) {
-  const [b, setB] = useState<Vector>(widget.vector);
-  const [onto, setOnto] = useState<Vector[]>(widget.onto);
-  const [degrees, setDegrees] = useState(() => openView(project(widget.vector, widget.onto).basis));
+  const [ownB, setB] = useState<Vector>(widget.vector);
+  const [ownOnto, setOnto] = useState<Vector[]>(widget.onto);
+  const [ownDegrees, setDegrees] = useState(() => openView(project(widget.vector, widget.onto).basis));
+  const says = widget.story ?? [];
   const { isRunning, start, stop } = useRun();
+  const story = useStory(says.length, stop);
+  const keys = useMemo(
+    () => keysOf<object, { vector: Vector; degrees: number; drop: boolean }>({ vector: widget.vector, degrees: openView(project(widget.vector, widget.onto).basis), drop: false }, widget.story ?? [], { drop: false }),
+    [widget],
+  );
+  const moment = story.isTold ? momentAt(keys, story.at) : undefined;
+  const b = moment ? mixAll(moment.from.vector, moment.to.vector, moment.part) : ownB;
+  const onto = moment ? widget.onto : ownOnto;
+  const degrees = moment ? Math.round(mix(moment.from.degrees, moment.to.degrees, moment.part)) : ownDegrees;
+  /** How much of the way from b down to p is drawn. */
+  const dropped = !moment || hasCome(keys, moment, 'drop') ? 1 : moment.to.drop ? moment.part : 0;
   const m = renderMessages(locale);
   const { range, fixedVectors, names: { p: pName, a: aName } } = widget;
   const isSpace = b.length === 3;
   const { basis, p, rest } = project(b, onto);
-  const said = describeProjection(b, onto, widget.names, range, locale, sayNumber);
+  const text = (format: typeof formatNumber) => (dropped === 1 ? describeProjection(b, onto, widget.names, range, locale, format) : `b ${equals(...b)} ${formatPoint(b, locale, format)}`);
+  const said = story.heard(text(sayNumber));
+  /** What the student changes starts from what they see. */
+  const take = () => {
+    stop();
+    if (!story.isTold) return;
+    story.leave();
+    setB(b);
+    setOnto(onto);
+    setDegrees(degrees);
+  };
   const names = onto.length === 1 ? [aName] : [`${aName}₁`, `${aName}₂`];
   const height = Math.hypot(...rest);
   const flat = Math.hypot(...p);
   // The mark of the right angle needs room, and a direction in the span: that of p, or the first one there is.
   const side = Math.min(range / 14, height / 2);
   const inward = flat > side ? p.map((n) => -n / flat) : (basis[0] ?? []);
-  const corner = height === 0 || inward.length === 0 ? [] : [[1, 0], [1, 1], [0, 1]].map(([s = 0, t = 0]) => p.map((n, i) => n + side * (s * (inward[i] ?? 0) + (t * (rest[i] ?? 0)) / height)));
+  const corner = dropped < 1 || height === 0 || inward.length === 0 ? [] : [[1, 0], [1, 1], [0, 1]].map(([s = 0, t = 0]) => p.map((n, i) => n + side * (s * (inward[i] ?? 0) + (t * (rest[i] ?? 0)) / height)));
 
   /** The same picture from the side for a plane and turned for space; `to` puts a point on the paper. */
   const drawing = (to: (v: Vector) => Pair, svg: (point: Pair) => Pair) => (
@@ -44,9 +68,9 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
     </>
   );
   const arrows = (to: (v: Vector) => Pair): ArrowShape[] => [
-    { from: to(p), to: to(b), isDashed: true },
+    ...(dropped === 0 ? [] : [{ from: to(dropped === 1 ? p : b.map((n, i) => n - dropped * (rest[i] ?? 0))), to: to(b), isDashed: true }]),
     // The shorter of two arrows on one line lies on top, so that both are seen.
-    ...[{ name: pName, v: p, className: 'qm-widget-shape' }, ...onto.map((a, i) => ({ name: names[i] ?? '', v: a, className: 'qm-widget-mark' }))]
+    ...[...(dropped === 1 ? [{ name: pName, v: p, className: 'qm-widget-shape' }] : []), ...onto.map((a, i) => ({ name: names[i] ?? '', v: a, className: 'qm-widget-mark' }))]
       .sort((one, other) => Math.hypot(...other.v) - Math.hypot(...one.v))
       .map(({ name, v, className }) => ({ name, to: to(v), className })),
     { name: 'b', to: to(b), className: 'qm-widget-vector' },
@@ -88,7 +112,7 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
               label={said}
               marks={marks(flatPoint)}
               arrows={arrows(flatPoint)}
-              handles={fixedVectors ? [] : [{ name: 'b', at: flatPoint(b), onMove: setB }, { name: aName, at: flatPoint(onto[0] ?? []), onMove: (to) => setOnto([to]) }]}
+              handles={fixedVectors ? [] : [{ name: 'b', at: flatPoint(b), onMove: (to) => (take(), setB(to)) }, { name: aName, at: flatPoint(onto[0] ?? []), onMove: (to) => (take(), setOnto([to])) }]}
             >
               {(svg) => drawing(flatPoint, svg)}
             </Plane>
@@ -96,14 +120,14 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
         }
         result={
           <>
-            <Values seen={describeProjection(b, onto, widget.names, range, locale, formatNumber)} said={said} room={roomFor.projection(b.length, basis.length < 2, widget.names, locale)} />
+            <Values seen={text(formatNumber)} said={said} room={roomFor.projection(b.length, basis.length < 2, widget.names, locale)} />
             {isSpace ? (
               <p className="qm-widget-control">
                 <button
                   type="button"
                   className="qm-button"
                   data-room={isRunning ? m.turnPicture : m.pause}
-                  onClick={() => (isRunning ? stop() : start((done) => setDegrees(Math.round(degrees + 360 * done) % 360), () => setDegrees((degrees + 15) % 360)))}
+                  onClick={() => (isRunning ? stop() : (take(), start((done) => setDegrees(Math.round(degrees + 360 * done) % 360), () => setDegrees((degrees + 15) % 360))))}
                 >
                   {isRunning ? m.pause : m.turnPicture}
                 </button>
@@ -112,12 +136,13 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
           </>
         }
       >
+        {says.length === 0 ? null : <Player story={story} says={says.map(({ say }) => say)} said={said} locale={locale} />}
         {isSpace ? (
           <div className="qm-widget-sliders">
-            <StepSlider name={m.rotate} text={`${degrees}°`} room="359°" min={0} max={359} step={1} value={degrees} onChange={(value) => (stop(), setDegrees(value))} />
+            <StepSlider name={m.rotate} text={`${degrees}°`} room="359°" min={0} max={359} step={1} value={degrees} onChange={(value) => (take(), setDegrees(value))} />
             {fixedVectors
               ? null
-              : b.map((n, i) => <Slider key={i} name={`b${'₁₂₃'.charAt(i)}`} locale={locale} min={-range} max={range} value={n} onChange={(value) => setB(b.map((old, j) => (i === j ? value : old)))} />)}
+              : b.map((n, i) => <Slider key={i} name={`b${'₁₂₃'.charAt(i)}`} locale={locale} min={-range} max={range} value={n} onChange={(value) => (take(), setB(b.map((old, j) => (i === j ? value : old))))} />)}
           </div>
         ) : null}
       </Sides>
