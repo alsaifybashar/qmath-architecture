@@ -14,7 +14,7 @@
 
 .qm-study[data-large='true'] {
   z-index: 5;
-  height: min(40rem, 80dvh);
+  height: max(22rem, min(40rem, 80dvh));
   cursor: auto;
 }
 
@@ -130,7 +130,7 @@
 
   .qm-course > .qm-study[data-large='true'] {
     width: min(64rem, 100%);
-    height: min(40rem, 80dvh);
+    height: max(26rem, min(40rem, 80dvh));
   }
 
   .qm-course > .qm-study[data-broken='true'] {

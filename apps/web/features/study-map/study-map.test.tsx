@@ -15,6 +15,7 @@ vi.mock('./scene', () => ({ createCampusScene: (o: unknown) => createCampusScene
 let root: Root;
 let answer: Presence | undefined;
 let savesChoice: boolean;
+let losesAnswer: boolean;
 let sent: { path: string; body: unknown }[];
 
 beforeEach(() => {
@@ -24,6 +25,7 @@ beforeEach(() => {
   createCampusScene.mockImplementation(() => scene);
   sent = [];
   savesChoice = true;
+  losesAnswer = false;
   answer = { others: 0, campuses: [], sharing: false };
   vi.stubGlobal('IntersectionObserver', class {
     constructor(private readonly tell: (e: { isIntersecting: boolean }[]) => void) {}
@@ -40,7 +42,7 @@ beforeEach(() => {
     if (url.endsWith('/sharing')) {
       if (!savesChoice) return Response.json({}, { status: 503 });
       if (answer) answer = { ...answer, sharing: body.share === true };
-      return Response.json({ share: body.share });
+      return losesAnswer ? Response.json({}, { status: 503 }) : Response.json({ share: body.share });
     }
     return answer ? Response.json(answer) : Response.json({}, { status: 503 });
   });
@@ -97,6 +99,15 @@ it('goes back when the choice was not saved', async () => {
   await settle();
   expect(box().checked).toBe(false);
   expect(text()).toContain('Your choice was not saved');
+});
+
+it('shows what is stored when the answer was lost after the choice was saved', async () => {
+  losesAnswer = true;
+  await open(<SharingSetting locale="en" />);
+  await act(async () => box().click());
+  await settle();
+  expect(box().checked).toBe(true);
+  expect(text()).toContain('Saved.');
 });
 
 it('offers no choice while it cannot be read', async () => {

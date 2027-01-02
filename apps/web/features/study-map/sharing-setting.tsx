@@ -34,8 +34,13 @@ function Setting({ locale }: { locale: Locale }) {
     setSharing(on);
     setResult('');
     const { ok } = await ask('/presence/sharing', { share: on, policyVersion: POLICY_VERSION });
-    if (!ok) setSharing(!on);
-    setResult(ok ? m.shareSaved : m.shareFailed);
+    if (ok) setResult(m.shareSaved);
+    else {
+      // The answer can be lost after the choice was saved, so the box shows what is stored, never a guess.
+      const stored = await ask<{ share: boolean }>('/presence/sharing');
+      setSharing(stored.ok ? stored.body.share : undefined);
+      setResult(!stored.ok ? m.shareUnknown : stored.body.share === on ? m.shareSaved : m.shareFailed);
+    }
     setSaving(false);
   };
   return (
