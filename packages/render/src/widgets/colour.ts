@@ -16,3 +16,20 @@ export function toYcbcr([r, g, b]: Colour): Colour {
 export const isShown = (rgb: Colour) => rgb.every((n) => n > -0.05 && n < 255.05);
 /** The nearest colour that a screen has. */
 export const onScreen = (rgb: Colour) => `rgb(${rgb.map((n) => Math.round(Math.min(255, Math.max(0, n)))).join(' ')})`;
+
+export type Hue = 'red' | 'orange' | 'yellow' | 'green' | 'turquoise' | 'blue' | 'purple' | 'pink';
+const HUES: readonly [number, Hue][] = [[15, 'red'], [45, 'orange'], [70, 'yellow'], [165, 'green'], [200, 'turquoise'], [255, 'blue'], [290, 'purple'], [345, 'pink'], [360, 'red']];
+
+/** What the colour looks like, in rough words, for who cannot see it: its hue, and whether it is dark or light. */
+export function nameOf(rgb: Colour): { hue: Hue | 'black' | 'white' | 'gray'; shade?: 'dark' | 'light' } {
+  const [r, g, b] = rgb.map((n) => Math.min(255, Math.max(0, n))) as [number, number, number];
+  const [most, least] = [Math.max(r, g, b), Math.min(r, g, b)];
+  if (most < 25) return { hue: 'black' };
+  if (least > 240) return { hue: 'white' };
+  const middle = (most + least) / 2;
+  const shade = middle < 75 ? { shade: 'dark' as const } : middle > 190 ? { shade: 'light' as const } : {};
+  const wide = most - least;
+  if (wide < 25) return { hue: 'gray', ...shade };
+  const angle = 60 * (most === r ? ((g - b) / wide + 6) % 6 : most === g ? (b - r) / wide + 2 : (r - g) / wide + 4);
+  return { hue: HUES.find(([end]) => angle < end)?.[1] ?? 'red', ...shade };
+}

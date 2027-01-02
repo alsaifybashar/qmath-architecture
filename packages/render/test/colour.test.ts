@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isShown, onScreen, toRgb, toYcbcr, type Colour } from '../src/widgets/colour.js';
+import { isShown, nameOf, onScreen, toRgb, toYcbcr, type Colour } from '../src/widgets/colour.js';
 import { describeColour } from '../src/widgets/describe.js';
 import { parseWidget } from '../src/widgets/registry.js';
 
@@ -26,9 +26,11 @@ describe('the two colour models', () => {
     const at = { rgb: toRgb([0, 127.5, 0]), ycbcr: [0, 127.5, 0] as Colour };
     expect(isShown(at.rgb)).toBe(false);
     expect(onScreen(at.rgb)).toBe('rgb(0 0 226)');
-    expect(describeColour(['ycbcr'], at, 'sv')).toBe('(Y; Cb; Cr) = (0; 127,5; 0)\nEn skärm kan inte visa den här färgen, så du ser den närmaste.');
+    expect(describeColour(['ycbcr'], at, 'sv')).toBe('(Y; Cb; Cr) = (0; 127,5; 0)\nUngefär blått.\nEn skärm kan inte visa den här färgen, så du ser den närmaste.');
     expect(isShown(toRgb(toYcbcr([255, 0, 0])))).toBe(true);
   });
+
+  it.each<[Colour, string]>([[[255, 0, 0], 'red'], [[220, 130, 60], 'orange'], [[255, 255, 0], 'yellow'], [[0, 255, 0], 'green'], [[0, 255, 255], 'turquoise'], [[0, 0, 255], 'blue'], [[255, 0, 255], 'pink'], [[0, 0, 0], 'black'], [[255, 255, 255], 'white'], [[128, 128, 128], 'gray']])('%j looks %s', (rgb, hue) => expect(nameOf(rgb).hue).toBe(hue));
 
   it('check the fields', () => {
     expect(parseWidget({ type: 'colour', models: ['ycbcr', 'rgb'], at: [100, -20, 30] }).ok).toBe(true);

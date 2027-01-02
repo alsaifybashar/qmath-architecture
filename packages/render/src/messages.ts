@@ -1,3 +1,4 @@
+import type { nameOf } from './widgets/colour.js';
 export type RenderLocale = 'en' | 'sv';
 
 const MESSAGES = {
@@ -126,6 +127,7 @@ const MESSAGES = {
     },
     colourOf: 'Change the three numbers and see the color.',
     colourBoth: 'One color in two coordinate systems. To the left the color, to the right its luminance Y alone.',
+    colourName: ({ hue, shade }: ReturnType<typeof nameOf>) => `Roughly ${shade ? `${shade} ` : ''}${hue}.`,
     colourOutside: 'A screen cannot show this color, so you see the nearest one.',
     poseOf: 'The dashed character is where the book draws it. The matrix moves it to the green one. Change the numbers a to f.',
     poseParts: (feet: string, head: string) => `Between the feet: ${feet}.\nMiddle of the head: ${head}.`,
@@ -265,6 +267,8 @@ const MESSAGES = {
     },
     colourOf: 'Ändra de tre talen och se färgen.',
     colourBoth: 'En färg i två koordinatsystem. Till vänster färgen, till höger bara dess luminans Y.',
+    colourName: ({ hue, shade }: ReturnType<typeof nameOf>) =>
+      `Ungefär ${shade ? { dark: 'mörk', light: 'ljus' }[shade] : ''}${{ red: 'rött', orange: 'orange', yellow: 'gult', green: 'grönt', turquoise: 'turkost', blue: 'blått', purple: 'lila', pink: 'rosa', black: 'svart', white: 'vitt', gray: 'grått' }[hue]}.`,
     colourOutside: 'En skärm kan inte visa den här färgen, så du ser den närmaste.',
     poseOf: 'Den streckade figuren står där boken ritar den. Matrisen flyttar den till den gröna. Ändra talen a till f.',
     poseParts: (feet: string, head: string) => `Mellan fötterna: ${feet}.\nHuvudets mitt: ${head}.`,

@@ -38,7 +38,7 @@ export default function Combination({ widget, locale }: { widget: CombinationWid
   const said = story.heard(text(sayNumber));
   return (
     <figure className="qm-widget">
-      <p>{renderMessages(locale).combinationOf(first, second)}</p>
+      <p>{widget.intro?.[locale] ?? renderMessages(locale).combinationOf(first, second)}</p>
       <Sides
         result={<Values seen={text(formatNumber)} said={said} room={roomFor.combination(vectors, widget.fixedVectors && !says.some((step) => step.vectors), limit, widget.weightNames, widget.range, locale, widget.hideSpan)} />}
         picture={

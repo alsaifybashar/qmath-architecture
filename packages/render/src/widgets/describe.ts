@@ -2,7 +2,7 @@ import { kindOf } from './orbit.js';
 import type { Compiled } from '../expr.js';
 import { formatNumber, formatPoint, renderMessages, type RenderLocale } from '../messages.js';
 import { applyMatrix, determinant, midpointSum, type Matrix, type Pair, type Secant } from './compute.js';
-import { isShown, type Colour } from './colour.js';
+import { isShown, nameOf, type Colour } from './colour.js';
 import type { Fraction, Rows } from './rows.js';
 import { common } from './space.js';
 import { cosineParts, cosineSum, eigen, eigenState, isZero, project, rank, type Eigen } from './linear.js';
@@ -39,11 +39,11 @@ export function describeArea(f: Compiled, from: number, to: number, n: number, l
 }
 
 /** e₁, e₂, then the author's vectors v₁, v₂, …, each with where the matrix sends it. */
-export function movedVectors(matrix: Matrix, vectors: readonly Pair[], basis?: readonly [Pair, Pair]): { name: string; from: Pair; to: Pair }[] {
+export function movedVectors(matrix: Matrix, vectors: readonly Pair[], basis?: readonly [Pair, Pair], names?: readonly string[]): { name: string; from: Pair; to: Pair }[] {
   if (basis) return basis.map((from, i) => ({ name: `v${digits(i + 1)}`, from, to: applyMatrix(matrix, from) }));
   const base: Pair[] = [[1, 0], [0, 1]];
   return [...base, ...vectors].map((from, i) => ({
-    name: i < 2 ? `e${'₁₂'[i]}` : `v${'₁₂₃₄'[i - 2]}`,
+    name: i < 2 ? `e${'₁₂'[i]}` : (names?.[i - 2] ?? `v${'₁₂₃₄'[i - 2]}`),
     from,
     to: applyMatrix(matrix, from),
   }));
@@ -58,10 +58,16 @@ const seenPoint = (range: number, locale: RenderLocale, format: Format) => (poin
   return point.some((n) => Math.abs(n) > range + 1e-9) ? renderMessages(locale).outside(text) : text;
 };
 
-export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber, range = Infinity, hidesArea = false, basis?: readonly [Pair, Pair]): string {
+export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber, range = Infinity, hidesArea = false, basis?: readonly [Pair, Pair], names?: readonly string[]): string {
   const point = seenPoint(range, locale, format);
-  const moved = movedVectors(matrix, vectors, basis).map(({ name, from, to }) => `${name} = ${formatPoint(from, locale, format)} → ${point(to)}`);
+  const moved = movedVectors(matrix, vectors, basis, names).map(({ name, from, to }) => `${name} = ${formatPoint(from, locale, format)} → ${point(to)}`);
   return `${moved.join(', ')}.${hidesArea ? '' : ` ${renderMessages(locale).determinant(rounded(determinant(matrix), locale, format))}`}`;
+}
+
+/** The columns of a matrix as the two vectors of a parallelogram, and its determinant. */
+export function describeColumns([[a, b], [c, d]]: Matrix, locale: RenderLocale, format = formatNumber): string {
+  const column = (i: number, v: Pair) => `v${digits(i)} ${equals(...v)} ${formatPoint(v, locale, format)}`;
+  return `${column(1, [a, c])}, ${column(2, [b, d])}.\n${renderMessages(locale).determinant(rounded(determinant([[a, b], [c, d]]), locale, format))}`;
 }
 
 type Format = typeof formatNumber;
@@ -275,7 +281,7 @@ export function describeColour(models: readonly ('rgb' | 'ycbcr')[], at: { rgb: 
     const shown = at[model].map((n) => Math.round(n * 10) / 10 + 0);
     return `${locale === 'sv' ? names[model].replaceAll(',', ';') : names[model]} ${at[model].every((n, i) => Math.abs(n - (shown[i] ?? 0)) < 1e-9) ? '=' : '≈'} ${formatPoint(shown, locale, format)}`;
   });
-  return [...lines, ...(isShown(at.rgb) ? [] : [renderMessages(locale).colourOutside])].join('\n');
+  return [...lines, `${renderMessages(locale).colourName(nameOf(at.rgb))}`, ...(isShown(at.rgb) ? [] : [renderMessages(locale).colourOutside])].join('\n');
 }
 
 /** A number that takes as much room as most. */
