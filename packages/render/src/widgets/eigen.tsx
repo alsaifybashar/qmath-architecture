@@ -10,7 +10,7 @@ import { Caption } from './caption.js';
 import { Lines, MatrixNumbers, MatrixSliders, Plane, Product, Sides, type ArrowShape } from './plane.js';
 import { LINE, Verdict } from './plot.js';
 import { Player, useStory } from './player.js';
-import { hasCome, IDENTITY, keysOf, mixMatrix, momentAt, turnTo } from './story.js';
+import { buttonOf, hasCome, IDENTITY, keysOf, mixMatrix, mixPair, momentAt, turnTo } from './story.js';
 import { useRun } from './use-run.js';
 
 /** v and Av: the student moves v until both lie on one line. v is drawn to such a line, so that the numbers are right there. */
@@ -22,12 +22,15 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   const keys = useMemo(() => keysOf({ matrix: widget.matrix, vector: widget.vector, apply: false }, widget.story ?? [], { apply: false }), [widget]);
   const moment = story.isTold ? momentAt(keys, story.at) : undefined;
   const matrix = moment ? mixMatrix(moment.from.matrix, moment.to.matrix, moment.part) : ownMatrix;
-  const v = moment ? turnTo(moment.from.vector, moment.to.vector, moment.part) : ownV;
+  const v = moment ? (widget.power && moment.from.apply && !moment.to.apply && moment.part < 1 ? moment.from.vector : turnTo(moment.from.vector, moment.to.vector, moment.part)) : ownV;
   /** While A moves the plane: the grid and v on their way from where they were. */
   const isApplied = moment?.to.apply === true && moment.part < 1;
   const now = isApplied ? mixMatrix(IDENTITY, matrix, moment.part) : matrix;
   const gridShare = !moment ? 0 : moment.to.apply ? 1 : moment.from.apply ? 1 - moment.part : 0;
-  const knowsImage = !moment || hasCome(keys, moment, 'apply');
+  /** In the power method v is divided after each step: Av shrinks to the new v, whose own image comes with the next step. */
+  const isPower = widget.power && keys.some((key) => key.apply);
+  const isScaled = isPower && moment?.from.apply === true && !moment.to.apply && moment.part < 1;
+  const knowsImage = !moment || (isPower && keys.slice(moment.to.apply ? moment.step : moment.step + 1).some((key) => key.apply) ? isScaled || (moment.to.apply && moment.part === 1) : hasCome(keys, moment, 'apply'));
   /** Lines that v does not lie on, however close the power method has brought it. */
   const [ownMissed, setMissed] = useState<Pair[]>([]);
   const missed = moment ? [] : ownMissed;
@@ -46,7 +49,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
   const said = story.heard(isRunning ? before : `${text(sayNumber)}\n${linesText(sayNumber)}`.trimEnd());
   const imageClass = state.kind === 'on' ? 'qm-widget-shape' : 'qm-widget-mark';
   const arrows: ArrowShape[] = [
-    ...(knowsImage ? [{ name: 'Av', to: state.image, className: imageClass }] : []),
+    ...(knowsImage ? [{ ...(isScaled ? {} : { name: 'Av' }), to: isScaled ? mixPair(state.image, moment.to.vector, moment.part) : state.image, className: imageClass }] : []),
     ...(isApplied ? [{ to: applyMatrix(now, v), className: 'qm-widget-mark' }] : []),
     { name: 'v', to: v, className: 'qm-widget-vector' },
   ];
@@ -122,7 +125,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
             {says.length === 0 ? null : <Product name="v" matrix={matrix} vector={v} image={state.image} isOpen={!knowsImage} imageClass={imageClass} locale={locale} />}
             <p className="qm-widget-control">
               {widget.fixedVectors || (says.length > 0 && !widget.power) ? null : widget.power ? (
-                <button type="button" className="qm-button" onClick={multiply}>
+                <button type="button" className={buttonOf(widget)} onClick={multiply}>
                   {m.multiplyVector}
                 </button>
               ) : (

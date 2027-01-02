@@ -128,3 +128,33 @@ describe('the fields of the new figures', () => {
     bad({ type: 'space', planes: [{ name: 'P', equation: [0, 0, 0, 1] }] });
   });
 });
+
+describe('what the registry refuses', () => {
+  const say = { en: 'a', sv: 'a' };
+  const planes = [{ name: 'P', equation: [1, 0, 0, 1] }, { name: 'Q', equation: [0, 0, 1, 0] }];
+  const vectors = [{ name: 'u', at: [1, 0, 0] }, { name: 'v', at: [0, 1, 0] }];
+  const long = [['997/991', '983/977', '971/967'], ['953/947', '941/937', '929/919'], ['911/907', '887/883', '881/877']];
+  it.each<[string, object, string]>([
+    ['a plane that turns over', { type: 'space', planes, story: [{ say }, { say, equations: [[-1, 0, 0, 1], [0, 0, 1, 0]] }] }, 'opposite numbers'],
+    ['a hidden vector that counts in the sum', { type: 'space', vectors, sum: 's', weights: [1, 1], story: [{ say }, { say, show: ['u'] }] }, 'weight 0'],
+    ['fractions that become too long', { type: 'rows', matrix: long, story: [{ say }, { say, scale: [1, '991/997'] }, { say, add: [2, '-953/947', 1] }, { say, add: [3, '-911/907', 1] }] }, 'too long'],
+    ['rows that are no equations without an intro', { type: 'rows', matrix: [[1, 2], [3, 4]], right: 0, story: [{ say }, { say, swap: [1, 2] }] }, 'own intro'],
+  ])('%s', (_, widget, reason) => {
+    const parsed = parseWidget(widget);
+    expect(parsed.ok ? [] : parsed.errors.join()).toContain(reason);
+  });
+});
+
+it('draws planes that are the same one only once each', () => {
+  const one: Sheet = { n: [1, 0, 0], d: 1 };
+  expect(pieces([one, { n: [2, 0, 0], d: 2 }, one], 3)).toHaveLength(3);
+});
+
+it('says that a shared point lies outside the picture', () => {
+  const planes = [[1, 0, 0, 1], [0, 1, 0, 1], [1, 1, 1, 10]].map((equation, i) => ({ name: `P${i}`, equation }));
+  const text = (range: number) => describeSpace({ vectors: [], all: [], weights: undefined, sum: '', hideSpan: false, complement: undefined, planes, range }, 'sv');
+  expect(text(3)).toContain('(1; 1; 8). Den ligger utanför bilden.');
+  expect(text(8)).not.toContain('utanför');
+  const edge = [[-3, 0, 1, 0], [-3, -1, 2, -3], [-1, 2, 0, 1]].map((equation, i) => ({ name: `P${i}`, equation }));
+  expect(describeSpace({ vectors: [], all: [], weights: undefined, sum: '', hideSpan: false, complement: undefined, planes: edge, range: 3 }, 'en')).not.toContain('outside');
+});

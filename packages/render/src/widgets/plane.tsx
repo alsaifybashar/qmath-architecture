@@ -10,6 +10,8 @@ import { LINE, Range, Slider } from './plot.js';
 /** A vector that the student moves. `onMove` gets the new point and how far from it a line may still draw it in. */
 export interface Handle {
   name: string;
+  /** What a screen reader calls it, when it is not a vector. */
+  label?: string;
   at: Pair;
   onMove: (to: Pair, reach: number) => void;
 }
@@ -40,12 +42,14 @@ interface PlaneProps {
   /** Whether the extent changes while a slider moves: the range then stays in sight, so that its line does not come and go. */
   isMoving?: boolean;
   label: string;
+  /** What the student can move, when the handles are not the tips of arrows. */
+  hint?: string;
   locale: RenderLocale;
   children: (svg: (point: Pair) => Pair) => ReactNode;
 }
 
 /** A square part of the plane with a grid, the names of the vectors and the handles that move them. */
-export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = [], marks = [], isMoving = false, label, locale, children }: PlaneProps) {
+export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = [], marks = [], isMoving = false, label, hint, locale, children }: PlaneProps) {
   const clip = useId();
   const stage = useRef<HTMLDivElement>(null);
   const svg = ([x, y]: Pair): Pair => [(x / extent) * HALF, (-y / extent) * HALF];
@@ -147,13 +151,13 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = []
         ))}
       </div>
       {count === 0 ? null : <Range x={[-extent, extent]} y={[-extent, extent]} isOnAxes={tellsEnds(ticks, [-extent, extent], locale)} isMoving={isMoving} locale={locale} />}
-      {handles.length > 0 ? <p className="qm-widget-hint">{m.moveHint(handles.map(({ name }) => name).join(locale === 'sv' ? ' eller ' : ' or '))}</p> : null}
+      {handles.length > 0 ? <p className="qm-widget-hint">{hint ?? m.moveHint(handles.map(({ name }) => name).join(locale === 'sv' ? ' eller ' : ' or '))}</p> : null}
     </>
   );
 }
 
 /** HTML on top of the picture: it stays large enough for a finger, and only on it does a swipe not scroll the page. */
-function HandleKnob({ name, at, onMove, extent, locale, pointAt, className = '', place: [left, top] }: Handle & { className?: string | undefined; extent: number; locale: RenderLocale; pointAt: (e: PointerEvent) => Pair; place: string[] }) {
+function HandleKnob({ name, label, at, onMove, extent, locale, pointAt, className = '', place: [left, top] }: Handle & { className?: string | undefined; extent: number; locale: RenderLocale; pointAt: (e: PointerEvent) => Pair; place: string[] }) {
   // From the finger to the tip, so that the vector does not jump when it is taken hold of.
   const hold = useRef<Pair | undefined>(undefined);
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -181,7 +185,7 @@ function HandleKnob({ name, at, onMove, extent, locale, pointAt, className = '',
     <div
       role="slider"
       tabIndex={0}
-      aria-label={renderMessages(locale).vector(name)}
+      aria-label={label ?? renderMessages(locale).vector(name)}
       aria-valuemin={-extent}
       aria-valuemax={extent}
       aria-valuenow={Number(at[0].toFixed(3))}

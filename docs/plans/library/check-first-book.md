@@ -92,6 +92,90 @@ After the repairs the figures were checked again. In 4.1 all states were right. 
 
 The author has 14 interactive figures in these sections. Each has a link to the author's page, also where we have a figure of our own.
 
+## Moving figures (LIB-32)
+
+Checked on 2027-01-02 by two agents that had built none of it, one for chapters 1 to 3 and one for chapters 4 to 7. They worked out the numbers of all 63 figures with fractions, sympy and numpy, and compared them at every step, in both languages, with the sentence, the computed text and the book's text around the figure. **No number, state or translation was wrong.** Four figures had a fault of meaning. All four are mended.
+
+| Section | Figure | Worked out | Result |
+|---|---|---|---|
+| 1.1 | `solution-possibilities` | The lines meet at (−2, −1); parallel and equal lines can be reached | Right |
+| 1.1 | `fig-three-planes` | Point (1, 1, 0); three parallel lines when there is no solution | Right |
+| 1.2 | `sec-finding-solutions-3-7` | y = −1, x = 3 | Right |
+| 1.2 | `sec-finding-solutions-3-9` | All 7 operations; (2, 1, −2) | Right |
+| 1.4 | `thm-pivot-inconsistency` | Last row 0 0 0 −12/5, then 0 0 0 1 | Right |
+| 2.1 | `js-linear-combs` | s = (2, 1) at the start | Right |
+| 2.1 | `sec-vectors-lin-combs-4-5` | s = (4, 2), (5, 4), (−1, 1) | **Started at (0, 0), which Activity 2.1.11 asks for.** Starts at s = (2, 1) now |
+| 2.2 | `sec-matrices-lin-combs-4-3` | Ax = (5, 6, 9) | Right |
+| 2.2 | `sec-matrices-lin-combs-6-10` | AB = 0, B has rank 1 | Right |
+| 2.3 | `js-span-1`, `js-span-2` | w = −2v in the first; s = (1, 2) and (2, 1) | Right |
+| 2.3 | `sec-span-5-6.1` | Ranks 1, 2, 3; sum (1, 4, 0) | Right |
+| 2.4 | `figure-span-plane` | w₃ = −2w₁ − w₂; with v₃ the determinant is 2 | Right |
+| 2.5 | `sec-linear-trans-5-7` | A² = −I | Right |
+| 2.6 | `js-matrix-mult` | The eight matrices of the activity | Right |
+| 2.6 | `sec-transforms-geom-4-11` | Columns ±1/√2, then 0, 1, −1 | Right |
+| 2.6 | `sec-transforms-geom-4-13` | diag(1, −1) and diag(−1, 1) | Right |
+| 2.6 | `sec-transforms-geom-5-11` | The close-up and the shadow equal the composed moves | Right |
+| 3.1 | `subsec-invertible-matrices-6` | AB = BA = I | Right |
+| 3.1 | `example-inverse-augment-I` | Inverse with rows (−1, 2) and (1, −1) | Right; the book is not, see below |
+| 3.2 | `sec-bases-5-3` | 2v₁ − 3v₂ = (1, −4) | Right |
+| 3.2 | `proposition-coordinate-transform` | P(2, −3) = (1, −4) and back | Right |
+| 3.3 | `js-rgb`, `js-ycbcr`, `sec-jpeg-4-6` | (220, 130, 60) is (148.9, −50.2, 50.7); (150, −50, 45) is (213.1, 135.1, 61.4) | Right |
+| 3.3 | `js-fourier-0`, `js-fourier-3`, `js-fourier-7` | All eight components of each | Right |
+| 3.3 | `sec-jpeg-5-14-1-1-2-8-1` | F₀ to F₇ and the largest distances | Right |
+| 3.4 | `js-det` | The six matrices of the activity | Right |
+| 3.4 | `sec-determinants-4-4` | 3, 0, −3 | Right |
+| 3.4 | `fig-parallelogram-f` | 6 and 6 | Right |
+| 3.5 | `example-col-basis` | v₃ = −2v₁ + v₂, v₅ = −2v₂ | Right; the book is not, see below |
+| 3.5 | `sec-subspaces-6-3` | Null space t(−2, 1, 1) | Right |
+| 4.1 | `js-eigen` | Eigenvalues 3 and −1; 2; none | Right |
+| 4.1 | `fig-eigen-intro-2` | λ = 3 along (1, 1), −1 along (−1, 1) | Right |
+| 4.2 | `sec-eigen-find-4-6` | (λ − 3)(λ + 1) | Right |
+| 4.3 | `fig-eigen-diag-A` | PDP⁻¹ for both matrices | Right |
+| 4.4 | `sec-dynamical-4-14` | λ = 1.3 and 0.5; x₆ ≈ (19.28, 9.67) | **Said 2 and 3 of the species, which the book counts in thousands.** Mended |
+| 4.4 | `sec-dynamical-5-5` | Six types | **Started with the first matrix of Activity 4.4.4.** Starts with one of our own now |
+| 4.4 | `fig-eigen-3d-saddle`, `fig-eigen-3d-spiral` | Coordinates after 4, 16, 8 and 22 steps; √0.89 ≈ 0.94 | Right |
+| 4.5 | `sec-stochastic-4-3` | Limit 2000/3 and 1000/3 | Right |
+| 4.5 | `sec-stochastic-4-13` | q = (0.2, 0.4, 0.4) | Right |
+| 4.5 | `subsec-google-7` | Limit (4/9, 1/3, 2/9) | Right |
+| 4.5 | `fig-google-reducible-box` | Limit (0, 0, 0, 0, 0.12, 0.24, 0.24, 0.40) | Right |
+| 5.1 | `subsec-partial-pivot-16.2` | Every row of the elimination | Right |
+| 5.1 | `example-LU` | L, U, c = (8, 3, 3), x = (2, −1, 1) | Right |
+| 5.2 | `sec-power-method-4-4` | 2; 2.5; 2.8, towards 3 | Right; the book is not, see below |
+| 6.1 | `fig-similar-vectors` | 11, 0, −3; 15.3° and 105.3° | Right |
+| 6.1 | `sec-dot-product-5-11` | 11/4, then 5/3 | **Called 11/4 the objective, which the book defines with the centroids.** Mended |
+| 6.2 | `example-orthog-comp-line` | Both dot products 0 | Right |
+| 6.3 | `sec-orthogonal-bases-5-9`, `sec-orthogonal-bases-5-10` | b̂ = (4, 2) and (−2, −1); b̂ = (5, 2, 5), distance 3.354 | Right |
+| 6.4 | `example-gram-schmidt` | w₂ = (−1, 2, 2), w₃ = (2, 2, −1) | Right |
+| 6.5 | `fig-least-squares-def` | 14; 16/5 at b = 1/2, m = 7/10 | Right |
+| 7.1 | `fig-diag-factors` | Each factor; the product is A | Right |
+| 7.1 | `prop-variance-additivity` | 5 + 2.5; 6.545 + 0.955 | Right |
+| 7.2 | `fig-quad-project` | 14/3, 9, 1/3 | Right |
+| 7.3 | `sec-pca-4-7` | 27/28 and 1/2 | Right |
+| 7.4 | `js-svd` | σ = 3 and 1 | Right |
+| 7.4 | `sec-svd-intro-4-8` | √8 and √2; the product is A | Right |
+| 7.5 | `sec-svd-uses-5-7` | Largest missing 72, 32, 12, 2, 0 | Right |
+
+After the check the middle step of `fig-least-squares-def` was changed to y = 0.5x, where the sum is 5, so that the sum falls all the way. That number and the changed sentences were worked out by the agent that wrote them, not by the two checkers.
+
+Left as it is: `sec-jpeg-5-14-1-1-2-8-1` shows F₀ from the start, which the activity above asks for together with F₁ to F₇. `sec-transforms-geom-4-13` starts with the identity matrix, which is the answer to the first, trivial question of Activity 2.6.12.
+
+**Errors in the book itself.** The author's text is unchanged. Our figures use the right numbers.
+
+| Place | Printed | Should be |
+|---|---|---|
+| Example 3.1.5 | 1 in the lower right corner of the inverse | −1 |
+| Example 3.5.10 | Second basis vector (0, −1, 1) | (0, −1, −1) |
+| Figure 3.3.15, caption | F₀ | F₇ |
+| Section 5.1, partial pivoting | (1 − 0.0001)y = 2 − 0.0001 | 1 − 0.0002 on the right side |
+| Example 5.1.4 | 0 in the lower right corner of E₁ | 1 |
+| Example 5.2.3 | The factor 1/3, in three places | 1/2 |
+| Activity 5.2.4 | x̄₂ = (1/m₂)x̄₁ | (1/m₂)x₂ |
+| Example 7.1.8 | Both vectors are called u₁ | The second is u₂ |
+| Example 7.2.9 | 3 in the upper right corner of A | 0 |
+| Example 7.4.4 | AV = ΣU | AV = UΣ |
+
+Not checked by the two: the picture itself in a browser, and what a student reaches by dragging between the steps.
+
 ## Use
 
 | Checked | Result |
@@ -131,3 +215,7 @@ On an iPhone and, if possible, an Android phone:
 6. Set the largest text size on the phone. Look at the library and one section.
 7. Turn on VoiceOver or TalkBack, go through a paragraph with a formula, and find "Mark this paragraph".
 8. Turn on flight mode with a section open. Does the text stay, and is a new comment kept?
+9. Open 4.1. Press play under the first moving figure, drag its line back and forth, then drag the arrow. Does the page stay still?
+10. Open 2.3 and turn the picture of space with its slider. Is it smooth, and are the names readable?
+11. In 6.1, drag a center among the points. Is it easy to take hold of?
+12. Scroll down and up in a section. Do the three icons go away and come back when you expect it?

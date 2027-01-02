@@ -4,9 +4,11 @@ import { act, createElement, type ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderLocale } from '../src/messages.js';
 import Combination from '../src/widgets/combination.js';
+import Data from '../src/widgets/data-figure.js';
 import Eigen from '../src/widgets/eigen.js';
 import Network from '../src/widgets/network.js';
 import Pose from '../src/widgets/pose.js';
+import Rank from '../src/widgets/rank.js';
 import Rows from '../src/widgets/rows-figure.js';
 import Space from '../src/widgets/space-figure.js';
 import Orbit from '../src/widgets/orbit-figure.js';
@@ -372,7 +374,7 @@ describe('what the student finds', () => {
   it.each([[Eigen, { ...EIGEN, matrices: MATRICES }], [Matrix, { type: 'transform', matrix: [[1, 2], [2, 1]], matrices: MATRICES }], [Eigen, { ...EIGEN, matrices: MATRICES, fixedMatrix: true }]])('the matrices from the text can be chosen (%#)', (component, widget) => {
     open(component, widget);
     const chosen = () => Array.from(document.querySelectorAll('[aria-pressed]')).map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')]);
-    expect(document.querySelector('[role=group]')?.textContent).toMatch(/^Matrices from the text/);
+    expect(document.querySelector('[role=group]')?.textContent).toMatch(/^Matrices to choose from/);
     expect(chosen()).toEqual([['The matrix with rows (1, 2) and (2, 1)', 'true'], ['The matrix with rows (1, -0.5) and (0, 1)', 'false'], ['The matrix with rows (0, 8) and (0, 0)', 'false']]);
     press('', 'The matrix with rows (1, -0.5) and (0, 1)');
     expect(chosen().map(([, isChosen]) => isChosen)).toEqual(['false', 'true', 'false']);
@@ -495,8 +497,31 @@ describe('a story', () => {
     expect(Array.from(document.querySelectorAll('svg text')).map((text) => text.textContent)).toContain('Av');
   });
 
+  const space = (story: object[], more: object = {}) => ({ type: 'space', vectors: [{ name: 'a', at: [3, 0, 0] }, { name: 'b', at: [0, 3, 0] }], story, ...more });
+  const drawn = () => Array.from(document.querySelectorAll('svg .qm-widget-curve-4, svg .qm-widget-shape, svg polygon, svg [stroke-dasharray]')).map((e) => e.outerHTML).join('\n');
+
+  it('ends on the line of the vector that is left when a span shrinks', () => {
+    open(Space, space([{ ...say('1'), span: ['a', 'b'] }, { ...say('2'), span: ['b'] }]));
+    slide(0, 20);
+    const shrunk = drawn();
+    expect(shrunk).not.toBe('');
+    open(Space, space([{ ...say('1'), span: ['b'] }, { ...say('2'), span: ['b'] }]));
+    slide(0, 20);
+    expect(shrunk).toBe(drawn());
+  });
+
+  it('keeps the way of a vector and a plane that is half there when the student turns the picture', () => {
+    open(Space, space([{ ...say('1'), span: ['a'] }, { ...say('2'), span: ['a', 'b'], at: [[3, 0, 0], [0, 3, 3]] }]));
+    slide(0, 10);
+    const before = drawn();
+    expect(before).toContain('stroke-dasharray');
+    slide(1, 331);
+    slide(1, 330);
+    expect(drawn()).toBe(before);
+  });
+
   it('knows an eigenvector again after the power method', () => {
-    open(Eigen, { ...STORY, power: true });
+    open(Eigen, { ...STORY, vector: [1, 1], power: true });
     press('Multiply v by A and scale');
     expect(sentence()).toContain('You have changed the figure');
     slide(0, 40);
@@ -583,9 +608,39 @@ it('promises the paths of other starts and a start to move only where they are',
   expect(intro()).not.toMatch(/thin curves|Move x₀/);
 });
 
+describe('points', () => {
+  const output = () => document.querySelector('output')?.textContent ?? '';
+  it('let the centers go to the centroids, one step of the algorithm at a time', () => {
+    open(Data, { type: 'data', points: [[-2, 1], [1, 1], [1, 2], [3, 2]], centers: [[1, 1], [1, 2]] });
+    expect(output()).toContain('C₁: v₁, v₂ · C₂: v₃, v₄');
+    const press = () => act(() => document.querySelector<HTMLButtonElement>('.qm-button')?.click());
+    press();
+    expect(output()).toContain('c₁ = (-0.5, 1), c₂ = (2, 2)');
+    expect(output()).toContain('C₁: v₁ · C₂: v₂, v₃, v₄');
+  });
+
+  it('that have dropped onto the line stay there when the student turns it', () => {
+    const steps = [{ say: { en: 'a', sv: 'a' } }, { say: { en: 'b', sv: 'b' }, drop: true }];
+    open(Data, { type: 'data', points: [[2, 1], [-2, -1]], degrees: 0, story: steps });
+    const heights = () => Array.from(document.querySelectorAll('.qm-widget-plane circle[r="8"]')).map((dot) => Math.abs(Number(dot.getAttribute('cy'))));
+    expect(Math.max(...heights())).toBeGreaterThan(1);
+    slide(0, 20);
+    slide(1, 180);
+    expect(Math.max(...heights())).toBeCloseTo(0, 6);
+  });
+});
+
+it('puts a term of a matrix back when k is moved', () => {
+  open(Rank, { type: 'rank', values: [4, 2], left: [[1, 0], [0, 1]], right: [[1, 0], [0, 1]] });
+  slide(0, 2);
+  expect(document.querySelector('output')?.textContent).toContain('Nothing is missing.');
+  slide(0, 0);
+  expect(document.querySelector('output')?.textContent).toContain('still missing: 4.');
+});
+
 describe('the moving figures of the book', () => {
   const figures = (JSON.parse(readFileSync(new URL('../../../apps/web/public/content/books/austin-linear-algebra/2026-12-28/interactive.json', import.meta.url), 'utf8')) as { figures: { after: string; widget: { type: string; story?: unknown[] } }[] }).figures;
-  const COMPONENTS: Record<string, unknown> = { combination: Combination, eigen: Eigen, network: Network, orbit: Orbit, pose: Pose, projection: Projection, rows: Rows, shift: Shift, singular: Singular, space: Space, transform: Matrix };
+  const COMPONENTS: Record<string, unknown> = { combination: Combination, data: Data, eigen: Eigen, network: Network, orbit: Orbit, pose: Pose, projection: Projection, rank: Rank, rows: Rows, shift: Shift, singular: Singular, space: Space, transform: Matrix };
   /** What the figure says at each step: the numbers that the book has beside it. */
   const SAYS: Record<string, string[]> = {
     'fig-eigen-intro-2': ['v = (1, 0)', 'Av = (1, 2)', 'Av = (3, 3)', 'eigenvalue 3', 'Av = (1, -1)', 'eigenvalue -1'],
@@ -605,7 +660,7 @@ describe('the moving figures of the book', () => {
     'sec-finding-solutions-3-7': ['x + 2y = 1 2x + 3y = 3', 'x + 2y = 1 −y = 1', 'x + 2y = 1 y = −1', 'x = 3 y = −1'],
     'sec-finding-solutions-3-9': ['x + 2y = 4 2x + y − 3z = 11 −3x − 2y + z = −10', '−3y − 3z = 3', '4y + z = 2', 'y + z = −1', '−3z = 6', 'z = −2', 'x + 2y = 4 y = 1 z = −2', 'x = 2 y = 1 z = −2'],
     'thm-pivot-inconsistency': ['Row 1: 2, 4, 6, −1. Row 2: −3, 1, 5, 0. Row 3: 1, 3, 5, 1.', 'Row 1: 1, 3, 5, 1. Row 2: −3, 1, 5, 0. Row 3: 2, 4, 6, −1.', 'Row 2: 0, 10, 20, 3.', 'Row 3: 0, −2, −4, −3.', 'Row 2: 0, 1, 2, 3/10.', 'Row 3: 0, 0, 0, −12/5.', 'Row 3: 0, 0, 0, 1.', 'Row 2: 0, 1, 2, 0.', 'Row 1: 1, 3, 5, 0.', 'Row 1: 1, 0, −1, 0.', PLACES],
-    'sec-vectors-lin-combs-4-5': ['(0, 0)', '(4, 2)', '(5, 4)', '(-1, 1)'],
+    'sec-vectors-lin-combs-4-5': ['(2, 1)', '(4, 2)', '(5, 4)', '(-1, 1)'],
     'sec-matrices-lin-combs-4-3': ['v₁ = (−2, 0, 3), v₂ = (3, 2, 1)', 'Ax = 2v₁ = (−4, 0, 6)', 'Ax = 2v₁ + 3v₂ = (5, 6, 9)', 'Ax = 2v₁ + 3v₂ = (5, 6, 9)'],
     'sec-matrices-lin-combs-6-10': ['', '', ''],
     'sec-span-5-6.1': ['a line', 'a plane', 'the whole space', 's = v₁ + v₂ + v₃ = (1, 4, 0)'],
@@ -615,7 +670,36 @@ describe('the moving figures of the book', () => {
     'sec-transforms-geom-4-13': ['(2, 1) → (2, 1)', '(2, 1) → (-1, 2)', '(2, 1) → (2, -1)', '(2, 1) → (2, 1)', '(2, 1) → (1, 2)', '(2, 1) → (-2, 1)'],
     'sec-transforms-geom-5-11': ['feet: (0, 0). Middle of the head: (0, 2)', '(2, 1). Middle of the head: (2, 3)', '(0, 0). Middle of the head: (-2, 0)', 'head: (0, -2)', 'head: (0, 2)', 'head: (0, 2)', 'feet: (0, -4). Middle of the head: (0, 0)', 'head: (2, 0.5)'],
   });
+  Object.assign(SAYS, {
+    'subsec-invertible-matrices-6': ['(3, 1) → (3, 1)', '(3, 1) → (-1, 3)', '(3, 1) → (3, 1)', '(3, 1) → (1, -3)', '(3, 1) → (3, 1)'],
+    'example-inverse-augment-I': ['Row 1: 1, 2, 1, 0. Row 2: 1, 1, 0, 1.', 'Row 2: 0, −1, −1, 1.', 'Row 2: 0, 1, 1, −1.', 'Row 1: 1, 0, −1, 2. Row 2: 0, 1, 1, −1.'],
+    'sec-bases-5-3': ['(0, 0)', '(4, 2)', '(1, -4)'],
+    'proposition-coordinate-transform': ['(2, -3) → (2, -3)', '(2, -3) → (1, -4)', '(2, -3) → (2, -3)'],
+    'sec-determinants-4-4': ['v₁ = (2, 1), v₂ = (1, 2). Determinant: 3.', 'v₂ = (2, 1). Determinant: 0.', 'v₂ = (1, -1). Determinant: -3.'],
+    'fig-parallelogram-f': ['v₂ = (0, 3). Determinant: 6.', 'v₂ = (2, 3). Determinant: 6.'],
+    'example-col-basis': ['a plane', 's = −2v₁ + v₂ = (−4, 7, −1)', 's = −2v₂ = (0, 2, 2)', 'a plane'],
+    'sec-subspaces-6-3': ['P₁: x + 3y − z = 0', 'P₂: −2x − 4z = 0 The planes share a line', 'P₃: x + 2y = 0 The planes share a line'],
+    'subsec-partial-pivot-16.2': ['Row 3: −3, 2, 3, −2.', 'Row 1: −3, 2, 3, −2. Row 2: 1, −3, −2, 1. Row 3: 2, 1, 2, 3.', 'Row 2: 0, −7/3, −1, 1/3.', 'Row 3: 0, 7/3, 4, 5/3.', 'Row 3: 0, 0, 3, 2.'],
+    'example-LU': ['2x₁ − 3x₂ + x₃ = 8', '−x₂ + 2x₃ = 3', 'x₂ + x₃ = 0', '2x₁ − 3x₂ + x₃ = 8 −x₂ + 2x₃ = 3 3x₃ = 3', 'x₃ = 1', '−x₂ = 1', 'x₂ = −1', '2x₁ − 3x₂ = 7', '2x₁ = 4', 'x₁ = 2 x₂ = −1 x₃ = 1'],
+    'sec-power-method-4-4': ['v = (1, 0)', 'Av = (2, 1)', 'v = (1, 0.5)', 'Av = (2.5, 2)', 'v = (1, 0.8)', 'Av = (2.8, 2.6)'],
+  });
   const stories = figures.filter(({ widget }) => widget.story);
+
+  Object.assign(SAYS, {
+    'fig-similar-vectors': ['v · w = 11 Angle between them: ≈ 15°', 'v · w = 0 The vectors are orthogonal.', 'v · w = -3 Angle between them: ≈ 105°'],
+    'sec-dot-product-5-11': ['c₁ = (1, 2), c₂ = (3, 2).', 'C₁: v₁, v₂, v₃ · C₂: v₄ Mean of the squared distances: 2.75.', 'c₁ ≈ (0, 1.333), c₂ = (3, 2). C₁: v₁, v₂, v₃ · C₂: v₄ Mean of the squared distances: ≈ 1.667.', 'squared distances: ≈ 1.667.'],
+    'example-orthog-comp-line': ['v = (1, −2, 3).', 'complement is a plane', 'a = (2, 1, 0), b = (−3, 0, 1). The orthogonal complement is a plane', 'complement is a plane'],
+    'sec-orthogonal-bases-5-9': ['b = (3, 4)', 'b̂ = (4, 2), b − b̂ = (-1, 2)', 'b = (4.5, 1), b̂ = (4, 2)', 'b̂ = (-2, -1)'],
+    'sec-orthogonal-bases-5-10': ['b = (3, 4.5, 6)', 'b̂ = (5, 2, 5), b − b̂ = (-2, 2.5, 1)', 'b̂ = (5, 2, 5)'],
+    'example-gram-schmidt': ['w₁ = (2, −1, 2).', 'w₂ = (−3, 3, 0)', 'w₂ = (−1, 2, 2)', 'w₂ = (−1, 2, 2)', 'w₃ = (−2, 7, 1)', 'w₁ = (2, −1, 2), w₂ = (−1, 2, 2), w₃ = (2, 2, −1)', 'w₃ = (2, 2, −1)'],
+    'fig-least-squares-def': ['squares: 14.', 'squares: 5.', 'squares: 3.2. No other line has a smaller sum.'],
+    'fig-diag-factors': ['', '(1, 0) → (0.707, -0.707)', '(1, 0) → (2.121, 0.707)', 'e₁ = (1, 0) → (1, 2), e₂ = (0, 1) → (2, 1)'],
+    'prop-variance-additivity': ['along it: 5. Across it: 2.5. Total: 7.5.', 'along it: ≈ 6.545. Across it: ≈ 0.955. Total: 7.5.', 'along it: ≈ 0.955. Across it: ≈ 6.545. Total: 7.5.'],
+    'fig-quad-project': ['along it: ≈ 4.667', 'along it: 9. Across it: ≈ 0.333. Total: ≈ 9.333.', 'along it: ≈ 0.333. Across it: 9.'],
+    'sec-pca-4-7': ['keeps 50%', 'keeps ≈ 96.4%', 'keeps ≈ 96.4%', 'keeps 50%'],
+    'sec-svd-intro-4-8': ['', 'e₁ = (1, 0) → (0, 1), e₂ = (0, 1) → (1, 0)', 'e₂ = (0, 1) → (2.828, 0)', 'e₁ = (1, 0) → (1, -1), e₂ = (0, 1) → (2, 2)'],
+    'sec-svd-uses-5-7': ['A₀ = 0 The largest number still missing: 72.', 'missing: 32.', 'A₂ = σ₁u₁v₁ᵀ + σ₂u₂v₂ᵀ The largest number still missing: 12.', 'missing: 2.', 'Nothing is missing.'],
+  });
 
   it('are all written down here', () => expect(stories.map(({ after }) => after).sort()).toEqual(Object.keys(SAYS).sort()));
 
@@ -631,7 +715,64 @@ describe('the moving figures of the book', () => {
     expect(SAYS[after]).toHaveLength(said.length);
   });
 
-  it.each(stories.filter(({ widget }) => ['orbit', 'network', 'shift', 'space', 'pose'].includes(widget.type) || 'names' in widget && (widget.names as string[]).length === 2).map(({ after, widget }) => [after, widget] as const))('%s brings its own numbers back after a change', (_after, widget) => {
+  it.each(stories.map(({ after, widget }) => [after, widget] as const))('%s moves on the way to every step that changes it', (_after, widget) => {
+    open(COMPONENTS[widget.type], widget);
+    const place = Array.from(document.querySelectorAll('input')).findIndex((input) => input.getAttribute('aria-label') === 'Place in the explanation');
+    const seen = (at: number) => (slide(place, at), Array.from(document.querySelectorAll('figure svg, .qm-widget-rows')).map((e) => e.innerHTML + e.getAttribute('style')).join());
+    const keys = ((widget.story ?? []) as Record<string, unknown>[]).map((step) => ({ ...step, say: undefined }) as Record<string, unknown>);
+    let state: Record<string, unknown> = {};
+    keys.forEach((key, i) => {
+      const changes = Object.entries(key).some(([name, value]) => value !== undefined && JSON.stringify(state[name] ?? (widget as unknown as Record<string, unknown>)[name]) !== JSON.stringify(value));
+      state = { ...state, ...key, apply: undefined, drop: undefined };
+      if (i === 0 || !changes) return;
+      const [start, half, end] = [20 * i - 20, 20 * i - 10, 20 * i].map(seen);
+      expect(half, `step ${i + 1}: halfway and the start`).not.toBe(start);
+      expect(half, `step ${i + 1}: halfway and the end`).not.toBe(end);
+    });
+  });
+
+  it('shows the matrices that have no words of their own', () => {
+    const shown = (after: string, step: number) => {
+      open(Matrix, figures.find((one) => one.after === after)?.widget);
+      slide(0, 20 * step);
+      const text = document.querySelector('annotation')?.textContent ?? '';
+      act(() => root.unmount());
+      return text.replaceAll(' ', '');
+    };
+    expect(shown('sec-matrices-lin-combs-6-10', 2)).toContain('0&0\\\\0&0');
+    expect(shown('sec-transforms-geom-4-11', 1)).toContain('0.707&-0.707\\\\0.707&0.707');
+  });
+
+  it('draws the lines where the three planes meet, and a dot where all do', () => {
+    const planes = figures.find(({ after }) => after === 'fig-three-planes')?.widget;
+    open(Space, planes);
+    const marks = (step: number) => (slide(0, 20 * step), [document.querySelectorAll('.qm-widget-plane circle[r="8"]').length, document.querySelectorAll('.qm-widget-plane polyline[stroke-width="2.5"]').length]);
+    expect([marks(1), marks(2), marks(4)]).toEqual([[0, 1], [1, 3], [0, 3]]);
+  });
+
+  it('keeps every row, weight and hidden vector when the student takes over', () => {
+    const find = (one: string) => figures.find(({ after }) => after === one)?.widget;
+    open(Space, find('figure-span-plane'));
+    slide(0, 40);
+    const before = document.querySelector('output')?.textContent;
+    slide(1, 100);
+    expect(document.querySelector('output')?.textContent).toBe(before);
+    expect(before).toContain('−2w₁ − w₂');
+  });
+
+  it('shrinks Av to the new v in the power method, and shows the next Av only after the next step', () => {
+    const power = figures.find(({ after }) => after === 'sec-power-method-4-4')?.widget;
+    open(Eigen, power);
+    const place = Array.from(document.querySelectorAll('input')).findIndex((input) => input.getAttribute('aria-label') === 'Place in the explanation');
+    const text = () => document.querySelector('output')?.textContent ?? '';
+    slide(place, 30);
+    expect(text()).toContain('v = (1, 0), Av = (2, 1)');
+    slide(place, 40);
+    expect(text()).toContain('v = (1, 0.5)');
+    expect(text()).not.toContain('Av');
+  });
+
+  it.each(stories.filter(({ widget }) => ['orbit', 'network', 'shift', 'space', 'pose', 'data', 'rank'].includes(widget.type) || 'names' in widget && (widget.names as string[]).length === 2).filter(({ widget }) => !('centers' in widget)).map(({ after, widget }) => [after, widget] as const))('%s brings its own numbers back after a change', (_after, widget) => {
     open(COMPONENTS[widget.type], widget);
     slide(0, 20);
     const shown = document.querySelector('output')?.textContent;

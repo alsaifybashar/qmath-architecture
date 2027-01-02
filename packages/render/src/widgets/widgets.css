@@ -734,7 +734,7 @@
 }
 
 .qm-widget-rows > div > div > .qm-widget-changing {
-  font-size: 0.75em;
+  font-size: 0.7em;
 }
 
 .qm-widget-rows .qm-widget-bar {
@@ -746,4 +746,30 @@
   background: color-mix(in srgb, var(--qm-good) 18%, transparent);
   outline: 2px solid var(--qm-good);
   outline-offset: -4px;
+}
+
+/* The cells of two matrices: beside each other, or below on a narrow phone, so that the numbers stay large enough to read. */
+.qm-widget-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--qm-space-2);
+  max-width: 30rem;
+}
+
+.qm-widget-cells svg {
+  display: block;
+  width: 100%;
+}
+
+@media (max-width: 23rem) {
+  .qm-widget-cells svg {
+    max-width: 11rem;
+    margin-inline: auto;
+  }
+}
+
+.qm-widget-cells text {
+  fill: var(--qm-text);
+  font-size: 40px;
+  font-variant-numeric: tabular-nums;
 }

@@ -4,7 +4,7 @@ import { applyMatrix, determinant, type Matrix, type Pair } from './compute.js';
 const ZERO = 1e-12;
 const PARALLEL = 1e-9;
 
-const dot = (u: readonly number[], v: readonly number[]) => u.reduce((sum, n, i) => sum + n * (v[i] ?? 0), 0);
+export const dot = (u: readonly number[], v: readonly number[]) => u.reduce((sum, n, i) => sum + n * (v[i] ?? 0), 0);
 const length = (v: readonly number[]) => Math.hypot(...v);
 export const isZero = (v: readonly number[]) => length(v) < ZERO;
 const cross = (v: Pair, w: Pair) => v[0] * w[1] - v[1] * w[0];
@@ -142,6 +142,15 @@ export function arc(v: Pair, w: Pair, radius: number): Pair[] {
   const from = Math.atan2(v[1], v[0]);
   const count = Math.ceil(Math.abs(turn) * 10);
   return count === 0 ? [] : Array.from({ length: count + 1 }, (_, i): Pair => [radius * Math.cos(from + (turn * i) / count), radius * Math.sin(from + (turn * i) / count)]);
+}
+
+/** The mark of the angle from v to w: an arc, or a square corner when it is right. */
+export function angleMark([a = 0, b = 0]: readonly number[], [c = 0, d = 0]: readonly number[], range: number): Pair[] {
+  const [v, w]: [Pair, Pair] = [[a, b], [c, d]];
+  const isRight = !isZero(v) && !isZero(w) && Math.abs(dot(v, w)) < 1e-9 * length(v) * length(w);
+  if (!isRight) return arc(v, w, range / 5);
+  const [p, q] = [v, w].map(([x, y]): Pair => [(x * range) / 9 / length([x, y]), (y * range) / 9 / length([x, y])]) as [Pair, Pair];
+  return [p, [p[0] + q[0], p[1] + q[1]], q];
 }
 
 export type Segment = readonly [Pair, Pair];

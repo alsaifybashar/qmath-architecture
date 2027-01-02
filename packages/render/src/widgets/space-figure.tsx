@@ -10,28 +10,32 @@ import { isZero, project, seenFrom, type Segment } from './linear.js';
 import { Lines, Plane, Sides, type ArrowShape } from './plane.js';
 import { Player, useStory } from './player.js';
 import { digits, LINE, Slider, StepSlider, Values } from './plot.js';
-import { common, faces, meeting, nearness, pieces, type Point, type Sheet } from './space.js';
+import { common, faces, isInside, meeting, nearness, pieces, type Point, type Sheet } from './space.js';
 import { keysOf, mix, mixAll, momentAt } from './story.js';
 
-const VECTORS = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-curve-4', undefined];
+const VECTORS = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-curve-4', undefined, undefined];
 const PLANES = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-shape'];
 
 /** Vectors with what they span and one combination of them, or planes with what they share, in a picture of space that turns. */
 export default function Space({ widget, locale }: { widget: SpaceWidget; locale: RenderLocale }) {
-  const { range, vectors, sum, hideSpan } = widget;
+  const { range, sum, hideSpan } = widget;
   const m = renderMessages(locale);
   const says = widget.story ?? [];
   const story = useStory(says.length);
   const first = useMemo(
-    () => ({ show: [...widget.vectors, ...widget.planes].map(({ name }) => name), weights: widget.weights ?? widget.vectors.map(() => 0), degrees: widget.degrees, equations: widget.planes.map(({ equation }) => equation) }),
+    () => ({ show: [...widget.vectors, ...widget.planes].map(({ name }) => name), weights: widget.weights ?? widget.vectors.map(() => 0), degrees: widget.degrees, equations: widget.planes.map(({ equation }) => equation), at: widget.vectors.map(({ at }) => at), complement: false }),
     [widget],
   );
-  const keys = useMemo(() => keysOf<object, { show: readonly string[]; weights: readonly number[]; degrees: number; equations: readonly (readonly number[])[] }>(first, widget.story ?? [], {}), [widget, first]);
+  const keys = useMemo(() => keysOf<object, { show: readonly string[]; weights: readonly number[]; degrees: number; equations: readonly (readonly number[])[]; at: readonly Point[]; complement: boolean; span?: readonly string[] }>(first, widget.story ?? [], {}), [widget, first]);
   const [ownShow, setShow] = useState<readonly string[]>(first.show);
   const [ownWeights, setWeights] = useState<readonly number[]>(first.weights);
   const [ownDegrees, setDegrees] = useState(first.degrees);
   const [ownEquations, setEquations] = useState<readonly (readonly number[])[]>(first.equations);
+  // What only the story moves stays where the student left it.
+  const [left, setLeft] = useState(() => momentAt(keys, 0));
   const moment = story.isTold ? momentAt(keys, story.at) : undefined;
+  const seen = moment ?? left;
+  const vectors = widget.vectors.map(({ name }, i) => ({ name, at: mixAll(seen.from.at[i] ?? [], seen.to.at[i] ?? [], seen.part) }));
   const part = moment?.part ?? 1;
   const shownAfter = moment ? moment.to.show : ownShow;
   const shownBefore = moment ? moment.from.show : ownShow;
@@ -44,7 +48,10 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
   const equations = moment ? moment.to.equations.map((to, i) => mixAll(moment.from.equations[i] ?? to, to, part)) : ownEquations;
   /** What the student changes starts from what they see. */
   const take = (next: { weights?: readonly number[]; degrees?: number; equations?: readonly (readonly number[])[] }) => {
-    if (story.isTold) story.leave();
+    if (moment) {
+      story.leave();
+      setLeft(moment);
+    }
     setShow(shownAfter);
     setWeights(next.weights ?? weights);
     setDegrees(next.degrees ?? degrees);
@@ -57,23 +64,30 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
   const shared = whole.length === 3 ? common(whole.map(({ sheet }) => sheet)) : undefined;
   const basisOf = (shown: readonly string[]) => project([0, 0, 0], vectors.filter(({ name }) => shown.includes(name)).map(({ at }) => at)).basis;
   // The span grows with the vector that widens it, and shrinks when that one leaves.
-  const [before, after] = [basisOf(shownBefore), basisOf(shownAfter)];
-  const wide = after.length >= before.length ? after : before;
-  const grown = after.length === before.length ? 1 : after.length > before.length ? part : 1 - part;
+  const [before, after] = [basisOf(seen.from.span ?? shownBefore), basisOf(seen.to.span ?? shownAfter)];
+  const spanned = seen.to.span ? seen.part : part;
+  const wide = after.length >= before.length || spanned === 1 ? after : before;
+  const grown = after.length === before.length || spanned === 1 ? 1 : after.length > before.length ? spanned : 1 - spanned;
   const body = hideSpan ? [] : wide.map((q, i) => q.map((n) => n * (wide.length === 3 ? 0.6 : 0.8) * range * (i === wide.length - 1 ? grown : 1)));
+  /** How much of the orthogonal complement is drawn, and its directions. */
+  const across = mix(Number(seen.from.complement), Number(seen.to.complement), seen.part);
+  const complement = across === 0 ? [] : project([0, 0, 0], [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((axis) => project(axis, after).rest)).basis;
+  const crossing = complement.map((q) => q.map((n) => n * 0.8 * range * across));
   const steps = vectors.map(({ at }, i) => at.map((n) => n * (weights[i] ?? 0)));
   const ends = steps.reduce<Point[]>((all, step) => [...all, (all.at(-1) ?? []).map((n, i) => n + (step[i] ?? 0))], [[0, 0, 0]]);
   const hasSum = sum !== undefined && steps.some((step) => !isZero(step));
   const text = (format: typeof formatNumber, show = part < 1 ? [] : shownAfter) =>
-    describeSpace({ vectors: vectors.filter(({ name }) => show.includes(name) || there(name) === 1), weights: sum === undefined ? undefined : weights, all: vectors, sum: sum ?? '', hideSpan, planes: whole.map(({ name, i }) => ({ name, equation: equations[i] ?? [] })) }, locale, format);
+    describeSpace({ vectors: vectors.filter(({ name }) => show.includes(name) || there(name) === 1), weights: sum === undefined ? undefined : weights, all: vectors, sum: sum ?? '', hideSpan: hideSpan || seen.to.span !== undefined, complement: across === 1 ? complement.length : undefined, planes: whole.map(({ name, i }) => ({ name, equation: equations[i] ?? [] })), range }, locale, format);
   const said = story.heard(text(sayNumber));
   const wideEquations = widget.planes.map(({ name }) => ({ name, equation: [WIDE, WIDE, WIDE, WIDE] }));
-  const room = longest([describeSpace({ vectors, weights: sum === undefined ? undefined : vectors.map(() => WIDE), all: vectors, sum: sum ?? '', hideSpan, planes: wideEquations }, locale, formatNumber)]);
+  const room = longest([describeSpace({ vectors: keys.some((key) => key.at !== first.at) ? vectors.map(({ name }) => ({ name, at: [WIDE, WIDE, WIDE] })) : vectors, weights: sum === undefined ? undefined : vectors.map(() => WIDE), all: vectors, sum: sum ?? '', hideSpan: hideSpan || widget.story?.every((step) => step.span) === true, complement: widget.story?.some((step) => step.complement) ? 1 : undefined, planes: wideEquations, range }, locale, formatNumber) + (widget.planes.length === 3 ? `\n${m.sharing.outside}` : '')]);
   const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((axis) => axis.map((n) => n * range));
   const arrows: ArrowShape[] = [
     ...(hasSum
       ? steps.flatMap((step, i) => (isZero(step) ? [] : [{ from: to(ends[i] ?? []), to: to(ends[i + 1] ?? []), className: VECTORS[i], isDashed: true }]))
       : []),
+    // The way that a vector has come in this step.
+    ...vectors.flatMap(({ at }, i) => (there(vectors[i]?.name ?? '') > 0 && String(seen.from.at[i]) !== String(seen.to.at[i]) ? [{ from: to(seen.from.at[i] ?? []), to: to(at), isDashed: true }] : [])),
     ...vectors.flatMap(({ name, at }, i) => (there(name) > 0 ? [{ name, to: to(at.map((n) => n * there(name))), className: VECTORS[i] }] : [])),
     ...(hasSum ? [{ name: sum, to: to(ends.at(-1) ?? []), className: 'qm-widget-shape' }] : []),
     ...axes.map((axis, i) => ({ name: 'xyz'.charAt(i), from: to(axis), to: to(axis) })),
@@ -92,6 +106,12 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
                   {axes.map((axis, i) => (
                     <polyline key={i} points={points([axis.map((n) => -n), axis])} {...LINE} className="qm-widget-axis" />
                   ))}
+                  {crossing.length === 1 ? (
+                    <g className="qm-widget-curve-4" strokeWidth={2.5}>
+                      <Lines segments={[[to((crossing[0] ?? []).map((n) => -1.5 * n)), to((crossing[0] ?? []).map((n) => 1.5 * n))]]} svg={svg} />
+                    </g>
+                  ) : null}
+                  {crossing.length === 2 ? <polygon points={points(faces(crossing)[0] ?? [])} fill="currentColor" fillOpacity={0.15} stroke="currentColor" className="qm-widget-curve-4" /> : null}
                   {body.length === 1 ? (
                     <g className="qm-widget-shape">
                       <Lines segments={[[to((body[0] ?? []).map((n) => -1.5 * n)), to((body[0] ?? []).map((n) => 1.5 * n))] as Segment]} svg={svg} />
@@ -110,7 +130,7 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
                       return line ? [<polyline key={`${one.name}${two.name}`} points={points(line)} strokeWidth={2.5} {...LINE} />] : [];
                     }),
                   )}
-                  {shared?.kind === 'point' && shared.at.every((n) => Math.abs(n) <= range) ? <circle cx={svg(to(shared.at))[0]} cy={svg(to(shared.at))[1]} r={8} fill="currentColor" /> : null}
+                  {shared?.kind === 'point' && isInside(shared.at, range) ? <circle cx={svg(to(shared.at))[0]} cy={svg(to(shared.at))[1]} r={8} fill="currentColor" /> : null}
                 </>
               );
             }}

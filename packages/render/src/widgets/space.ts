@@ -35,15 +35,20 @@ export function inCube({ n, d }: Sheet, range: number): Point[] {
   return [0, 1, 2].flatMap((axis) => [1, -1].map((side): Sheet => ({ n: [0, 1, 2].map((i) => (i === axis ? side : 0)), d: range }))).reduce<Point[]>(cut, square);
 }
 
+const coincide = (one: Sheet, two: Sheet) => common([one, two]).kind === 'plane';
+
 /** The pieces of the planes inside the cube, each cut by the others, so that they can be drawn from the back to the front. */
 export function pieces(planes: readonly Sheet[], range: number): { plane: number; points: Point[] }[] {
   return planes.flatMap((plane, i) =>
     planes
-      .reduce<Point[][]>((parts, by, j) => (i === j ? parts : parts.flatMap((part) => [cut(part, by), cut(part, other(by))])), [inCube(plane, range)])
+      .reduce<Point[][]>((parts, by, j) => (i === j || coincide(plane, by) ? parts : parts.flatMap((part) => [cut(part, by), cut(part, other(by))])), [inCube(plane, range)])
       .filter((points) => points.length > 2)
       .map((points) => ({ plane: i, points })),
   );
 }
+
+/** Whether a point is in the picture; one on its edge is, also after rounding. */
+export const isInside = (at: Point, range: number) => at.every((n) => Math.abs(n) <= range + SMALL);
 
 /** The points that all planes share. */
 export function common(planes: readonly Sheet[]): { kind: 'plane' | 'line' | 'none' } | { kind: 'point'; at: Point } {
@@ -67,7 +72,8 @@ export function common(planes: readonly Sheet[]): { kind: 'plane' | 'line' | 'no
 /** The line that two planes share, inside the cube; nothing when they are parallel or meet outside it. */
 export function meeting(one: Sheet, two: Sheet, range: number): [Point, Point] | undefined {
   if (dot(cross(one.n, two.n), cross(one.n, two.n)) < SMALL * dot(one.n, one.n) * dot(two.n, two.n)) return undefined;
-  const ends = inCube(one, range).filter((_, i, all) => all.length > 2 && i >= 0);
+  const ends = inCube(one, range);
+  if (ends.length < 3) return undefined;
   const on = cut(cut(ends, two), other(two));
   const [first] = on;
   if (!first) return undefined;
