@@ -552,14 +552,32 @@ describe('a story', () => {
 
 describe('the numbers of a matrix', () => {
   const formula = () => document.querySelector('.qm-widget-sides > div:last-child')?.textContent ?? '';
-  it('have ≈ before them only when they are rounded, and no empty place stands where controls would be', () => {
+  it('have ≈ before them only when they are rounded', () => {
     open(Matrix, { type: 'transform', matrix: [[1, 0], [0, 1]], story: [{ say: { en: 'a', sv: 'a' } }, { say: { en: 'b', sv: 'b' }, matrix: [[1, 0.12345], [0, 1]] }] });
     expect(formula()).toContain('=');
     expect(formula()).not.toContain('≈');
-    expect(Array.from(document.querySelectorAll('.qm-widget-sides > div')).every((part) => part.childElementCount > 0)).toBe(true);
     slide(0, 20);
     expect(formula()).toContain('≈');
   });
+});
+
+it('leaves no empty place where controls would be', () => {
+  open(Matrix, { type: 'transform', matrix: [[1, 0], [0, 1]], fixedMatrix: true });
+  expect(document.querySelectorAll('.qm-widget-sides > div')).toHaveLength(2);
+});
+
+it('calls a matrix in the grid of a basis M', () => {
+  open(Matrix, { type: 'transform', matrix: [[1, 0], [0, 1]], basis: [[1, 1], [-1, 1]] });
+  expect(document.querySelector('.qm-widget-plane')?.textContent).toContain('Mv₁');
+});
+
+it('promises the paths of other starts and a start to move only where they are', () => {
+  const intro = () => document.querySelector('figure > p')?.textContent;
+  open(Orbit, { type: 'orbit', matrix: [[0.9, 0.8], [0.2, 0.9]], start: [1, 1] });
+  expect(intro()).toMatch(/thin curves.*Move x₀/);
+  act(() => root.unmount());
+  open(Orbit, { type: 'orbit', matrix: [[-2, 0], [0, 0.5]], start: [1, 1], fixedVectors: true });
+  expect(intro()).not.toMatch(/thin curves|Move x₀/);
 });
 
 describe('the moving figures of the book', () => {

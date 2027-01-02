@@ -66,7 +66,7 @@ export default function Orbit({ widget, locale }: { widget: OrbitWidget; locale:
   ];
   return (
     <figure className="qm-widget">
-      <p>{widget.intro?.[locale] ?? (isSpace ? m.orbitInSpace : `${m.orbitOf}${hasCurves(matrix) ? ` ${m.orbitCurves}` : ''} ${m.orbitMove}`)}</p>
+      <p>{widget.intro?.[locale] ?? (isSpace ? m.orbitInSpace : `${m.orbitOf}${hasCurves(matrix) ? ` ${m.orbitCurves}` : ''}${widget.fixedVectors ? '' : ` ${m.orbitMove}`}`)}</p>
       <Sides
         picture={
           <Plane

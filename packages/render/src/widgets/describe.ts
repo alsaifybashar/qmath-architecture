@@ -204,10 +204,9 @@ export function describeOrbit(matrix: Matrix, third: number | undefined, x: read
 }
 
 /** What each place has after k steps, and whether the next step still changes it. */
-/** An amount that is nothing beside the others, but not exactly 0. */
-const isTiny = (n: number) => n !== 0 && Math.abs(n) < 0.001;
-
 export function describeNetwork(names: readonly string[], now: readonly number[], next: readonly number[], k: number, locale: RenderLocale, format: Format = formatNumber): string {
+  // An amount that is nothing beside the others, but not exactly 0.
+  const isTiny = (n: number) => n !== 0 && n < 0.001 * Math.min(1, Math.max(...now));
   const total = now.reduce((sum, n) => sum + n, 0);
   const rests = now.every((n, i) => Math.abs(n - (next[i] ?? 0)) < 0.0005 * total);
   return `k = ${k}\n${now.map((n, i) => `${names[i] ?? ''}:\u00a0${equals(n) === '=' && !isTiny(n) ? '' : '≈\u00a0'}${format(isTiny(n) ? 0 : n, locale)}`).join(' · ')}${rests ? `\n${renderMessages(locale).networkRests}` : ''}`;

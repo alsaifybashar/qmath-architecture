@@ -101,10 +101,10 @@ export function wayBetween(places: readonly Pair[], j: number, i: number): [Pair
   const to: Pair = places[i] ?? [0, 0];
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
   const apart = Math.abs(i - j);
-  // A link past one neighbour would run behind it: it bends to the middle of the ring, and its way back further.
+  // A link past one neighbour would run behind it: it bends to the middle of the ring, and its way back further. With these two no arrowhead of the book's eight pages lies on another link.
   const isPast = places.length > 4 && Math.min(apart, places.length - apart) === 2;
   const inward = Math.sign((from[0] + to[0]) * dy - (from[1] + to[1]) * dx);
-  const bend = isPast ? inward * (j < i ? 0.18 : 0.36) : 0.18;
+  const bend = isPast ? inward * (j < i ? 0.14 : 0.26) : 0.18;
   const part = (s: number): Pair => [from[0] + s * dx - bend * dy, from[1] + s * dy + bend * dx];
   return [from, part(1 / 3), part(2 / 3), to];
 }

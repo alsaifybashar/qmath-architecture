@@ -89,6 +89,17 @@ describe('the links of a ring', () => {
         }
     }
   });
+
+  it('never end with their arrowhead on another link of the eight pages', () => {
+    const links = [[2, 3], [4], [2, 5], [2, 6], [6, 7, 8], [8], [5, 8], [6, 7]];
+    const places = links.map((_, i): Pair => [145 * Math.sin((Math.PI * i) / 4), -145 * Math.cos((Math.PI * i) / 4)]);
+    const ways = links.flatMap((to, j) => to.map((i) => ({ end: places[i - 1] ?? [0, 0], points: Array.from({ length: 101 }, (_, s) => alongWay(wayBetween(places, j, i - 1), s / 100)) })));
+    const away = ([a, b]: Pair, [x, y]: Pair) => Math.hypot(a - x, b - y);
+    for (const way of ways) {
+      const head = way.points.findLast((point) => away(point, way.end) > 35) ?? way.end;
+      for (const other of ways) if (other !== way) expect(Math.min(...other.points.map((point) => away(point, head)))).toBeGreaterThan(8);
+    }
+  });
 });
 
 describe('the words', () => {
@@ -121,6 +132,7 @@ describe('the registry', () => {
     ['a start in space without third', { ...ORBIT, start: [1, 2, 3] }, false],
     ['ready matrices without the first one', { ...ORBIT, matrices: [[[1, 0], [0, 1]]] }, false],
     ['a turned picture of the plane', { ...ORBIT, degrees: 30 }, false],
+    ['a step that turns the plane', { ...ORBIT, story: [{ say: { en: 'a', sv: 'a' } }, { say: { en: 'b', sv: 'b' }, degrees: 30 }] }, false],
     ['a slider without length', { type: 'shift', matrix: SPECIES, min: 0, max: 0 }, false],
     ['a λ outside the slider', { type: 'shift', matrix: SPECIES, lambda: 7 }, false],
     ['a basis on one line', { type: 'transform', matrix: SPECIES, basis: [[1, 1], [2, 2]] }, false],
