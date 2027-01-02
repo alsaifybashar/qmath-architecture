@@ -550,6 +550,18 @@ describe('a story', () => {
   });
 });
 
+describe('the numbers of a matrix', () => {
+  const formula = () => document.querySelector('.qm-widget-sides > div:last-child')?.textContent ?? '';
+  it('have ≈ before them only when they are rounded, and no empty place stands where controls would be', () => {
+    open(Matrix, { type: 'transform', matrix: [[1, 0], [0, 1]], story: [{ say: { en: 'a', sv: 'a' } }, { say: { en: 'b', sv: 'b' }, matrix: [[1, 0.12345], [0, 1]] }] });
+    expect(formula()).toContain('=');
+    expect(formula()).not.toContain('≈');
+    expect([...document.querySelectorAll('.qm-widget-sides > div')].every((part) => part.childElementCount > 0)).toBe(true);
+    slide(0, 20);
+    expect(formula()).toContain('≈');
+  });
+});
+
 describe('the moving figures of the book', () => {
   const figures = (JSON.parse(readFileSync(new URL('../../../apps/web/public/content/books/austin-linear-algebra/2026-12-28/interactive.json', import.meta.url), 'utf8')) as { figures: { after: string; widget: { type: string; story?: unknown[] } }[] }).figures;
   const COMPONENTS: Record<string, unknown> = { combination: Combination, eigen: Eigen, network: Network, orbit: Orbit, projection: Projection, shift: Shift, singular: Singular, transform: Matrix };
@@ -558,7 +570,7 @@ describe('the moving figures of the book', () => {
     'fig-eigen-intro-2': ['v = (1, 0)', 'Av = (1, 2)', 'Av = (3, 3)', 'eigenvalue 3', 'Av = (1, -1)', 'eigenvalue -1'],
     'sec-eigen-find-4-6': ['= -3.', '= -3.', '= 0.', '= -3.', '= 0.'],
     'fig-eigen-diag-A': ['v₁ = (1, 1) → (1, 1), v₂ = (-1, 1) → (-1, 1)', 'v₁ = (1, 1) → (3, 3), v₂ = (-1, 1) → (-1, 1)', 'v₁ = (1, 1) → (3, 3), v₂ = (-1, 1) → (1, -1)'],
-    'sec-dynamical-4-14': ['x₀ = (2, 3)', 'x₁ = (4.2, 3.1)', 'x₃ = (8.538, 4.519)', 'x₆ ≈ (19.276, 9.669)', 'x₅ ≈ (18.096, 9.517)'],
+    'sec-dynamical-4-14': ['x₀ = (2, 3)', 'x₁ = (4.2, 3.1)', 'x₃ = (8.538, 4.519)', 'x₆ ≈ (19.276, 9.669)', 'x₀ = (-10, 10)', 'x₅ ≈ (18.096, 9.517)'],
     'fig-eigen-3d-saddle': ['x₀ = (4, 3, 1)', 'x₄ ≈ (0.518, 1.229, 1.464)', 'x₁₆', 'x₁₆'],
     'fig-eigen-3d-spiral': ['x₀ = (4, 1, 0.5)', 'x₈', 'x₂₂'],
     'sec-stochastic-4-3': ['P: 1000 · Q: 0', 'P: 800 · Q: 200', 'P: 720 · Q: 280', 'almost nothing'],
@@ -576,9 +588,20 @@ describe('the moving figures of the book', () => {
     const said = (widget.story ?? []).map((_, i) => {
       if (i > 0) slide(place(), 20 * i - 7);
       if (i > 0) slide(place(), 20 * i);
-      return document.querySelector('output')?.textContent ?? '';
+      return (document.querySelector('output')?.textContent ?? '').replaceAll('\u00a0', ' ');
     });
     SAYS[after]?.forEach((text, i) => expect(said[i]).toContain(text));
     expect(SAYS[after]).toHaveLength(said.length);
+  });
+
+  it.each(stories.filter(({ widget }) => ['orbit', 'network', 'shift'].includes(widget.type)).map(({ after, widget }) => [after, widget] as const))('%s brings its own numbers back after a change', (_after, widget) => {
+    open(COMPONENTS[widget.type], widget);
+    slide(0, 20);
+    const shown = document.querySelector('output')?.textContent;
+    slide(1, 2);
+    expect(document.querySelector('.qm-widget-story p')?.textContent).toContain('You have changed the figure');
+    slide(0, 19);
+    slide(0, 20);
+    expect(document.querySelector('output')?.textContent).toBe(shown);
   });
 });

@@ -7,7 +7,7 @@ import type { Matrix, Pair } from './compute.js';
 import { describeOrbit, roomFor } from './describe.js';
 import { eigen, seenFrom, through } from './linear.js';
 import { Caption } from './caption.js';
-import { at, curve } from './orbit.js';
+import { at, curve, hasCurves } from './orbit.js';
 import { Lines, MatrixNumbers, Plane, Sides, type ArrowShape } from './plane.js';
 import { Player, useStory } from './player.js';
 import { digits, LINE, StepSlider, Values } from './plot.js';
@@ -18,15 +18,15 @@ const AROUND = Array.from({ length: 16 }, (_, i): Pair => [Math.cos((i * Math.PI
 
 /** x₀, Ax₀, A²x₀ … as a path, on the curves that all starts follow. With `third` a third coordinate, which each step multiplies by that number, in a picture that turns. */
 export default function Orbit({ widget, locale }: { widget: OrbitWidget; locale: RenderLocale }) {
-  const { range, third = 1, steps } = widget;
+  const { range, third = 1, steps, degrees: firstDegrees = 330 } = widget;
   const isSpace = widget.third !== undefined;
   const [ownMatrix, setMatrix] = useState<Matrix>(widget.matrix);
   const [ownStart, setStart] = useState<readonly number[]>(widget.start);
   const [ownK, setK] = useState(widget.story ? 0 : Math.ceil(steps / 2));
-  const [ownDegrees, setDegrees] = useState(widget.degrees);
+  const [ownDegrees, setDegrees] = useState(firstDegrees);
   const says = widget.story ?? [];
   const story = useStory(says.length);
-  const keys = useMemo(() => keysOf<object, { k: number; start: readonly number[]; degrees: number }>({ k: 0, start: widget.start, degrees: widget.degrees }, widget.story ?? [], {}), [widget]);
+  const keys = useMemo(() => keysOf<object, { k: number; start: readonly number[]; degrees: number }>({ k: 0, start: widget.start, degrees: firstDegrees }, widget.story ?? [], {}), [widget, firstDegrees]);
   const moment = story.isTold ? momentAt(keys, story.at) : undefined;
   const matrix = moment ? widget.matrix : ownMatrix;
   const start = moment ? mixAll(moment.from.start, moment.to.start, moment.part) : ownStart;
@@ -66,7 +66,7 @@ export default function Orbit({ widget, locale }: { widget: OrbitWidget; locale:
   ];
   return (
     <figure className="qm-widget">
-      <p>{widget.intro?.[locale] ?? (isSpace ? m.orbitInSpace : m.orbitOf)}</p>
+      <p>{widget.intro?.[locale] ?? (isSpace ? m.orbitInSpace : `${m.orbitOf}${hasCurves(matrix) ? ` ${m.orbitCurves}` : ''} ${m.orbitMove}`)}</p>
       <Sides
         picture={
           <Plane

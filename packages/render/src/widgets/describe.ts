@@ -36,7 +36,8 @@ export function describeArea(f: Compiled, from: number, to: number, n: number, l
 }
 
 /** e₁, e₂, then the author's vectors v₁, v₂, …, each with where the matrix sends it. */
-export function movedVectors(matrix: Matrix, vectors: readonly Pair[]): { name: string; from: Pair; to: Pair }[] {
+export function movedVectors(matrix: Matrix, vectors: readonly Pair[], basis?: readonly [Pair, Pair]): { name: string; from: Pair; to: Pair }[] {
+  if (basis) return basis.map((from, i) => ({ name: `v${digits(i + 1)}`, from, to: applyMatrix(matrix, from) }));
   const base: Pair[] = [[1, 0], [0, 1]];
   return [...base, ...vectors].map((from, i) => ({
     name: i < 2 ? `e${'₁₂'[i]}` : `v${'₁₂₃₄'[i - 2]}`,
@@ -45,10 +46,10 @@ export function movedVectors(matrix: Matrix, vectors: readonly Pair[]): { name: 
   }));
 }
 
-/** A point, and that it is outside a picture of ±range. */
 /** A number as an index: F₀, v₁₂. */
 export const digits = (n: number) => String(n).replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'.charAt(Number(d)));
 
+/** A point, and that it is outside a picture of ±range. */
 const seenPoint = (range: number, locale: RenderLocale, format: Format) => (point: readonly number[]) => {
   const text = formatPoint(point, locale, format);
   return point.some((n) => Math.abs(n) > range + 1e-9) ? renderMessages(locale).outside(text) : text;
@@ -56,8 +57,7 @@ const seenPoint = (range: number, locale: RenderLocale, format: Format) => (poin
 
 export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber, range = Infinity, hidesArea = false, basis?: readonly [Pair, Pair]): string {
   const point = seenPoint(range, locale, format);
-  const all = basis ? basis.map((from, i) => ({ name: `v${digits(i + 1)}`, from, to: applyMatrix(matrix, from) })) : movedVectors(matrix, vectors);
-  const moved = all.map(({ name, from, to }) => `${name} = ${formatPoint(from, locale, format)} → ${point(to)}`);
+  const moved = movedVectors(matrix, vectors, basis).map(({ name, from, to }) => `${name} = ${formatPoint(from, locale, format)} → ${point(to)}`);
   return `${moved.join(', ')}.${hidesArea ? '' : ` ${renderMessages(locale).determinant(rounded(determinant(matrix), locale, format))}`}`;
 }
 
@@ -200,14 +200,17 @@ export function describeOrbit(matrix: Matrix, third: number | undefined, x: read
   const kind = kindOf(matrix);
   const isIn = kind === 'attractor' || kind === 'spiralAttractor';
   const what = third === undefined ? m.orbitKind[kind] : isIn && Math.abs(third) > 1 ? m.orbitToAxis : '';
-  return `x${digits(k)} ${equals(...x)} ${seenPoint(range, locale, format)(x)}${what === '' ? '' : `\n${what}`}`;
+  return `x${digits(k)} ${equals(...x)} ${third === undefined ? seenPoint(range, locale, format)(x) : formatPoint(x, locale, format)}${what === '' ? '' : `\n${what}`}`;
 }
 
 /** What each place has after k steps, and whether the next step still changes it. */
+/** An amount that is nothing beside the others, but not exactly 0. */
+const isTiny = (n: number) => n !== 0 && Math.abs(n) < 0.001;
+
 export function describeNetwork(names: readonly string[], now: readonly number[], next: readonly number[], k: number, locale: RenderLocale, format: Format = formatNumber): string {
   const total = now.reduce((sum, n) => sum + n, 0);
   const rests = now.every((n, i) => Math.abs(n - (next[i] ?? 0)) < 0.0005 * total);
-  return `k = ${k}\n${now.map((n, i) => `${names[i] ?? ''}: ${equals(n) === '=' ? '' : '≈ '}${format(n, locale)}`).join(' · ')}${rests ? `\n${renderMessages(locale).networkRests}` : ''}`;
+  return `k = ${k}\n${now.map((n, i) => `${names[i] ?? ''}:\u00a0${equals(n) === '=' && !isTiny(n) ? '' : '≈\u00a0'}${format(isTiny(n) ? 0 : n, locale)}`).join(' · ')}${rests ? `\n${renderMessages(locale).networkRests}` : ''}`;
 }
 
 /** A number that takes as much room as most. */

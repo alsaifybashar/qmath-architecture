@@ -6,7 +6,7 @@ import type { NetworkWidget } from './registry.js';
 import type { Pair } from './compute.js';
 import { describeNetwork, longest } from './describe.js';
 import { Caption } from './caption.js';
-import { chain, googleMatrix } from './orbit.js';
+import { alongWay, chain, googleMatrix, wayBetween } from './orbit.js';
 import { Sides } from './plane.js';
 import { Player, useStory } from './player.js';
 import { LINE, StepSlider, Values } from './plot.js';
@@ -46,22 +46,15 @@ export default function Network({ widget, locale }: { widget: NetworkWidget; loc
     return [far * Math.cos(angle), far * Math.sin(angle)];
   };
   const size = (i: number) => radius(mix(state[i] ?? 0, part === 0 ? (state[i] ?? 0) : (states[k + 1]?.[i] ?? 0), part) / total);
-  /** The curve from place j to place i, bent so that the way back is another one. A loop stands on the outside. */
+  const places = names.map((_, i) => placeOf(i));
+  /** A loop stands on the outside. */
   const wayOf = (j: number, i: number): [Pair, Pair, Pair, Pair] => {
-    const [from, to] = [placeOf(j), placeOf(i)];
-    if (i === j) {
-      const [x, y] = [from[0] / far, from[1] / far];
-      const [high, wide] = [(size(i) + 34) / 0.75, size(i) + 12];
-      const out = (side: number): Pair => [from[0] + high * x - side * wide * y, from[1] + high * y + side * wide * x];
-      return [from, out(-1), out(1), from];
-    }
-    const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
-    const bend = (s: number): Pair => [from[0] + s * dx - 0.18 * dy, from[1] + s * dy + 0.18 * dx];
-    return [from, bend(1 / 3), bend(2 / 3), to];
-  };
-  const along = ([a, b, c, d]: [Pair, Pair, Pair, Pair], s: number): Pair => {
-    const mixed = (i: 0 | 1) => (1 - s) ** 3 * a[i] + 3 * (1 - s) ** 2 * s * b[i] + 3 * (1 - s) * s ** 2 * c[i] + s ** 3 * d[i];
-    return [mixed(0), mixed(1)];
+    if (i !== j) return wayBetween(places, j, i);
+    const from = placeOf(i);
+    const [x, y] = [from[0] / far, from[1] / far];
+    const [high, wide] = [(size(i) + 34) / 0.75, size(i) + 12];
+    const out = (side: number): Pair => [from[0] + high * x - side * wide * y, from[1] + high * y + side * wide * x];
+    return [from, out(-1), out(1), from];
   };
   const links = names.flatMap((_, j) => names.flatMap((_, i) => (share(i, j) > 0 ? [{ i, j, way: wayOf(j, i) }] : [])));
   return (
@@ -75,15 +68,15 @@ export default function Network({ widget, locale }: { widget: NetworkWidget; loc
                 // The head stands where the curve meets the circle.
                 let end = 1;
                 const centre = placeOf(i);
-                while (end > 0.5 && Math.hypot(along(way, end)[0] - centre[0], along(way, end)[1] - centre[1]) < size(i) + 5) end -= 0.01;
-                const [tip, before] = [along(way, end), along(way, end - 0.04)];
+                while (end > 0.5 && Math.hypot(alongWay(way, end)[0] - centre[0], alongWay(way, end)[1] - centre[1]) < size(i) + 5) end -= 0.01;
+                const [tip, before] = [alongWay(way, end), alongWay(way, end - 0.04)];
                 const length = Math.hypot(tip[0] - before[0], tip[1] - before[1]);
                 const [x, y] = [(tip[0] - before[0]) / length, (tip[1] - before[1]) / length];
                 const head: Pair[] = [tip, [tip[0] - 13 * x - 6 * y, tip[1] - 13 * y + 6 * x], [tip[0] - 13 * x + 6 * y, tip[1] - 13 * y - 6 * x]];
-                const label = along(way, i === j ? 0.5 : 0.42);
+                const label = alongWay(way, i === j ? 0.5 : 0.42);
                 return (
                   <g key={`${j} ${i}`}>
-                    <polyline points={Array.from({ length: 31 }, (_, s) => along(way, (s / 30) * end).join(',')).join(' ')} strokeWidth={2} {...LINE} className="qm-widget-axis" />
+                    <polyline points={Array.from({ length: 31 }, (_, s) => alongWay(way, (s / 30) * end).join(',')).join(' ')} strokeWidth={2} {...LINE} className="qm-widget-axis" />
                     <polygon points={head.join(' ')} className="qm-widget-link" />
                     {widget.matrix ? (
                       <text x={label[0]} y={label[1]} dy="0.35em" textAnchor="middle" className="qm-widget-number">
@@ -96,7 +89,7 @@ export default function Network({ widget, locale }: { widget: NetworkWidget; loc
               {part === 0 || (moment && moment.to.k - moment.from.k > FOLLOWED)
                 ? null
                 : links.map(({ i, j, way }) => {
-                    const [x, y] = along(way, part);
+                    const [x, y] = alongWay(way, part);
                     return <circle key={`${j} ${i}`} cx={x} cy={y} r={20 * Math.sqrt(((state[j] ?? 0) * share(i, j)) / total)} fill="currentColor" className="qm-widget-mark" />;
                   })}
               {names.map((name, i) => {

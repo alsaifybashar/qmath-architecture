@@ -16,15 +16,18 @@ function sizes(matrix: Matrix): { sizes: [number, number]; values?: [number, num
   return { sizes: [Math.max(one, other), Math.min(one, other)], values, turn: 0 };
 }
 
+/** Whether an eigenvalue is 0, apart from what rounding makes of it beside the larger one. */
+const isNone = (small: number, large: number) => small <= 1e-9 * large;
+
 export type Kind = 'repellor' | 'saddle' | 'attractor' | 'spiralRepellor' | 'center' | 'spiralAttractor' | 'other';
 
-/** Which of the six types a system of two variables is; `other` when a real eigenvalue has size 1. */
+/** Which of the six types a system of two variables is; `other` when a real eigenvalue is 0 or has size 1. */
 export function kindOf(matrix: Matrix): Kind {
   const { sizes: [large, small], values } = sizes(matrix);
   const against = (size: number) => (Math.abs(size - 1) < 1e-9 ? 0 : Math.sign(size - 1));
   const [far, near] = [against(large), against(small)];
   if (!values) return far > 0 ? 'spiralRepellor' : far < 0 ? 'spiralAttractor' : 'center';
-  if (far === 0 || near === 0) return 'other';
+  if (far === 0 || near === 0 || isNone(small, large)) return 'other';
   return near > 0 ? 'repellor' : far < 0 ? 'attractor' : 'saddle';
 }
 
@@ -40,7 +43,7 @@ function power(matrix: Matrix, t: number): Matrix | undefined {
     return of(q, size ** t * Math.cos(t * turn) - q * size * Math.cos(turn));
   }
   const [one, other] = values;
-  if (other <= 0) return undefined;
+  if (other <= 0 || isNone(other, one)) return undefined;
   const q = one - other > 1e-9 ? (one ** t - other ** t) / (one - other) : t * one ** (t - 1);
   return of(q, one ** t - q * one);
 }
@@ -91,3 +94,23 @@ export function chain(matrix: readonly (readonly number[])[], start: readonly nu
 
 /** The Google matrix: each page shares its rank equally between the pages it links to. `links[j]` holds the numbers, from 1, of the pages that page j links to. */
 export const googleMatrix = (links: readonly (readonly number[])[]) => links.map((_, i) => links.map((to) => (to.includes(i + 1) ? 1 / to.length : 0)));
+
+/** The four points of the curve from place j to place i of a ring, bent so that the way back is another one. */
+export function wayBetween(places: readonly Pair[], j: number, i: number): [Pair, Pair, Pair, Pair] {
+  const from: Pair = places[j] ?? [0, 0];
+  const to: Pair = places[i] ?? [0, 0];
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  const apart = Math.abs(i - j);
+  // A link past one neighbour would run behind it: it bends to the middle of the ring, and its way back further.
+  const isPast = places.length > 4 && Math.min(apart, places.length - apart) === 2;
+  const inward = Math.sign((from[0] + to[0]) * dy - (from[1] + to[1]) * dx);
+  const bend = isPast ? inward * (j < i ? 0.18 : 0.36) : 0.18;
+  const part = (s: number): Pair => [from[0] + s * dx - bend * dy, from[1] + s * dy + bend * dx];
+  return [from, part(1 / 3), part(2 / 3), to];
+}
+
+/** The point of such a curve at s, from 0 to 1. */
+export function alongWay([a, b, c, d]: readonly [Pair, Pair, Pair, Pair], s: number): Pair {
+  const mixed = (i: 0 | 1) => (1 - s) ** 3 * a[i] + 3 * (1 - s) ** 2 * s * b[i] + 3 * (1 - s) * s ** 2 * c[i] + s ** 3 * d[i];
+  return [mixed(0), mixed(1)];
+}

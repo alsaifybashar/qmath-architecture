@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Matrix } from '../src/widgets/compute.js';
+import type { Matrix, Pair } from '../src/widgets/compute.js';
 import { describeNetwork, describeOrbit, describeShift } from '../src/widgets/describe.js';
-import { at, chain, curve, googleMatrix, hasCurves, kindOf } from '../src/widgets/orbit.js';
+import { alongWay, at, chain, curve, googleMatrix, hasCurves, kindOf, wayBetween } from '../src/widgets/orbit.js';
 import { parseWidget } from '../src/widgets/registry.js';
 
 const close = (v: readonly number[]) => v.map((n) => expect.closeTo(n, 9));
@@ -17,7 +17,9 @@ describe('the type of a system', () => {
     [[[0.6, -0.2], [0.2, 0.6]], 'spiralAttractor'],
     [[[0.8, 0.4], [0.2, 0.6]], 'other'],
     [[[-2, 0], [0, 0.5]], 'saddle'],
-    [[[0, 0], [0, 0]], 'attractor'],
+    [[[0, 0], [0, 0]], 'other'],
+    [[[0.5, 0], [0, 0]], 'other'],
+    [[[0.1, 0.1], [0.3, 0.3]], 'other'],
   ])('of %j is %s', (matrix, kind) => expect(kindOf(matrix)).toBe(kind));
 });
 
@@ -44,6 +46,10 @@ describe('the path', () => {
     expect(curve(flip, 1, [2, 4], 5)).toEqual([[2, 4]]);
   });
 
+  it('has no curve when rounding turned an eigenvalue 0 into a tiny one', () => {
+    expect(hasCurves([[0.1, 0.1], [0.3, 0.3]])).toBe(false);
+  });
+
   it('multiplies the third coordinate by its own number', () => {
     expect(at([[0.6, 0], [0, 0.8]], 1.1, [4, 3, 1], 2)).toEqual(close([1.44, 1.92, 1.21]));
   });
@@ -66,6 +72,25 @@ describe('the chain', () => {
   });
 });
 
+describe('the links of a ring', () => {
+  it('never run behind a place that is not theirs', () => {
+    for (let count = 2; count <= 8; count++) {
+      const places = Array.from({ length: count }, (_, i): Pair => [145 * Math.cos((2 * Math.PI * i) / count), 145 * Math.sin((2 * Math.PI * i) / count)]);
+      for (let j = 0; j < count; j++)
+        for (let i = 0; i < count; i++) {
+          if (i === j) continue;
+          const way = wayBetween(places, j, i);
+          for (let s = 0; s <= 1; s += 0.02)
+            places.forEach((place, k) => {
+              const [x, y] = alongWay(way, s);
+              // The largest circle of the book's eight pages has the radius 36.
+              if (k !== i && k !== j) expect(Math.hypot(x - place[0], y - place[1]), `${count} places, ${j} to ${i}, past ${k}`).toBeGreaterThan(36);
+            });
+        }
+    }
+  });
+});
+
 describe('the words', () => {
   it('call λ an eigenvalue only where the determinant is 0', () => {
     expect(describeShift([[1, 2], [2, 1]], 3, 'en')).toContain('det(A − λI) = 0.\nSo λ is an eigenvalue');
@@ -74,9 +99,10 @@ describe('the words', () => {
   });
 
   it('tell where the system goes', () => {
-    expect(describeOrbit(SPECIES, undefined, [4.2, 3.1], 1, 20, 'en')).toBe('x₁ = (4.2, 3.1)\nThe paths come close to one line and leave along another. The origin is a saddle.');
-    expect(describeOrbit([[0.6, 0], [0, 0.8]], 1.1, [1, 2, 3], 2, 5, 'en')).toContain('third axis');
-    expect(describeNetwork(['P', 'Q'], [800, 200], [720, 280], 1, 'en')).toBe('k = 1\nP: 800 · Q: 200');
+    expect(describeOrbit(SPECIES, undefined, [4.2, 3.1], 1, 20, 'en')).toBe('x₁ = (4.2, 3.1)\nMost paths come in along one line and go out along another. The origin is a saddle.');
+    expect(describeOrbit([[0.6, 0], [0, 0.8]], 1.1, [1, 2, 6], 2, 5, 'en')).toBe('x₂ = (1, 2, 6)\nThe first two coordinates go to 0, so every path comes closer to the third axis.');
+    expect(describeNetwork(['1'], [0.00001], [0], 3, 'en')).toContain('1:\u00a0≈\u00a00');
+    expect(describeNetwork(['P', 'Q'], [800, 200], [720, 280], 1, 'en')).toBe('k = 1\nP:\u00a0800 · Q:\u00a0200');
     expect(describeNetwork(['P', 'Q'], [667, 333], [666.8, 333.2], 9, 'en')).toContain('almost nothing');
   });
 });
@@ -94,6 +120,8 @@ describe('the registry', () => {
     ['a path', ORBIT, true],
     ['a start in space without third', { ...ORBIT, start: [1, 2, 3] }, false],
     ['ready matrices without the first one', { ...ORBIT, matrices: [[[1, 0], [0, 1]]] }, false],
+    ['a turned picture of the plane', { ...ORBIT, degrees: 30 }, false],
+    ['a slider without length', { type: 'shift', matrix: SPECIES, min: 0, max: 0 }, false],
     ['a λ outside the slider', { type: 'shift', matrix: SPECIES, lambda: 7 }, false],
     ['a basis on one line', { type: 'transform', matrix: SPECIES, basis: [[1, 1], [2, 2]] }, false],
   ])('judges %s', (_name, raw, ok) => expect(parseWidget(raw).ok).toBe(ok));

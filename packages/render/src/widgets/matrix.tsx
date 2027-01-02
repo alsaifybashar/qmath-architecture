@@ -9,7 +9,7 @@ import { lattice, type Segment } from './linear.js';
 import { Caption } from './caption.js';
 import { entryLimit, Lines, MatrixNumbers, MatrixSliders, Plane, Sides, SQUARE } from './plane.js';
 import { Player, useStory } from './player.js';
-import { digits, LINE, Values } from './plot.js';
+import { LINE, Values } from './plot.js';
 import { keysOf, mixMatrix, momentAt } from './story.js';
 
 /**
@@ -34,7 +34,9 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
   };
   const change = (next: Entries) => take({ matrix: next });
   const basis = plane?.basis;
-  const moved = basis ? basis.map((from, i) => ({ name: `v${digits(i + 1)}`, from, to: applyMatrix(matrix, from) })) : movedVectors(matrix, vectors);
+  // On the way to the matrix of the text, this one is not yet that one.
+  const letter = basis ? 'M' : 'A';
+  const moved = movedVectors(matrix, vectors, basis);
   const shape = basis ? SQUARE.map(([s, t]): Pair => [s * basis[0][0] + t * basis[1][0], s * basis[0][1] + t * basis[1][1]]) : SQUARE;
   const image = shape.map((p) => applyMatrix(matrix, p));
   const view = plane ? { extent: plane.range } : matrixView([...image, ...moved.flatMap(({ from, to }) => [from, to])]);
@@ -60,7 +62,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
         result={
           <>
             <Values seen={text(formatNumber)} said={said} room={room} />
-            <MatrixNumbers matrix={matrix} ready={plane?.matrices} isFixed={isFixed} locale={locale} onChange={change} />
+            <MatrixNumbers name={letter} matrix={matrix} ready={plane?.matrices} isFixed={isFixed} locale={locale} onChange={change} />
           </>
         }
         picture={
@@ -71,7 +73,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
             label={plane ? said : `${m.matrixOf(...rows)} ${said}`}
             arrows={moved.flatMap(({ name, from, to }, i) => [
               ...(i < 2 ? [] : [{ to: from, ...(plane ? { name, className: 'qm-widget-vector' } : { className: 'qm-widget-mark', isDashed: true }) }]),
-              { name: plane ? `A${name}` : name, to, className: mark(i) },
+              { name: plane ? `${letter}${name}` : name, to, className: mark(i) },
             ])}
             marks={[shape, image].flatMap((shape) => shape.map((corner, i): Segment => [corner, shape[(i + 1) % 4] ?? corner]))}
             handles={plane && !plane.fixedVectors ? own.map(({ name, from }, i) => ({ name, at: from, onMove: (to) => take({ vectors: vectors.map((old, j) => (i === j ? to : old)) }) })) : []}

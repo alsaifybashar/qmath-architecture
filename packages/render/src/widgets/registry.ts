@@ -178,14 +178,16 @@ const cosine = z
 const matrix2 = z.tuple([pair, pair]);
 const shift = z
   .strictObject({ type: z.literal('shift'), matrix: matrix2, lambda: entry.default(0), min: z.int().min(-10).max(10).default(-5), max: z.int().min(-10).max(10).default(5), story: story({ lambda: entry.optional() }), range, caption })
+  .refine((w) => w.min < w.max, { path: ['max'], message: 'max must be above min' })
   .refine((w) => [w.lambda, ...(told(w, 'lambda') as number[])].every((n) => w.min <= n && n <= w.max), { path: ['lambda'], message: 'every lambda must lie between min and max' });
 
 const count = z.int().min(0).max(30);
 const stepsIssue = { path: ['story'], message: 'every k must be at most steps' };
 const orbit = z
-  .strictObject({ type: z.literal('orbit'), matrix: matrix2, matrices, third: z.number().positive().max(10).optional(), start: point, steps: count.min(1).default(10), degrees: z.int().min(0).max(359).default(330), fixedVectors: fixed, intro, story: story({ k: count.optional(), start: point.optional(), degrees: z.int().min(0).max(359).optional() }), range, caption })
+  .strictObject({ type: z.literal('orbit'), matrix: matrix2, matrices, third: z.number().positive().max(10).optional(), start: point, steps: count.min(1).default(10), degrees: z.int().min(0).max(359).optional(), fixedVectors: fixed, intro, story: story({ k: count.optional(), start: point.optional(), degrees: z.int().min(0).max(359).optional() }), range, caption })
   .refine((w) => [w.start, ...(told(w, 'start') as number[][])].every((v) => v.length === (w.third === undefined ? 2 : 3)), { path: ['start'], message: 'a start has two coordinates, or three with third' })
   .refine((w) => fits([w.start, ...(told(w, 'start') as number[][])], w), fitsIssue('start'))
+  .refine((w) => w.third !== undefined || (w.degrees === undefined && told(w, 'degrees').length === 0), { path: ['degrees'], message: 'only a picture of space, with third, can be turned' })
   .refine((w) => w.third === undefined || w.matrices.length === 0, { path: ['matrices'], message: 'matrices does not go with third' })
   .refine((w) => (told(w, 'k') as number[]).every((k) => k <= w.steps), stepsIssue)
   .refine((w) => hasWayBack({ ...w, fixedMatrix: true }), { path: ['matrices'], message: 'matrices must also contain matrix, or the student could not choose it again' });
