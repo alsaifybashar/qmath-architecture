@@ -273,7 +273,62 @@ function plane() {
   );
 }
 
-const ART = { vectors, curve: integral, slope, limit, newton, dice: normal, symmetry, pendulum, dipole, surface, graph, plane } satisfies Record<string, () => ReactNode>;
+/** Linear algebra: a matrix sends the unit circle to an ellipse, whose axes are the singular directions. */
+function ellipse() {
+  const turn = -Math.PI / 6;
+  const at = (a: number, b: number, t: number): Point => [80 + a * Math.cos(t) * Math.cos(turn) - b * Math.sin(t) * Math.sin(turn), 60 + a * Math.cos(t) * Math.sin(turn) + b * Math.sin(t) * Math.cos(turn)];
+  return (
+    <>
+      {axes(80, 60)}
+      {area(path(trace((t) => at(56, 26, t), 0, 2 * Math.PI, 72)))}
+      {curve(trace((t) => at(56, 26, t), 0, 2 * Math.PI, 72))}
+      <circle cx="80" cy="60" r="26" fill="none" stroke={ink} strokeWidth="1.25" strokeDasharray="2 3" />
+      {arrow([80, 60], at(56, 26, 0), gold)}
+      {arrow([80, 60], at(56, 26, -Math.PI / 2))}
+      {dot([80, 60], ink, 2.5)}
+    </>
+  );
+}
+
+/** Statistics: points and the line of least squares through them, with the residuals. */
+function scatter() {
+  const p: Point[] = [[30, 84], [44, 88], [52, 68], [66, 74], [78, 56], [92, 64], [104, 40], [118, 48], [134, 26]];
+  const mean = (i: 0 | 1) => p.reduce((sum, q) => sum + q[i], 0) / p.length;
+  const [mx, my] = [mean(0), mean(1)];
+  const slope = p.reduce((sum, [x, y]) => sum + (x - mx) * (y - my), 0) / p.reduce((sum, [x]) => sum + (x - mx) ** 2, 0);
+  const Y = (x: number) => my + slope * (x - mx);
+  return (
+    <>
+      {axes(18, 100)}
+      {line(p.map(([x, y]) => path([[x, y], [x, Y(x)]])).join(''), ink, 1, { strokeDasharray: '2 3' })}
+      {line(path([[22, Y(22)], [146, Y(146)]]), violet, 2.5)}
+      {p.map((q) => dot(q))}
+      {dot([mx, my], gold, 4)}
+    </>
+  );
+}
+
+/** Electromagnetic wave: the electric field up and down, the magnetic field across it, both in phase. */
+function wave() {
+  const phase = (x: number) => Math.sin(((x - 20) / 60) * Math.PI * 2);
+  const e = (x: number): Point => [x, 60 - 36 * phase(x)];
+  const b = (x: number): Point => [x - 16 * phase(x), 60 + 22 * phase(x)];
+  const xs = Array.from({ length: 15 }, (_, i) => 20 + i * 8);
+  return (
+    <>
+      {line(xs.map((x) => path([[x, 60], b(x)])).join(''), gold, 1.25)}
+      {line(xs.map((x) => path([[x, 60], e(x)])).join(''), violet, 1.25, { opacity: 0.6 })}
+      {line('M10 60H144')}
+      {head([130, 60], [152, 60], ink)}
+      {curve(trace(b, 20, 140, 72), gold)}
+      {curve(trace(e, 20, 140, 72))}
+      {label(35, 16, 'E')}
+      {label(24, 90, 'B')}
+    </>
+  );
+}
+
+const ART = { ellipse, scatter, wave, vectors, curve: integral, slope, limit, newton, dice: normal, symmetry, pendulum, dipole, surface, graph, plane } satisfies Record<string, () => ReactNode>;
 
 export type ArtName = keyof typeof ART;
 
