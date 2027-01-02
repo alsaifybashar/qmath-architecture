@@ -124,6 +124,11 @@
   stroke-width: 2;
 }
 
+.qm-book-search input::placeholder {
+  color: var(--qm-muted);
+  opacity: 1;
+}
+
 .qm-book-search input,
 .qm-book-search input:focus {
   flex: 1;
@@ -309,72 +314,149 @@
   margin-inline: calc(-1 * var(--qm-space-2));
 }
 
-/* --- reader --- */
+/* --- reader: the text alone (ADR-0071) --- */
 
-/* On a phone the tabs cover the end of the page. */
-:root:has(.qm-reader) {
-  scroll-padding-bottom: 5rem;
+/* The app around it goes, from the first paint and not only when the book is there. The question for consent stays. */
+body:has(.qm-reading) .qm-skip-link[href='#qm-content'],
+.qm-site-header:has(~ .qm-main .qm-reading),
+.qm-main:has(.qm-reading) .qm-app-nav,
+.qm-main:has(.qm-reading) ~ .qm-site-footer > nav,
+.qm-main:has(.qm-reading) ~ .qm-site-footer .qm-consent-footer > * {
+  display: none;
 }
 
-/* The bar covers the top. Not as padding of the page: the browser would then scroll to a button of the bar each time it gets the focus. */
+body:has(.qm-reading) .qm-main {
+  padding-bottom: 3.5rem;
+}
+
+body:has(.qm-reading) #qm-content {
+  margin-left: 0;
+}
+
+/* The menu is not there, so nothing stands clear of it. */
+body:has(.qm-reading):has(.qm-app-nav) {
+  --qm-tabs: 0px;
+}
+
+body:has(.qm-reading):has(.qm-app-nav) .qm-consent {
+  bottom: var(--qm-space-2);
+  left: var(--qm-space-2);
+}
+
+body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
+  bottom: var(--qm-space-4);
+}
+
+.qm-reading {
+  --qm-title: var(--qm-font-newsreader), Georgia, serif;
+
+  padding-top: clamp(4rem, 12vh, 7rem);
+}
+
+.qm-reading::before {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 38rem;
+  background:
+    radial-gradient(60% 90% at 12% 0, var(--qm-wash-warm), transparent 75%),
+    radial-gradient(50% 85% at 45% 0, var(--qm-wash-rose), transparent 75%),
+    radial-gradient(50% 95% at 76% 0, var(--qm-wash-violet), transparent 75%),
+    radial-gradient(45% 100% at 102% 12%, var(--qm-wash-sky), transparent 75%);
+  mask: linear-gradient(black, transparent);
+  content: '';
+}
+
+/* Clear of the icons. */
 .qm-reader > article,
 .qm-reader > article :is(a, summary, [id], [tabindex]) {
   scroll-margin-top: 5rem;
 }
 
+/* The icons lie over the page and take no room, so the text does not move when they come and go (place.ts). */
 .qm-reader-bar {
-  position: sticky;
-  top: 0;
+  position: fixed;
+  inset: 0 0 auto;
   z-index: 3;
   display: flex;
-  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--qm-space-2);
-  align-items: center;
-  margin: calc(-1 * var(--qm-space-4)) calc(-1 * var(--qm-gutter)) var(--qm-space-6);
-  padding: var(--qm-space-2) var(--qm-gutter);
-  border-bottom: 2px solid var(--qm-hairline);
-  background: var(--qm-bg);
+  padding: var(--qm-space-4) clamp(0.75rem, 2vw, 1.75rem);
+  pointer-events: none;
 }
 
-/* A large text on a phone: the bar would take most of the screen. Also in place.ts. */
-@media (max-width: 15rem) {
+.qm-reader-bar > * {
+  pointer-events: auto;
+}
+
+.qm-reader-bar > :first-child {
+  margin-right: auto;
+}
+
+/* Not while the keyboard is on one of them. */
+.qm-reader-bar[data-away]:not(:has(:focus-visible)) {
+  transform: translateY(-110%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
   .qm-reader-bar {
-    position: static;
+    transition: transform 0.25s ease;
   }
 }
 
-.qm-reader-bar button,
-.qm-reader-bar button:active {
+/* With a very large text they stay at the top of the page: they would lie over too much of it. */
+@media (max-width: 15rem) {
+  .qm-reader-bar {
+    position: absolute;
+  }
+
+  .qm-reader h1 {
+    font-size: 1.75rem;
+  }
+}
+
+.qm-reader-icon,
+.qm-reader-icon:active:where(:not([aria-disabled='true'])) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 2.75rem;
   min-height: 2.75rem;
-  min-width: 44px;
-  padding: var(--qm-space-1);
-  border-color: var(--qm-border);
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--qm-bg);
   box-shadow: none;
-  color: var(--qm-text);
-  font-size: 1rem;
-  letter-spacing: normal;
-  text-transform: none;
+  color: var(--qm-muted);
   transform: none;
 }
 
-.qm-reader-bar button[aria-disabled='true'] {
-  border-color: var(--qm-hairline);
-  color: var(--qm-muted);
+.qm-reader-icon:hover:where(:not([aria-disabled='true'])) {
+  background: var(--qm-surface);
+  color: var(--qm-text);
 }
 
-.qm-reader-bar .qm-reader-contents {
-  flex: 1 1 auto;
+.qm-reader-icon svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }
 
-.qm-reader-title {
-  display: none;
-  flex: 1 1 0;
-  overflow: hidden;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.qm-reader-icon[aria-pressed='true'] {
+  color: var(--qm-link);
 }
 
+.qm-reader-icon[aria-pressed='true'] svg {
+  fill: currentcolor;
+}
+
+.qm-reader-icon > span,
 .qm-reader-size {
   position: absolute;
   width: 1px;
@@ -383,193 +465,277 @@
   clip-path: inset(50%);
 }
 
+/* --- the panel with the contents --- */
+
 .qm-book-contents {
   position: fixed;
-  inset: auto 0 0;
+  inset: 0 auto 0 0;
   box-sizing: border-box;
-  width: auto;
+  width: min(25rem, 100vw);
   max-width: none;
-  max-height: 75vh;
-  padding: var(--qm-space-4);
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0 var(--qm-space-6) var(--qm-space-6);
   border: 0;
-  border-top: 2px solid var(--qm-border);
-  border-radius: var(--qm-radius-lg) var(--qm-radius-lg) 0 0;
+  border-right: 2px solid var(--qm-hairline);
   background: var(--qm-bg);
   color: inherit;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.qm-book-contents::backdrop {
+  background: color-mix(in srgb, var(--qm-bg) 55%, transparent);
 }
 
 /* The search and "Close" stay in view while the list scrolls. */
 .qm-book-contents > header {
   position: sticky;
-  top: calc(-1 * var(--qm-space-4));
+  top: 0;
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--qm-space-1);
-  align-items: center;
-  justify-content: space-between;
-  margin-top: calc(-1 * var(--qm-space-4));
-  padding-block: var(--qm-space-2);
+  gap: var(--qm-space-2);
+  align-items: flex-start;
+  margin-inline: calc(-1 * var(--qm-space-2));
+  padding: var(--qm-space-4) var(--qm-space-2) var(--qm-space-2);
   background: var(--qm-bg);
 }
 
-.qm-book-contents h2 {
-  margin: 0;
-  font-size: 1.125rem;
+.qm-book-contents .qm-book-search {
+  flex: 1 1 10rem;
+  min-width: 0;
 }
 
-.qm-book-find {
+.qm-book-contents .qm-book-search label {
+  min-height: 2.75rem;
+  border-color: var(--qm-border);
+}
+
+/* Here the results take the place of the lists, not a box over them. */
+.qm-book-contents .qm-book-results {
+  position: static;
+  max-height: none;
+  padding: var(--qm-space-3) 0 0;
+  border: 0;
+}
+
+.qm-book-contents .qm-book-results li > :is(a, span) {
+  margin: 0;
+  padding-inline: 0;
+}
+
+.qm-book-contents .qm-book-search:not(.qm-searching) .qm-book-results,
+.qm-book-contents:has(.qm-searching) .qm-contents-rest {
+  display: none;
+}
+
+.qm-book-contents h2 {
+  margin: var(--qm-space-6) 0 var(--qm-space-1);
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  font-weight: 700;
+}
+
+.qm-contents-rest ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-contents-rest :is(#qm-book-headings li, details li) a,
+.qm-book-contents summary {
+  margin-inline: calc(-1 * var(--qm-space-2));
+  padding-inline: var(--qm-space-2);
+}
+
+.qm-book-contents #qm-book-headings a {
+  display: block;
+  padding-block: 0.75rem;
+}
+
+.qm-book-contents summary {
   display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  border-radius: var(--qm-space-2);
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.qm-book-contents summary::after {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 var(--qm-space-1) 0 auto;
+  border: solid var(--qm-muted);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  content: '';
+}
+
+.qm-book-contents [open] > summary::after {
+  rotate: -135deg;
+}
+
+.qm-book-contents summary:hover {
+  background: var(--qm-surface);
+}
+
+.qm-book-contents details ol {
+  padding-left: var(--qm-space-4);
+}
+
+/* The search covers the top of the list. */
+.qm-book-contents :is(summary, a, .qm-contents-rest button) {
+  scroll-margin-top: 5rem;
+}
+
+.qm-book-contents li a[aria-current] {
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+.qm-book-find,
+.qm-contents-app a {
+  display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
   color: var(--qm-link);
 }
 
-.qm-book-contents summary {
-  padding: 0.75rem var(--qm-space-1);
-  font-weight: 700;
-  line-height: 1.5;
-  cursor: pointer;
+.qm-contents-app,
+.qm-contents-size {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-6);
+  align-items: center;
+  margin: 0;
 }
 
-/* The heading of the list covers its top. */
-.qm-book-contents :is(summary, li a) {
-  scroll-margin-top: 4.5rem;
+.qm-contents-size {
+  gap: var(--qm-space-2);
 }
 
-.qm-book-contents li a {
-  font-size: var(--qm-text-sm);
+.qm-contents-size button,
+.qm-contents-size button:active {
+  min-width: 3.5rem;
+  min-height: 2.75rem;
+  padding: var(--qm-space-1) var(--qm-space-3);
+  border-color: var(--qm-border);
+  border-radius: 999px;
+  box-shadow: none;
+  color: var(--qm-text);
+  font-size: 1rem;
+  letter-spacing: normal;
+  text-transform: none;
+  transform: none;
 }
 
-.qm-book-contents li a[aria-current] {
-  background: var(--qm-surface);
-  color: var(--qm-link);
-  font-weight: 700;
+.qm-contents-size button[aria-disabled='true'] {
+  border-color: var(--qm-hairline);
+  color: var(--qm-muted);
 }
 
-.qm-reader > article {
-  outline: none;
-  max-width: 46rem;
-  margin: 0 auto;
-}
-
-@media (min-width: 62rem) {
+/* Safari 16 has no popover: there the panel stands below the text, which so does not move when the list of marks grows. */
+@supports not selector(:popover-open) {
   .qm-reader {
-    display: grid;
-    grid-template-columns: 16rem minmax(0, 1fr);
-    gap: 0 3rem;
+    display: flex;
+    flex-direction: column;
   }
 
   .qm-reader > article {
     width: 100%;
   }
 
-  .qm-reader-bar {
-    grid-column: 1 / -1;
-  }
-
-  .qm-reader-title {
-    display: block;
-  }
-
-  .qm-reader-bar .qm-reader-contents,
-  .qm-book-contents > header > button {
-    display: none;
-  }
-
   .qm-book-contents {
-    position: sticky;
-    inset: 5rem auto auto;
-    display: block;
-    align-self: start;
-    margin: 0;
-    max-height: calc(100vh - 6rem);
-    padding: 0;
-    border: 0;
-    border-radius: 0;
+    position: static;
+    width: auto;
+    height: auto;
+    max-width: 41rem;
+    order: 1;
+    margin: 3.5rem 0 0;
   }
 
   .qm-book-contents > header {
-    top: 0;
-    margin-top: 0;
+    position: static;
+  }
+
+  .qm-book-contents > header > button,
+  .qm-reader-bar .qm-reader-contents {
+    display: none;
   }
 }
 
-/* Safari 16 has no popover: there the list stands above the text. */
-@supports not selector(:popover-open) {
-  @media (max-width: 61.99rem) {
-    .qm-reader-bar .qm-reader-contents,
-    .qm-book-contents > header > button {
-      display: none;
-    }
+/* --- the page --- */
 
-    .qm-book-contents {
-      position: static;
-      max-height: none;
-      padding: 0;
-      border: 0;
-    }
-  }
+.qm-reader > article {
+  outline: none;
+  max-width: 41rem;
+  margin: 0 auto;
 }
 
-.qm-reader-language {
-  color: var(--qm-muted);
+.qm-reader :is(h1, .qm-book-text h2, .qm-book-pager span) {
+  font-family: var(--qm-title);
+  font-weight: 400;
+  letter-spacing: -0.015em;
 }
 
 .qm-reader h1 {
-  font-size: clamp(2rem, 4.5vw, 2.5rem);
+  margin-bottom: 2.25rem;
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+  line-height: 1.08;
 }
 
 .qm-reader h1 > span {
   display: block;
+  margin-bottom: var(--qm-space-2);
   color: var(--qm-muted);
-  font-size: 1.125rem;
+  font-family: var(--qm-font);
+  font-size: 1.0625rem;
   letter-spacing: normal;
+  line-height: 1.5;
 }
 
 .qm-book-pager {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--qm-space-4);
-  margin-top: 2.5rem;
+  gap: var(--qm-space-4) var(--qm-space-6);
+  justify-content: space-between;
+  margin-top: 5rem;
 }
 
 .qm-book-pager a {
-  flex: 1 1 13rem;
-  padding: var(--qm-space-3) var(--qm-space-4);
-  border: 2px solid var(--qm-hairline);
-  border-radius: var(--qm-radius-lg);
-  font-weight: 700;
-  line-height: 1.375;
+  flex: 0 1 auto;
+  max-width: 19rem;
+  padding-block: var(--qm-space-2);
+  font-size: 1.375rem;
+  line-height: 1.25;
   overflow-wrap: anywhere;
   text-decoration: none;
 }
 
-.qm-book-pager a:hover {
-  background: var(--qm-surface);
-}
-
 .qm-book-pager a[rel='next'] {
+  margin-left: auto;
   text-align: right;
 }
 
 .qm-book-pager small {
   display: block;
+  margin-bottom: var(--qm-space-1);
   color: var(--qm-muted);
   font-size: var(--qm-text-sm);
-  font-weight: 400;
 }
 
 .qm-book-about {
   margin-top: 2.5rem;
-  padding-top: var(--qm-space-2);
-  border-top: 2px solid var(--qm-hairline);
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
 }
 
 .qm-book-about summary {
+  display: list-item;
   padding-block: 0.75rem;
-  font-weight: 700;
   cursor: pointer;
 }
 
@@ -584,8 +750,8 @@
 /* --- the text of a book: the markup of docs/plans/library/format.md --- */
 
 .qm-book-text {
-  font-size: calc(1.125rem * var(--qm-book-size));
-  line-height: 1.65;
+  font-size: calc(1.1875rem * var(--qm-book-size));
+  line-height: 1.68;
   overflow-wrap: break-word;
 }
 
@@ -602,8 +768,9 @@
 }
 
 .qm-book-text h2 {
-  margin: 3rem 0 1rem;
-  font-size: 1.333em;
+  margin: 3.5rem 0 1rem;
+  font-size: 1.75em;
+  line-height: 1.2;
 }
 
 .qm-book-text :is(h3, h4) {
@@ -637,29 +804,25 @@
 }
 
 .qm-book-text .bk-box {
-  margin: 1.75rem 0;
-  padding: 1.25rem 1.25rem var(--qm-space-1);
-  border: 2px solid var(--qm-hairline);
-  border-radius: var(--qm-radius-lg);
+  margin: 2.5rem 0;
 }
 
 .qm-book-text .bk-box-title {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.5rem;
+  color: var(--qm-muted);
   font-weight: 700;
 }
 
-.qm-book-text .bk-box[data-kind='definition'] {
-  border-color: var(--qm-primary);
+/* What the student comes back for stands out. Examples, activities, exercises and notes are quiet. */
+.qm-book-text .bk-box:is([data-kind='definition'], [data-kind='theorem']) {
+  margin-inline: -1.75rem;
+  padding: 1.5rem 1.75rem 0.5rem;
+  border-radius: 1.25rem;
   background: var(--qm-ground);
 }
 
-.qm-book-text .bk-box[data-kind='definition'] > .bk-box-title {
+.qm-book-text .bk-box:is([data-kind='definition'], [data-kind='theorem']) > .bk-box-title {
   color: var(--qm-link);
-}
-
-.qm-book-text .bk-box[data-kind='activity'] {
-  border-color: transparent;
-  background: var(--qm-surface);
 }
 
 /* A part of an activity or exercise: its letter stands beside the text. */
@@ -668,9 +831,6 @@
   grid-template-columns: fit-content(6rem) minmax(0, 1fr);
   column-gap: var(--qm-space-3);
   margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
 }
 
 .qm-book-text .bk-box .bk-box > * {
@@ -833,25 +993,12 @@
   --qm-ground: var(--qm-bg);
 }
 
-.qm-book-text .bk-box[data-kind='definition'] {
-  --qm-ground: color-mix(in srgb, var(--qm-primary) 6%, var(--qm-bg));
+.qm-book-text .bk-box:is([data-kind='definition'], [data-kind='theorem']) {
+  --qm-ground: color-mix(in srgb, var(--qm-primary) 8%, var(--qm-bg));
 }
 
-.qm-book-text :is(.bk-box[data-kind='activity'], .bk-code) {
+.qm-book-text .bk-code {
   --qm-ground: var(--qm-surface);
-}
-
-.qm-book-text .bk-box[data-kind='activity'] .bk-code {
-  --qm-ground: var(--qm-bg);
-}
-
-.qm-book-text .bk-box[data-kind='exercise'] .bk-code {
-  --qm-ground: var(--qm-surface);
-}
-
-/* A part stands on the ground of its box. */
-.qm-book-text .bk-box .bk-box[data-kind='activity'] {
-  --qm-ground: inherit;
 }
 
 .qm-book-text :is(.katex-display, .bk-scroll, .bk-code, .bk-row, .bk-fx > .katex)[tabindex='0'] {
@@ -942,8 +1089,9 @@
     padding-left: 1.5em;
   }
 
-  .qm-book-text .bk-box {
-    padding: var(--qm-space-4) var(--qm-space-4) 0;
+  .qm-book-text .bk-box:is([data-kind='definition'], [data-kind='theorem']) {
+    margin-inline: calc(-1 * var(--qm-space-3));
+    padding-inline: var(--qm-space-3);
   }
 }
 
@@ -962,8 +1110,12 @@
     color-scheme: light;
   }
 
-  .qm-reader {
-    display: block;
+  .qm-reading {
+    padding-top: 0;
+  }
+
+  .qm-reading::before {
+    display: none;
   }
 
   /* Nobody can scroll to the end of a line. */
@@ -976,7 +1128,7 @@
     max-width: none;
   }
 
-  .qm-reader :is(.qm-skip-link, .qm-reader-bar, .qm-book-contents, .qm-marks-ui, .qm-block-button, .qm-back, .qm-reader-language, .qm-book-pager) {
+  .qm-reader :is(.qm-skip-link, .qm-reader-bar, .qm-book-contents, .qm-marks-ui, .qm-block-button, .qm-book-pager) {
     display: none;
   }
 

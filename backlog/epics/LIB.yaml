@@ -319,4 +319,154 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/library-import
       - pnpm --filter @qmath/web design:check
     done_when: "All sections are committed, `verify` reports no difference without a reason, the book is below 15 MB, every drawing has been looked at in both themes, and nothing of another licence is copied."
+
+  - id: LIB-26
+    title: "The reading page: the text alone"
+    wave: 22
+    role: frontend
+    depends_on: [LIB-11, LIB-12]
+    owns_paths:
+      - apps/web/features/library/**
+      - apps/web/app/**/library/**
+      - apps/web/design/**
+      - tests/e2e/journeys/**
+    inputs: [docs/architecture/adr/ADR-0071-calm-reading-page-and-moving-figures.md, docs/plans/library/calm-reader.html]
+    srs: [FR-LRN-01, FR-LRN-02]
+    adrs: [ADR-0067, ADR-0071]
+    description: >
+      The project owner approved the mockup on 2027-01-02. On the page of a section the header, the menu and the footer of the app are hidden. Three icons (Contents, Bookmark, Close) go on the way down and come back on the way up. One panel holds the search in the book, the headings of the section, the chapters, the marks, the size of the text and the ways to the rest of the app.
+      Definitions and theorems have a tinted box, the other kinds only a label. The card of a begun book opens the section read last. Back, reload and a change of the text size keep the place.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web
+      - pnpm --filter @qmath/web design:check
+    done_when: "The page looks like the mockup at 320, 390, 768 and 1366 px in light and dark and with 200 % text; every control is 44 px and works with the keyboard; marks, comments and bookmarks work as before; a section opens with every backend stopped; and the project owner has seen it."
+    deploys_dev: true
+
+  - id: LIB-27
+    title: "The engine for figures that move step by step"
+    wave: 22
+    role: frontend
+    depends_on: [LIB-26]
+    owns_paths:
+      - packages/render/**
+      - apps/web/features/library/figures/**
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/adr/ADR-0071-calm-reading-page-and-moving-figures.md, docs/plans/library/calm-reader.html, packages/render/src/widgets/use-run.ts]
+    srs: [FR-LRN-01, FR-LRN-02]
+    adrs: [ADR-0067, ADR-0071]
+    description: >
+      Named steps in `use-run.ts`, and one row of controls for every figure: play or pause, step back, step forward, and a slider that drags the movement. Each figure has a pure function from the place in the movement to the picture, and each step ends on the exact values. Nothing moves before the student asks, no step takes more than 5 seconds, and with reduced motion it goes from step to step.
+      `transform`, `combination`, `eigen`, `projection` and `singular` use it first. The steps are optional, so lessons and the CMS preview do not change. No new dependency.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/render --filter=@qmath/library-import
+      - pnpm --filter @qmath/web design:check
+    done_when: "The five figures play, pause, step and drag like the one in the mockup, with mouse, touch and keyboard, and with words for a screen reader; tests check the picture at the start, at each step and at the end."
+    deploys_dev: true
+
+  - id: LIB-28
+    title: "Moving figures: chapter 4"
+    wave: 23
+    role: frontend
+    depends_on: [LIB-27]
+    owns_paths:
+      - packages/render/**
+      - apps/web/public/content/books/austin-linear-algebra/**
+      - apps/web/features/library/figures/**
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/adr/ADR-0071-calm-reading-page-and-moving-figures.md, docs/plans/library/calm-reader.html]
+    srs: [FR-LRN-01, FR-LRN-02]
+    adrs: [ADR-0067, ADR-0071]
+    description: >
+      4.1 eigenvectors with steps; 4.2 det(A − λI) reaching zero; 4.3 A as a stretch in the grid of its eigenvectors; 4.4 the six kinds of paths and the case in three dimensions; 4.5 Markov steps and PageRank. New types `orbit` and `network`. The project owner sees this chapter on the dev site before LIB-29, LIB-30 and LIB-31 start.
+      Numbers come from the text around the figure. A figure never starts with the answer to a question above it. The author's text and the IDs of its blocks do not change. interactive.json is shared with the other chapters, so merge main before the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/render --filter=@qmath/library-import
+      - pnpm --filter @qmath/web design:check
+    done_when: "Every section named above has its figure in English and Swedish, each step ends on exact values that a test checks, the sections of chapter 4 open with every backend stopped, and the PR shows each figure at 390 and 1366 px in light and dark."
+    deploys_dev: true
+
+  - id: LIB-29
+    title: "Moving figures: chapters 1 and 2"
+    wave: 23
+    role: frontend
+    depends_on: [LIB-28]
+    owns_paths:
+      - packages/render/**
+      - apps/web/public/content/books/austin-linear-algebra/**
+      - apps/web/features/library/figures/**
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/adr/ADR-0071-calm-reading-page-and-moving-figures.md, docs/plans/library/calm-reader.html]
+    srs: [FR-LRN-01, FR-LRN-02]
+    adrs: [ADR-0067, ADR-0071]
+    description: >
+      1.1 three planes; 1.2 and 1.4 row operations; 2.1 along cv, then dw; 2.2 Ax and AB as movements; 2.3 and 2.4 span and dependence in three dimensions; 2.5 and 2.6 composing, turning, mirroring, and moving with homogeneous coordinates. New types `rows` and `space`. Section 1.3 gets no figure.
+      Numbers come from the text around the figure. A figure never starts with the answer to a question above it. The author's text and the IDs of its blocks do not change. interactive.json is shared with the other chapters, so merge main before the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/render --filter=@qmath/library-import
+      - pnpm --filter @qmath/web design:check
+    done_when: "Every section named above has its figure in English and Swedish, each step ends on exact values that a test checks, the sections of chapter 1 and 2 open with every backend stopped, and the PR shows each figure at 390 and 1366 px in light and dark."
+    deploys_dev: true
+
+  - id: LIB-30
+    title: "Moving figures: chapters 3 and 5"
+    wave: 23
+    role: frontend
+    depends_on: [LIB-28]
+    owns_paths:
+      - packages/render/**
+      - apps/web/public/content/books/austin-linear-algebra/**
+      - apps/web/features/library/figures/**
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/adr/ADR-0071-calm-reading-page-and-moving-figures.md, docs/plans/library/calm-reader.html]
+    srs: [FR-LRN-01, FR-LRN-02]
+    adrs: [ADR-0067, ADR-0071]
+    description: >
+      3.1 the inverse by row operations and by undoing the movement; 3.2 changing grid; 3.3 colour models; 3.4 area and orientation; 3.5 column space and null space; 5.1 LU and pivoting; 5.2 the power method with steps. New type `colour`. Uses `rows` and `space` of LIB-29 when they are there, else agree on them first.
+      Numbers come from the text around the figure. A figure never starts with the answer to a question above it. The author's text and the IDs of its blocks do not change. interactive.json is shared with the other chapters, so merge main before the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/render --filter=@qmath/library-import
+      - pnpm --filter @qmath/web design:check
+    done_when: "Every section named above has its figure in English and Swedish, each step ends on exact values that a test checks, the sections of chapter 3 and 5 open with every backend stopped, and the PR shows each figure at 390 and 1366 px in light and dark."
+    deploys_dev: true
+
+  - id: LIB-31
+    title: "Moving figures: chapters 6 and 7"
+    wave: 23
+    role: frontend
+    depends_on: [LIB-28]
+    owns_paths:
+      - packages/render/**
+      - apps/web/public/content/books/austin-linear-algebra/**
+      - apps/web/features/library/figures/**
+      - docs/operations/authoring-guide.md
+    inputs: [docs/architecture/adr/ADR-0071-calm-reading-page-and-moving-figures.md, docs/plans/library/calm-reader.html]
+    srs: [FR-LRN-01, FR-LRN-02]
+    adrs: [ADR-0067, ADR-0071]
+    description: >
+      6.1 angle and k-means; 6.2 a line and a plane with their complements; 6.3 dropping the perpendicular; 6.4 Gram–Schmidt; 6.5 least squares; 7.1 and 7.2 variance along a direction; 7.3 projecting data; 7.4 the SVD as turn, stretch, turn; 7.5 rank k. New types `data` and `rank`.
+      Numbers come from the text around the figure. A figure never starts with the answer to a question above it. The author's text and the IDs of its blocks do not change. interactive.json is shared with the other chapters, so merge main before the PR.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/render --filter=@qmath/library-import
+      - pnpm --filter @qmath/web design:check
+    done_when: "Every section named above has its figure in English and Swedish, each step ends on exact values that a test checks, the sections of chapter 6 and 7 open with every backend stopped, and the PR shows each figure at 390 and 1366 px in light and dark."
+    deploys_dev: true
+
+  - id: LIB-32
+    title: "Independent check of every moving figure"
+    wave: 24
+    role: frontend
+    depends_on: [LIB-29, LIB-30, LIB-31]
+    owns_paths:
+      - docs/plans/library/check-first-book.md
+      - packages/render/**
+      - apps/web/public/content/books/austin-linear-algebra/**
+    inputs: [docs/architecture/adr/ADR-0071-calm-reading-page-and-moving-figures.md, docs/plans/library/check-first-book.md]
+    srs: [FR-LRN-01, FR-LRN-02]
+    adrs: [ADR-0067, ADR-0071]
+    description: >
+      Agents that built none of it work out the numbers of each figure again with numpy and exact fractions, in both languages, and compare them with the text beside it, as in LIB-09. Faults are mended in the same task.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/render --filter=@qmath/library-import
+      - pnpm --filter @qmath/web design:check
+    done_when: "check-first-book.md names every figure with what was worked out and the result, no fault is left open, and the list for the owner's phone test has the new controls."
     deploys_dev: true

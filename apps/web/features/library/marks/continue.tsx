@@ -7,14 +7,16 @@ import { Cover } from '../cover';
 import { marksApi } from './api';
 import { markMessages } from './messages';
 
+export type Reading = { book: BookEntry; section: SectionEntry };
+
 /**
- * The section that the student read last, in each book, or the way to the first book. Always one card, so that the search below it does not move.
+ * The section that the student read last, in each book that they have begun. Undefined until the answers are there.
  * shortcut: one request for each book of the library; ask for a list of positions when there are more than about ten.
  */
-export function ContinueReading({ books, owner, locale }: { books: BookEntry[]; owner: string; locale: Locale }) {
-  const m = markMessages(locale);
-  const [read, setRead] = useState<{ book: BookEntry; section: SectionEntry }[]>();
+export function useReading(books: BookEntry[], owner: string | undefined): Reading[] | undefined {
+  const [read, setRead] = useState<Reading[]>();
   useEffect(() => {
+    if (owner === undefined || books.length === 0) return;
     let live = true;
     void Promise.all(
       books.map(async (book) => {
@@ -29,6 +31,12 @@ export function ContinueReading({ books, owner, locale }: { books: BookEntry[]; 
       live = false;
     };
   }, [books, owner]);
+  return read;
+}
+
+/** The way back into each book, or to the first one. Always one card, so that the search below it does not move. */
+export function ContinueReading({ books, read, locale }: { books: BookEntry[]; read: Reading[] | undefined; locale: Locale }) {
+  const m = markMessages(locale);
   if (!read) return <div className="qm-card qm-book-go" aria-hidden="true" />;
   const [first] = books;
   const cards: { book: BookEntry; section?: SectionEntry }[] = read.length > 0 || !first ? read : [{ book: first }];
