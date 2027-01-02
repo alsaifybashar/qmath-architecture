@@ -155,4 +155,6 @@ it('says that a shared point lies outside the picture', () => {
   const text = (range: number) => describeSpace({ vectors: [], all: [], weights: undefined, sum: '', hideSpan: false, complement: undefined, planes, range }, 'sv');
   expect(text(3)).toContain('(1; 1; 8). Den ligger utanför bilden.');
   expect(text(8)).not.toContain('utanför');
+  const edge = [[-3, 0, 1, 0], [-3, -1, 2, -3], [-1, 2, 0, 1]].map((equation, i) => ({ name: `P${i}`, equation }));
+  expect(describeSpace({ vectors: [], all: [], weights: undefined, sum: '', hideSpan: false, complement: undefined, planes: edge, range: 3 }, 'en')).not.toContain('outside');
 });

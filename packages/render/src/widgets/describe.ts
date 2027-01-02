@@ -4,7 +4,7 @@ import { formatNumber, formatPoint, renderMessages, type RenderLocale } from '..
 import { applyMatrix, determinant, midpointSum, type Matrix, type Pair, type Secant } from './compute.js';
 import { isShown, nameOf, type Colour } from './colour.js';
 import type { Fraction, Rows } from './rows.js';
-import { common } from './space.js';
+import { common, isInside } from './space.js';
 import { addedTerms, bestLine, groupsOf, objective, onLine, sumOfSquares, variance } from './data.js';
 import { cosineParts, cosineSum, dot, eigen, eigenState, isZero, project, rank, type Eigen } from './linear.js';
 
@@ -264,7 +264,6 @@ export function describeSpace({ vectors, all, weights, sum, hideSpan, complement
   const point = (v: readonly number[]) => formatPoint(v, locale, format);
   const total = (weights ?? []).reduce<number[]>((sum, c, i) => sum.map((n, j) => n + c * (all[i]?.at[j] ?? 0)), [0, 0, 0]);
   const terms = (sizes: readonly number[], names: readonly string[]) => sumText(sizes.map((size, i) => ({ size, text: format(Math.abs(size), locale), name: names[i] ?? '' })));
-  const isSeen = (at: readonly number[]) => at.every((n) => Math.abs(n) <= range);
   const shared = common(planes.map(({ equation: [a = 0, b = 0, c = 0, d = 0] }) => ({ n: [a, b, c], d })));
   return oneMinus([
     ...(vectors.length === 0 ? [] : [`${vectors.map(({ name, at }) => `${name} ${equals(...at)} ${point(at)}`).join(', ')}.`]),
@@ -272,7 +271,7 @@ export function describeSpace({ vectors, all, weights, sum, hideSpan, complement
     ...(vectors.length === 0 || hideSpan ? [] : [m.spans[project([0, 0, 0], vectors.map(({ at }) => at)).basis.length] ?? '']),
     ...(complement === undefined ? [] : [m.complementOf[complement] ?? '']),
     ...planes.map(({ name, equation }) => `${name}: ${terms(equation.slice(0, 3), ['x', 'y', 'z'])} ${equals(...equation)} ${format(equation[3] ?? 0, locale)}`),
-    ...(planes.length < 2 ? [] : [shared.kind === 'point' ? `${m.sharing.point(`${equals(...shared.at) === '=' ? '' : '≈ '}${point(shared.at)}`)}${isSeen(shared.at) ? '' : ` ${m.sharing.outside}`}` : m.sharing[shared.kind]]),
+    ...(planes.length < 2 ? [] : [shared.kind === 'point' ? `${m.sharing.point(`${equals(...shared.at) === '=' ? '' : '≈ '}${point(shared.at)}`)}${isInside(shared.at, range) ? '' : ` ${m.sharing.outside}`}` : m.sharing[shared.kind]]),
   ].join('\n'));
 }
 

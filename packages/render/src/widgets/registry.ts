@@ -283,7 +283,7 @@ const space = z
       [span, show, complement] = [nextSpan, nextShow, step.complement ?? complement];
       return isStill;
     });
-  }, { path: ['story'], message: 'what is spanned cannot change while complement is shown, nor in the step where it goes' })
+  }, { path: ['story'], message: 'what is spanned cannot change while complement is shown, nor in the step where it goes; name span to show more vectors' })
   .refine((w) => w.vectors.length > 0 !== w.planes.length > 0, { path: ['vectors'], message: 'give either vectors or planes' })
   .refine((w) => new Set([...w.vectors, ...w.planes].map(({ name }) => name)).size === w.vectors.length + w.planes.length, { path: ['vectors'], message: 'two objects cannot have the same name' })
   .refine((w) => fits(w.vectors.map(({ at }) => at), w), fitsIssue('vectors'))

@@ -10,7 +10,7 @@ import { isZero, project, seenFrom, type Segment } from './linear.js';
 import { Lines, Plane, Sides, type ArrowShape } from './plane.js';
 import { Player, useStory } from './player.js';
 import { digits, LINE, Slider, StepSlider, Values } from './plot.js';
-import { common, faces, meeting, nearness, pieces, type Point, type Sheet } from './space.js';
+import { common, faces, isInside, meeting, nearness, pieces, type Point, type Sheet } from './space.js';
 import { keysOf, mix, mixAll, momentAt } from './story.js';
 
 const VECTORS = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-curve-4', undefined, undefined];
@@ -130,7 +130,7 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
                       return line ? [<polyline key={`${one.name}${two.name}`} points={points(line)} strokeWidth={2.5} {...LINE} />] : [];
                     }),
                   )}
-                  {shared?.kind === 'point' && shared.at.every((n) => Math.abs(n) <= range) ? <circle cx={svg(to(shared.at))[0]} cy={svg(to(shared.at))[1]} r={8} fill="currentColor" /> : null}
+                  {shared?.kind === 'point' && isInside(shared.at, range) ? <circle cx={svg(to(shared.at))[0]} cy={svg(to(shared.at))[1]} r={8} fill="currentColor" /> : null}
                 </>
               );
             }}

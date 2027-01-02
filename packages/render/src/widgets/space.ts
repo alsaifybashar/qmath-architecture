@@ -47,6 +47,9 @@ export function pieces(planes: readonly Sheet[], range: number): { plane: number
   );
 }
 
+/** Whether a point is in the picture; one on its edge is, also after rounding. */
+export const isInside = (at: Point, range: number) => at.every((n) => Math.abs(n) <= range + SMALL);
+
 /** The points that all planes share. */
 export function common(planes: readonly Sheet[]): { kind: 'plane' | 'line' | 'none' } | { kind: 'point'; at: Point } {
   let rows = planes.map(({ n, d }) => [...n, d].map((x) => x / Math.sqrt(dot(n, n))));
