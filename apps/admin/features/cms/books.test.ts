@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bookSections, findSection, searchSections } from './books';
 
+const bookIds = new Set(bookSections.map((s) => s.bookId));
 const ids = async (query: string) => (await searchSections(query)).map((s) => s.sectionId);
 
 describe('search in the books', () => {
@@ -9,7 +10,8 @@ describe('search in the books', () => {
       bookId: 'austin-linear-algebra', sectionId: 'sec-eigen-intro', title: '4.1 An introduction to eigenvalues and eigenvectors',
       place: 'Understanding Linear Algebra: 4 Eigenvalues and eigenvectors', lang: 'en', terms: [],
     });
-    expect((await ids('4.1'))[0]).toBe('sec-eigen-intro');
+    // Each book has its own 4.1.
+    expect((await ids('4.1')).slice(0, bookIds.size)).toContain('sec-eigen-intro');
   });
 
   it('finds a section by a heading or an index term, says which, and puts titles first', async () => {
@@ -33,7 +35,8 @@ describe('search in the books', () => {
     expect(findSection('austin-linear-algebra', 'sec-span')?.title).toBe('2.3 The span of a set of vectors');
     // Six chapters have an "Introduction" without a number.
     expect(findSection('austin-linear-algebra', 'chap4-2')?.title).toBe('4 Eigenvalues and eigenvectors: Introduction');
-    expect(new Set(bookSections.map((s) => s.title)).size).toBe(bookSections.length);
+    // Two books can have the same title, so the page shows the book too.
+    expect(new Set(bookSections.map((s) => `${s.place} ${s.title}`)).size).toBe(bookSections.length);
     expect([findSection('austin-linear-algebra', 'sec-gone'), findSection('other', 'sec-span')]).toEqual([undefined, undefined]);
   });
 });
