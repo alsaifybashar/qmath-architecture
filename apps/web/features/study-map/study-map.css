@@ -1,25 +1,26 @@
-/* Everything stands over the map. */
+/* Everything stands over the map. A minimum height, so that large text makes the map higher and is never cut. */
 .qm-study {
   position: relative;
   box-sizing: border-box;
-  height: 22rem;
+  min-height: 22rem;
   margin-block: var(--qm-space-4) var(--qm-space-6);
   overflow: hidden;
   border: 2px solid var(--qm-border);
   border-radius: var(--qm-radius-lg);
   background: var(--qm-surface);
   cursor: zoom-in;
-  transition: width 300ms ease, height 300ms ease;
+  transition: width 300ms ease, min-height 300ms ease;
 }
 
 .qm-study[data-large='true'] {
-  z-index: 5;
-  height: max(22rem, min(40rem, 80dvh));
+  /* Over the lessons, under the menu of the app. */
+  z-index: 1;
+  min-height: max(22rem, min(40rem, 80dvh));
   cursor: auto;
 }
 
 .qm-study[data-broken='true'] {
-  height: auto;
+  min-height: 0;
   cursor: auto;
 }
 
@@ -29,10 +30,12 @@
 }
 
 .qm-study-text {
-  position: absolute;
-  inset: var(--qm-space-3) auto auto var(--qm-space-3);
+  position: relative;
   box-sizing: border-box;
+  width: fit-content;
   max-width: min(20rem, calc(100% - 3rem - 3 * var(--qm-space-3)));
+  /* Room below for the credit and the pause button. */
+  margin: var(--qm-space-3) var(--qm-space-3) 4rem;
   padding: var(--qm-space-3);
   border-radius: var(--qm-radius);
   background: color-mix(in srgb, var(--qm-bg) 92%, transparent);
@@ -40,8 +43,8 @@
 }
 
 .qm-study[data-broken='true'] .qm-study-text {
-  position: static;
   max-width: none;
+  margin: 0;
 }
 
 .qm-study h2 {
@@ -99,6 +102,8 @@
 .qm-study small {
   position: absolute;
   inset: auto auto 0 0;
+  max-width: calc(100% - 3rem - 2 * var(--qm-space-3));
+  box-sizing: border-box;
   padding-inline: var(--qm-space-2);
   border-start-end-radius: var(--qm-radius);
   background: var(--qm-bg);
@@ -124,17 +129,17 @@
     top: 0;
     right: 0;
     width: 22rem;
-    height: 26rem;
+    min-height: 26rem;
     margin: 0;
   }
 
   .qm-course > .qm-study[data-large='true'] {
     width: min(64rem, 100%);
-    height: max(26rem, min(40rem, 80dvh));
+    min-height: max(26rem, min(40rem, 80dvh));
   }
 
   .qm-course > .qm-study[data-broken='true'] {
-    height: auto;
+    min-height: 0;
   }
 }
 

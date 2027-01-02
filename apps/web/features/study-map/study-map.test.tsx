@@ -200,6 +200,17 @@ describe('the size of the map', () => {
     expect(large()).toBe(false);
   });
 
+  it('shrinks when the keyboard leaves it, not while it is inside', async () => {
+    const tab = () => act(async () => void document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' })));
+    await click(button());
+    (document.querySelector('.qm-study-pause') as HTMLElement).focus();
+    await tab();
+    expect(large()).toBe(true);
+    (document.activeElement as HTMLElement).blur();
+    await tab();
+    expect(large()).toBe(false);
+  });
+
   it('does not take a finger for a mouse that left', async () => {
     await click(card());
     await pointer('pointerout', 'touch');

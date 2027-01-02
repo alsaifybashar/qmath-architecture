@@ -24,7 +24,7 @@ export function StudyMap({ locale, courseId }: { locale: Locale; courseId: strin
 const OPEN_MS = 3000;
 const CLOSE_MS = 2000;
 
-/** The map grows when the mouse rests on it for 3 seconds, on a click and with its button. It shrinks 2 seconds after the mouse left, on a click outside, with the button and with Escape. */
+/** The map grows when the mouse rests on it for 3 seconds, on a click and with its button. It shrinks 2 seconds after the mouse left, on a click outside, with the button, with Escape and when the keyboard goes on. */
 function useLarge(card: RefObject<HTMLElement | null>) {
   const [large, setLarge] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -42,11 +42,17 @@ function useLarge(card: RefObject<HTMLElement | null>) {
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') set(false);
     };
+    // Not on blur, which comes with a press of the mouse. Focus must not go on behind the large map.
+    const tabbed = (event: KeyboardEvent) => {
+      if (event.key === 'Tab' && !card.current?.contains(document.activeElement)) set(false);
+    };
     document.addEventListener('click', click);
     document.addEventListener('keydown', key);
+    document.addEventListener('keyup', tabbed);
     return () => {
       document.removeEventListener('click', click);
       document.removeEventListener('keydown', key);
+      document.removeEventListener('keyup', tabbed);
     };
   }, [card, large, set]);
   const after = (ms: number, to: boolean) => (event: ReactPointerEvent) => {
