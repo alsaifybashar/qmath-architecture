@@ -6,6 +6,9 @@ import type { RenderLocale } from '../src/messages.js';
 import Combination from '../src/widgets/combination.js';
 import Eigen from '../src/widgets/eigen.js';
 import Network from '../src/widgets/network.js';
+import Pose from '../src/widgets/pose.js';
+import Rows from '../src/widgets/rows-figure.js';
+import Space from '../src/widgets/space-figure.js';
 import Orbit from '../src/widgets/orbit-figure.js';
 import Shift from '../src/widgets/shift.js';
 import Matrix from '../src/widgets/matrix.js';
@@ -582,7 +585,7 @@ it('promises the paths of other starts and a start to move only where they are',
 
 describe('the moving figures of the book', () => {
   const figures = (JSON.parse(readFileSync(new URL('../../../apps/web/public/content/books/austin-linear-algebra/2026-12-28/interactive.json', import.meta.url), 'utf8')) as { figures: { after: string; widget: { type: string; story?: unknown[] } }[] }).figures;
-  const COMPONENTS: Record<string, unknown> = { combination: Combination, eigen: Eigen, network: Network, orbit: Orbit, projection: Projection, shift: Shift, singular: Singular, transform: Matrix };
+  const COMPONENTS: Record<string, unknown> = { combination: Combination, eigen: Eigen, network: Network, orbit: Orbit, pose: Pose, projection: Projection, rows: Rows, shift: Shift, singular: Singular, space: Space, transform: Matrix };
   /** What the figure says at each step: the numbers that the book has beside it. */
   const SAYS: Record<string, string[]> = {
     'fig-eigen-intro-2': ['v = (1, 0)', 'Av = (1, 2)', 'Av = (3, 3)', 'eigenvalue 3', 'Av = (1, -1)', 'eigenvalue -1'],
@@ -596,6 +599,22 @@ describe('the moving figures of the book', () => {
     'subsec-google-7': ['1: 1 · 2: 0 · 3: 0', '1: 0 · 2: 0.5 · 3: 0.5', '1: 0.75 · 2: 0.25 · 3: 0', '1: ≈ 0.444 · 2: ≈ 0.333 · 3: ≈ 0.222'],
     'fig-google-reducible-box': ['1: 0.125', '1: 0 · 2: ≈ 0.188 · 3: 0.0625', '1: 0', '1: 0'],
   };
+  const PLACES = 'Pivot positions: row 1 column 1, row 2 column 2, row 3 column 4.';
+  Object.assign(SAYS, {
+    'fig-three-planes': ['P₁: z = 0', 'share a line', 'one solution: (1, 1, 0)', 'P₃: x − y + z = 2', 'no solution'],
+    'sec-finding-solutions-3-7': ['x + 2y = 1 2x + 3y = 3', 'x + 2y = 1 −y = 1', 'x + 2y = 1 y = −1', 'x = 3 y = −1'],
+    'sec-finding-solutions-3-9': ['x + 2y = 4 2x + y − 3z = 11 −3x − 2y + z = −10', '−3y − 3z = 3', '4y + z = 2', 'y + z = −1', '−3z = 6', 'z = −2', 'x + 2y = 4 y = 1 z = −2', 'x = 2 y = 1 z = −2'],
+    'thm-pivot-inconsistency': ['Row 1: 2, 4, 6, −1. Row 2: −3, 1, 5, 0. Row 3: 1, 3, 5, 1.', 'Row 1: 1, 3, 5, 1. Row 2: −3, 1, 5, 0. Row 3: 2, 4, 6, −1.', 'Row 2: 0, 10, 20, 3.', 'Row 3: 0, −2, −4, −3.', 'Row 2: 0, 1, 2, 3/10.', 'Row 3: 0, 0, 0, −12/5.', 'Row 3: 0, 0, 0, 1.', 'Row 2: 0, 1, 2, 0.', 'Row 1: 1, 3, 5, 0.', 'Row 1: 1, 0, −1, 0.', PLACES],
+    'sec-vectors-lin-combs-4-5': ['(0, 0)', '(4, 2)', '(5, 4)', '(-1, 1)'],
+    'sec-matrices-lin-combs-4-3': ['v₁ = (−2, 0, 3), v₂ = (3, 2, 1)', 'Ax = 2v₁ = (−4, 0, 6)', 'Ax = 2v₁ + 3v₂ = (5, 6, 9)', 'Ax = 2v₁ + 3v₂ = (5, 6, 9)'],
+    'sec-matrices-lin-combs-6-10': ['', '', ''],
+    'sec-span-5-6.1': ['a line', 'a plane', 'the whole space', 's = v₁ + v₂ + v₃ = (1, 4, 0)'],
+    'figure-span-plane': ['a plane', 'a plane', 's = −2w₁ − w₂ = (−5, −5, 1)', 'a plane', 'the whole space'],
+    'sec-linear-trans-5-7': ['(-2, -1) → (-2, -1)', '(-2, -1) → (1, -2)', '(-2, -1) → (2, 1)'],
+    'sec-transforms-geom-4-11': ['', '', ''],
+    'sec-transforms-geom-4-13': ['(2, 1) → (2, 1)', '(2, 1) → (-1, 2)', '(2, 1) → (2, -1)', '(2, 1) → (2, 1)', '(2, 1) → (1, 2)', '(2, 1) → (-2, 1)'],
+    'sec-transforms-geom-5-11': ['feet: (0, 0). Middle of the head: (0, 2)', '(2, 1). Middle of the head: (2, 3)', '(0, 0). Middle of the head: (-2, 0)', 'head: (0, -2)', 'head: (0, 2)', 'feet: (0, -4). Middle of the head: (0, 0)', 'head: (2, 0.5)'],
+  });
   const stories = figures.filter(({ widget }) => widget.story);
 
   it('are all written down here', () => expect(stories.map(({ after }) => after).sort()).toEqual(Object.keys(SAYS).sort()));
@@ -606,13 +625,13 @@ describe('the moving figures of the book', () => {
     const said = (widget.story ?? []).map((_, i) => {
       if (i > 0) slide(place(), 20 * i - 7);
       if (i > 0) slide(place(), 20 * i);
-      return (document.querySelector('output')?.textContent ?? '').replaceAll('\u00a0', ' ');
+      return (document.querySelector('output')?.textContent ?? '').replaceAll('\u00a0', ' ').replaceAll('\n', ' ');
     });
     SAYS[after]?.forEach((text, i) => expect(said[i]).toContain(text));
     expect(SAYS[after]).toHaveLength(said.length);
   });
 
-  it.each(stories.filter(({ widget }) => ['orbit', 'network', 'shift'].includes(widget.type)).map(({ after, widget }) => [after, widget] as const))('%s brings its own numbers back after a change', (_after, widget) => {
+  it.each(stories.filter(({ widget }) => ['orbit', 'network', 'shift', 'space', 'pose'].includes(widget.type) || 'names' in widget && (widget.names as string[]).length === 2).map(({ after, widget }) => [after, widget] as const))('%s brings its own numbers back after a change', (_after, widget) => {
     open(COMPONENTS[widget.type], widget);
     slide(0, 20);
     const shown = document.querySelector('output')?.textContent;

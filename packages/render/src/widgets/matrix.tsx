@@ -10,7 +10,7 @@ import { Caption } from './caption.js';
 import { entryLimit, Lines, MatrixNumbers, MatrixSliders, Plane, Sides, SQUARE } from './plane.js';
 import { Player, useStory } from './player.js';
 import { LINE, Values } from './plot.js';
-import { keysOf, mixMatrix, momentAt } from './story.js';
+import { keysOf, momentAt, moveMatrix } from './story.js';
 
 /**
  * What a 2×2 matrix does to the unit square, the base vectors and the author's vectors; the student changes its entries.
@@ -24,7 +24,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
   const story = useStory(says.length);
   const keys = useMemo(() => keysOf({ matrix: widget.matrix }, (widget.type === 'transform' ? widget.story : undefined) ?? [], {}), [widget]);
   const moment = story.isTold ? momentAt(keys, story.at) : undefined;
-  const matrix = moment ? mixMatrix(moment.from.matrix, moment.to.matrix, moment.part) : ownMatrix;
+  const matrix = moment ? moveMatrix(moment.from.matrix, moment.to.matrix, moment.part) : ownMatrix;
   const vectors = moment ? widget.vectors : ownVectors;
   /** What the student changes starts from what they see. */
   const take = (next: { matrix?: Entries; vectors?: Pair[] }) => {
@@ -35,7 +35,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
   const change = (next: Entries) => take({ matrix: next });
   const basis = plane?.basis;
   // On the way to the matrix of the text, this one is not yet that one.
-  const letter = basis ? 'M' : 'A';
+  const letter = plane?.name ?? (basis ? 'M' : 'A');
   const moved = movedVectors(matrix, vectors, basis);
   const shape = basis ? SQUARE.map(([s, t]): Pair => [s * basis[0][0] + t * basis[1][0], s * basis[0][1] + t * basis[1][1]]) : SQUARE;
   const image = shape.map((p) => applyMatrix(matrix, p));
@@ -49,7 +49,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
   const far = entryLimit(known) - 0.1;
   // A matrix that mirrors, and vectors that leave the picture.
   const furthest = plane && !plane.fixedVectors ? vectors.map((): Pair => [plane.range - 0.1, 0.2]) : vectors;
-  const room = longest([...(isFixed ? [...known, ...keys.slice(1).flatMap((key, i) => [0.3456, 0.7654].map((part) => mixMatrix(keys[i]?.matrix ?? key.matrix, key.matrix, part)))] : [[[-far, -far], [-far, far - 0.3]] as const]), matrix].map((one) => textOf(one, furthest, formatNumber)));
+  const room = longest([...(isFixed ? [...known, ...keys.slice(1).flatMap((key, i) => [0.3456, 0.7654].map((part) => moveMatrix(keys[i]?.matrix ?? key.matrix, key.matrix, part)))] : [[[-far, -far], [-far, far - 0.3]] as const]), matrix].map((one) => textOf(one, furthest, formatNumber)));
   const said = story.heard(text(sayNumber));
   const rows = matrix.map((row) => formatPoint(row, locale, sayNumber)) as [string, string];
   const mark = (i: number) => (i < 2 ? undefined : 'qm-widget-mark');
@@ -57,7 +57,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
   const [e1 = [0, 0], e2 = [0, 0]] = moved.map(({ to }): Pair => to);
   return (
     <figure className="qm-widget">
-      {plane ? <p>{basis ? m.basisOf : m.transformOf}</p> : null}
+      {plane ? <p>{plane.intro?.[locale] ?? (basis ? m.basisOf : m.transformOf(letter))}</p> : null}
       <Sides
         result={
           <>

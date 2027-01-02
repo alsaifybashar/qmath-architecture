@@ -2,6 +2,8 @@ import { kindOf } from './orbit.js';
 import type { Compiled } from '../expr.js';
 import { formatNumber, formatPoint, renderMessages, type RenderLocale } from '../messages.js';
 import { applyMatrix, determinant, midpointSum, type Matrix, type Pair, type Secant } from './compute.js';
+import type { Fraction, Rows } from './rows.js';
+import { common } from './space.js';
 import { cosineParts, cosineSum, eigen, eigenState, isZero, project, rank, type Eigen } from './linear.js';
 
 /** The current values in words: shown under each widget and, with `sayNumber`, part of the picture's text alternative. */
@@ -211,6 +213,59 @@ export function describeNetwork(names: readonly string[], now: readonly number[]
   const rests = now.every((n, i) => Math.abs(n - (next[i] ?? 0)) < 0.0005 * total);
   return `k = ${k}\n${now.map((n, i) => `${names[i] ?? ''}:\u00a0${equals(n) === '=' && !isTiny(n) ? '' : '≈\u00a0'}${format(isTiny(n) ? 0 : n, locale)}`).join(' · ')}${rests ? `\n${renderMessages(locale).networkRests}` : ''}`;
 }
+
+/** A fraction as plain text: 3/10. */
+export const fractionText = ([n, d]: Fraction, locale: RenderLocale, format: Format = formatNumber) => (d === 1 ? format(n, locale) : `${format(n, locale)}/${format(d, locale)}`);
+
+/** English numbers have a hyphen, which looks wrong beside the minus of a sum. */
+const oneMinus = (text: string) => text.replaceAll('-', '−');
+
+/** x + 2y − z, from the coefficients in words without their signs. */
+function sumText(terms: readonly { size: number; text: string; name: string }[]): string {
+  const shown = terms.filter(({ size }) => size !== 0);
+  const text = shown.map(({ size, text, name }, i) => `${size < 0 ? (i === 0 ? '−' : ' − ') : i === 0 ? '' : ' + '}${text === '1' ? '' : text}${text.includes('/') ? '·' : ''}${name}`).join('');
+  return text === '' ? '0' : text;
+}
+
+/** The rows as equations in `names`, or without names only for a screen reader, and the pivot positions when they are marked. */
+export function describeRows(rows: Rows, names: readonly string[] | undefined, right: number, pivots: readonly [number, number][], isSaid: boolean, locale: RenderLocale, format: Format = formatNumber): string {
+  const m = renderMessages(locale);
+  const number = (n: Fraction) => fractionText(n, locale, format);
+  const lines = names
+    ? rows.map((row) => `${sumText(row.slice(0, -right).map((n, j) => ({ size: n[0], text: number([Math.abs(n[0]), n[1]]), name: names[j] ?? '' })))} = ${row.slice(-right).map(number).join(', ')}`)
+    : isSaid ? rows.map((row, i) => m.rowSaid(i + 1, row.map(number).join(locale === 'sv' ? '; ' : ', '))) : [];
+  return oneMinus([...lines, ...(pivots.length === 0 ? [] : [m.rowsPivots(pivots.map(([i, j]) => m.rowsPivot(i + 1, j + 1)).join(', '))])].join('\n'));
+}
+
+interface InSpace {
+  vectors: readonly { name: string; at: readonly number[] }[];
+  all: readonly { name: string; at: readonly number[] }[];
+  weights: readonly number[] | undefined;
+  sum: string;
+  hideSpan: boolean;
+  planes: readonly { name: string; equation: readonly number[] }[];
+}
+
+/** The vectors, their combination and what they span, or the planes and what they share. */
+export function describeSpace({ vectors, all, weights, sum, hideSpan, planes }: InSpace, locale: RenderLocale, format: Format = formatNumber): string {
+  const m = renderMessages(locale);
+  const point = (v: readonly number[]) => formatPoint(v, locale, format);
+  const total = (weights ?? []).reduce<number[]>((sum, c, i) => sum.map((n, j) => n + c * (all[i]?.at[j] ?? 0)), [0, 0, 0]);
+  const terms = (sizes: readonly number[], names: readonly string[]) => sumText(sizes.map((size, i) => ({ size, text: format(Math.abs(size), locale), name: names[i] ?? '' })));
+  const shared = common(planes.map(({ equation: [a = 0, b = 0, c = 0, d = 0] }) => ({ n: [a, b, c], d })));
+  return oneMinus([
+    ...(vectors.length === 0 ? [] : [`${vectors.map(({ name, at }) => `${name} ${equals(...at)} ${point(at)}`).join(', ')}.`]),
+    ...(weights && weights.some((c) => c !== 0) ? [`${sum} ${equals(...weights)} ${terms(weights, all.map(({ name }) => name))} ${equals(...total)} ${point(total)}.`] : []),
+    ...(vectors.length === 0 || hideSpan ? [] : [m.spans[project([0, 0, 0], vectors.map(({ at }) => at)).basis.length] ?? '']),
+    ...planes.map(({ name, equation }) => `${name}: ${terms(equation.slice(0, 3), ['x', 'y', 'z'])} ${equals(...equation)} ${format(equation[3] ?? 0, locale)}`),
+    ...(planes.length < 2 ? [] : [shared.kind === 'point' ? m.sharing.point(`${equals(...shared.at) === '=' ? '' : '≈ '}${point(shared.at)}`) : m.sharing[shared.kind]]),
+  ].join('\n'));
+}
+
+export const describePose = (feet: Pair, head: Pair, locale: RenderLocale, format: Format = formatNumber): string => {
+  const point = (at: Pair) => `${equals(...at) === '=' ? '' : '≈ '}${formatPoint(at, locale, format)}`;
+  return renderMessages(locale).poseParts(point(feet), point(head));
+};
 
 /** A number that takes as much room as most. */
 export const WIDE = -8.888;
