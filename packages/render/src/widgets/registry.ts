@@ -100,6 +100,7 @@ const area = z
 
 const entry = z.number().min(-10).max(10);
 const pair = z.tuple([entry, entry]);
+const direction = pair.refine(([x, y]) => x !== 0 || y !== 0, 'a direction is not (0, 0)');
 const matrix = z.object({ type: z.literal('matrix'), matrix: z.tuple([pair, pair]), vectors: z.array(pair).max(4).default([]), caption });
 
 const range = z.int().min(1).max(20).default(5);
@@ -137,7 +138,7 @@ const eigen = z
   .refine((w) => !(w.power && w.fixedVectors), { path: ['power'], message: 'power moves the vector, so it does not go with fixedVectors' });
 
 const singular = z
-  .strictObject({ type: z.literal('singular'), matrix: z.tuple([pair, pair]), matrices, fixedMatrix: fixed, story: story({ direction: pair.refine(([x, y]) => x !== 0 || y !== 0, 'a direction is not (0, 0)').optional(), apply: flag }), range, caption })
+  .strictObject({ type: z.literal('singular'), matrix: z.tuple([pair, pair]), matrices, fixedMatrix: fixed, story: story({ direction: direction.optional(), apply: flag }), range, caption })
   .refine(hasWayBack, wayBackIssue);
 
 const letter = z.string().regex(/^[a-z]$/, 'one lowercase letter');
@@ -148,7 +149,7 @@ const combination = z
   .refine((w) => fits((told(w, 'vectors') as Pair[][]).flat(), w), fitsIssue('story'));
 
 const transform = z
-  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, basis: z.tuple([pair, pair]).optional(), fixedVectors: fixed, hideArea: fixed, story: story({ matrix: z.tuple([pair, pair]).optional() }), range, caption })
+  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, basis: z.tuple([pair, pair]).optional(), fixedVectors: fixed, hideArea: fixed, name: z.string().regex(/^[A-Z]$/, 'one capital letter').optional(), line: direction.optional(), intro, story: story({ matrix: z.tuple([pair, pair]).optional() }), range, caption })
   .refine((w) => fits(w.vectors, w), fitsIssue('vectors'))
   .refine((w) => !w.basis || fits(w.basis, w), fitsIssue('basis'))
   .refine((w) => !w.basis || rank(...w.basis) === 2, { path: ['basis'], message: 'the two vectors must not lie on one line' })
@@ -202,10 +203,64 @@ const network = z
   .refine((w) => !w.links || (w.links.length === w.names.length && w.links.every((to, j) => new Set(to).size === to.length && to.every((i) => i <= w.names.length && i !== j + 1))), { path: ['links'], message: 'one list of other places for each name, none twice' })
   .refine((w) => (told(w, 'k') as number[]).every((k) => k <= w.steps), stepsIssue);
 
+const number = z.union([z.int().min(-1000).max(1000), z.string().regex(/^-?\d{1,3}\/[1-9]\d{0,2}$/, 'a whole number, or a fraction like "-1/3"')]);
+const nonzero = number.refine((n) => !/^-?0+(\/|$)/.test(String(n)), 'not 0');
+const rowNumber = z.int().min(1).max(6);
+type RowStep = { swap?: [number, number] | undefined; scale?: [number, unknown] | undefined; add?: [number, unknown, number] | undefined };
+const rows = z
+  .strictObject({
+    type: z.literal('rows'),
+    matrix: z.array(z.array(number).min(2).max(8)).min(1).max(6),
+    right: z.int().min(0).max(4).default(1),
+    names: z.array(z.string().regex(/^[a-z][₀-₉]?$/, 'one lowercase letter, with or without a lowered digit')).optional(),
+    intro,
+    story: story({ swap: z.tuple([rowNumber, rowNumber]).optional(), scale: z.tuple([rowNumber, nonzero]).optional(), add: z.tuple([rowNumber, nonzero, rowNumber]).optional(), pivots: flag }),
+    range,
+    caption,
+  })
+  .refine((w) => w.matrix.every((row) => row.length === w.matrix[0]?.length && row.length > w.right), { path: ['matrix'], message: 'every row needs as many numbers, and more than right' })
+  .refine((w) => !w.names || (w.right > 0 && w.names.length === (w.matrix[0]?.length ?? 0) - w.right), { path: ['names'], message: 'one name for each column left of the bar' })
+  .refine((w) => w.story !== undefined || (w.matrix[0]?.length === 3 && w.right === 1 && w.matrix.length === 2), { path: ['story'], message: 'only a system of two equations in two unknowns can do without a story' })
+  .refine((w) => w.matrix[0]?.length !== 3 || w.right !== 1 || w.matrix.length === 2, { path: ['matrix'], message: 'with two unknowns there are two equations' })
+  .refine((w) => (w.story ?? []).every((step, i) => {
+    const { swap, scale, add } = step as RowStep;
+    const used = [...(swap ?? []), ...(scale ? [scale[0]] : []), ...(add ? [add[0], add[2]] : [])];
+    return [swap, scale, add].filter(Boolean).length <= (i === 0 ? 0 : 1) && used.every((row) => row <= w.matrix.length) && swap?.[0] !== (swap?.[1] ?? 0) && add?.[0] !== (add?.[2] ?? 0);
+  }), { path: ['story'], message: 'the first step has no operation, each other step at most one, with two different rows that exist' });
+
+const objectName = z.string().regex(/^[A-Za-z]{1,2}[₀-₉]?$/, 'one or two letters, with or without a lowered digit');
+const point3 = z.tuple([entry, entry, entry]);
+const equation = z.tuple([entry, entry, entry, entry]).refine(([a, b, c]) => a !== 0 || b !== 0 || c !== 0, 'a plane needs x, y or z');
+const turn = z.int().min(0).max(359);
+const space = z
+  .strictObject({
+    type: z.literal('space'),
+    vectors: z.array(z.strictObject({ name: objectName, at: point3 })).max(4).default([]),
+    sum: objectName.optional(),
+    weights: z.array(entry).optional(),
+    planes: z.array(z.strictObject({ name: objectName, equation })).max(3).default([]),
+    hideSpan: fixed,
+    degrees: turn.default(330),
+    intro,
+    story: story({ show: z.array(objectName).optional(), weights: z.array(entry).optional(), equations: z.array(equation).optional(), degrees: turn.optional() }),
+    range,
+    caption,
+  })
+  .refine((w) => w.vectors.length > 0 !== w.planes.length > 0, { path: ['vectors'], message: 'give either vectors or planes' })
+  .refine((w) => new Set([...w.vectors, ...w.planes].map(({ name }) => name)).size === w.vectors.length + w.planes.length, { path: ['vectors'], message: 'two objects cannot have the same name' })
+  .refine((w) => fits(w.vectors.map(({ at }) => at), w), fitsIssue('vectors'))
+  .refine((w) => (w.sum === undefined ? w.weights === undefined && told(w, 'weights').length === 0 : [...(w.weights ? [w.weights] : []), ...(told(w, 'weights') as number[][])].every((one) => one.length === w.vectors.length)), { path: ['weights'], message: 'weights goes with sum, one for each vector' })
+  .refine((w) => (told(w, 'show') as string[][]).flat().every((name) => [...w.vectors, ...w.planes].some((one) => one.name === name)), { path: ['story'], message: 'show can only name what the figure has' })
+  .refine((w) => (told(w, 'equations') as unknown[][]).every((all) => all.length === w.planes.length), { path: ['story'], message: 'one equation for each plane' });
+
+const moveRow = z.tuple([entry, entry, entry]);
+const move = z.tuple([moveRow, moveRow]);
+const pose = z.strictObject({ type: z.literal('pose'), move: move.default([[1, 0, 0], [0, 1, 0]]), intro, story: story({ move: move.optional() }), range, caption });
+
 const steps = z.object({ type: z.literal('steps'), steps: z.array(z.string().min(1).max(2000)).min(1).max(30), caption });
 
 /** The widget registry (README §5.2): each type's parameters, validated before anything renders. */
-export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, shift, orbit, network, steps]);
+export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, shift, orbit, network, rows, space, pose, steps]);
 
 export type Widget = z.infer<typeof widgetSchema>;
 export type GraphWidget = Extract<Widget, { type: 'graph' }>;
@@ -223,6 +278,9 @@ export type CosineWidget = Extract<Widget, { type: 'cosine' }>;
 export type ShiftWidget = Extract<Widget, { type: 'shift' }>;
 export type OrbitWidget = Extract<Widget, { type: 'orbit' }>;
 export type NetworkWidget = Extract<Widget, { type: 'network' }>;
+export type RowsWidget = Extract<Widget, { type: 'rows' }>;
+export type SpaceWidget = Extract<Widget, { type: 'space' }>;
+export type PoseWidget = Extract<Widget, { type: 'pose' }>;
 export type StepsWidget = Extract<Widget, { type: 'steps' }>;
 
 /** Restarts a widget whose definition the author changes in the preview, except `steps`, which would jump back to step 1. */

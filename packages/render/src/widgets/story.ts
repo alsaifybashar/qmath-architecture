@@ -1,4 +1,4 @@
-import type { Matrix, Pair } from './compute.js';
+import { applyMatrix, determinant, type Matrix, type Pair } from './compute.js';
 
 /** One step moves for this long, and rests before the next one when the whole story plays. */
 export const STEP_MS = 2600;
@@ -38,6 +38,23 @@ export const mix = (from: number, to: number, part: number) => (part === 1 ? to 
 export const mixAll = (from: readonly number[], to: readonly number[], part: number) => to.map((n, i) => mix(from[i] ?? n, n, part));
 export const mixPair = ([a, b]: Pair, [c, d]: Pair, part: number): Pair => [mix(a, c, part), mix(b, d, part)];
 export const mixMatrix = ([a, b]: Matrix, [c, d]: Matrix, part: number): Matrix => [mixPair(a, c, part), mixPair(b, d, part)];
+
+/** One matrix after another as a movement: when the second is the first turned and scaled, the plane turns on the way, anticlockwise for half a turn; otherwise each entry goes straight to its new value. */
+export function moveMatrix(from: Matrix, to: Matrix, part: number): Matrix {
+  const det = determinant(from);
+  if (part === 1 || Math.abs(det) < 1e-9) return mixMatrix(from, to, part);
+  const [[a, b], [c, d]] = from;
+  const back: Matrix = [[d / det, -b / det], [-c / det, a / det]];
+  const product = (one: Matrix, two: Matrix): Matrix => {
+    const [x, y] = [applyMatrix(one, [two[0][0], two[1][0]]), applyMatrix(one, [two[0][1], two[1][1]])];
+    return [[x[0], y[0]], [x[1], y[1]]];
+  };
+  const [[p, q], [r, s]] = product(to, back);
+  const isTurn = Math.abs(p - s) < 1e-9 && Math.abs(q + r) < 1e-9 && (Math.abs(r) > 1e-9 || p < -1e-9);
+  if (!isTurn) return mixMatrix(from, to, part);
+  const [x, y] = turnTo([1, 0], [p, Math.abs(r) < 1e-9 ? 0 : r], part);
+  return product([[x, -y], [y, x]], from);
+}
 
 /** v turned and stretched into w, the short way round. Half a turn goes anticlockwise. */
 export function turnTo(v: Pair, w: Pair, part: number): Pair {
