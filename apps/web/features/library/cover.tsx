@@ -13,8 +13,9 @@ const ART: Record<Subject, ArtName> = {
   electromagnetics: 'dipole',
 };
 
-export const Cover = ({ subject }: { subject: Subject }) => (
+/** The drawing of the subject, unless the book has one of its own. */
+export const Cover = ({ subject, art = ART[subject] }: { subject: Subject; art?: ArtName }) => (
   <span className="qm-book-cover">
-    <CourseArt name={ART[subject]} />
+    <CourseArt name={art} />
   </span>
 );
