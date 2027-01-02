@@ -368,6 +368,16 @@ describe('the reader', () => {
     expect([40, 400, 402, 300, 900].map(away)).toEqual([false, true, true, false, true]);
   });
 
+  it('shuts what lies behind the open panel, and opens it again before the panel closes', async () => {
+    await read();
+    const shut = async (newState: string) => {
+      await act(async () => $('.qm-book-contents')?.dispatchEvent(Object.assign(new Event('beforetoggle'), { newState })));
+      return ['.qm-reader-bar', '#qm-book-article', '.qm-book-contents'].map((s) => $(s)?.hasAttribute('inert'));
+    };
+    expect(await shut('open')).toEqual([true, true, false]);
+    expect(await shut('closed')).toEqual([false, false, false]);
+  });
+
   it('goes again to the part that the address already names', async () => {
     await read();
     window.location.hash = '#sub-multiples';

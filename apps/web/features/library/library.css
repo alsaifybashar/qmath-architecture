@@ -124,6 +124,11 @@
   stroke-width: 2;
 }
 
+.qm-book-search input::placeholder {
+  color: var(--qm-muted);
+  opacity: 1;
+}
+
 .qm-book-search input,
 .qm-book-search input:focus {
   flex: 1;
@@ -312,6 +317,7 @@
 /* --- reader: the text alone (ADR-0071) --- */
 
 /* The app around it goes, from the first paint and not only when the book is there. The question for consent stays. */
+body:has(.qm-reading) .qm-skip-link[href='#qm-content'],
 .qm-site-header:has(~ .qm-main .qm-reading),
 .qm-main:has(.qm-reading) .qm-app-nav,
 .qm-main:has(.qm-reading) ~ .qm-site-footer > nav,
@@ -403,6 +409,10 @@ body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
   .qm-reader-bar {
     position: absolute;
   }
+
+  .qm-reader h1 {
+    font-size: 1.75rem;
+  }
 }
 
 .qm-reader-icon,
@@ -417,14 +427,14 @@ body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--qm-bg) 84%, transparent);
+  background: var(--qm-bg);
   box-shadow: none;
   color: var(--qm-muted);
   transform: none;
 }
 
 .qm-reader-icon:hover:where(:not([aria-disabled='true'])) {
-  background: var(--qm-bg);
+  background: var(--qm-surface);
   color: var(--qm-text);
 }
 

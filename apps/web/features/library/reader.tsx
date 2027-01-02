@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type ToggleEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { shellMessages } from '../../components/shell/messages';
 import { PageTop } from '../../components/shell/page-top';
@@ -62,6 +62,14 @@ function follow(event: MouseEvent) {
   document.getElementById(CONTENTS_ID)?.hidePopover?.();
   // The address stays as it is, so nothing else says that the student wants to go there again.
   if (link.hash === window.location.hash) showPart();
+}
+
+/**
+ * While the panel is open, neither the keyboard nor a press reaches what lies behind it. Before it closes, because the browser then gives the focus
+ * back to the icon.
+ */
+function shutRest({ currentTarget: panel, newState }: ToggleEvent<HTMLElement>) {
+  for (const el of panel.parentElement?.children ?? []) if (el !== panel) el.toggleAttribute('inert', newState === 'open');
 }
 
 /** In the panel, but a child of the text for React: its clicks do not come by the panel. */
@@ -146,7 +154,7 @@ function Contents({ locale, book, current, owner, children }: { locale: Locale; 
   const { sections, account } = shellMessages(locale);
   const books = useMemo(() => [book], [book]);
   return (
-    <nav id={CONTENTS_ID} popover="auto" className="qm-book-contents" aria-label={m.contents} onClick={follow}>
+    <nav id={CONTENTS_ID} popover="auto" className="qm-book-contents" aria-label={m.contents} onClick={follow} onBeforeToggle={shutRest}>
       <header>
         <BookSearch books={books} locale={locale} isInReader />
         <button type="button" className="qm-reader-icon" popoverTarget={CONTENTS_ID} popoverTargetAction="hide">
