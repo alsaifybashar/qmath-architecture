@@ -199,6 +199,11 @@ describe('the study map', () => {
     expect(JSON.stringify(calls)).not.toContain('130.236');
   });
 
+  it('reads the choice: off until the student turned it on', async () => {
+    expect((await call(setup(course(false)).api.getCampusSharing)).result?.body).toEqual({ share: false });
+    expect((await call(setup(course(true)).api.getCampusSharing)).result?.body).toEqual({ share: true });
+  });
+
   it('stores the choice, and forgets the university when it is withdrawn', async () => {
     const { api, calls } = setup();
     expect((await call(api.setCampusSharing, { body: { share: true, policyVersion: '2027-01-02' } })).result?.body).toEqual({ share: true });
@@ -215,6 +220,7 @@ describe('the study map', () => {
     const off = setup(() => [], { studyMap: false });
     expect((await call(off.api.reportPresence, { body: { courseId: COURSE } })).error?.code).toBe('NOT_FOUND');
     expect((await call(off.api.setCampusSharing, { body: { share: true, policyVersion: 'x' } })).error?.code).toBe('NOT_FOUND');
+    expect((await call(off.api.getCampusSharing)).error?.code).toBe('NOT_FOUND');
     expect(off.calls).toEqual([]);
     expect((await call(setup(() => [], { studyMap: false, token: undefined }).api.reportPresence, { body: { courseId: COURSE } })).error?.code).toBe('UNAUTHENTICATED');
   });

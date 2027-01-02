@@ -113,6 +113,15 @@ paths:
         '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/presence/sharing:
+    get:
+      operationId: getCampusSharing
+      summary: Whether the student chose to be counted at their university
+      x-qmath-auth: student
+      responses:
+        '200': { description: The choice, content: { application/json: { schema: { $ref: '#/components/schemas/CampusSharing' } } } }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
     put:
       operationId: setCampusSharing
       summary: Be counted at the university whose network the student is on, or stop

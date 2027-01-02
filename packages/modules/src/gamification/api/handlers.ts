@@ -242,6 +242,12 @@ export function createGamificationApi(deps: GamificationApiDeps) {
     return ok(200, body);
   };
 
+  const getCampusSharing: GamificationHandler = async (request) => {
+    const { identity } = await authenticate(request);
+    if (!deps.studyMap) throw problems.notFound();
+    return ok(200, { share: await deps.db.run(system, (tx) => presence.sharesCampus(tx, identity.qmathUserId)) });
+  };
+
   const setCampusSharing: GamificationHandler = async (request) => {
     const { identity } = await authenticate(request);
     if (!deps.studyMap) throw problems.notFound();
@@ -277,6 +283,7 @@ export function createGamificationApi(deps: GamificationApiDeps) {
     listAchievements,
     getPoints,
     reportPresence,
+    getCampusSharing,
     setCampusSharing,
     getHealth,
   };

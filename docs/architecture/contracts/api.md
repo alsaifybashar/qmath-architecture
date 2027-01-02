@@ -273,6 +273,7 @@ Answers other than `200` and `204`:
 | POST | `/v1/focus-sessions` | student | `{minutes: 15\|25\|45\|60\|90, topicId?}` → `201`. `409` while another one runs. It ends by itself |
 | POST | `/v1/focus-sessions/{sessionId}/end` | student | End early → `{minutes, xp}`. Repeating it returns the same |
 | PUT | `/v1/presence` | student | `{courseId}`: the student is on the course now → `{others, campuses[{campus: liu\|kth, students}], sharing, campus?}`. `campus` is where the student is counted now. Numbers are rounded down to 5; `others: 0` means fewer than 10, and a university below 10 is left out (ADR-0070). `404` where the study map is off |
+| GET | `/v1/presence/sharing` | student | → `{share}`: whether the student chose to be counted at their university. `404` where the study map is off |
 | PUT | `/v1/presence/sharing` | student | `{share, policyVersion}` → `{share}`. Be counted at the university whose network the student is on, or stop, which also removes the stored university. `404` where the study map is off |
 | GET | `/v1/progress` | student | The last 371 days with study `{date, xp, focusMin}`, and XP and focus minutes by topic in that time |
 | GET | `/v1/city` | student | **Deprecated** (ADR-0059). Level, buildings, population, available build points |
