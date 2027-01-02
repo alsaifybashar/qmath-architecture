@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { MatrixWidget, TransformWidget } from './registry.js';
 import { applyMatrix, matrixView, type Matrix as Entries, type Pair } from './compute.js';
@@ -8,16 +8,31 @@ import { describeAreaChange, describeMatrix, longest, movedVectors } from './des
 import { lattice, type Segment } from './linear.js';
 import { Caption } from './caption.js';
 import { entryLimit, Lines, MatrixNumbers, MatrixSliders, Plane, Sides, SQUARE } from './plane.js';
+import { Player, useStory } from './player.js';
 import { LINE, Values } from './plot.js';
+import { keysOf, mixMatrix, momentAt } from './story.js';
 
 /**
  * What a 2×2 matrix does to the unit square, the base vectors and the author's vectors; the student changes its entries.
  * As `transform` it also moves the grid of the plane, tells the change of area, keeps the view and lets the vectors be moved.
  */
 export default function Matrix({ widget, locale }: { widget: MatrixWidget | TransformWidget; locale: RenderLocale }) {
-  const [matrix, setMatrix] = useState<Entries>(widget.matrix);
-  const [vectors, setVectors] = useState<Pair[]>(widget.vectors);
+  const [ownMatrix, setMatrix] = useState<Entries>(widget.matrix);
+  const [ownVectors, setVectors] = useState<Pair[]>(widget.vectors);
   const plane = widget.type === 'transform' ? widget : undefined;
+  const says = plane?.story ?? [];
+  const story = useStory(says.length);
+  const keys = useMemo(() => keysOf({ matrix: widget.matrix }, (widget.type === 'transform' ? widget.story : undefined) ?? [], {}), [widget]);
+  const moment = story.isTold ? momentAt(keys, story.at) : undefined;
+  const matrix = moment ? mixMatrix(moment.from.matrix, moment.to.matrix, moment.part) : ownMatrix;
+  const vectors = moment ? widget.vectors : ownVectors;
+  /** What the student changes starts from what they see. */
+  const take = (next: { matrix?: Entries; vectors?: Pair[] }) => {
+    if (story.isTold) story.leave();
+    setMatrix(next.matrix ?? matrix);
+    setVectors(next.vectors ?? vectors);
+  };
+  const change = (next: Entries) => take({ matrix: next });
   const moved = movedVectors(matrix, vectors);
   const image = SQUARE.map((p) => applyMatrix(matrix, p));
   const view = plane ? { extent: plane.range } : matrixView([...image, ...moved.flatMap(({ from, to }) => [from, to])]);
@@ -26,12 +41,12 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
     describeMatrix(matrix, vectors, locale, format, plane?.range, plane?.hideArea) + (plane && !plane.hideArea ? `\n${describeAreaChange(matrix, locale, format)}` : '');
   const text = (format: typeof formatNumber) => textOf(matrix, vectors, format);
   const isFixed = plane?.fixedMatrix === true;
-  const known = [widget.matrix, ...(plane?.matrices ?? [])];
+  const known = [widget.matrix, ...(plane?.matrices ?? []), ...keys.map((key) => key.matrix)];
   const far = entryLimit(known) - 0.1;
   // A matrix that mirrors, and vectors that leave the picture.
   const furthest = plane && !plane.fixedVectors ? vectors.map((): Pair => [plane.range - 0.1, 0.2]) : vectors;
   const room = longest([...(isFixed ? known : [[[-far, -far], [-far, far - 0.3]] as const]), matrix].map((one) => textOf(one, furthest, formatNumber)));
-  const said = text(sayNumber);
+  const said = story.heard(text(sayNumber));
   const rows = matrix.map((row) => formatPoint(row, locale, sayNumber)) as [string, string];
   const mark = (i: number) => (i < 2 ? undefined : 'qm-widget-mark');
   const own = moved.slice(2);
@@ -43,7 +58,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
         result={
           <>
             <Values seen={text(formatNumber)} said={said} room={room} />
-            <MatrixNumbers matrix={matrix} ready={plane?.matrices} isFixed={isFixed} locale={locale} onChange={setMatrix} />
+            <MatrixNumbers matrix={matrix} ready={plane?.matrices} isFixed={isFixed} locale={locale} onChange={change} />
           </>
         }
         picture={
@@ -57,7 +72,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
               { name: plane ? `A${name}` : name, to, className: mark(i) },
             ])}
             marks={[SQUARE, image].flatMap((shape) => shape.map((corner, i): Segment => [corner, shape[(i + 1) % 4] ?? corner]))}
-            handles={plane && !plane.fixedVectors ? own.map(({ name, from }, i) => ({ name, at: from, onMove: (to) => setVectors((all) => all.map((old, j) => (i === j ? to : old))) })) : []}
+            handles={plane && !plane.fixedVectors ? own.map(({ name, from }, i) => ({ name, at: from, onMove: (to) => take({ vectors: vectors.map((old, j) => (i === j ? to : old)) }) })) : []}
           >
             {(svg) => {
               const points = (corners: Pair[]) => corners.map((p) => svg(p).join(',')).join(' ');
@@ -76,7 +91,8 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
           </Plane>
         }
       >
-        {isFixed ? null : <MatrixSliders matrix={matrix} known={known} locale={locale} onChange={setMatrix} />}
+        {says.length === 0 ? null : <Player story={story} says={says.map(({ say }) => say)} said={said} locale={locale} />}
+        {isFixed ? null : <MatrixSliders matrix={matrix} known={known} locale={locale} onChange={change} />}
       </Sides>
       <Caption text={widget.caption} />
     </figure>

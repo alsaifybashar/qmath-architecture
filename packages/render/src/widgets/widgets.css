@@ -468,7 +468,8 @@
 
 @media print {
   .qm-widget-handle,
-  .qm-widget-hint {
+  .qm-widget-hint,
+  .qm-widget-story > div {
     display: none;
   }
 }
@@ -529,7 +530,7 @@
 }
 
 /* The whole 44 px is the target; the line in its middle is filled up to the thumb. */
-.qm-widget-control input[type='range'] {
+:is(.qm-widget-control, .qm-widget-story) input[type='range'] {
   --qm-line: linear-gradient(var(--qm-primary) 0 0) 0 / calc(0.625rem + var(--qm-filled, 0) * (100% - 1.25rem)) 100% no-repeat var(--qm-track);
   flex: 1 1 8rem;
   min-width: 0;
@@ -540,21 +541,25 @@
   cursor: pointer;
 }
 
-.qm-widget-control input[type='range']::-webkit-slider-runnable-track {
+.qm-widget-story > div > input[type='range'] {
+  flex-basis: 4rem;
+}
+
+:is(.qm-widget-control, .qm-widget-story) input[type='range']::-webkit-slider-runnable-track {
   height: 0.5rem;
   border-radius: 1rem;
   background: var(--qm-line);
   box-shadow: 0 0 0 1px var(--qm-border);
 }
 
-.qm-widget-control input[type='range']::-moz-range-track {
+:is(.qm-widget-control, .qm-widget-story) input[type='range']::-moz-range-track {
   height: 0.5rem;
   border-radius: 1rem;
   background: var(--qm-line);
   box-shadow: 0 0 0 1px var(--qm-border);
 }
 
-.qm-widget-control input[type='range']::-webkit-slider-thumb {
+:is(.qm-widget-control, .qm-widget-story) input[type='range']::-webkit-slider-thumb {
   box-sizing: border-box;
   width: 1.25rem;
   height: 1.25rem;
@@ -566,7 +571,7 @@
   appearance: none;
 }
 
-.qm-widget-control input[type='range']::-moz-range-thumb {
+:is(.qm-widget-control, .qm-widget-story) input[type='range']::-moz-range-thumb {
   box-sizing: border-box;
   width: 1.25rem;
   height: 1.25rem;
@@ -577,23 +582,88 @@
 }
 
 @media print {
-  .qm-widget-control input[type='range'] {
+  :is(.qm-widget-control, .qm-widget-story) input[type='range'] {
     print-color-adjust: exact;
   }
 }
 
 @media (forced-colors: active) {
-  .qm-widget-control input[type='range'] {
+  :is(.qm-widget-control, .qm-widget-story) input[type='range'] {
     --qm-primary: CanvasText;
   }
 
-  .qm-widget-control input[type='range']::-webkit-slider-runnable-track {
+  :is(.qm-widget-control, .qm-widget-story) input[type='range']::-webkit-slider-runnable-track {
     border: 1px solid CanvasText;
   }
 
-  .qm-widget-control input[type='range']::-moz-range-track {
+  :is(.qm-widget-control, .qm-widget-story) input[type='range']::-moz-range-track {
     border: 1px solid CanvasText;
   }
+}
+
+/* One line that scrolls in itself when it does not fit. */
+.qm-widget-product {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  overflow: auto hidden;
+  margin: var(--qm-space-3) 0 0;
+  font-size: 1.1rem;
+}
+
+.qm-widget-product-open > :nth-child(n + 4) {
+  visibility: hidden;
+}
+
+/* The steps of a story: the sentence, and one row of controls. */
+.qm-widget-story {
+  margin-top: var(--qm-space-3);
+}
+
+.qm-widget-story > p {
+  margin: 0;
+}
+
+.qm-main .qm-widget-story > p {
+  max-width: none;
+}
+
+.qm-widget-story > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-2);
+  align-items: center;
+  margin-top: var(--qm-space-2);
+}
+
+.qm-widget .qm-widget-story button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.qm-widget-story button[aria-disabled='true'] {
+  opacity: 0.45;
+}
+
+.qm-widget-story svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.25;
+}
+
+.qm-widget-story > div > span {
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .qm-widget-steps li + li {
