@@ -1,0 +1,364 @@
+/* The pages before and just after signing in: a picture on one half, a short form on the other. */
+.qm-main:has(.qm-auth) {
+  max-width: none;
+  padding: 0;
+}
+
+/* Always room for the scrollbar: a short page and a long one stand at the same place. */
+:root:has(.qm-auth) {
+  scrollbar-gutter: stable;
+}
+
+/* To a message, without a jump. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:has(.qm-auth) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* The logo is on the picture, and the page has its own links. Without `:has` the whole header stays. */
+body:has(.qm-auth) {
+  position: relative;
+}
+
+body:has(.qm-auth) .qm-site-header {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  min-height: 0;
+  padding: var(--qm-space-4) var(--qm-space-4);
+}
+
+body:has(.qm-auth) .qm-site-header > :not(.qm-brand) {
+  display: none;
+}
+
+body:has(.qm-auth) .qm-brand {
+  min-height: 2.75rem;
+  color: var(--qm-night-text);
+}
+
+body:has(.qm-auth) .qm-brand:focus-visible {
+  outline-color: var(--qm-night-text);
+}
+
+.qm-auth {
+  display: grid;
+  grid-template-rows: 8rem auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.qm-auth-art {
+  position: relative;
+  overflow: hidden;
+}
+
+.qm-auth-art > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.qm-auth-wide {
+  /* Not `display: none`: the picture on a phone borrows its shapes. */
+  visibility: hidden;
+}
+
+/* In px: with large text the logo grows, and Pip must leave it room. */
+.qm-auth-art > .qm-auth-band {
+  top: auto;
+  height: 128px;
+  overflow: visible;
+}
+
+.qm-auth-art > p {
+  display: none;
+}
+
+.qm-auth-side {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--qm-space-1) var(--qm-space-4) var(--qm-space-6);
+}
+
+.qm-auth-top,
+.qm-auth-top nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-4);
+  align-items: center;
+  justify-content: flex-end;
+  font-size: var(--qm-text-sm);
+}
+
+.qm-auth-top p {
+  margin: 0;
+  color: var(--qm-muted);
+}
+
+.qm-auth-top a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+.qm-auth-top nav a {
+  color: var(--qm-muted);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.qm-auth-top nav a[aria-current] {
+  color: var(--qm-link);
+  font-weight: 700;
+}
+
+.qm-auth-box {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 25rem;
+  margin: 0 auto;
+  padding-block: var(--qm-space-2);
+}
+
+.qm-auth-box > h1 {
+  margin-bottom: 0;
+  font-size: clamp(1.75rem, 3.4vw, 2.25rem);
+}
+
+.qm-auth-box > h1 + p {
+  margin-block: var(--qm-space-1) var(--qm-space-4);
+  color: var(--qm-muted);
+}
+
+.qm-auth-box > h1 ~ p:last-child:not(.qm-auth-terms) a,
+.qm-auth-box .qm-form > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.qm-auth-box .qm-form {
+  max-width: none;
+  margin-block: var(--qm-space-4);
+}
+
+.qm-auth-box .qm-form label {
+  font-weight: 700;
+}
+
+.qm-auth-box .qm-form button[type='submit'] {
+  justify-self: stretch;
+  min-height: 3.25rem;
+}
+
+/* With its label and the line below it, also when the browser scrolls to a field that it refuses. */
+.qm-auth-box :is(input, select) {
+  scroll-margin-block: 3rem;
+}
+
+.qm-auth-box [role='alert'] {
+  color: var(--qm-bad);
+  font-weight: 700;
+}
+
+.qm-field-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--qm-space-4);
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: var(--qm-space-2);
+}
+
+/* As tall as a finger, without moving the label. */
+.qm-field-top a {
+  margin-block: -0.75rem;
+  padding-block: 0.75rem;
+  color: var(--qm-link);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr));
+  gap: var(--qm-space-3);
+  align-items: start;
+}
+
+.qm-auth-box .qm-providers .qm-form {
+  margin: 0;
+}
+
+/* The odd one out, and one with a message, take the whole row. */
+.qm-providers > :is(:last-child:nth-child(odd), :has([role='alert'])) {
+  grid-column: 1 / -1;
+}
+
+.qm-providers button[type='submit'] {
+  display: flex;
+  gap: var(--qm-space-3);
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding-inline: var(--qm-space-2);
+  color: var(--qm-text);
+  font-size: var(--qm-text-md);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.qm-providers button svg {
+  flex: none;
+}
+
+/* Side by side there is no room for the verb. It is still read out. */
+@media not all and (min-width: 52rem) and (min-height: 35rem) and (min-aspect-ratio: 1/1) {
+  .qm-provider-verb {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.qm-auth-or {
+  display: flex;
+  gap: var(--qm-space-4);
+  align-items: center;
+  margin: var(--qm-space-4) 0 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-auth-or::before,
+.qm-auth-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--qm-hairline);
+}
+
+.qm-auth-terms {
+  margin: var(--qm-space-4) 0 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+/* Not in a tall or a low window: there Pip and the labels would be cut, or lie under the logo. */
+@media (min-width: 52rem) and (min-height: 35rem) and (min-aspect-ratio: 1/1) {
+  /* The picture and the logo stand still. The form and the footer scroll beside them. */
+  body:has(.qm-auth) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  body:has(.qm-auth) .qm-site-header {
+    position: fixed;
+    padding: 1.25rem 2.5rem;
+  }
+
+  body:has(.qm-auth) .qm-main {
+    display: flex;
+    flex: 1;
+    width: 100%;
+    margin: 0;
+  }
+
+  body:has(.qm-auth) .qm-site-footer {
+    box-sizing: border-box;
+    width: 50%;
+    max-width: none;
+    margin: 0 0 0 50%;
+    padding-bottom: var(--qm-space-4);
+  }
+
+  .qm-auth {
+    display: flex;
+    flex: 1;
+    margin-left: 50%;
+  }
+
+  .qm-auth-art {
+    position: fixed;
+    inset: 0 50% 0 0;
+  }
+
+  .qm-auth-wide {
+    visibility: visible;
+  }
+
+  .qm-auth-art > .qm-auth-band {
+    display: none;
+  }
+
+  .qm-auth-art > p {
+    display: block;
+    position: absolute;
+    inset: auto 2.5rem 2.5rem;
+    max-width: 22ch;
+    margin: 0;
+    font-size: clamp(1.75rem, 2.6vw, 2.5rem);
+    font-weight: 900;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+
+  .qm-auth-side {
+    flex: 1;
+    padding: 1.25rem 2.5rem 0;
+  }
+
+  /* Not centred: then a message, or the consent banner, would move the whole form. */
+  .qm-auth-box {
+    padding-block: max(1rem, 5vh) var(--qm-space-4);
+  }
+
+  .qm-providers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Here the banner covers only the picture, so the page needs no extra room below. */
+@media (min-width: 84rem) and (min-height: 35rem) {
+  body:has(.qm-auth):has(.qm-consent) {
+    padding-bottom: 0;
+  }
+}
+
+/* The sentence would lie on the curve. */
+@media (max-height: 40rem) {
+  .qm-auth-art > p {
+    display: none;
+  }
+}
+
+/* The left label would be cut. */
+@media (max-aspect-ratio: 11/8) {
+  .qm-auth-wide .qm-night-label {
+    display: none;
+  }
+}
+
+/* The logo and the sentence are light, and paper leaves out the dark behind them. */
+@media print {
+  .qm-auth {
+    display: block;
+  }
+
+  .qm-auth-art {
+    display: none;
+  }
+
+  body:has(.qm-auth) .qm-brand {
+    color: inherit;
+  }
+}

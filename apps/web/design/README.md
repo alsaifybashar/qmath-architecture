@@ -12,6 +12,7 @@ A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR
 
 - **Colour carries one meaning each.** Violet (`--qm-primary`) for the main action, the current lesson and links. Green (`--qm-good`) for correct, done and strong. Red (`--qm-bad`) for wrong and overdue. Amber (`--qm-accent`) for XP, time, streak and "to work on". Never colour alone: add a word or an icon.
 - **Violet blocks** are for the landing page only (`.qm-home-band`): one around the sample question and one that closes the page. Text and focus rings on them use `--qm-primary-text`, the only colour tested on violet.
+- **Sign-in pages** (`app/[locale]/(auth)`) are a picture beside a short form (`features/account/auth.css`). The picture (`.qm-night`) has its own colours, the same in both themes, and is used nowhere else. The site's header shows only its logo there.
 - **Contrast.** Text 4.5:1, control edges and focus rings 3:1, in both themes (tested).
 - **Spacing** on the 4/8 px scale (`--qm-space-*`). Hero, question and result screens are centred on one axis; cards have the same padding on all sides; siblings have equal gaps.
 - **Page width.** Signed-in pages (`/dashboard`, `/courses` and the rest of `app/[locale]/(app)`) share one width, `--qm-page` (112rem, menu included), so the edges of the header, the content and the footer are the same on each of them. Public pages are 90rem. Paragraphs and lists of text are at most `70ch` wide.
@@ -25,7 +26,7 @@ A path of lessons, chunky buttons, a calm palette in two themes. Decided in [ADR
 - **Type.** Overlock in the weights 400, 700 and 900. A weight of 800 shows as 900, and 600 as 700. Nothing smaller than `--qm-text-sm`, except labels inside charts, the tabs of the menu and the footer (13 px). Maths keeps its own rendering.
 - **Shared pieces:** `PageTop`, `.qm-back`, `.qm-card`, `.qm-panel`, `.qm-columns`, `.qm-number`, `.qm-notice`, `.qm-button`, `.qm-button-quiet`, `.qm-actions`, and a native `<progress>` for every meter (`--qm-meter: var(--qm-good)` for done, `var(--qm-accent)` for time or XP). Its edge is `--qm-border`, so that an empty bar is seen.
 - **Touch targets** are at least 44 px high. The links in the footer, and the button for the privacy settings below them, are 24 px high, with 24 px between them in a row and 8 px between rows.
-- **Motion** is short, says something (right, done, start here) and stops under `prefers-reduced-motion`. Nothing moves for more than 5 seconds, except the island scene, which has a pause button (ADR-0068), and a wrong answer never moves. On the landing page, drawings may also move with the scroll; text and buttons never wait for it.
+- **Motion** is short, says something (right, done, start here) and stops under `prefers-reduced-motion`. Nothing moves for more than 5 seconds, except the island scene (ADR-0068) and the study map (ADR-0070), which have a pause button, and a wrong answer never moves. On the landing page, drawings may also move with the scroll; text and buttons never wait for it.
 - **The mascot** is decoration: inline SVG, `aria-hidden`, never the only carrier of a message.
 - **Everything is self-hosted**: the CSP refuses any external font, image or stylesheet.
 

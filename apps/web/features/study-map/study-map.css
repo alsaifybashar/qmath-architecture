@@ -1,0 +1,120 @@
+.qm-study {
+  container-type: inline-size;
+  margin-block: var(--qm-space-6);
+}
+
+.qm-study h2 {
+  margin: 0 0 var(--qm-space-4);
+}
+
+.qm-study-now {
+  display: grid;
+  gap: var(--qm-space-6);
+  align-items: center;
+}
+
+.qm-study-scene {
+  position: relative;
+  height: clamp(20rem, 44cqi, 35rem);
+  overflow: hidden;
+  border-radius: var(--qm-radius);
+  background: var(--qm-surface);
+}
+
+.qm-study-view {
+  position: absolute;
+  inset: 0;
+}
+
+.qm-study-scene button {
+  position: absolute;
+  inset: auto var(--qm-space-3) var(--qm-space-3) auto;
+  min-width: 3rem;
+  padding-inline: var(--qm-space-3);
+  border: 2px solid var(--qm-border);
+  background: var(--qm-bg);
+}
+
+.qm-study-scene small {
+  position: absolute;
+  inset: auto auto 0 0;
+  padding: var(--qm-space-1) var(--qm-space-2);
+  border-start-end-radius: var(--qm-radius);
+  background: var(--qm-bg);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-study-scene a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.qm-study-count {
+  min-height: 6.25rem;
+  margin: 0;
+}
+
+.qm-study-count strong {
+  display: block;
+  font-size: 2.5rem;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.qm-study ul {
+  margin: var(--qm-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-study li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--qm-space-3);
+  padding-block: var(--qm-space-2);
+  border-top: 2px solid var(--qm-hairline);
+}
+
+.qm-study-hint {
+  margin: var(--qm-space-3) 0 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-study-share {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--qm-space-3);
+  align-items: center;
+  margin-top: var(--qm-space-6);
+  padding-top: var(--qm-space-3);
+  border-top: 2px solid var(--qm-hairline);
+}
+
+.qm-study-share input {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+}
+
+.qm-study-share label {
+  padding-block: var(--qm-space-3);
+  font-weight: 700;
+}
+
+.qm-study-share p {
+  grid-column: 2;
+  margin-top: 0;
+}
+
+/* Room for its line before it says anything, so that the lessons below stay where they are. */
+.qm-study-share [role='status'] {
+  min-height: 1lh;
+}
+
+@container (min-width: 50rem) {
+  .qm-study-now {
+    grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr);
+  }
+}

@@ -9,3 +9,5 @@ allowBuilds:
 # Next 15 pins postcss 8.4.31 (GHSA-6g55-p6wh-862q, GHSA-r28c-9q8g-f849, fixed in 8.5.18). Drop once Next ships a fixed pin.
 overrides:
   postcss: ^8.5.18
+  # @redocly/openapi-core pins js-yaml 4.3.2 (GHSA-2xrw-5p2q-h55j, fixed in 4.3.3). Drop once it ships a fixed pin.
+  js-yaml@4: ^4.3.3

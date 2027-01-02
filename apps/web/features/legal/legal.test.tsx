@@ -109,8 +109,8 @@ describe('the privacy policy names what an exercise answer carries (LRN-58)', ()
 
 describe('the privacy policy names the three signals before they are collected (LRN-83, ADR-0065)', () => {
   it.each([
-    ['en', 'Not switched on yet', ['How sure you are:', 'What went wrong:', 'Time per exam question:'], /optional/, 'none of them until they are switched on. This happens only after our data protection officer', 'measured automatically, without a tap', /export your data.*deleted with your account at the latest.*Legal basis: \[/],
-    ['sv', 'Inte påslaget än', ['Hur säker du är:', 'Vad som gick fel:', 'Tid per provfråga:'], /frivillig/, 'inte in någon av dem förrän de har slagits på. Det sker först när vårt dataskyddsombud', 'mäts automatiskt, utan att du trycker', /exporterar dina uppgifter.*raderas senast när ditt konto raderas.*Rättslig grund: \[/],
+    ['en', 'Not switched on yet: how sure', ['How sure you are:', 'What went wrong:', 'Time per exam question:'], /optional/, 'none of them until they are switched on. This happens only after our data protection officer', 'measured automatically, without a tap', /export your data.*deleted with your account at the latest.*Legal basis: \[/],
+    ['sv', 'Inte påslaget än: hur säker', ['Hur säker du är:', 'Vad som gick fel:', 'Tid per provfråga:'], /frivillig/, 'inte in någon av dem förrän de har slagits på. Det sker först när vårt dataskyddsombud', 'mäts automatiskt, utan att du trycker', /exporterar dina uppgifter.*raderas senast när ditt konto raderas.*Rättslig grund: \[/],
   ] as const)('calls only the two questions optional and leaves the legal basis open (%s)', (locale, heading, openings, optional, notYet, noTap, keptUntil) => {
     const blocks = legalDocument(locale, 'privacy').sections.find((s) => s.heading.startsWith(heading))?.blocks ?? [];
     const signals = blocks.find((b) => typeof b !== 'string') ?? [];
@@ -120,4 +120,13 @@ describe('the privacy policy names the three signals before they are collected (
     expect(signals[2]).toContain(noTap);
     expect(blocks.at(-1)).toMatch(keptUntil);
   });
+});
+
+it.each([
+  ['en', 'Not switched on yet: the map', 'none of this until it is switched on', 'do not save the address'],
+  ['sv', 'Inte påslaget än: kartan', 'inte in något av detta förrän det är påslaget', 'sparar inte adressen'],
+] as const)('the privacy policy names the study map before it collects anything (%s, ADR-0070)', (locale, heading, notYet, address) => {
+  const text = legalDocument(locale, 'privacy').sections.find((s) => s.heading.startsWith(heading))?.blocks.join(' ');
+  expect(text).toContain(notYet);
+  expect(text).toContain(address);
 });

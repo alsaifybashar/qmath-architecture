@@ -8,7 +8,8 @@ import { GET as getMe } from '../../../api/profile/v1/me/route';
 import { changePassword, deleteAccount, removeTotp, saveProfile } from '../../../../features/account/actions';
 import { DataExport } from '../../../../features/account/data-export';
 import type { ExportPage } from '../../../../features/account/exports';
-import { ActionForm, TotpSetup } from '../../../../features/account/forms';
+import { PersonFields, StudyFields } from '../../../../features/account/details-fields';
+import { ActionForm, NewPasswordFields, TotpSetup } from '../../../../features/account/forms';
 import { accountMessages } from '../../../../features/account/messages';
 import { shownTheme } from '../../../../features/account/profile-theme';
 import { NotificationSettings } from '../../../../features/account/notifications';
@@ -48,6 +49,8 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
             <label htmlFor="displayName">{m.displayName}</label>
             {/* A stored name can be changed, not removed: the API keeps it when none is sent. Without a name it is "". */}
             <input id="displayName" name="displayName" maxLength={80} autoComplete="nickname" defaultValue={value('displayName')} required={Boolean(value('displayName'))} />
+            <PersonFields m={m} values={profile} required={Boolean(profile['firstName'])} />
+            <StudyFields m={m} values={profile} required={Boolean(profile['firstName'])} />
             <label htmlFor="language">{m.language}</label>
             <select id="language" name="language" defaultValue={value('locale') ?? locale}>
               {LOCALES.map((l) => (
@@ -77,9 +80,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
       <section id="password" className="qm-panel" aria-labelledby="password-heading">
         <h2 id="password-heading">{m.passwordHeading}</h2>
         <ActionForm action={changePassword} submit={m.changePassword} results={m.results}>
-          <label htmlFor="new-password">{m.newPassword}</label>
-          <input id="new-password" name="password" type="password" autoComplete="new-password" minLength={12} aria-describedby="password-hint" required />
-          <small id="password-hint">{m.passwordHint}</small>
+          <NewPasswordFields id="new-password" label={m.newPassword} m={m} />
         </ActionForm>
       </section>
 

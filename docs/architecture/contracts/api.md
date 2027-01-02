@@ -117,8 +117,8 @@ Vercel's CDN caches only responses whose `Cache-Control` allows it. API response
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/v1/me` | student | Profile: displayName, locale, timezone, theme, tier, consent summary, createdAt |
-| PATCH | `/v1/me` | student | Update displayName, locale (`en`/`sv`), timezone, theme. Emits `user.updated` |
+| GET | `/v1/me` | student | Profile: displayName, firstName, lastName, dateOfBirth, university, studyYear (1–6, 6 is year 6 or later), program, locale, timezone, theme, tier, consent summary, createdAt. The six student details are absent until given |
+| PATCH | `/v1/me` | student | Update displayName, the student details, locale (`en`/`sv`), timezone, theme. displayName, locale and timezone emit `user.updated` |
 | GET | `/v1/me/consent` | student | Current consent categories and policy version |
 | PUT | `/v1/me/consent` | student | `{analytics, deviceSignals, marketingEmail, policyVersion, bannerHash}`. Appends to the ledger. Emits `user.consent.changed` |
 | POST | `/v1/me/exports` | student (auth_time ≤ 5 min) | Request a GDPR export. Returns `202 {exportRequestId}` |
@@ -272,6 +272,8 @@ Answers other than `200` and `204`:
 | PUT | `/v1/goal` | student | `{dailyXp: 20\|40\|70}`. Counts from the next island |
 | POST | `/v1/focus-sessions` | student | `{minutes: 15\|25\|45\|60\|90, topicId?}` → `201`. `409` while another one runs. It ends by itself |
 | POST | `/v1/focus-sessions/{sessionId}/end` | student | End early → `{minutes, xp}`. Repeating it returns the same |
+| PUT | `/v1/presence` | student | `{courseId}`: the student is on the course now → `{others, campuses[{campus: liu\|kth, students}], sharing, campus?}`. `campus` is where the student is counted now. Numbers are rounded down to 5; `others: 0` means fewer than 10, and a university below 10 is left out (ADR-0070). `404` where the study map is off |
+| PUT | `/v1/presence/sharing` | student | `{share, policyVersion}` → `{share}`. Be counted at the university whose network the student is on, or stop, which also removes the stored university. `404` where the study map is off |
 | GET | `/v1/progress` | student | The last 371 days with study `{date, xp, focusMin}`, and XP and focus minutes by topic in that time |
 | GET | `/v1/city` | student | **Deprecated** (ADR-0059). Level, buildings, population, available build points |
 | POST | `/v1/city/placements` | student | **Deprecated** (ADR-0059). `{buildingType, x, y}`, validated server-side (points, grid) |
