@@ -198,3 +198,22 @@ tasks:
       - pnpm run db:test
     done_when: "With the variable on, the course page shows the card with the scene, also below 10 students, and no response or page tells who or where a student is. With it unset the routes answer 404 and the card is absent."
     deploys_dev: true
+
+  - id: ISL-08
+    title: "The study map beside the course, the choice in the settings"
+    wave: 11
+    role: frontend
+    depends_on: [ISL-07]
+    owns_paths:
+      - apps/web/features/study-map/**
+      - apps/web/app/api/gamification/v1/presence/**
+      - packages/modules/src/gamification/api/**
+    inputs: [docs/architecture/README.md#5.9, docs/architecture/adr/ADR-0072-study-map-beside-the-course.md]
+    srs: [FR-GAM-01, PRV-01]
+    description: >
+      ADR-0072: the map at the right of the course with everything inside it; it grows after 3 seconds under the mouse or on a click, and shrinks 2 seconds after the mouse left or on a click outside. The switch moves to
+      the account page and stays off until the student turns it on.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/modules
+    done_when: "The course page shows the map beside the lessons, these do not move when it grows, and the account page reads and saves the choice."
+    deploys_dev: true

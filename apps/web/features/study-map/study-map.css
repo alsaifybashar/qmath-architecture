@@ -1,24 +1,27 @@
+/* Everything stands over the map. A minimum height, so that large text makes the map higher and is never cut. */
 .qm-study {
-  container-type: inline-size;
-  margin-block: var(--qm-space-6);
-}
-
-.qm-study h2 {
-  margin: 0 0 var(--qm-space-4);
-}
-
-.qm-study-now {
-  display: grid;
-  gap: var(--qm-space-6);
-  align-items: center;
-}
-
-.qm-study-scene {
   position: relative;
-  height: clamp(20rem, 44cqi, 35rem);
+  box-sizing: border-box;
+  min-height: 22rem;
+  margin-block: var(--qm-space-4) var(--qm-space-6);
   overflow: hidden;
-  border-radius: var(--qm-radius);
+  border: 2px solid var(--qm-border);
+  border-radius: var(--qm-radius-lg);
   background: var(--qm-surface);
+  cursor: zoom-in;
+  transition: width 300ms ease, min-height 300ms ease;
+}
+
+.qm-study[data-large='true'] {
+  /* Over the lessons, under the menu of the app. */
+  z-index: 1;
+  min-height: max(22rem, min(40rem, 80dvh));
+  cursor: auto;
+}
+
+.qm-study[data-broken='true'] {
+  min-height: 0;
+  cursor: auto;
 }
 
 .qm-study-view {
@@ -26,44 +29,42 @@
   inset: 0;
 }
 
-.qm-study-scene button {
-  position: absolute;
-  inset: auto var(--qm-space-3) var(--qm-space-3) auto;
-  min-width: 3rem;
-  padding-inline: var(--qm-space-3);
-  border: 2px solid var(--qm-border);
-  background: var(--qm-bg);
-}
-
-.qm-study-scene small {
-  position: absolute;
-  inset: auto auto 0 0;
-  padding: var(--qm-space-1) var(--qm-space-2);
-  border-start-end-radius: var(--qm-radius);
-  background: var(--qm-bg);
+.qm-study-text {
+  position: relative;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(20rem, calc(100% - 3rem - 3 * var(--qm-space-3)));
+  /* Room below for the credit and the pause button. */
+  margin: var(--qm-space-3) var(--qm-space-3) 4rem;
+  padding: var(--qm-space-3);
+  border-radius: var(--qm-radius);
+  background: color-mix(in srgb, var(--qm-bg) 92%, transparent);
   font-size: var(--qm-text-sm);
 }
 
-.qm-study-scene a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-}
-
-.qm-study-count {
-  min-height: 6.25rem;
+.qm-study[data-broken='true'] .qm-study-text {
+  max-width: none;
   margin: 0;
 }
 
-.qm-study-count strong {
+.qm-study h2 {
+  margin: 0;
+  font-size: var(--qm-text-sm);
+}
+
+.qm-study-text p {
+  margin: 0;
+}
+
+.qm-study-text p strong {
   display: block;
-  font-size: 2.5rem;
+  font-size: 1.75rem;
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 .qm-study ul {
-  margin: var(--qm-space-4) 0 0;
+  margin: var(--qm-space-3) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -76,45 +77,74 @@
   border-top: 2px solid var(--qm-hairline);
 }
 
-.qm-study-hint {
-  margin: var(--qm-space-3) 0 0;
+.qm-study-text .qm-study-hint {
+  margin-top: var(--qm-space-2);
   color: var(--qm-muted);
+}
+
+.qm-study button {
+  position: absolute;
+  right: var(--qm-space-3);
+  min-width: 3rem;
+  padding-inline: var(--qm-space-3);
+  border: 2px solid var(--qm-border);
+  background: var(--qm-bg);
+}
+
+.qm-study-size {
+  top: var(--qm-space-3);
+}
+
+.qm-study-pause {
+  bottom: var(--qm-space-3);
+}
+
+.qm-study small {
+  position: absolute;
+  inset: auto auto 0 0;
+  max-width: calc(100% - 3rem - 2 * var(--qm-space-3));
+  box-sizing: border-box;
+  padding-inline: var(--qm-space-2);
+  border-start-end-radius: var(--qm-radius);
+  background: var(--qm-bg);
   font-size: var(--qm-text-sm);
 }
 
-.qm-study-share {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--qm-space-3);
+.qm-study small a {
+  display: inline-flex;
   align-items: center;
-  margin-top: var(--qm-space-6);
-  padding-top: var(--qm-space-3);
-  border-top: 2px solid var(--qm-hairline);
+  min-height: 2.75rem;
 }
 
-.qm-study-share input {
-  width: 1.5rem;
-  height: 1.5rem;
-  margin: 0;
+/* Beside the course. The map is taken out of the flow, so the course stays where it is when the map grows over it. */
+@media (min-width: 64rem) {
+  .qm-course:has(> .qm-study) {
+    position: relative;
+    min-height: 27rem;
+    padding-right: 23.5rem;
+  }
+
+  .qm-course > .qm-study {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 22rem;
+    min-height: 26rem;
+    margin: 0;
+  }
+
+  .qm-course > .qm-study[data-large='true'] {
+    width: min(64rem, 100%);
+    min-height: max(26rem, min(40rem, 80dvh));
+  }
+
+  .qm-course > .qm-study[data-broken='true'] {
+    min-height: 0;
+  }
 }
 
-.qm-study-share label {
-  padding-block: var(--qm-space-3);
-  font-weight: 700;
-}
-
-.qm-study-share p {
-  grid-column: 2;
-  margin-top: 0;
-}
-
-/* Room for its line before it says anything, so that the lessons below stay where they are. */
-.qm-study-share [role='status'] {
-  min-height: 1lh;
-}
-
-@container (min-width: 50rem) {
-  .qm-study-now {
-    grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr);
+@media (prefers-reduced-motion: reduce) {
+  .qm-study {
+    transition: none;
   }
 }
