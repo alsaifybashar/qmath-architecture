@@ -377,3 +377,98 @@ describe('what the student finds', () => {
     }
   });
 });
+
+describe('a story', () => {
+  const say = (en: string) => ({ say: { en, sv: en } });
+  const STORY = { ...EIGEN, vector: [1, 0], story: [say('Follow v.'), { ...say('A moves the plane.'), apply: true }, { ...say('Turn v.'), vector: [1, 1] }] };
+  const label = (name: string) => press('', name);
+  const sentence = () => document.querySelector('.qm-widget-story p')?.textContent;
+  const values = () => document.querySelector('output [aria-hidden]')?.textContent ?? document.querySelector('output')?.textContent;
+  /** One step with its rest. */
+  const whole = () => (pass(16), pass(2600));
+
+  it('stands still until the student plays it, and does not tell what A does before it is shown', () => {
+    open(Eigen, STORY);
+    expect(frames.size).toBe(0);
+    expect(sentence()).toBe('Follow v.');
+    expect(values()).toBe('v = (1, 0)');
+    expect(document.body.textContent).not.toContain('Turn v around');
+  });
+
+  it('plays all steps with a rest at each, and ends on the exact numbers', () => {
+    open(Eigen, STORY);
+    label('Play');
+    whole();
+    expect(sentence()).toBe('A moves the plane.');
+    expect(document.querySelector('output')?.textContent).toContain('Av = (1, 2)');
+    expect(document.querySelector('.qm-widget-product')?.className).not.toContain('open');
+    pass(1400);
+    expect(sentence()).toBe('A moves the plane.');
+    pass(200);
+    pass(1300);
+    expect(sentence()).toBe('Turn v.');
+    pass(1300);
+    expect(frames.size).toBe(0);
+    expect(vector()).toBe('v = (1, 1)');
+    expect(heard()).toContain('Av = (3, 3)');
+    label('Play');
+    expect(sentence()).toBe('Follow v.');
+  });
+
+  it('goes one step on and back, and no further than the ends', () => {
+    open(Eigen, STORY);
+    label('Previous step');
+    expect(sentence()).toBe('Follow v.');
+    label('Next step');
+    whole();
+    expect(frames.size).toBe(0);
+    expect(sentence()).toBe('A moves the plane.');
+    label('Previous step');
+    expect(sentence()).toBe('Follow v.');
+  });
+
+  it('stops where the student pauses or drags the line, and a screen reader hears nothing while it moves', () => {
+    open(Eigen, STORY);
+    const before = heard() || values();
+    label('Play');
+    pass(16);
+    pass(1300);
+    expect(heard()).toBe(before);
+    label('Pause');
+    expect(frames.size).toBe(0);
+    slide(0, 40);
+    expect(vector()).toBe('v = (1, 1)');
+  });
+
+  it('is left when the student moves v, and a step leads back to it', () => {
+    open(Eigen, STORY);
+    slide(0, 40);
+    key('ArrowRight');
+    expect(vector()).toBe('v = (1.1, 1)');
+    expect(sentence()).toContain('You have changed the figure');
+    label('Next step');
+    expect(vector()).toBe('v = (1, 1)');
+    expect(sentence()).toBe('Turn v.');
+  });
+
+  it('jumps from step to step under reduced motion', () => {
+    calm(true);
+    open(Eigen, STORY);
+    label('Play');
+    expect(frames.size).toBe(0);
+    expect(sentence()).toBe('A moves the plane.');
+  });
+
+  it.each<[string, unknown, object, string, string]>([
+    ['combination', Combination, { type: 'combination', vectors: [[2, 1], [1, 2]], weights: [0, 0], story: [say('a'), { ...say('b'), weights: [2, 0] }, { ...say('c'), weights: [2, -1] }] }, '= (0, 0).', '= (3, 0).'],
+    ['transform', Matrix, { type: 'transform', matrix: [[1, 0], [0, 1]], story: [say('a'), { ...say('b'), matrix: [[2, 1], [0, 1]] }, { ...say('c'), matrix: [[1, -1], [-2, 2]] }] }, 'Determinant: 1.', 'Determinant: 0.'],
+    ['projection', Projection, { type: 'projection', vector: [3, 4], onto: [[2, 1]], story: [say('a'), say('b'), { ...say('c'), drop: true }] }, 'b = (3, 4)', 'p = (4, 2)'],
+    ['singular', Singular, { type: 'singular', matrix: [[1, 2], [-2, -1]], story: [say('a'), { ...say('b'), apply: true }, { ...say('c'), direction: [1, 1] }] }, 'x = (1, 0)', '|Ax| = 3'],
+  ])('works for %s: the first step, and the exact end', (_name, widget, raw, first, end) => {
+    open(widget, raw);
+    expect(document.querySelector('output')?.textContent).toContain(first);
+    slide(0, 30);
+    slide(0, 40);
+    expect(document.querySelector('output')?.textContent).toContain(end);
+  });
+});
