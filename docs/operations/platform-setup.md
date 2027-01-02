@@ -128,6 +128,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | web | `APP_BASE_URL` | the public origin of `qmath-web` | now |
    | web | `GRADER_URL`, `GRADER_SECRET` | the `qmath-grader` origin, and the same value as that project's `GRADER_SECRET` | now |
    | web | `AUTH_PROVIDERS` | the social sign-in providers to offer: a comma-separated list of `google`, `azure` and `apple`. List only providers enabled in Supabase Auth; unset means email and password only | with social sign-in |
+   | web | `GAMIFICATION_STUDY_MAP` | `on` shows the study map on the course page (ADR-0070) | dev only, until the DPO has signed the DPIA |
    | web | `CONTENT_ENTITLEMENT_KEYS`, `BILLING_PLANS` | the content and billing modules define the formats | now |
    | web | `CONTENT_PREMIUM_READ_TOKEN` | the premium reader token, step 1.10 (rotate yearly) | now |
    | web, admin | `SUPABASE_S3_ENDPOINT`, `SUPABASE_S3_ACCESS_KEY_ID`, `SUPABASE_S3_SECRET_ACCESS_KEY` | Storage → S3 Configuration → **New access key**; the endpoint is `https://<project-ref>.storage.supabase.co/storage/v1/s3`. Web needs them for publish jobs, GDPR exports and exam artifacts; admin for CMS assets and `client.json`. The key reaches every bucket | now |
@@ -273,7 +274,7 @@ Then set the rest of the step 2.6 table by hand, on Production of the `-prod` pr
 | web | `CONTENT_ENTITLEMENT_KEYS`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET` | new random values |
 | web | `CONTENT_PREMIUM_READ_TOKEN` | step 1.10, done on `qmath-prod`. Content health answers 503 without it, and the smoke suite checks content health |
 
-Leave `QMATH_CSP_REPORT_ONLY` unset. Leave `AUTH_PROVIDERS`, `BILLING_PLANS` and `STRIPE_*` unset: billing is off at launch. Sentry, Resend and AWS values follow when those accounts exist.
+Leave `QMATH_CSP_REPORT_ONLY` unset. Leave `AUTH_PROVIDERS`, `BILLING_PLANS` and `STRIPE_*` unset: billing is off at launch. Leave `GAMIFICATION_STUDY_MAP` unset until the DPO has signed the study map (`docs/architecture/security/dpia.md` question 14). Sentry, Resend and AWS values follow when those accounts exist.
 
 - Good (**agent**; prints names, never values): `vercel api "/v9/projects/<name>/env?slug=qmath" | jq -c '.envs[] | {key, type, target}'` misses no key of step 2.6.
 - Undo: `vercel env rm <NAME> production --project <name> --scope qmath`.

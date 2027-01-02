@@ -1,10 +1,10 @@
 import { authorizeAdmin, bearerToken, studentFromClaims } from '@qmath/authz';
 import type { AdminGroup, AdminIdentity, Claims, TokenVerifier } from '@qmath/authz';
 import type { Sql } from '@qmath/events';
-import { hashBody, problems, readIdempotencyKey, ulid } from '@qmath/server';
+import { clientIp, hashBody, problems, readIdempotencyKey, ulid } from '@qmath/server';
 import type { HttpResult, IdempotencyRunner } from '@qmath/server';
 import type { ModuleDb } from '../../db.js';
-import { clientIp, truncateIp } from '../domain/audit.js';
+import { truncateIp } from '../domain/audit.js';
 import type { AuditResult, AuditRowInput, AuditTarget } from '../domain/audit.js';
 import { findActiveAdminRoles } from '../repo/admins.js';
 import { insertAudit } from '../repo/audit.js';

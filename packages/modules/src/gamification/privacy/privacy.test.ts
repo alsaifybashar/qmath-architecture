@@ -5,7 +5,7 @@ import { gamificationPrivacy } from './index.js';
 
 const USER = '01JTESTGAM1F1CAT10N0000P01';
 const OTHER = '01JTESTGAM1F1CAT10N0000P02';
-const TABLES = ['cities', 'placements', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals', 'idempotency_keys'];
+const TABLES = ['cities', 'placements', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals', 'presence', 'campus_sharing', 'idempotency_keys'];
 
 function recorder(respond: (text: string) => object[] = () => []) {
   const calls: { text: string; values: readonly unknown[] }[] = [];
@@ -33,9 +33,11 @@ describe('gamificationPrivacy.export', () => {
       islands: [{ t: 'islands' }],
       focusSessions: [{ t: 'focus_sessions' }],
       goal: { t: 'goals' },
+      presence: { t: 'presence' },
+      campusSharing: { t: 'campus_sharing' },
       idempotencyKeys: [{ t: 'idempotency_keys' }],
     });
-    expect(calls).toHaveLength(8);
+    expect(calls).toHaveLength(10);
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
       expect(c.text).toMatch(/where user_id = \$1/);
@@ -52,7 +54,7 @@ describe('gamificationPrivacy.erase', () => {
   it('deletes placements before the city, then the other tables, for the user only', async () => {
     const { tx, calls } = recorder(() => [{ n: 1 }]);
     const { deletedCounts } = await gamificationPrivacy.erase(tx, USER);
-    expect(Object.keys(deletedCounts)).toEqual(['placements', 'cities', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals', 'idempotency_keys']);
+    expect(Object.keys(deletedCounts)).toEqual(['placements', 'cities', 'achievements', 'ledger', 'islands', 'focus_sessions', 'goals', 'presence', 'campus_sharing', 'idempotency_keys']);
     for (const c of calls) {
       expect(c.values).toEqual([USER]);
       expect(c.text).toMatch(/^with gone as \(delete from "?gamification"?\.\w+ where user_id = \$1/);
@@ -85,6 +87,8 @@ describe.skipIf(url === undefined)('gamificationPrivacy against Postgres as qm_g
         await client.query(`insert into gamification.islands (user_id, week_start, biome, xp_per_level) values ($1, '2027-01-04', 'winter', 40)`, [u]);
         await client.query(`insert into gamification.focus_sessions (session_id, user_id, started_at, ends_at) values ($1, $2, now(), now() + interval '15 minutes')`, [id(u, 5), u]);
         await client.query('insert into gamification.goals (user_id, daily_xp) values ($1, 20)', [u]);
+        await client.query(`insert into gamification.presence (user_id, course_id, campus) values ($1, 'C', 'liu')`, [u]);
+        await client.query(`insert into gamification.campus_sharing (user_id, policy_version, granted_at) values ($1, '2026-12-01', now())`, [u]);
         await client.query(`insert into gamification.idempotency_keys (scoped_key, user_id, status, body_hash, expires_at)
           values ($1 || '#k', $1, 'completed', repeat('a', 64), now() + interval '1 day')`, [u]);
       }
@@ -97,7 +101,7 @@ describe.skipIf(url === undefined)('gamificationPrivacy against Postgres as qm_g
       }
 
       const first = await gamificationPrivacy.erase(tx, USER);
-      expect(first.deletedCounts).toEqual({ placements: 1, cities: 1, achievements: 1, ledger: 1, islands: 1, focus_sessions: 1, goals: 1, idempotency_keys: 1 });
+      expect(first.deletedCounts).toEqual({ placements: 1, cities: 1, achievements: 1, ledger: 1, islands: 1, focus_sessions: 1, goals: 1, presence: 1, campus_sharing: 1, idempotency_keys: 1 });
       const second = await gamificationPrivacy.erase(tx, USER);
       expect(Object.values(second.deletedCounts).every((n) => n === 0)).toBe(true);
 

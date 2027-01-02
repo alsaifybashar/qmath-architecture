@@ -18,6 +18,9 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
+    "@deck.gl/core": "10.0.0",
+    "@deck.gl/geo-layers": "10.0.0",
+    "@deck.gl/layers": "10.0.0",
     "@qmath/authz": "workspace:*",
     "@qmath/contracts": "workspace:*",
     "@qmath/events": "workspace:*",

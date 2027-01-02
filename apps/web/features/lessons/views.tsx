@@ -11,6 +11,8 @@ import { formulasHref } from '../formulas/formulas';
 import { formulaMessages } from '../formulas/messages';
 import { noteMessages } from '../notes/messages';
 import { LessonSearch } from '../search/views';
+import { StudyPresence } from '../study-map/presence';
+import { StudyMap } from '../study-map/study-map';
 import { LessonBookLinks } from './book-links';
 import { artFor, CourseArt } from './course-art';
 import { EarlierQuestions } from './earlier';
@@ -168,7 +170,7 @@ export function CourseCatalog({ locale }: { locale: Locale }) {
   );
 }
 
-export function CourseOutlineView({ locale, courseId }: { locale: Locale; courseId: string }) {
+export function CourseOutlineView({ locale, courseId, studyMap = false }: { locale: Locale; courseId: string; studyMap?: boolean }) {
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const [done] = useProgress(courseId, loadDoneLessons);
@@ -211,7 +213,10 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
               </p>
             </>
           ) : (
-            <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />
+            <>
+              {studyMap ? <StudyMap locale={locale} courseId={courseId} /> : null}
+              <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />
+            </>
           )}
         </div>
       )}
@@ -329,7 +334,7 @@ export function LessonContents({ headings, label, onShown }: { headings: readonl
   );
 }
 
-export function LessonView({ locale, courseId, lessonId }: { locale: Locale; courseId: string; lessonId: string }) {
+export function LessonView({ locale, courseId, lessonId, studyMap = false }: { locale: Locale; courseId: string; lessonId: string; studyMap?: boolean }) {
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const entry = outline.state === 'ok' ? findLesson(outline.data, lessonId) : undefined;
@@ -378,6 +383,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
             <h1>{lesson.data.title}</h1>
             <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} contents={(headings) => <LessonContents headings={headings} label={m.contents} onShown={setShown} />} />
             <LessonExercises locale={locale} lessonId={lesson.data.lessonId} />
+            {studyMap ? <StudyPresence courseId={courseId} /> : null}
             {tutor ? (
               <p>
                 <a href={tutorHref(locale, lesson.data.lessonId, lesson.data.version)}>{m.askTutor}</a>

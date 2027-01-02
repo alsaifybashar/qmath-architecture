@@ -30,6 +30,7 @@ export function gamificationApi(db: ModuleDb, nowMs: number, maintenance?: Maint
     configured: () => configured,
     version: 'it',
     now: () => nowMs,
+    studyMap: true,
   });
 }
 
@@ -37,11 +38,12 @@ export function gamificationApi(db: ModuleDb, nowMs: number, maintenance?: Maint
 export function call<P>(
   handler: GamificationHandler<P>,
   path: string,
-  init: { method?: string; token?: string | undefined; key?: string; body?: unknown; params?: P } = {},
+  init: { method?: string; token?: string | undefined; key?: string; body?: unknown; params?: P; ip?: string } = {},
 ): Promise<HttpResult> {
   const headers: Record<string, string> = {};
   if (init.token !== undefined) headers['authorization'] = `Bearer ${init.token}`;
   if (init.key !== undefined) headers['idempotency-key'] = init.key;
+  if (init.ip !== undefined) headers['x-forwarded-for'] = init.ip;
   const body = init.body === undefined ? undefined : typeof init.body === 'string' ? init.body : JSON.stringify(init.body);
   const request = new Request(`https://qmath.test/api/gamification/v1${path}`, {
     method: init.method ?? (body === undefined ? 'GET' : 'POST'),
