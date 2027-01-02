@@ -114,9 +114,7 @@ test.describe('marks in a book', () => {
     await marks(page).getByRole('button').click();
     await choices(page).getByRole('button', { name: 'Unsure' }).click();
     await see(marks(page)).toContainText(['Unsure']);
-    // The icons went on the way down to the mark.
-    await page.mouse.move(700, 400);
-    await page.mouse.wheel(0, -200);
+    // The page went down to the mark by itself, so the icons are still there.
     await see(bookmark(page)).toBeInViewport();
     await bookmark(page).click();
     await see(bookmark(page)).toHaveAttribute('aria-pressed', 'true');
