@@ -5,7 +5,7 @@ import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale
 import type { MatrixWidget, TransformWidget } from './registry.js';
 import { applyMatrix, matrixView, type Matrix as Entries, type Pair } from './compute.js';
 import { describeAreaChange, describeMatrix, longest, movedVectors } from './describe.js';
-import { lattice, type Segment } from './linear.js';
+import { lattice, through, type Segment } from './linear.js';
 import { Caption } from './caption.js';
 import { entryLimit, Lines, MatrixNumbers, MatrixSliders, Plane, Sides, SQUARE } from './plane.js';
 import { Player, useStory } from './player.js';
@@ -85,6 +85,11 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
                   {plane ? (
                     <g className="qm-widget-moved">
                       <Lines segments={lattice(e1, e2, plane.range)} svg={svg} />
+                    </g>
+                  ) : null}
+                  {plane?.line ? (
+                    <g className="qm-widget-mark" strokeDasharray="8 6">
+                      <Lines segments={[through([0, 0], plane.line, plane.range)]} svg={svg} />
                     </g>
                   ) : null}
                   <polygon points={points(shape)} strokeDasharray="6 4" {...LINE} />

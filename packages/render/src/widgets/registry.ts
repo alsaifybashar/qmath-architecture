@@ -100,6 +100,7 @@ const area = z
 
 const entry = z.number().min(-10).max(10);
 const pair = z.tuple([entry, entry]);
+const direction = pair.refine(([x, y]) => x !== 0 || y !== 0, 'a direction is not (0, 0)');
 const matrix = z.object({ type: z.literal('matrix'), matrix: z.tuple([pair, pair]), vectors: z.array(pair).max(4).default([]), caption });
 
 const range = z.int().min(1).max(20).default(5);
@@ -137,7 +138,7 @@ const eigen = z
   .refine((w) => !(w.power && w.fixedVectors), { path: ['power'], message: 'power moves the vector, so it does not go with fixedVectors' });
 
 const singular = z
-  .strictObject({ type: z.literal('singular'), matrix: z.tuple([pair, pair]), matrices, fixedMatrix: fixed, story: story({ direction: pair.refine(([x, y]) => x !== 0 || y !== 0, 'a direction is not (0, 0)').optional(), apply: flag }), range, caption })
+  .strictObject({ type: z.literal('singular'), matrix: z.tuple([pair, pair]), matrices, fixedMatrix: fixed, story: story({ direction: direction.optional(), apply: flag }), range, caption })
   .refine(hasWayBack, wayBackIssue);
 
 const letter = z.string().regex(/^[a-z]$/, 'one lowercase letter');
@@ -148,7 +149,7 @@ const combination = z
   .refine((w) => fits((told(w, 'vectors') as Pair[][]).flat(), w), fitsIssue('story'));
 
 const transform = z
-  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, basis: z.tuple([pair, pair]).optional(), fixedVectors: fixed, hideArea: fixed, name: z.string().regex(/^[A-Z]$/, 'one capital letter').optional(), intro, story: story({ matrix: z.tuple([pair, pair]).optional() }), range, caption })
+  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, basis: z.tuple([pair, pair]).optional(), fixedVectors: fixed, hideArea: fixed, name: z.string().regex(/^[A-Z]$/, 'one capital letter').optional(), line: direction.optional(), intro, story: story({ matrix: z.tuple([pair, pair]).optional() }), range, caption })
   .refine((w) => fits(w.vectors, w), fitsIssue('vectors'))
   .refine((w) => !w.basis || fits(w.basis, w), fitsIssue('basis'))
   .refine((w) => !w.basis || rank(...w.basis) === 2, { path: ['basis'], message: 'the two vectors must not lie on one line' })

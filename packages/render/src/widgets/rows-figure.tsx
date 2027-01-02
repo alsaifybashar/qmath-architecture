@@ -61,7 +61,7 @@ export default function Rows({ widget, locale }: { widget: RowsWidget; locale: R
   const cell = (i: number, j: number) => {
     const old = before[i]?.[j] ?? [0, 1];
     if (!isBetween) return tex(rows[i]?.[j] ?? old);
-    if (op.scale?.[0] === i + 1) return `${tex(op.scale[1])} \\cdot ${old[0] < 0 ? `(${tex(old)})` : tex(old)}`;
+    if (op.scale?.[0] === i + 1 && old[0] !== 0) return `${tex(op.scale[1])} \\cdot ${old[0] < 0 ? `(${tex(old)})` : tex(old)}`;
     if (op.add?.[0] !== i + 1) return tex(old);
     const more = times(op.add[1], before[op.add[2] - 1]?.[j] ?? [0, 1]);
     return more[0] === 0 ? tex(old) : `${tex(old)} ${more[0] < 0 ? '-' : '+'} ${tex([Math.abs(more[0]), more[1]])}`;
@@ -77,21 +77,21 @@ export default function Rows({ widget, locale }: { widget: RowsWidget; locale: R
   const slide = (i: number) => {
     if (!isBetween || !op.swap) return undefined;
     const [a, b] = op.swap.map((n) => n - 1) as [number, number];
-    if (i === b) return { transform: `translateY(${100 * part * (a - b)}%)` };
-    // Halfway the rows are on top of each other, so only one is seen there.
-    return { opacity: Math.abs(1 - 2 * part), ...(i === a ? { transform: `translateY(${100 * part * (b - a)}%)` } : {}) };
+    if (i !== a && i !== b) return undefined;
+    // Halfway the two are on top of each other, and perhaps of a row between them.
+    return { opacity: Math.abs(1 - 2 * part), transform: `translateY(${100 * part * (i === a ? b - a : a - b)}%)` };
   };
   const target = op.scale?.[0] ?? op.add?.[0];
   const matrix = (
     <div className="qm-widget-rows" aria-hidden="true">
-      <p>{opText()}</p>
+      <p>{opText().replaceAll('-', '−')}</p>
       <div>
         {rows.map((row, i) => (
           <div key={i} style={slide(i)} className={hasLines ? COLOURS[i] : target === i + 1 ? 'qm-widget-vector' : undefined}>
             {row.map((_, j) => (
               <span
                 key={j}
-                className={`${j === row.length - right ? 'qm-widget-bar' : ''} ${pivots.some(([a, b]) => a === i && b === j) ? 'qm-widget-pivot' : ''}`}
+                className={`${isBetween && target === i + 1 ? 'qm-widget-changing' : ''} ${j === row.length - right ? 'qm-widget-bar' : ''} ${pivots.some(([a, b]) => a === i && b === j) ? 'qm-widget-pivot' : ''}`}
                 dangerouslySetInnerHTML={{ __html: renderInline(`$${cell(i, j)}$`) }}
               />
             ))}
