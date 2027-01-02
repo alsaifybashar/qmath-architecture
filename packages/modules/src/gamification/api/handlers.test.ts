@@ -13,7 +13,7 @@ const claims = { 'qm:uid': USER, 'qm:tenant': 'b2c', role: 'authenticated' };
 
 type Responder = (text: string, values: readonly unknown[]) => unknown[] | Error | undefined;
 
-function setup(respond: Responder = () => [], options: { maintenance?: boolean; configured?: boolean; token?: string | undefined } = {}) {
+function setup(respond: Responder = () => [], options: { maintenance?: boolean; configured?: boolean; token?: string | undefined; studyMap?: boolean } = {}) {
   const { db, calls } = fakeDb((text, values) => respond(text, values) ?? []);
   const records = new Map<string, IdempotencyRecord>();
   const store: IdempotencyStore = {
@@ -35,6 +35,7 @@ function setup(respond: Responder = () => [], options: { maintenance?: boolean; 
     accessToken: async () => ('token' in options ? options.token : 'jwt'),
     configured: () => options.configured ?? true,
     version: 'abc123',
+    studyMap: options.studyMap ?? true,
     now: () => NOW,
   });
   return { api, calls };
@@ -164,5 +165,57 @@ describe('GET /v1/health', () => {
   it('answers 503 on missing configuration or a failed probe', async () => {
     expect((await call(setup(undefined, { configured: false }).api.getHealth)).error?.code).toBe('DEPENDENCY_UNAVAILABLE');
     expect((await call(setup(() => new Error('down')).api.getHealth)).error?.code).toBe('DEPENDENCY_UNAVAILABLE');
+  });
+});
+
+describe('the study map', () => {
+  const COURSE = '01JF9C00000000000000000001';
+  const LIU = { 'x-vercel-forwarded-for': '130.236.1.2' };
+  const course =
+    (sharing: boolean, rows: { campus: string | null; students: number }[] = []): Responder =>
+    (text) =>
+      text.includes('from gamification.campus_sharing') ? (sharing ? [{}] : []) : text.includes('group by campus') ? rows : undefined;
+  const stored = (calls: { text: string; values: readonly unknown[] }[]) => calls.find((c) => c.text.includes('insert into gamification.presence'))?.values;
+
+  it('answers with rounded numbers and leaves small groups out', async () => {
+    const { api, calls } = setup(course(true, [{ campus: 'kth', students: 9 }, { campus: 'liu', students: 14 }, { campus: null, students: 4 }]));
+    const { result } = await call(api.reportPresence, { body: { courseId: COURSE }, headers: LIU });
+    expect(result?.body).toEqual({ others: 25, campuses: [{ campus: 'liu', students: 10 }], sharing: true, campus: 'liu' });
+    expect(contractErrors('Presence', result?.body)).toEqual([]);
+    expect(stored(calls)).toEqual([USER, 'b2c', COURSE, 'liu', '2026-12-12T10:00:00.000Z']);
+    expect(calls.find((c) => c.text.includes('group by campus'))).toMatchObject({ values: [USER, COURSE, '2026-12-12T09:50:00.000Z'] });
+  });
+
+  it('says 0 below ten and stores no university without the choice', async () => {
+    const { api, calls } = setup(course(false, [{ campus: 'liu', students: 9 }]));
+    const { result } = await call(api.reportPresence, { body: { courseId: COURSE }, headers: LIU });
+    expect(result?.body).toEqual({ others: 0, campuses: [], sharing: false });
+    expect(stored(calls)?.[3]).toBeNull();
+  });
+
+  it('never hands the address to the database', async () => {
+    const { api, calls } = setup(course(true));
+    await call(api.reportPresence, { body: { courseId: COURSE }, headers: LIU });
+    expect(JSON.stringify(calls)).not.toContain('130.236');
+  });
+
+  it('stores the choice, and forgets the university when it is withdrawn', async () => {
+    const { api, calls } = setup();
+    expect((await call(api.setCampusSharing, { body: { share: true, policyVersion: '2027-01-02' } })).result?.body).toEqual({ share: true });
+    expect(calls.at(-1)?.values).toEqual([USER, 'b2c', '2027-01-02', '2026-12-12T10:00:00.000Z']);
+    expect((await call(api.setCampusSharing, { body: { share: false, policyVersion: '2027-01-02' } })).result?.body).toEqual({ share: false });
+    expect(calls.at(-1)).toMatchObject({ text: expect.stringContaining('set campus = null'), values: [USER] });
+  });
+
+  it.each([{}, { courseId: '../x' }, { courseId: COURSE, campus: 'liu' }])('rejects %j', async (body) => {
+    expect((await call(setup().api.reportPresence, { body })).error?.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('answers 404 where it is off, and 401 without a session first', async () => {
+    const off = setup(() => [], { studyMap: false });
+    expect((await call(off.api.reportPresence, { body: { courseId: COURSE } })).error?.code).toBe('NOT_FOUND');
+    expect((await call(off.api.setCampusSharing, { body: { share: true, policyVersion: 'x' } })).error?.code).toBe('NOT_FOUND');
+    expect(off.calls).toEqual([]);
+    expect((await call(setup(() => [], { studyMap: false, token: undefined }).api.reportPresence, { body: { courseId: COURSE } })).error?.code).toBe('UNAUTHENTICATED');
   });
 });

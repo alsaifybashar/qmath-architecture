@@ -124,7 +124,7 @@ describe.skipIf(url === undefined)('profile routes against Postgres', () => {
       expect(contractErrors('Profile', me.body)).toEqual([]);
       expect(me.body).toMatchObject({ userId: a.uid, locale: 'sv', tier: 'free', consent: { analytics: false, policyVersion: '' } });
 
-      const patch = { displayName: 'Synthetic Student', timezone: 'Europe/Helsinki', theme: 'dark' };
+      const patch = { displayName: 'Synthetic Student', timezone: 'Europe/Helsinki', theme: 'dark', firstName: 'Ada', lastName: 'Lovelace', dateOfBirth: '2004-02-29', university: 'KTH', studyYear: 2, program: 'Physics' };
       const key = '01JTESTPRF08KEY00000000001';
       const patched = await api.patchMe(req('PATCH', '/me', t, patch), ctx(key));
       expect(contractErrors('Profile', patched.body)).toEqual([]);

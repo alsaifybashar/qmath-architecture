@@ -23,6 +23,7 @@ export function gamificationApi(): GamificationApi {
     accessToken: async (request) =>
       bearerToken(request.headers.get('authorization')) ?? (await sessionAccessToken(createSessionClient(await cookies()))),
     configured: () => Boolean(process.env['GAMIFICATION_DATABASE_URL'] && supabaseUrl && process.env['SUPABASE_ANON_KEY']),
+    studyMap: process.env['GAMIFICATION_STUDY_MAP'] === 'on',
     version: process.env['VERCEL_GIT_COMMIT_SHA'] ?? 'dev',
   });
   return api;

@@ -129,7 +129,7 @@ it.each([
   ['a list with other marks', '<ol class="lower-alpha" style="list-style: ptx-marker-9;" id="ol-a"><li>x</li></ol>', 'a list <ol.lower-alpha> with the marks'],
   ['a folded solution', '<details class="solution-like born-hidden-knowl" id="sol"><summary class="knowl__link">Solution.</summary><div class="solution-like knowl__content"></div></details>', 'a folded part "Solution."'],
   ['a box without a title', '<article class="theorem theorem-like" id="thm-a"><div class="para" id="p">x</div></article>', 'without an ID or a title'],
-  ['a figure without a caption', '<figure class="figure figure-like" id="fig-a"></figure>', 'a figure without an ID or a caption'],
+  ['a figure without a caption', '<figure class="figure figure-like" id="fig-a"></figure>', 'a figure without a caption'],
   ['an ID that is there twice', `${figure(drawing)}${figure(drawing)}`, 'the ID fig-a is there twice'],
   ['an ID of a wrong form', text('x', '1a'), 'the ID 1a has a wrong form'],
 ])('stops at %s', (_, content, message) => {
@@ -151,4 +151,52 @@ it.each([
   ['a licence that nobody has read', { config: { ...config, licence: { ...config.licence, name: 'CC BY-NC 4.0' } } }, 'licence'],
 ])('stops at %s', (_, more, message) => {
   expect(() => convert(text('One') + figure(drawing), more)).toThrow(message);
+});
+
+// What a book written in LaTeX adds (LIB-10).
+it('numbers a formula of LaTeX, folds an answer and leaves out a rule beside a figure', () => {
+  const equation = '<div class="displaymath process-math" id="eq1">\n\\begin{equation}\nx=1\\tag{2}\n\\end{equation}\n</div>';
+  const answer =
+    '<div class="solutions"><details id="ans" class="answer solution-like born-hidden-knowl"><summary class="knowl__link"><span class="type">Answer</span><span class="period heading-divison-mark heading-divison-mark__period">.</span></summary><div class="answer solution-like knowl__content">' +
+    `${text('Yes', 'ans-1')}</div></details></div>`;
+  expect(section(`${text('One')}${equation}<hr class="diffyqshr">${answer}`).html).toBe(
+    '<p id="sec-a-1" data-block>One</p><div class="bk-fx bk-display" id="eq1" data-block data-number="2">x=1</div><details class="bk-more"><summary>Answer</summary><p id="ans-1" data-block>Yes</p></details>',
+  );
+});
+
+it('takes a drawing of LaTeX at its own size, and sends a link out of a trial to the author’s page', () => {
+  const drawn = '<img class="diffyimg" style="width:215pt; height:134pt;" src="figures/a.svg" alt="A plot">';
+  const out = text('See <a class="xref" href="other.html#x">there</a>', 'sec-a-2');
+  const more = { config: { ...config, trial: { chapters: ['chap1'] }, drawings: /^figures\// }, images: new Map([['figures/a.svg', image]]) };
+  const { files } = convert(drawn + out, { ...more, page: pages(drawn + out, { terms: index('other.html#x') }) });
+  const { html } = JSON.parse(String(files.get('sections/sec-a.json'))) as Section;
+  expect(html).toContain('width="287" height="143"');
+  expect(html).toContain('<a href="https://example.org/other.html#x" rel="noreferrer">there</a>');
+  // The index is that of the whole book: what leads out is not searched.
+  expect(String(files.get('search.json'))).not.toContain('"term"');
+});
+
+it('stops at a formula that gives an argument which may be left out', () => {
+  const macros = '\\newcommand{\\unit}[2][\\,]{#1\\mathrm{#2}}';
+  const bad = text(math('\\unit[\\;]{m}'));
+  expect(() => convert(bad, { page: pages(bad, { macros }) })).toThrow('may be left out');
+});
+
+it('puts a link in the place of an online exercise, whose text is not the author’s to give', () => {
+  const online = '<div class="exercise-wrapper" data-pg="x"><p>A problem of somebody else</p></div>';
+  const { html } = section(`${text('One')}<article class="exercise exercise-like" id="ex-a"><h3 class="heading"><span class="type">Exercise</span> <span class="codenumber">1.1.2</span><span class="period heading-divison-mark heading-divison-mark__period">.</span></h3>${online}</article>`);
+  expect(html).toContain('<a href="https://example.org/sec-a.html#ex-a" rel="noreferrer">Online exercise on the author’s page</a>');
+  expect(html).not.toContain('somebody else');
+});
+
+it('leaves the e-mail address under a preface out', () => {
+  const { html } = section(`${text('One')}<cite class="attribution">A. Author<br><a class="external" href="mailto:a@example.org">a@example.org</a><br></cite>`);
+  expect(html).toContain('<cite>A. Author</cite></p>');
+  expect(html).not.toContain('example.org');
+});
+
+it('takes rows that say their own numbers, and stops at a row that LaTeX would number', () => {
+  const rows = (second: string) => `<div class="displaymath process-math" id="m-a">\n\\begin{align}\nx=1\\tag{1.1.1}\\\\y=2${second}\n\\end{align}\n</div>`;
+  expect(section(text(`One${rows('\\notag')}`)).html).toContain('\\tag{1.1.1}');
+  expect(() => section(text(`One${rows('')}`))).toThrow('a row that LaTeX would number');
 });

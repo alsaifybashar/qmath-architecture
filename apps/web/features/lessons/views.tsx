@@ -11,9 +11,12 @@ import { formulasHref } from '../formulas/formulas';
 import { formulaMessages } from '../formulas/messages';
 import { noteMessages } from '../notes/messages';
 import { LessonSearch } from '../search/views';
+import { StudyPresence } from '../study-map/presence';
+import { StudyMap } from '../study-map/study-map';
 import { LessonBookLinks } from './book-links';
+import { artFor, CourseArt } from './course-art';
 import { EarlierQuestions } from './earlier';
-import { catalogPath, courseHref, coursesHref, findLesson, isCatalog, isLesson, isOutline, lessonHref, notesHref, outlinePath, practiceHref, tutorHref, type Loaded, type Outline } from './bundles';
+import { type Catalog, catalogPath, courseHref, coursesHref, findLesson, isCatalog, isLesson, isOutline, lessonHref, notesHref, outlinePath, practiceHref, tutorHref, type Loaded, type Outline } from './bundles';
 import { TickIcon } from './icons';
 import { lessonMessages, type LessonMessages } from './messages';
 import { countDone, lessonsOf, loadCourseCounts, loadDoneLessons, type Counts, type DoneLessons } from './progress';
@@ -98,6 +101,54 @@ const NotesLink = ({ locale }: { locale: Locale }) => (
   </p>
 );
 
+type CourseGroupsProps = { locale: Locale; courses: Catalog['courses']; counts: ReadonlyMap<string, Counts> | undefined; premium: boolean };
+
+/** Started and unfinished courses come first, under their own heading. */
+export function CourseGroups({ locale, courses, counts, premium }: CourseGroupsProps) {
+  const m = lessonMessages(locale);
+  const started = courses.filter((c) => {
+    const count = counts?.get(c.courseId);
+    return count !== undefined && count.done > 0 && count.done < count.total;
+  });
+  const rest = courses.filter((c) => !started.includes(c));
+  const group = (id: string, heading: string, list: Catalog['courses']) =>
+    list.length === 0 ? null : (
+      <section aria-labelledby={id}>
+        <h2 id={id}>
+          {heading}
+        </h2>
+        <ul className="qm-course-list">
+          {list.map((c) => {
+            const count = counts?.get(c.courseId);
+            return (
+              <li key={c.courseId}>
+                <div className="qm-course-tile">
+                  <CourseArt name={artFor(c.courseId, c.title)} />
+                </div>
+                <h3>
+                  <a href={courseHref(locale, c.courseId)}>{c.title}</a>
+                </h3>
+                {c.premium && premium ? <span className="qm-badge">{m.premiumBadge}</span> : null}
+                {c.summary ? <p>{c.summary}</p> : null}
+                {count && count.total > 0 ? (
+                  <p className="qm-course-meter">
+                    <Meter counts={count} m={m} />
+                  </p>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  return (
+    <>
+      {group('courses-started', m.continueHeading, started)}
+      {group('courses-all', m.allCourses, rest)}
+    </>
+  );
+}
+
 export function CourseCatalog({ locale }: { locale: Locale }) {
   const m = lessonMessages(locale);
   const catalog = useBundle(catalogPath(locale), isCatalog);
@@ -113,31 +164,13 @@ export function CourseCatalog({ locale }: { locale: Locale }) {
       ) : catalog.data.courses.length === 0 ? (
         <p className="qm-card">{m.noCourses}</p>
       ) : (
-        <ul className="qm-course-list">
-          {catalog.data.courses.map((c) => {
-            const count = counts?.get(c.courseId);
-            return (
-              <li key={c.courseId} className="qm-card">
-                <h2>
-                  <a href={courseHref(locale, c.courseId)}>{c.title}</a>
-                </h2>
-                {c.premium && billing ? <span className="qm-badge"> {m.premiumBadge}</span> : null}
-                {c.summary ? <p>{c.summary}</p> : null}
-                {count && count.total > 0 ? (
-                  <p className="qm-course-meter">
-                    <Meter counts={count} m={m} />
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+        <CourseGroups locale={locale} courses={catalog.data.courses} counts={counts} premium={billing} />
       )}
     </>
   );
 }
 
-export function CourseOutlineView({ locale, courseId }: { locale: Locale; courseId: string }) {
+export function CourseOutlineView({ locale, courseId, studyMap = false }: { locale: Locale; courseId: string; studyMap?: boolean }) {
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const [done] = useProgress(courseId, loadDoneLessons);
@@ -180,7 +213,10 @@ export function CourseOutlineView({ locale, courseId }: { locale: Locale; course
               </p>
             </>
           ) : (
-            <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />
+            <>
+              {studyMap ? <StudyMap locale={locale} courseId={courseId} /> : null}
+              <Chapters outline={outline.data} locale={locale} courseId={courseId} done={done} />
+            </>
           )}
         </div>
       )}
@@ -298,7 +334,7 @@ export function LessonContents({ headings, label, onShown }: { headings: readonl
   );
 }
 
-export function LessonView({ locale, courseId, lessonId }: { locale: Locale; courseId: string; lessonId: string }) {
+export function LessonView({ locale, courseId, lessonId, studyMap = false }: { locale: Locale; courseId: string; lessonId: string; studyMap?: boolean }) {
   const m = lessonMessages(locale);
   const outline = useBundle(outlinePath(locale, courseId), isOutline);
   const entry = outline.state === 'ok' ? findLesson(outline.data, lessonId) : undefined;
@@ -347,6 +383,7 @@ export function LessonView({ locale, courseId, lessonId }: { locale: Locale; cou
             <h1>{lesson.data.title}</h1>
             <LessonBody markdown={lesson.data.body} widgets={lesson.data.widgets ?? []} locale={locale} contents={(headings) => <LessonContents headings={headings} label={m.contents} onShown={setShown} />} />
             <LessonExercises locale={locale} lessonId={lesson.data.lessonId} />
+            {studyMap ? <StudyPresence courseId={courseId} /> : null}
             {tutor ? (
               <p>
                 <a href={tutorHref(locale, lesson.data.lessonId, lesson.data.version)}>{m.askTutor}</a>

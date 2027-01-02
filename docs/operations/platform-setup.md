@@ -58,7 +58,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
 8. In **Vault**, create the secrets that let `pg_cron` wake the event consumers (`platform.trigger_consumers`). Until both exist, events wait in their queues:
    - `qmath_app_base_url`: the origin of the web deployment that runs the consumers (the dev production URL of `qmath-web`, with no trailing slash);
    - `qmath_consumer_secret`: 32 random bytes in hex, the same value as the Vercel variable `CONSUMER_SECRET`.
-9. Auth settings: set the site URL, and add the redirect URLs, including the preview wildcard `https://qmath-web-*-<team-slug>.vercel.app/**` and the admin preview equivalent. Turn on TOTP MFA (admin routes need `aal2`). When PLT-05 ships, it records the custom access-token hook and the providers here.
+9. Auth settings: set the site URL, and add the redirect URLs, including the preview wildcard `https://qmath-web-*-<team-slug>.vercel.app/**` and the admin preview equivalent. Turn on TOTP MFA (admin routes need `aal2`). The Auth hooks and social providers for student accounts are in [section 7](#7-student-accounts).
 10. **Premium reader token** (`CONTENT_PREMIUM_READ_TOKEN`). The `/content/v1/premium/*` route reads premium lessons from the private bucket `content-premium` after the entitlement cookie check. It uses a JWT for the role `qm_content_premium_reader`, which can read that bucket and nothing else (migration `20261222100000_content_premium_bucket.sql`). The Storage S3 key and `service_role` never appear in a request path. The project signs JWTs with asymmetric keys (`@qmath/authz` verifies ES256/RS256 against the JWKS), so mint the token with a signing key you import:
     1. On a trusted machine, in an empty directory outside the repository: `pnpm exec supabase gen signing-key --algorithm ES256 > premium-reader-key.json`. The file is a JWK that includes the private part `d`.
     2. Go to Dashboard → Project settings → JWT Keys → **Create standby key** → import an existing private key, and paste the JWK. Do not rotate to it: Auth keeps signing user tokens with the current key. Wait 20 minutes for the JWKS cache to update.
@@ -128,6 +128,7 @@ Milestone 1 (the walking skeleton, [docs/plans/README.md](../plans/README.md#del
    | web | `APP_BASE_URL` | the public origin of `qmath-web` | now |
    | web | `GRADER_URL`, `GRADER_SECRET` | the `qmath-grader` origin, and the same value as that project's `GRADER_SECRET` | now |
    | web | `AUTH_PROVIDERS` | the social sign-in providers to offer: a comma-separated list of `google`, `azure` and `apple`. List only providers enabled in Supabase Auth; unset means email and password only | with social sign-in |
+   | web | `GAMIFICATION_STUDY_MAP` | `on` shows the study map on the course page (ADR-0070) | dev only, until the DPO has signed the DPIA |
    | web | `CONTENT_ENTITLEMENT_KEYS`, `BILLING_PLANS` | the content and billing modules define the formats | now |
    | web | `CONTENT_PREMIUM_READ_TOKEN` | the premium reader token, step 1.10 (rotate yearly) | now |
    | web, admin | `SUPABASE_S3_ENDPOINT`, `SUPABASE_S3_ACCESS_KEY_ID`, `SUPABASE_S3_SECRET_ACCESS_KEY` | Storage → S3 Configuration → **New access key**; the endpoint is `https://<project-ref>.storage.supabase.co/storage/v1/s3`. Web needs them for publish jobs, GDPR exports and exam artifacts; admin for CMS assets and `client.json`. The key reaches every bucket | now |
@@ -273,7 +274,7 @@ Then set the rest of the step 2.6 table by hand, on Production of the `-prod` pr
 | web | `CONTENT_ENTITLEMENT_KEYS`, `NOTIFICATIONS_UNSUBSCRIBE_SECRET` | new random values |
 | web | `CONTENT_PREMIUM_READ_TOKEN` | step 1.10, done on `qmath-prod`. Content health answers 503 without it, and the smoke suite checks content health |
 
-Leave `QMATH_CSP_REPORT_ONLY` unset. Leave `AUTH_PROVIDERS`, `BILLING_PLANS` and `STRIPE_*` unset: billing is off at launch. Sentry, Resend and AWS values follow when those accounts exist.
+Leave `QMATH_CSP_REPORT_ONLY` unset. Leave `AUTH_PROVIDERS`, `BILLING_PLANS` and `STRIPE_*` unset: billing is off at launch. Leave `GAMIFICATION_STUDY_MAP` unset until the DPO has signed the study map (`docs/architecture/security/dpia.md` question 14). Sentry, Resend and AWS values follow when those accounts exist.
 
 - Good (**agent**; prints names, never values): `vercel api "/v9/projects/<name>/env?slug=qmath" | jq -c '.envs[] | {key, type, target}'` misses no key of step 2.6.
 - Undo: `vercel env rm <NAME> production --project <name> --scope qmath`.
@@ -304,7 +305,7 @@ limit() { # name path-regex requests-per-minute
   vercel firewall rules add "$1" --project qmath-web-prod --scope qmath --yes --action rate_limit --rate-limit-window 60 --rate-limit-requests "$3" --rate-limit-keys ip \
     --condition '{"type":"method","op":"eq","value":"POST"}' --condition "$(jq -nc --arg v "$2" '{type: "path", op: "re", value: $v}')"
 }
-limit 'auth forms' '^/(en|sv)/sign-(in(/mfa)?|up)$' 30       # sign-in, TOTP, sign-up; password reset posts to /sign-in
+limit 'auth forms' '^/(en|sv)/(sign-(in(/mfa)?|up)|forgot-password|check-email|auth-link-error|complete-profile|setup-mfa|reset-password|account)$' 30  # every page that carries an account form
 limit 'analytics'  '^/api/analytics/v1/' 300
 limit 'exports'    '^/api/profile/v1/me/exports$' 5
 limit 'webhooks'   '^/api/[a-z]+/v1/webhooks/' 120
@@ -369,6 +370,25 @@ To change the domain, add the new names in Vercel (Settings → Domains) and the
 3. **You:** Authentication → Email → Templates: paste the subjects from `supabase/config.toml` (`[auth.email.template.*]`) and the bodies from `supabase/templates/` for "Confirm sign up" and "Reset password". Repeat this when they change; nothing syncs them.
 4. **You:** Authentication → Rate Limits: raise the emails per hour before a class signs up.
 5. Good: a sign-up on `/sv/sign-up` with an address outside the team gets the Swedish mail, and its link opens `app.formla.se`.
+
+## 7. Student accounts
+
+Do this on `qmath-dev` first, then on `qmath-prod`. `<ref>` is the project ref and `<site>` the origin of `qmath-web`.
+
+**Supabase (Authentication)**
+
+1. URL configuration: site URL `<site>`, and redirect URLs that cover `<site>/auth/callback?...` (`<site>/**`).
+2. Email provider on, **Confirm email** on, minimum password length 12. MFA: TOTP enrol and verify on.
+3. Hooks: **Custom access token** → `pg-functions://postgres/profile/access_token_hook`.
+4. Email templates and SMTP: [6.8](#68-email). Without custom SMTP only members of the Supabase organization get mail.
+
+**Social sign-in** (optional; one at a time). The redirect URI to register at each provider is `https://<ref>.supabase.co/auth/v1/callback`. Put the client ID and secret in Supabase → Providers, then list the provider in `AUTH_PROVIDERS` on `qmath-web` and redeploy.
+
+- **Google** (`google`): Google Cloud console → Google Auth Platform: branding with the privacy and terms links, audience External and published, scopes `openid`, email and profile; Clients → Web application with the redirect URI.
+- **Microsoft** (`azure`): Azure portal → Entra ID → App registrations → New, account type **Personal Microsoft accounts only**, Web redirect URI; Certificates & secrets → new client secret (copy the value, note the expiry date). Add the optional ID-token claims `email` and `xms_edov` in the manifest. In Supabase set the tenant URL `https://login.microsoftonline.com/consumers`.
+- **Apple** (`apple`, needs the paid Apple Developer Program): an App ID with Sign in with Apple; a Services ID (the client ID) with domain `<ref>.supabase.co` and the redirect URI as return URL; a Sign in with Apple key (`.p8`). Generate the client secret from the key as the Supabase Apple guide describes. **It expires after 6 months**: put the date in the calendar. Register the sending domain under Sign in with Apple for Email Communication, or mail to hidden addresses bounces.
+
+**Check:** on `<site>/sv/sign-up`, sign up with an address outside the team, open the mail in the same browser, skip two-step verification and land on the dashboard. Then sign out and try "Forgot your password?".
 
 ## Monthly cost for Milestone 1
 

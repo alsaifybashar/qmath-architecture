@@ -103,6 +103,8 @@ export function restyle(root: Element): void {
   const thinAxes = readGrids.size === 0 && ![...root.getElementsByTagName('path')].some((el) => /-grid$/.test(el.getAttribute('id') ?? ''));
 
   const visit = (el: Element, inAxes: boolean, inHead: boolean, inReadGrid: boolean) => {
+    // Its colours would stay the author's without a word.
+    if (el.tagName === 'style') throw new Error('SVG: a style sheet has no colours of ours yet');
     const axis = inAxes || isAxis(el.getAttribute('id') ?? '');
     const head = inHead || el.tagName === 'marker';
     const readGrid = inReadGrid || readGrids.has(el);

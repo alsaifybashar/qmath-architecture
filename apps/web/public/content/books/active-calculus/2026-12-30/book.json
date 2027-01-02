@@ -1,0 +1,436 @@
+{
+ "id": "active-calculus",
+ "edition": "2026-12-30",
+ "lang": "en",
+ "title": "Active Calculus",
+ "authors": [
+  "Matthew Boelkins",
+  "David Austin",
+  "Christina Safranski",
+  "Steven Schlicker"
+ ],
+ "subject": "calculus",
+ "licence": {
+  "name": "CC BY-SA 4.0",
+  "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+ },
+ "source": {
+  "url": "https://activecalculus.org/single/",
+  "repository": "https://github.com/active-calculus/active-calculus-single-mbx",
+  "commit": "72afd3cd90eaae9252bb9b8aca9e304da3752728",
+  "fetchedAt": "2027-01-01"
+ },
+ "changes": [
+  {
+   "en": "The look, the menus and the search are those of Formla.",
+   "sv": "Utseendet, menyerna och sökningen är Formlas."
+  },
+  {
+   "en": "The authors’ drawings keep their colours and stand on a white card, in the dark theme too. Drawings with very many shapes, such as shaded solids, are stored as pictures of the same size on the page.",
+   "sv": "Författarnas teckningar har kvar sina färger och står på en vit bakgrund, även i det mörka temat. Teckningar med väldigt många former, till exempel skuggade kroppar, sparas som bilder i samma storlek på sidan."
+  },
+  {
+   "en": "The online exercises (WeBWorK) are links to the authors’ page; the text around them is kept. Most come from the Open Problem Library, which has a licence that does not allow commercial use.",
+   "sv": "Onlineuppgifterna (WeBWorK) är länkar till författarnas sida; texten runt dem är kvar. De flesta kommer från Open Problem Library, vars licens inte tillåter kommersiell användning."
+  },
+  {
+   "en": "Three screenshots of another person’s applet and one photograph from another site are left out, because no licence for them could be read. Each is a link to the authors’ page.",
+   "sv": "Tre skärmbilder av en annan persons applet och ett fotografi från en annan webbplats är utelämnade, eftersom ingen licens för dem kunde läsas. Var och en är en länk till författarnas sida."
+  },
+  {
+   "en": "The title page, the lists of contents of the chapters and the index page are left out. The index terms are in the search.",
+   "sv": "Titelsidan, kapitlens innehållslistor och registersidan är utelämnade. Registrets ord finns i sökningen."
+  },
+  {
+   "en": "The e-mail address at the end of a preface is left out, as are the buttons for printing a worksheet and the empty space to write in.",
+   "sv": "E-postadressen i slutet av ett förord är utelämnad, liksom knapparna för att skriva ut ett arbetsblad och det tomma utrymmet att skriva i."
+  },
+  {
+   "en": "A paragraph that contains lists or formulas on their own line is divided into several paragraphs, and a footnote stands below its paragraph. Addresses that also answer with https use it.",
+   "sv": "Ett stycke som innehåller listor eller formler på egen rad delas i flera stycken, och en fotnot står under sitt stycke. Adresser som även svarar med https använder det."
+  }
+ ],
+ "macros": {
+  "\\dollar": "\\$",
+  "\\erf": "\\operatorname{erf}",
+  "\\arctanh": "\\operatorname{arctanh}",
+  "\\arcsec": "\\operatorname{arcsec}",
+  "\\lt": "<",
+  "\\gt": ">",
+  "\\amp": "&",
+  "\\mbox": "\\text{#1}",
+  "\\fillinmath": "\\underline{\\phantom{#1}}",
+  "\\degrees": "\\circ"
+ },
+ "chapters": [
+  {
+   "id": "frontmatter",
+   "number": "",
+   "title": "Front Matter",
+   "sections": [
+    {
+     "id": "frontmatter-3",
+     "number": "",
+     "title": "Colophon"
+    },
+    {
+     "id": "frontmatter-4",
+     "number": "",
+     "title": "Acknowledgements"
+    },
+    {
+     "id": "frontmatter-5",
+     "number": "",
+     "title": "Active Calculus: Our Goals"
+    },
+    {
+     "id": "frontmatter-6",
+     "number": "",
+     "title": "Features of the Text"
+    },
+    {
+     "id": "preface-for-students",
+     "number": "",
+     "title": "Students! Read this!"
+    },
+    {
+     "id": "preface-for-instructors",
+     "number": "",
+     "title": "Instructors! Read this!"
+    }
+   ]
+  },
+  {
+   "id": "C-1",
+   "number": "1",
+   "title": "Understanding the Derivative",
+   "sections": [
+    {
+     "id": "sec-1-1-vel",
+     "number": "1.1",
+     "title": "How do we measure velocity?"
+    },
+    {
+     "id": "sec-1-2-lim",
+     "number": "1.2",
+     "title": "The notion of limit"
+    },
+    {
+     "id": "sec-1-3-derivative-pt",
+     "number": "1.3",
+     "title": "The derivative of a function at a point"
+    },
+    {
+     "id": "sec-1-4-derivative-fxn",
+     "number": "1.4",
+     "title": "The derivative function"
+    },
+    {
+     "id": "sec-1-5-units",
+     "number": "1.5",
+     "title": "Interpreting, estimating, and using the derivative"
+    },
+    {
+     "id": "sec-1-6-second-d",
+     "number": "1.6",
+     "title": "The second derivative"
+    },
+    {
+     "id": "sec-1-7-lim-cont-diff",
+     "number": "1.7",
+     "title": "Limits, continuity, and differentiability"
+    },
+    {
+     "id": "sec-1-8-tan-line-approx",
+     "number": "1.8",
+     "title": "The tangent line approximation"
+    }
+   ]
+  },
+  {
+   "id": "C-2",
+   "number": "2",
+   "title": "Computing Derivatives",
+   "sections": [
+    {
+     "id": "sec-2-1-elem-rules",
+     "number": "2.1",
+     "title": "Elementary derivative rules"
+    },
+    {
+     "id": "sec-2-2-sin-cos",
+     "number": "2.2",
+     "title": "The sine and cosine functions"
+    },
+    {
+     "id": "sec-2-3-prod-quot",
+     "number": "2.3",
+     "title": "The product and quotient rules"
+    },
+    {
+     "id": "sec-2-4-other-trig",
+     "number": "2.4",
+     "title": "Derivatives of other trigonometric functions"
+    },
+    {
+     "id": "sec-2-5-chain",
+     "number": "2.5",
+     "title": "The chain rule"
+    },
+    {
+     "id": "sec-2-6-inverse",
+     "number": "2.6",
+     "title": "Derivatives of inverse functions"
+    },
+    {
+     "id": "sec-2-7-implicit",
+     "number": "2.7",
+     "title": "Derivatives of functions given implicitly"
+    }
+   ]
+  },
+  {
+   "id": "C-3",
+   "number": "3",
+   "title": "Using Derivatives",
+   "sections": [
+    {
+     "id": "sec-3-1-rel-rates",
+     "number": "3.1",
+     "title": "Related rates"
+    },
+    {
+     "id": "sec-3-2-LHR",
+     "number": "3.2",
+     "title": "Using derivatives to evaluate limits"
+    },
+    {
+     "id": "sec-3-3-tests",
+     "number": "3.3",
+     "title": "Using derivatives to identify extreme values"
+    },
+    {
+     "id": "sec-3-4-families",
+     "number": "3.4",
+     "title": "Using derivatives to describe families of functions"
+    },
+    {
+     "id": "sec-3-5-optimization",
+     "number": "3.5",
+     "title": "Global optimization"
+    },
+    {
+     "id": "sec-3-6-applied-opt",
+     "number": "3.6",
+     "title": "Applied optimization"
+    }
+   ]
+  },
+  {
+   "id": "C-4",
+   "number": "4",
+   "title": "The Definite Integral",
+   "sections": [
+    {
+     "id": "sec-4-1-velocity-distance",
+     "number": "4.1",
+     "title": "Determining distance traveled from velocity"
+    },
+    {
+     "id": "sec-4-2-Riemann",
+     "number": "4.2",
+     "title": "Riemann sums"
+    },
+    {
+     "id": "sec-4-3-definite-integral",
+     "number": "4.3",
+     "title": "The definite integral"
+    },
+    {
+     "id": "sec-4-4-FTC",
+     "number": "4.4",
+     "title": "The Fundamental Theorem of Calculus"
+    }
+   ]
+  },
+  {
+   "id": "C-5",
+   "number": "5",
+   "title": "Evaluating Integrals",
+   "sections": [
+    {
+     "id": "sec-5-1-antid-graphs",
+     "number": "5.1",
+     "title": "Constructing accurate graphs of antiderivatives"
+    },
+    {
+     "id": "sec-5-2-FTC2",
+     "number": "5.2",
+     "title": "The Second Fundamental Theorem of Calculus"
+    },
+    {
+     "id": "sec-5-3-substitution",
+     "number": "5.3",
+     "title": "Integration by substitution"
+    },
+    {
+     "id": "sec-5-4-parts",
+     "number": "5.4",
+     "title": "Integration by parts"
+    },
+    {
+     "id": "sec-5-5-other-opt",
+     "number": "5.5",
+     "title": "Other options for finding algebraic antiderivatives"
+    },
+    {
+     "id": "sec-5-6-num-int",
+     "number": "5.6",
+     "title": "Numerical integration"
+    }
+   ]
+  },
+  {
+   "id": "C-6",
+   "number": "6",
+   "title": "Using Definite Integrals",
+   "sections": [
+    {
+     "id": "sec-6-1-area",
+     "number": "6.1",
+     "title": "Using definite integrals to find area and length"
+    },
+    {
+     "id": "sec-6-2-volume",
+     "number": "6.2",
+     "title": "Using definite integrals to find volume"
+    },
+    {
+     "id": "sec-6-3-mass",
+     "number": "6.3",
+     "title": "Density, mass, and center of mass"
+    },
+    {
+     "id": "sec-6-4-physics",
+     "number": "6.4",
+     "title": "Physics applications: work, force, and pressure"
+    },
+    {
+     "id": "sec-6-5-improper",
+     "number": "6.5",
+     "title": "Improper integrals"
+    }
+   ]
+  },
+  {
+   "id": "C-7",
+   "number": "7",
+   "title": "Differential Equations",
+   "sections": [
+    {
+     "id": "sec-7-1-diff-eq-intro",
+     "number": "7.1",
+     "title": "An introduction to differential equations"
+    },
+    {
+     "id": "sec-7-2-qualitative",
+     "number": "7.2",
+     "title": "Qualitative behavior of solutions to differential equations"
+    },
+    {
+     "id": "sec-7-3-euler",
+     "number": "7.3",
+     "title": "Euler’s method"
+    },
+    {
+     "id": "sec-7-4-separable",
+     "number": "7.4",
+     "title": "Separable differential equations"
+    },
+    {
+     "id": "sec-7-5-modeling",
+     "number": "7.5",
+     "title": "Modeling with differential equations"
+    },
+    {
+     "id": "sec-7-6-logistic",
+     "number": "7.6",
+     "title": "Population growth and the logistic equation"
+    }
+   ]
+  },
+  {
+   "id": "C-8",
+   "number": "8",
+   "title": "Taylor Polynomials and Taylor Series",
+   "sections": [
+    {
+     "id": "sec-8-1-linear-poly",
+     "number": "8.1",
+     "title": "Extending local linearization"
+    },
+    {
+     "id": "sec-8-2-taylor-poly",
+     "number": "8.2",
+     "title": "Taylor polynomials"
+    },
+    {
+     "id": "sec-8-3-geometric",
+     "number": "8.3",
+     "title": "Geometric sums"
+    },
+    {
+     "id": "sec-8-4-taylor-series",
+     "number": "8.4",
+     "title": "Taylor series"
+    },
+    {
+     "id": "sec-8-5-finding-using-taylor-series",
+     "number": "8.5",
+     "title": "Finding and using Taylor series"
+    },
+    {
+     "id": "sec-8-6-accuracy-of-approx",
+     "number": "8.6",
+     "title": "Quantifying the accuracy of approximations"
+    }
+   ]
+  },
+  {
+   "id": "integral-table",
+   "number": "A",
+   "title": "A Short Table of Integrals",
+   "sections": [
+    {
+     "id": "integral-table",
+     "number": "A",
+     "title": "A Short Table of Integrals"
+    }
+   ]
+  },
+  {
+   "id": "activities-answers",
+   "number": "B",
+   "title": "Answers to Activities",
+   "sections": [
+    {
+     "id": "activities-answers",
+     "number": "B",
+     "title": "Answers to Activities"
+    }
+   ]
+  },
+  {
+   "id": "exercises-answers",
+   "number": "C",
+   "title": "Answers to Selected Exercises",
+   "sections": [
+    {
+     "id": "exercises-answers",
+     "number": "C",
+     "title": "Answers to Selected Exercises"
+    }
+   ]
+  }
+ ]
+}

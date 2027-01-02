@@ -9,7 +9,9 @@ import { cleanSvg } from '../src/image.js';
 import { bookSchema, indexSchema, interactiveSchema, searchSchema, sectionSchema } from '../src/schema.js';
 import { checkTex } from '../src/tex.js';
 
-const root = join(import.meta.dirname, '../../../apps/web/public/content/books');
+/** `LIBRARY_BOOKS` runs the same checks on a trial, which is not committed. */
+const trial = process.env.LIBRARY_BOOKS;
+const root = trial ?? join(import.meta.dirname, '../../../apps/web/public/content/books');
 const read = (path: string): unknown => JSON.parse(readFileSync(join(root, path), 'utf8'));
 const { books } = indexSchema.parse(read('index.json'));
 
@@ -18,11 +20,13 @@ it('holds the index and one edition of each book in it, and nothing else', () =>
   for (const b of books) expect(readdirSync(join(root, b.id))).toEqual([b.edition]);
 });
 
-it('has one list of the drawings that keep their colours, in the importer and in the page', () => {
+it.skipIf(trial)('has one list of the drawings that keep their colours, in the importer and in the page', () => {
   const css = readFileSync(join(root, '../../../features/library/library.css'), 'utf8');
   const inPage = [...css.matchAll(/\[src\$='\/([\w.-]+\.svg)'\]/g)].map((m) => m[1]);
-  const images = books.flatMap((b) => readdirSync(join(root, b.id, b.edition, 'images')).filter((name) => name.endsWith('.svg') && CONFIGS[b.id] !== undefined && keepsColours(CONFIGS[b.id] as Config, name)));
+  const byFolder = books.filter((b) => CONFIGS[b.id]?.authorColours);
+  const images = books.flatMap((b) => (byFolder.includes(b) ? [] : readdirSync(join(root, b.id, b.edition, 'images')).filter((name) => name.endsWith('.svg') && CONFIGS[b.id] !== undefined && keepsColours(CONFIGS[b.id] as Config, name))));
   expect(inPage.sort()).toEqual(images.sort());
+  expect([...css.matchAll(/\[src\*='\/books\/([\w-]+)\/'\]/g)].map((m) => m[1])).toEqual(byFolder.map((b) => b.id));
   expect(inPage).toContain('license.svg');
 });
 

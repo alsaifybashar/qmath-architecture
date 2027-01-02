@@ -25,24 +25,29 @@ test('password reset: the emailed link sets a new password, and only the new one
     const { email, password } = await createStudent(stack);
     const newPassword = `new-${password}`;
 
-    await page.goto('/en/sign-in');
+    await page.goto('/en/forgot-password');
     const reset = form(page, 'Send reset link');
     await reset.getByLabel('Email').fill(email);
     await reset.getByRole('button').click();
     await see(reset.getByRole('status')).toContainText('we sent it a link to set a new password');
 
     await page.goto(await emailedLink(email));
-    await see(page).toHaveURL(/\/en\/account(#password)?$/);
+    await see(page).toHaveURL(/\/en\/reset-password$/);
     await consentEssentialOnly(page);
     const change = form(page, 'Change password');
     await change.getByLabel('New password').fill(newPassword);
-    await change.getByRole('button').click();
+    await change.getByLabel('Repeat password').fill(newPassword);
+    await change.getByRole('button', { name: 'Show password' }).click();
+    await see(change.getByLabel('New password')).toHaveAttribute('type', 'text');
+    await change.getByRole('button', { name: 'Change password' }).click();
     await see(change.getByRole('status')).toHaveText('Your password was changed.');
 
+    await page.goto('/en/account');
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await see(page).not.toHaveURL(/\/account/);
     await signIn(page, email, password);
     await see(form(page, 'Sign in').getByRole('alert')).toContainText('Sign-in failed.');
+    await see(page.getByLabel('Email')).toHaveValue(email);
     await signIn(page, email, newPassword);
     await see(page).toHaveURL(/\/en\/dashboard$/);
   } finally {

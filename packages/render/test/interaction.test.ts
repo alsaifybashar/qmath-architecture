@@ -67,7 +67,7 @@ const point = (type: string, x: number, y: number, i = 0) => {
   act(() => handle(i)?.dispatchEvent(event));
 };
 const button = () => document.querySelector('button')?.textContent;
-const heard = () => document.querySelector('.qm-widget-said')?.textContent ?? '';
+const heard = () => document.querySelector('output .qm-widget-said')?.textContent ?? '';
 const vector = () => document.querySelector('[role=slider]')?.getAttribute('aria-valuetext');
 const vectorAt = () => vector()?.match(/-?[\d.]+/g)?.map(Number);
 const key = (name: string) => {
@@ -214,7 +214,7 @@ describe('dragging', () => {
 describe('the names of the vectors', () => {
   it('stay where they are while a vector moves, and a handle keeps its name', () => {
     open(Combination, { type: 'combination', vectors: [[2, 1], [1, 2]], weights: [1.5, -1] });
-    const places = () => new Map(Array.from(document.querySelectorAll('.qm-widget-stage text')).map((text) => [text.textContent, [Number(text.getAttribute('x')), Number(text.getAttribute('y')) - 6] as const]));
+    const places = () => new Map(Array.from(document.querySelectorAll('.qm-widget-name text')).map((text) => [text.textContent, [Number(text.getAttribute('x')), Number(text.getAttribute('y')) - 7] as const]));
     const away = ([a, b]: readonly number[] = [], [c, d]: readonly number[] = []) => Math.hypot((a ?? NaN) - (c ?? NaN), (b ?? NaN) - (d ?? NaN));
     let before = places();
     let jumps = 0;
@@ -354,7 +354,7 @@ describe('what the student finds', () => {
 
   it('each button keeps room for its other word', () => {
     open(Eigen, EIGEN);
-    const words = () => Array.from(document.querySelectorAll<HTMLElement>('[data-room]')).map((b) => [b.textContent, b.dataset['room']]);
+    const words = () => Array.from(document.querySelectorAll<HTMLElement>('button[data-room]')).map((b) => [b.textContent, b.dataset['room']]);
     const first = words();
     press('Turn v around');
     press('Show the eigenvector lines');

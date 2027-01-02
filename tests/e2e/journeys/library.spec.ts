@@ -13,7 +13,9 @@ const COMMENT = 'Ask about <b>this</b> on Thursday';
 
 const text = (page: Page) => page.locator('.qm-book-text');
 const choices = (page: Page) => page.getByRole('dialog', { name: 'Mark the text' });
-const marks = (page: Page) => page.getByRole('complementary', { name: 'Your marks' }).getByRole('listitem');
+const marks = (page: Page) => page.getByRole('region', { name: 'Your marks', includeHidden: true }).getByRole('listitem', { includeHidden: true });
+/** The list of the marks stands in this panel. */
+const openContents = (page: Page) => page.getByRole('button', { name: 'Contents' }).click();
 const bookmark = (page: Page) => page.getByRole('button', { name: 'Bookmark' });
 const stored = (page: Page) => page.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]));
 
@@ -84,6 +86,7 @@ test.describe('marks in a book', () => {
     page.on('request', (r) => void (/\/v1\/(annotations|reading-positions)/.test(r.url()) && asked.push(r.url())));
     await page.goto(SECTION);
     await see(text(page).locator('.katex').first()).toBeVisible();
+    await openContents(page);
     await expect(page.getByText('you need an account')).toBeVisible();
     await page.waitForLoadState('networkidle');
     expect(asked).toEqual([]);
@@ -107,9 +110,12 @@ test.describe('marks in a book', () => {
     await expect.poll(() => stored(page), { timeout: 60_000 }).not.toContain('Thursday');
     await expect(page.getByText('not saved yet')).toHaveCount(0);
 
+    await openContents(page);
     await marks(page).getByRole('button').click();
     await choices(page).getByRole('button', { name: 'Unsure' }).click();
     await see(marks(page)).toContainText(['Unsure']);
+    // The page went down to the mark by itself, so the icons are still there.
+    await see(bookmark(page)).toBeInViewport();
     await bookmark(page).click();
     await see(bookmark(page)).toHaveAttribute('aria-pressed', 'true');
     await page.waitForLoadState('networkidle');
@@ -137,7 +143,7 @@ test.describe('marks in a book', () => {
     await see(second).toHaveURL(new RegExp(`${SECTION}#${BLOCK}$`));
     await see(second.locator(`[id="${BLOCK}"]`)).toBeInViewport();
     await second.goto('/en/library');
-    await see(second.getByRole('link', { name: 'Continue reading' })).toHaveAttribute('href', SECTION);
+    await see(second.getByRole('link', { name: 'Continue reading', exact: true })).toHaveAttribute('href', SECTION);
     await second.context().close();
   });
 
@@ -152,15 +158,16 @@ test.describe('marks in a book', () => {
     expect(await stored(page)).not.toMatch(/private|Thursday/);
     await signIn(page, await createStudent(stack));
     // Before this student has opened a section: after that, "Continue reading" would be their own. "Start reading" also stands there without an answer.
-    const position = page.waitForResponse((r) => r.url().includes('/v1/reading-positions/'));
+    const position = page.waitForResponse((r) => r.url().endsWith('/v1/reading-positions/austin-linear-algebra'));
     await page.goto('/en/library');
     expect(await (await position).json()).toMatchObject({ sectionId: null });
-    const card = page.getByRole('region', { name: 'Understanding Linear Algebra' });
-    await see(card.getByRole('link', { name: 'Start reading' })).toBeVisible();
+    // The card is of the first book of the library, whichever that is.
+    await see(page.getByRole('link', { name: 'Start reading' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Continue reading' })).toHaveCount(0);
-    await expect(card).not.toContainText('eigenvalues');
+    await expect(page.getByRole('main')).not.toContainText('eigenvalues');
 
     await openSection(page);
+    await openContents(page);
     await see(page.getByText('No marks in this section yet.')).toBeVisible();
     await expect(bookmark(page)).toHaveAttribute('aria-pressed', 'false');
     await page.goto('/en/notes');

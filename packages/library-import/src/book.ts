@@ -23,12 +23,14 @@ export const json = (value: unknown): string => `${JSON.stringify(value, null, 1
 
 /** All files of an edition, or an error that names what is wrong. The same input gives the same bytes. */
 export function convertBook({ config, fetchedAt, page, images, describe }: Input): Output {
-  const chapters = readContents(page(config.contents));
+  const chapters = readContents(page(config.contents), config.trial?.chapters);
   const source: PageSource = {
     url: config.source.url,
     bookId: config.id,
     chapterPages: new Map(chapters.map((c) => [c.id, c.sections[0]?.id ?? c.id])),
     https: config.https,
+    ...(config.trial && { pages: new Set(chapters.flatMap((c) => [c.id, ...c.sections.map((s) => s.id)])) }),
+    ...(config.drawings && { drawings: config.drawings }),
     image: (path) => {
       const image = images.get(path);
       if (!image) throw new Error(`The image ${path} is missing`);
@@ -84,7 +86,8 @@ export function convertBook({ config, fetchedAt, page, images, describe }: Input
   }
   const terms = readIndex(page(config.index));
   for (const word of Object.keys(config.indexWords)) if (!terms.some((t) => t.text === word)) throw new Error(`The index has no "${word}" to correct`);
-  for (const { text, sectionId, anchor } of terms) search.push({ kind: 'term', text: config.indexWords[text] ?? text, ...place('index', sectionId, anchor) });
+  // The index of a trial is that of the whole book.
+  for (const { text, sectionId, anchor } of terms.filter((t) => !source.pages || source.pages.has(t.sectionId))) search.push({ kind: 'term', text: config.indexWords[text] ?? text, ...place('index', sectionId, anchor) });
 
   const { id, edition, lang, title, authors, subject, licence, source: from, changes } = config;
   const book: Book = { id, edition, lang, title, authors, subject, licence, source: { ...from, fetchedAt }, changes, macros, chapters };

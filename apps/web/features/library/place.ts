@@ -1,4 +1,4 @@
-/** Where the student is in a section: a block and its distance from the bar. Not pixels of the page, which change with the text size, the width and what has been laid out. */
+/** Where the student is in a section: a block and its distance from the top of the screen. Not pixels of the page, which change with the text size, the width and what has been laid out. */
 export interface Place {
   id: string;
   offset: number;
@@ -14,49 +14,44 @@ const isPlace = (v: unknown): v is Place => {
   const p = v as Partial<Place> | null | undefined;
   return typeof p?.id === 'string' && Number.isFinite(p.offset) && Number.isFinite(p.height);
 };
-/** The text is hidden above this line. */
-const lineOf = () => {
-  const bar = document.querySelector<HTMLElement>('.qm-reader-bar');
-  // With a very large text it scrolls away with the page (library.css).
-  return !bar || getComputedStyle(bar).position === 'static' ? 0 : bar.offsetHeight;
-};
 
 /** The blocks on the screen in reading order. It looks only into what is on the screen, so the browser lays out nothing else for it. */
-function visibleBlocks(parent: Element, line: number): Element[] {
+function visibleBlocks(parent: Element): Element[] {
   return [...parent.children].flatMap((el) => {
     if (el.matches(FOLDED)) return [];
     const { top, bottom, height } = el.getBoundingClientRect();
-    if (height === 0 || bottom <= line || top >= window.innerHeight) return [];
+    if (height === 0 || bottom <= 0 || top >= window.innerHeight) return [];
     if (el.matches('[data-block]')) return [el];
-    const inside = visibleBlocks(el, line);
+    const inside = visibleBlocks(el);
     return inside.length === 0 && el.id ? [el] : inside;
   });
 }
 
 let held: { place: Place; stop: () => void } | undefined;
+/** True while the page scrolls by itself, to a place. */
+export const isHolding = () => held !== undefined;
 
 /** The first block that begins on the upper half of the screen, else the one that fills it. */
 export function findPlace(text: HTMLElement): Place | undefined {
   if (held) return held.place;
-  const line = lineOf();
-  const visible = visibleBlocks(text, line);
+  const visible = visibleBlocks(text);
   const begins = visible.find((el) => {
     const { top } = el.getBoundingClientRect();
-    return top >= line && top < line + window.innerHeight / 2;
+    return top >= 0 && top < window.innerHeight / 2;
   });
   const blocks = [...text.querySelectorAll('[data-block]')].filter((b) => !b.closest(FOLDED));
-  const el = begins ?? visible[0] ?? (text.getBoundingClientRect().bottom <= line ? blocks[blocks.length - 1] : blocks[0]);
+  const el = begins ?? visible[0] ?? (text.getBoundingClientRect().bottom <= 0 ? blocks[blocks.length - 1] : blocks[0]);
   if (!el) return undefined;
   const { top, height } = el.getBoundingClientRect();
-  return { id: el.id, offset: top - line, height };
+  return { id: el.id, offset: top, height };
 }
 
-/** How far the page has to scroll. Of a block that begins above the line, the same share stays hidden when its height changes. */
-export function distance(place: Place, now: { top: number; height: number }, line: number): number {
+/** How far the page has to scroll. Of a block that begins above the screen, the same share stays hidden when its height changes. */
+export function distance(place: Place, now: { top: number; height: number }): number {
   const hidden = Math.max(0, -place.offset);
   const inside = Math.min(hidden, place.height);
   const offset = hidden === 0 ? place.offset : -((place.height > 0 ? (inside * now.height) / place.height : 0) + hidden - inside);
-  return now.top - line - offset;
+  return now.top - offset;
 }
 
 /**
@@ -86,7 +81,7 @@ export function holdPlace(place: Place): boolean {
     stop();
   };
   const step = () => {
-    const by = distance(place, el.getBoundingClientRect(), lineOf());
+    const by = distance(place, el.getBoundingClientRect());
     if (Math.abs(by) >= 1) window.scrollBy(0, by);
     const time = performance.now() - start;
     if (time < SETTLE_MS || (document.fonts?.status === 'loading' && time < FONTS_MS)) frame = requestAnimationFrame(step);

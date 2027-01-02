@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Matrix, Pair } from '../src/widgets/compute.js';
 import { describeAreaChange, describeCombination, describeEigen, describeEigenLines, describeFourier, describeMatrix, describeProjection, describeSingular, equals } from '../src/widgets/describe.js';
 import { placeNames } from '../src/widgets/names.js';
-import { cosineParts, cosineSum, eigen, eigenState, keyMove, lattice, openView, project, rank, seenFrom, singularValues, tidy, toLine, turned, turnStep } from '../src/widgets/linear.js';
+import { arc, cosineParts, cosineSum, eigen, eigenState, keyMove, lattice, openView, project, rank, seenFrom, singularValues, tidy, toLine, turned, turnStep } from '../src/widgets/linear.js';
 
 const near = (got: readonly number[], want: readonly number[]) => {
   expect(got).toHaveLength(want.length);
@@ -177,9 +177,33 @@ describe('moving a vector', () => {
   });
 });
 
+describe('the angle between two vectors', () => {
+  const at = (degrees: number): Pair => [3 * Math.cos((degrees * Math.PI) / 180), 3 * Math.sin((degrees * Math.PI) / 180)];
+
+  it('runs from the one to the other the short way, in every quadrant', () => {
+    for (let from = 0; from < 360; from += 30)
+      for (const turn of [-170, -90, -20, 20, 90, 170]) {
+        const points = arc(at(from), at(from + turn), 1);
+        near(points[0] ?? [], at(from).map((n) => n / 3));
+        near(points.at(-1) ?? [], at(from + turn).map((n) => n / 3));
+        // The middle of the arc lies between them and not behind.
+        const middle = arc(at(from), at(from + turn / 2), 1).at(-1) ?? [0, 0];
+        expect(Math.min(...points.map(([x, y]) => Math.hypot(x - middle[0], y - middle[1])))).toBeLessThan(0.06);
+        for (const point of points) expect(Math.hypot(...point)).toBeCloseTo(1);
+      }
+  });
+
+  it('is half a turn for opposite vectors, and nothing on one line or without a direction', () => {
+    const half = arc([2, 1], [-4, -2], 1);
+    near(half.at(-1) ?? [], [-2 / Math.sqrt(5), -1 / Math.sqrt(5)]);
+    expect(half.some(([x, y]) => x < 0 && y > 0)).toBe(true);
+    expect([arc([2, 1], [4, 2], 1), arc([0, 0], [1, 2], 1), arc([1, 2], [0, 0], 1)]).toEqual([[], [], []]);
+  });
+});
+
 describe('the names of the vectors', () => {
-  /** The four sides of a name; a letter is about 12 wide and 22 high. */
-  const box = ({ names, at: [x, y] }: { names: string[]; at: Pair }) => ({ left: x - 6 * names.join(', ').length, right: x + 6 * names.join(', ').length, top: y - 11, bottom: y + 11 });
+  /** The four sides of a name's chip. */
+  const box = ({ at: [x, y], size: [width, height] }: { at: Pair; size: Pair }) => ({ left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 });
 
   it('stand nearer to their own tip than to another', () => {
     const [own] = placeNames([{ name: 'Av₁', at: [50, 0], isHandle: false }, { name: 's', at: [80, 0], isHandle: false }], [], 212);
@@ -206,7 +230,7 @@ describe('the names of the vectors', () => {
 
   it('move aside for an arrow that runs on past the tip', () => {
     const [v] = placeNames([{ name: 'v', at: [72, -36], isHandle: true }], [[[0, 0], [108, -54]], [[0, 0], [72, -36]]], 212);
-    const { left, right, top, bottom } = box(v ?? { names: [], at: [0, 0] });
+    const { left, right, top, bottom } = box(v ?? { at: [0, 0], size: [0, 0] });
     for (let t = 0; t <= 1; t += 0.01) expect(108 * t > left && 108 * t < right && -54 * t > top && -54 * t < bottom).toBe(false);
   });
 

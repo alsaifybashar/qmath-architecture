@@ -174,3 +174,27 @@ tasks:
       - pnpm turbo run lint typecheck test --filter=@qmath/web
     done_when: "After such a failure the next return to the tab asks again and removes another student's result, a student's own result stays, and tests prove both."
     deploys_dev: true
+
+  - id: ISL-07
+    title: "The study map on the course page"
+    wave: 11
+    role: frontend
+    depends_on: [ISL-05]
+    owns_paths:
+      - apps/web/features/study-map/**
+      - apps/web/app/api/gamification/v1/presence/**
+      - apps/web/public/content/campus/**
+      - packages/modules/src/gamification/**
+      - supabase/migrations/*_gamification_study_map.sql
+      - supabase/tests/gamification/study_map.test.sql
+      - docs/plans/study-map/**
+    inputs: [docs/architecture/README.md#5.9, docs/architecture/adr/ADR-0070-study-map.md]
+    srs: [FR-GAM-01, PRV-01]
+    description: >
+      ADR-0070: how many others are studying the course now, over a 3D scene of Campus Valla. Every number below 10 is hidden and the others are rounded down to 5; the university comes from the IP address, only with
+      the student's choice, and the address is never stored. GAMIFICATION_STUDY_MAP stays unset in production until the DPO has signed.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/modules
+      - pnpm run db:test
+    done_when: "With the variable on, the course page shows the card with the scene, also below 10 students, and no response or page tells who or where a student is. With it unset the routes answer 404 and the card is absent."
+    deploys_dev: true

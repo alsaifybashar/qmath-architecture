@@ -16,8 +16,6 @@ export interface MarkMessages {
   remove: string;
   nextHere: (at: number, count: number) => string;
   yourMarks: string;
-  /** `count` is undefined while it is not known. */
-  marks: (count: number | undefined) => string;
   none: string;
   bookmark: string;
   markParagraph: string;
@@ -80,7 +78,6 @@ const MESSAGES: Record<Locale, MarkMessages> = {
     remove: 'Remove',
     nextHere: (at, count) => `Mark ${at} of ${count} here. Show the next`,
     yourMarks: 'Your marks',
-    marks: (count) => (count === undefined ? 'Marks' : `Marks ${count}`),
     none: 'No marks in this section yet.',
     bookmark: 'Bookmark',
     markParagraph: 'Mark this paragraph',
@@ -153,7 +150,6 @@ const MESSAGES: Record<Locale, MarkMessages> = {
     remove: 'Ta bort',
     nextHere: (at, count) => `Markering ${at} av ${count} här. Visa nästa`,
     yourMarks: 'Dina markeringar',
-    marks: (count) => (count === undefined ? 'Markeringar' : `Markeringar ${count}`),
     none: 'Inga markeringar i avsnittet än.',
     bookmark: 'Bokmärke',
     markParagraph: 'Markera stycket',

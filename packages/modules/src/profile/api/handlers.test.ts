@@ -108,6 +108,17 @@ describe('profile routes', () => {
     expect(outbox()).toEqual(['user.updated']);
   });
 
+  it('PATCH /me stores the student details without an event, and refuses wrong ones', async () => {
+    const { api, outbox, calls } = setup();
+    const details = { firstName: ' Ada ', lastName: 'Lovelace', dateOfBirth: '2004-02-29', university: 'KTH', studyYear: 2, program: 'Technical Physics' };
+    await api.patchMe(req('PATCH', '/me', details), ctx());
+    expect(calls.find((c) => c.text.includes('update profile.users'))?.values.slice(5)).toEqual(['Ada', 'Lovelace', '2004-02-29', 'KTH', 2, 'Technical Physics']);
+    expect(outbox()).toEqual([]);
+    for (const wrong of [{ firstName: ' ' }, { dateOfBirth: '2005-02-29' }, { dateOfBirth: '2999-01-01' }, { dateOfBirth: '1899-12-31' }, { studyYear: 7 }, { studyYear: 1.5 }, { program: 'x'.repeat(121) }]) {
+      expect(await problem(api.patchMe(req('PATCH', '/me', wrong), ctx()))).toBe('VALIDATION_FAILED');
+    }
+  });
+
   it('refuses a body over 16 KB', async () => {
     const { api } = setup();
     expect(await problem(api.patchMe(req('PATCH', '/me', JSON.stringify({ displayName: 'x'.repeat(17_000) })), ctx()))).toBe(

@@ -12,7 +12,6 @@ export interface LibraryMessages {
   subjects: Record<Subject, string>;
   /** `lang` is the language of the book. */
   inLanguage: (lang: string) => string;
-  bookIn: (lang: string) => string;
   search: string;
   /** What the search looks in: the books are long, so their text is not in its files. */
   searchHint: string;
@@ -24,6 +23,11 @@ export interface LibraryMessages {
   term: string;
   startReading: string;
   contents: string;
+  onThisPage: string;
+  chapters: string;
+  size: string;
+  searchBook: string;
+  closeBook: string;
   close: string;
   skip: string;
   /** Begins with what the button shows. */
@@ -33,7 +37,6 @@ export interface LibraryMessages {
   previous: string;
   next: string;
   pager: string;
-  about: string;
   licence: string;
   fetched: (date: string) => string;
   changed: string;
@@ -62,7 +65,6 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
       electromagnetics: 'Electromagnetics',
     },
     inLanguage: (lang) => `In ${language('en', lang)}`,
-    bookIn: (lang) => `The book is in ${language('en', lang)}.`,
     search: 'Search in the books',
     searchHint: 'Looks in headings and index words, not in all of the text. Use the language of the book.',
     results: 'Search results',
@@ -71,6 +73,11 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     term: 'Index',
     startReading: 'Start reading',
     contents: 'Contents',
+    onThisPage: 'On this page',
+    chapters: 'Chapters',
+    size: 'Text size',
+    searchBook: 'Search in this book',
+    closeBook: 'Close the book',
     close: 'Close',
     skip: 'Skip to the text',
     smaller: 'A−, smaller text',
@@ -79,10 +86,9 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     previous: 'Previous',
     next: 'Next',
     pager: 'Previous and next section',
-    about: 'About this book',
     licence: 'Licence',
     fetched: (date) => `Copied from the author’s page on ${date}.`,
-    changed: 'Changed by Formla:',
+    changed: 'What Formla changed',
   },
   sv: {
     heading: 'Bibliotek',
@@ -104,7 +110,6 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
       electromagnetics: 'Elektromagnetism',
     },
     inLanguage: (lang) => `På ${language('sv', lang)}`,
-    bookIn: (lang) => `Boken är på ${language('sv', lang)}.`,
     search: 'Sök i böckerna',
     searchHint: 'Söker i rubriker och registerord, inte i hela texten. Använd bokens språk.',
     results: 'Sökresultat',
@@ -113,6 +118,11 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     term: 'Register',
     startReading: 'Börja läsa',
     contents: 'Innehåll',
+    onThisPage: 'På den här sidan',
+    chapters: 'Kapitel',
+    size: 'Textstorlek',
+    searchBook: 'Sök i boken',
+    closeBook: 'Stäng boken',
     close: 'Stäng',
     skip: 'Hoppa till texten',
     smaller: 'A−, mindre text',
@@ -121,10 +131,9 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     previous: 'Föregående',
     next: 'Nästa',
     pager: 'Föregående och nästa avsnitt',
-    about: 'Om boken',
     licence: 'Licens',
     fetched: (date) => `Hämtad från författarens sida den ${date}.`,
-    changed: 'Ändrat av Formla:',
+    changed: 'Det här har Formla ändrat',
   },
 };
 

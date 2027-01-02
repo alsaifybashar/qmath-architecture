@@ -42,29 +42,27 @@ export function AboutBook({ book, section, locale }: { book: Book; section?: Sec
   const m = libraryMessages(locale);
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(book.source.fetchedAt));
   return (
-    <details className="qm-book-about" open>
-      <summary>{m.about}</summary>
+    <div className="qm-book-about">
       <p>
         {book.authors.join(', ')},{' '}
         <a href={section ? `${book.source.url}${section.id}.html` : book.source.url} rel="noreferrer" lang={book.lang}>
           {book.title}
         </a>
-        . {m.licence}:{' '}
+        . {m.inLanguage(book.lang)}. {m.licence}:{' '}
         <a href={book.licence.url} rel="noreferrer">
           {book.licence.name}
         </a>
-        . {m.fetched(date)}
+        .
       </p>
-      {book.changes.length > 0 ? (
-        <>
-          <p>{m.changed}</p>
-          <ul>
-            {book.changes.map((c) => (
-              <li key={c.en}>{c[locale]}</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-    </details>
+      <details>
+        <summary>{m.changed}</summary>
+        <p>{m.fetched(date)}</p>
+        <ul>
+          {book.changes.map((c) => (
+            <li key={c.en}>{c[locale]}</li>
+          ))}
+        </ul>
+      </details>
+    </div>
   );
 }

@@ -124,3 +124,20 @@ it('stores a PNG without loss and refuses other types', async () => {
   expect(await sharp(out.bytes).raw().toBuffer()).toEqual(raw);
   await expect(convertImage('a.gif', await sharp(png).gif().toBuffer())).rejects.toThrow('images of type gif');
 });
+
+it('keeps the style sheet of a drawing made from a PDF, in the author’s colours only', () => {
+  const sheet = (css: string) => svg(`<defs><style>${css}</style></defs><path class="a" d="M0 0"/>`);
+  const css = '.a{fill:none;stroke:#00f;stroke-width:6.25;transform:matrix(.1,0,0,-.1,0,274)}';
+  expect(cleanSvg(sheet(css), true).svg).toContain(`<style>${css}</style>`);
+  for (const bad of ['@import "x";', '.a{fill:url(#b)}', 'svg{fill:red}', '.a{fill:r\\65 d}', '.a{behavior:x}']) expect(() => cleanSvg(sheet(bad), true), bad).toThrow('SVG:');
+  for (const bad of ['.a{fill:ur<text>x</text>l(//example.org/p)}', '<text>.</text>body{fill:red}']) expect(() => cleanSvg(sheet(bad), true), bad).toThrow('SVG:');
+  expect(() => cleanSvg(sheet(css))).toThrow('a style sheet has no colours of ours yet');
+});
+
+it('stores a drawing with very many pieces as its points, at its own size', async () => {
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="5" height="5"/></svg>');
+  expect(await convertImage('a.svg', svg, true, 1000)).toMatchObject({ name: 'a.svg', width: 20, height: 10 });
+  const points = await convertImage('a.svg', svg, true, 10);
+  expect(points).toMatchObject({ name: 'a.webp', width: 20, height: 10 });
+  expect(await sharp(points.bytes).metadata()).toMatchObject({ format: 'webp', width: 60, height: 30 });
+});

@@ -97,6 +97,35 @@ paths:
         '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
         '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
         default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/presence:
+    put:
+      operationId: reportPresence
+      summary: The student is on this course now. Answers with how many others are
+      description: Sent when a page of the course opens and every 5 minutes while it is visible. `404` where the study map is off.
+      x-qmath-auth: student
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PresenceReport' } } }
+      responses:
+        '200': { description: The others, content: { application/json: { schema: { $ref: '#/components/schemas/Presence' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
+  /v1/presence/sharing:
+    put:
+      operationId: setCampusSharing
+      summary: Be counted at the university whose network the student is on, or stop
+      x-qmath-auth: student
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CampusSharingUpdate' } } }
+      responses:
+        '200': { description: The choice, content: { application/json: { schema: { $ref: '#/components/schemas/CampusSharing' } } } }
+        '400': { $ref: 'shared.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'shared.yaml#/components/responses/Unauthenticated' }
+        '404': { $ref: 'shared.yaml#/components/responses/NotFound' }
+        default: { $ref: 'shared.yaml#/components/responses/ProblemDefault' }
   /v1/progress:
     get:
       operationId: getProgress
@@ -206,6 +235,41 @@ components:
       additionalProperties: false
       properties:
         dailyXp: { type: integer, enum: [20, 40, 70] }
+    Campus: { type: string, enum: [liu, kth] }
+    PresenceReport:
+      type: object
+      required: [courseId]
+      additionalProperties: false
+      properties:
+        courseId: { $ref: 'shared.yaml#/components/schemas/Id' }
+    Presence:
+      type: object
+      required: [others, campuses, sharing]
+      properties:
+        others: { type: integer, minimum: 0, multipleOf: 5, description: 'Other students on the course in the last 10 minutes, rounded down to 5. 0 means fewer than 10.' }
+        campuses:
+          type: array
+          description: Universities with at least 10 of them, most first.
+          items:
+            type: object
+            required: [campus, students]
+            properties:
+              campus: { $ref: '#/components/schemas/Campus' }
+              students: { type: integer, minimum: 10, multipleOf: 5 }
+        sharing: { type: boolean, description: Whether the student wants to be counted at their university. }
+        campus: { $ref: '#/components/schemas/Campus', description: 'Where the student is counted now. Absent without the choice or on another network.' }
+    CampusSharingUpdate:
+      type: object
+      required: [share, policyVersion]
+      additionalProperties: false
+      properties:
+        share: { type: boolean }
+        policyVersion: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.+-]{0,31}$', description: The privacy policy the student saw. }
+    CampusSharing:
+      type: object
+      required: [share]
+      properties:
+        share: { type: boolean }
     Island:
       type: object
       required: [weekStart, biome, xp, xpPerLevel, level, topics, today, dailyGoal]

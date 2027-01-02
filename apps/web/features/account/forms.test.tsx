@@ -16,7 +16,7 @@ vi.mock('./notification-preferences', async (importOriginal) => ({
   loadPreferences: async () => ({ ok: true, status: 200, body: {} }),
   savePreferences: () => savePreferences(),
 }));
-const { ActionForm, TotpSetup } = await import('./forms');
+const { ActionForm, NewPasswordFields, TotpSetup } = await import('./forms');
 const { DataExport } = await import('./data-export');
 const { NotificationSettings } = await import('./notifications');
 
@@ -42,6 +42,33 @@ const render = (node: ReactNode) => act(async () => root.render(node));
 const field = (name: string) => host.querySelector(`[name=${name}]`) as HTMLInputElement | HTMLSelectElement;
 const button = () => host.querySelector('button[type=submit]') as HTMLButtonElement;
 const submit = () => act(async () => button().click());
+
+it('says while typing whether the new password is long enough and repeated, and starts over when the form is cleared', async () => {
+  await render(
+    <form>
+      <NewPasswordFields id="p" label="New password" m={m} />
+    </form>,
+  );
+  const type = (name: string, value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field(name), value);
+      field(name).dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  const lines = () => [...host.querySelectorAll<HTMLElement>('.qm-rule')].map((p) => p.dataset['state']);
+  expect(lines()).toEqual([undefined, 'empty']);
+  await type('password', 'long-enough-pass');
+  await type('repeat', 'long-enough');
+  expect(lines()).toEqual(['met', 'empty']);
+  expect(field('repeat').checkValidity()).toBe(false);
+  await type('repeat', 'long-enouth');
+  expect(lines()).toEqual(['met', 'wrong']);
+  expect(field('repeat').checkValidity()).toBe(false);
+  await type('repeat', 'long-enough-pass');
+  expect(lines()).toEqual(['met', 'met']);
+  expect(field('repeat').checkValidity()).toBe(true);
+  await act(async () => host.querySelector('form')?.dispatchEvent(new Event('reset')));
+  expect(lines()).toEqual([undefined, 'empty']);
+});
 
 it.each(['saved', 'failed'] as const)('keeps what the student chose when the result is "%s", so the next save sends it again', async (result) => {
   await render(

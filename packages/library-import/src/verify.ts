@@ -23,6 +23,7 @@ const LABELS: Record<string, string> = {
   convention: 'Notation',
   definition: 'Definition',
   example: 'Example',
+  note: 'Note',
   observation: 'Observation',
   principle: 'Principle',
   proposition: 'Proposition',
@@ -30,14 +31,14 @@ const LABELS: Record<string, string> = {
   theorem: 'Theorem',
 };
 const GROUPS = new Set(
-  'activity assemblage convention definition example observation principle proposition question theorem exploration task exercise introduction statement p sidebyside sbsgroup subsection exercises exercisegroup section appendix paragraphs table instructions description blockquote dedication acknowledgement preface chapter colophon'.split(
+  'activity assemblage convention definition example observation principle proposition question theorem exploration task exercise introduction statement p sidebyside sbsgroup stack worksheet subsection exercises exercisegroup section appendix paragraphs table instructions description blockquote dedication acknowledgement preface chapter colophon attribution line'.split(
     ' ',
   ),
 );
 
 const spaced = (token: string) => ` ${token} `;
 /** PreTeXt sets a formula that is alone in a list item in display style. */
-const formula = (tex: string) => `⟦${tex.replaceAll('\\amp', '&').replaceAll('\\lt', '<').replaceAll('\\gt', '>').replaceAll(/\s+/g, '').replace(/^\\displaystyle/, '').replace(/\\\\(?=\\end\{(?:align|gather)\*\}|$)/, '')}⟧`;
+const formula = (tex: string) => `⟦${tex.replaceAll('\\amp', '&').replaceAll('\\lt', '<').replaceAll('\\gt', '>').replaceAll(/\s+/g, '').replace(/^(?:\\displaystyle)+/, '').replace(/\\\\(?=\\end\{(?:align|gather)\*\}|$)/, '')}⟧`;
 
 /** The converter may only change http to https; a browser adds the slash. */
 const address = (href: string) => href.replace(/^http:/, 'https:').replace(/^(https:\/\/[^/]+)\/$/, '$1');
@@ -48,7 +49,7 @@ function tokens(text: string): string[] {
     .replaceAll(/[“”]/g, '"')
     .replaceAll(/[‘’]/g, "'")
     .replaceAll(/\s+/g, ' ')
-    .replaceAll(/((?:\\text\{[.,;:?!]+\})+)⟧/g, (_, ends: string) => `⟧${ends.replaceAll(/\\text|[{}]/g, '')}`)
+    .replaceAll(/((?:\\text\{[.,;:?!]+\})+)((?:\\tag\{[\d.]+\}|\\notag|\\end\{(?:cases|align|gather)\*?\})*)⟧/g, (_, ends: string, close: string) => `${close}⟧${ends.replaceAll(/\\text|[{}]/g, '')}`)
     .replaceAll(/(?<=⟧[.,;:?!]*) (?=[.,;:?!]+(?: |$))/g, '')
     .split(/[ \u00a0]+/)
     .filter(Boolean);
@@ -97,21 +98,37 @@ class Source {
         .filter((c) => c.localName === 'section')
         .forEach((section, j) => this.count(section, `${i + 1}.${j + 1}`));
     });
-    [...this.root.getElementsByTagName('appendix')].forEach((appendix, i) => this.count(appendix, String.fromCharCode(65 + i)));
+    // An appendix with answers has a letter like the others.
+    const [back] = this.root.getElementsByTagName('backmatter');
+    const appendices = back ? this.children(back).filter((c) => c.localName === 'appendix' || c.localName === 'solutions') : [...this.root.getElementsByTagName('appendix')];
+    appendices.forEach((appendix, i) => this.count(appendix, String.fromCharCode(65 + i)));
   }
 
   /** One row of numbers for all boxes, figures and tables of a section, and one for its parts; exercises start again in each part. */
   private count(section: XmlElement, number: string): void {
     this.numbers.set(section, number);
-    let [parts, things, exercises] = [0, 0, 0];
+    let [parts, things, exercises, projects] = [0, 0, 0, 0];
+    let equations = 0;
     const visit = (el: XmlElement) => {
-      for (const child of this.children(el)) {
+      // How a drawing is made has its own `definition`s, which are not numbered.
+      for (const child of this.children(el).filter((c) => c.namespaceURI !== PREFIGURE)) {
         const name = child.localName ?? '';
+        if (name === 'md' && child.getAttribute('number') === 'yes') {
+          const rows = this.children(child).filter((c) => c.localName === 'mrow');
+          for (const row of rows.length > 0 ? rows.filter((r) => r.getAttribute('number') !== 'no') : [child]) row.setAttribute('eqnumber', `${number}.${(equations += 1)}`);
+        }
         if (name === 'subsection' || name === 'exercises') {
           exercises = 0;
           this.numbers.set(child, `${number}.${(parts += 1)}`);
-        } else if (name === 'task') this.numbers.set(child, `(${String.fromCharCode(97 + this.children(el).filter((c) => c.localName === 'task').indexOf(child))})`);
+        } else if (name === 'task') {
+          const place = this.children(el).filter((c) => c.localName === 'task').indexOf(child);
+          // A task of a task has Roman numbers.
+          this.numbers.set(child, `(${el.localName === 'task' ? ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii'][place] : String.fromCharCode(97 + place)})`);
+        }
         else if (name === 'exercise' && el.localName?.startsWith('exercise')) this.numbers.set(child, String((exercises += 1)));
+        else if (this.config.xml.projectsApart && (name === 'activity' || name === 'exploration')) this.numbers.set(child, `${number}.${(projects += 1)}`);
+        // A figure in a figure has a letter, not a number of the section.
+        else if ((name === 'figure' || name === 'table') && el.localName === 'sidebyside' && (el.parentNode as XmlElement).localName === 'figure') visit(child);
         else if (name === 'exercise' || name === 'figure' || name === 'table' || LABELS[name]) this.numbers.set(child, `${number}.${(things += 1)}`);
         visit(child);
       }
@@ -119,17 +136,23 @@ class Source {
     visit(section);
   }
 
+  /** Lebl's script writes the numbers of LaTeX into his source. */
   number(el: XmlElement): string {
-    return this.numbers.get(el) ?? '';
+    return el.getAttribute('number') ?? this.numbers.get(el) ?? '';
   }
 
   /** The author's macros, those of PreTeXt and ours. KaTeX needs another name for \color with two arguments. */
   macros(): Map<string, string> {
-    const text = this.root.getElementsByTagName('macros')[0]?.textContent ?? '';
+    const all = this.root.getElementsByTagName('macros')[0]?.textContent ?? '';
     const macros = new Map(PRETEXT_MACROS);
+    const operators = /\\DeclareMathOperator\{(\\\w+)\}\{(\w+)\}/g;
+    for (const [, name = '', word = ''] of all.matchAll(operators)) macros.set(name, `\\operatorname{${word}}`);
+    const text = all.replaceAll(operators, '');
     for (const part of text.trim().split(/\\(?:re)?newcommand/).slice(1)) {
-      const [, name, body] = /^\{(\\\w+)\}(?:\[\d\])?\{([^]*)\}$/.exec(part.trim()) ?? [];
-      if (name === undefined || body === undefined) throw new Error(`The source has the macro ${part}`);
+      const [, name, byDefault, written] = /^\{(\\\w+)\}(?:\[\d\](?:\[([^\]{}]*)\])?)?\{([^]*)\}$/.exec(part.trim()) ?? [];
+      if (name === undefined || written === undefined) throw new Error(`The source has the macro ${part}`);
+      // An argument that may be left out always has its default: we stop at a formula that gives it.
+      const body = byDefault === undefined ? written : written.replaceAll(/#(\d)/g, (_, n: string) => (n === '1' ? byDefault : `#${Number(n) - 1}`));
       macros.set(name, body.replaceAll(/\s+/g, ' ').replaceAll('\\color{', '\\textcolor{'));
     }
     return new Map([...macros, ...Object.entries(this.config.macros)]);
@@ -137,7 +160,9 @@ class Source {
 
   /** What the list of pictures says about a file of the source. */
   private picture(file: string) {
-    return Object.entries(this.config.pictures).find(([path]) => basename(path) === basename(file))?.[1];
+    // PreTeXt may name a drawing without its ending, and then it is the `.svg` file.
+    const name = extname(file) ? basename(file) : `${basename(file)}.svg`;
+    return Object.entries(this.config.pictures).find(([path]) => basename(path) === name)?.[1];
   }
 
   /** An ID leads to a picture that we leave out. */
@@ -160,6 +185,8 @@ class Source {
   /** The section and the thing a link means: from the source the ID it names, from our files the ID it leads to. */
   target(id: string): string {
     let el: XmlElement | null | undefined = this.find(id.replace(/\.\d+$/, ''));
+    // The author's page links to a formula of several rows, not to the row that the source names.
+    if (el && !this.targets.has(el) && el.localName === 'md') el = [...el.getElementsByTagName('mrow')].find((row) => this.targets.has(row)) ?? el;
     if (el?.localName === 'chapter') el = this.children(el).find((c) => this.sections.has(c));
     while (el && !this.targets.has(el) && !this.sections.has(el)) el = el.parentNode as XmlElement | null;
     const name = el?.getAttributeNS(XML_ID, 'id');
@@ -172,7 +199,9 @@ class Source {
     if (!root) throw new Error(`${file} is empty`);
     const include = (el: XmlElement) => {
       for (const child of this.children(el)) {
-        if (child.localName === 'include') el.replaceChild(this.read(join(dirname(file), child.getAttribute('href') ?? '')), child);
+        // Text for a tool of the author's page, not XML.
+        if (child.localName === 'include' && child.getAttribute('parse') === 'text') el.removeChild(child);
+        else if (child.localName === 'include') el.replaceChild(this.read(join(dirname(file), child.getAttribute('href') ?? '')), child);
         else if (child.namespaceURI !== PREFIGURE) include(child);
         else {
           // How a drawing is made is not text, but the description of the whole drawing is.
@@ -192,6 +221,12 @@ class Source {
 
   child(el: XmlElement, name: string): XmlElement | undefined {
     return this.children(el).find((c) => c.localName === name);
+  }
+
+  /** A problem that the author's server makes: its label leads to the exercise, whose text is not in the source. */
+  isOnline(id: string): boolean {
+    const el = this.find(id);
+    return el !== undefined && this.child(el, 'webwork') !== undefined;
   }
 
   isEmptyCell(id: string): boolean {
@@ -215,21 +250,71 @@ class Source {
       [...(nodes as Iterable<XmlElement>)].map((n) => (n.nodeType === 1 ? this.text(n) : n.nodeType === 3 || n.nodeType === 4 ? (n.nodeValue ?? '') : '')).join('');
     const title = () => {
       const t = this.child(el, 'title');
-      return t ? all(t.childNodes).trim().replace(/\.$/, '') : '';
+      // A full stop behind a formula is a part of the formula on the page, and stays.
+      return t ? all(t.childNodes).trim().replace(/(?<!⟧)\.$/, '') : '';
     };
     const rest = (...first: string[]) => all([...el.childNodes].filter((n) => !first.includes((n as XmlElement).localName ?? '')));
 
+    // A paragraph or an item is followed by the notes whose marks it holds itself.
+    const notesOf = (node: XmlElement) =>
+      (node.localName === 'fn' ? [node] : [...node.getElementsByTagName('fn')]).filter((note) => {
+        let near = note.parentNode as XmlElement;
+        while (near.localName !== 'p' && near.localName !== 'li') near = near.parentNode as XmlElement;
+        return near === el;
+      });
+
+    // His own elements. His page shows the answers, folded, where PreTeXt hides those of Austin.
+    if (this.config.xml.made) {
+      // The index entry stands inside the word that it belongs to, before the full stop.
+      if (name === 'idx') return '';
+      if (name === 'answer') return ` ${all()} `;
+      if (name === 'diffyqshr') return ' ';
+      if (name === 'diffyqsbr') return ' ';
+      if (name === 'nbsp') return '\u00a0';
+      if (name === 'latex') return 'LaTeX';
+      if (name === 'diffyqsimage') return ` IMAGE:${basename(el.getAttribute('source') ?? '')} ALT: ${this.child(el, 'shortdescription')?.textContent ?? ''} `;
+    }
+    // The author shows how an example is solved, folded; no other solution stands in the text.
+    if (name === 'solution' && (el.parentNode as XmlElement).localName === 'example') return ` ${all()} `;
     if (HIDDEN.has(name)) return ' ';
     const number = this.number(el) && ` N:${this.number(el)}`;
     if (name in LABELS) return ` BOX:${LABELS[name]}${number} ${title()} ${rest('title')} `;
     switch (name) {
+      // A heading of PreTeXt's own.
+      case 'objectives':
+        return ` BOX: Motivating Questions ${all()} `;
+      case 'webwork':
+        // The word in a sentence. A problem is handled with its exercise.
+        if (el.getAttribute('source') || el.textContent?.trim()) throw new Error('The source has <webwork> outside an exercise');
+        return 'WeBWorK';
+      // In a formula PreTeXt writes a command, as long as what is missing.
+      case 'fillin':
+        return ['m', 'mrow', 'md'].includes((el.parentNode as XmlElement).localName ?? '') ? `\\fillinmath{${'X'.repeat(Number(el.getAttribute('characters') || 10))}}` : '_____';
+      case 'mdash':
+        return '—';
+      case 'ndash':
+        return '–';
+      case 'nbsp':
+        return '\u00a0';
+      case 'degree':
+        return '°';
+      case 'times':
+        return '×';
+      case 'trademark':
+        return '™';
+      case 'registered':
+        return '®';
+      // Personal data, which we leave out.
+      case 'email':
+        return '';
       case 'response':
         // A field to write in, on another site.
         if (el.textContent?.trim()) throw new Error('The source has a <response> with text');
         return ' ';
       case 'exercise':
+        if (this.child(el, 'webwork')) return ` BOX:Exercise${number} ${title()} ${all([...el.childNodes].filter((n) => ['introduction', 'conclusion'].includes((n as XmlElement).localName ?? '')))} ONLINE `;
         // Between the text an exercise is a checkpoint; at the end of a section it has only a number.
-        return ` BOX:${(el.parentNode as XmlElement).localName?.startsWith('exercise') ? 'Exercise' : 'Checkpoint'}${number} ${title()} ${rest('title')} `;
+        return ` BOX:${this.config.xml.made || (el.parentNode as XmlElement).localName?.startsWith('exercise') ? 'Exercise' : 'Checkpoint'}${number} ${title()} ${rest('title')} `;
       case 'task':
         return ` BOX:Task${number} ${title()} ${rest('title')} `;
       case 'subsection':
@@ -238,17 +323,41 @@ class Source {
         return ` PART:${number} ${title() || (name === 'exercisegroup' ? 'Exercise Group' : 'Exercises')} ${rest('title')} `;
       case 'm':
         return formula(all());
+      case 'mrow':
+        return all();
       case 'md': {
         const rows = this.children(el).filter((c) => c.localName === 'mrow');
-        if (rows.length === 0) return spaced(formula(all()));
+        const equation = el.getAttribute('eqnumber');
+        if (rows.length === 0) return `${equation ? ` EQ:${equation}` : ''}${spaced(formula(all()))}`;
         const environment = el.getAttribute('alignment') === 'gather' || !rows.some((r) => /\\amp|&/.test(r.textContent ?? '')) ? 'gather' : 'align';
-        return spaced(formula(`\\begin{${environment}*}${rows.map((r) => r.textContent).join('\\\\')}\\end{${environment}*}`));
+        // Numbered rows keep their numbers in the formula.
+        const numbered = !this.config.xml.made && el.getAttribute('number') === 'yes';
+        const star = numbered ? '' : '*';
+        const tag = (r: XmlElement) => (!numbered ? '' : r.hasAttribute('eqnumber') ? `\\tag{${r.getAttribute('eqnumber')}}` : '\\notag');
+        return spaced(formula(`\\begin{${environment}${star}}${rows.map((r) => `${this.text(r)}${tag(r)}`).join('\\\\')}\\end{${environment}${star}}`));
       }
+      // The note stands behind its paragraph, however deep in it its mark is.
+      case 'fn':
+        return '';
       case 'p': {
-        const notes = this.children(el).filter((c) => c.localName === 'fn');
-        return ` ${rest('fn')} ${notes.map((n) => all(n.childNodes)).join(' ')} `;
+        // The paragraph is divided at each list and each formula on its own line, and a note stands behind the part with its mark. A note in
+        // a list of this paragraph stands in its item.
+        let [out, notes] = ['', [] as XmlElement[]];
+        const flush = () => {
+          out += ` ${notes.map((n) => all(n.childNodes)).join(' ')} `;
+          notes = [];
+        };
+        for (const node of [...el.childNodes] as XmlElement[]) {
+          if (['md', 'ol', 'ul', 'dl'].includes(node.localName ?? '')) flush();
+          out += all([node]);
+          if (node.nodeType === 1) notes.push(...notesOf(node));
+        }
+        flush();
+        return ` ${out} `;
       }
       case 'em':
+      case 'alert':
+      case 'pubtitle':
       case 'term':
         return `*${all().trim()}*`;
       case 'c':
@@ -273,7 +382,7 @@ class Source {
       case 'dl':
         return ` ${all()} `;
       case 'li':
-        return ` ITEM ${(el.parentNode as XmlElement).localName === 'dl' ? `${this.text(this.child(el, 'title') as XmlElement)} ` : ''}${rest('title')} `;
+        return ` ITEM ${(el.parentNode as XmlElement).localName === 'dl' ? `${this.text(this.child(el, 'title') as XmlElement)} ` : ''}${rest('title')} ${notesOf(el).map((n) => all(n.childNodes)).join(' ')} `;
       case 'title':
       case 'caption':
       case 'cell':
@@ -287,7 +396,8 @@ class Source {
         const description = this.child(el, 'description');
         const picture = this.picture(el.getAttribute('source') ?? '');
         const { credit } = picture ?? {};
-        const alt = drawing?.getAttribute('alt') ?? this.child(el, 'shortdescription')?.textContent ?? '';
+        // PreTeXt's own words for a picture that only has a long description.
+        const alt = drawing?.getAttribute('alt') || (this.child(el, 'shortdescription')?.textContent?.trim() || 'described in detail following the image');
         const shown = picture?.removed ? 'PICTURE' : `IMAGE:${file} ALT: ${alt}`;
         const beside = credit ? `Picture: →${credit.url}|${credit.title} by ${credit.creator}, →${credit.licence.url}|${credit.licence.name}, ${credit.note}` : '';
         return ` ${shown} ${beside} ${description ? this.text(description) : ''} `;
@@ -321,13 +431,16 @@ const isTag = (n: Tree.ChildNode): n is Tree.Element => 'tagName' in n;
 const plainText = (n: Tree.ChildNode): string => ('value' in n ? n.value : 'childNodes' in n ? n.childNodes.map(plainText).join('') : '');
 
 /** The same list from our files. `cellPage` is where the links to the empty cells of the section begin. */
-function shownText(fragment: Tree.DocumentFragment, bookId: string, sourceUrl: string, cellPage: string, custom: Set<string>, source: Source): string {
+function shownText(fragment: Tree.DocumentFragment, bookId: string, sourceUrl: string, cellPage: string, custom: Set<string>, source: Source, trial: boolean): string {
   const all = (nodes: Tree.ChildNode[]): string => nodes.map(read).join('');
   const read = (n: Tree.ChildNode): string => {
     if (!isTag(n)) return plainText(n);
     const css = attribute(n, 'class') ?? '';
     const kids = n.childNodes;
-    if (css.startsWith('bk-fx')) return n.tagName === 'div' ? spaced(formula(plainText(n))) : formula(plainText(n));
+    if (css.startsWith('bk-fx')) {
+      const equation = attribute(n, 'data-number');
+      return n.tagName === 'div' ? `${equation ? ` EQ:${equation}` : ''}${spaced(formula(plainText(n)))}` : formula(plainText(n));
+    }
     if (css === 'bk-code') return codeToken(plainText(n));
     if (css === 'bk-cell') {
       const href = attribute(kids[0] as Tree.Element, 'href') ?? '';
@@ -363,11 +476,15 @@ function shownText(fragment: Tree.DocumentFragment, bookId: string, sourceUrl: s
         const inside = href.startsWith(`/library/${bookId}/`);
         if (!inside && href.startsWith(`${sourceUrl}interactive-`)) return `INTERACTIVE:${href.slice(sourceUrl.length).replace('.html', '')}`;
         if (href.startsWith(cellPage) && source.isPicturePlace(href.slice(cellPage.length))) return 'PICTURE';
+        if (href.startsWith(cellPage) && source.isOnline(href.slice(cellPage.length))) return 'ONLINE';
         const words = all(kids);
+        // A trial leads out of itself to the author's page: the place there must be the one that the source names.
+        const [, page, there] = (trial && href.startsWith(sourceUrl) ? /^([\w-]+)\.html(?:#([\w.-]+))?$/.exec(href.slice(sourceUrl.length)) : null) ?? [];
+        if (page !== undefined) return `→${source.target(there ?? page)}${custom.has(tokens(words).join(' ')) ? `|${words}` : ''}`;
         if (!inside) return `→${address(href)}|${words}`;
         const [section = '', anchor] = href.slice(`/library/${bookId}/`.length).split('#');
         const place = source.target(anchor ?? section);
-        return place.startsWith(`REF:${section}#`) ? `→${place}${custom.has(words.trim()) ? `|${words}` : ''}` : `→WRONG:${href}`;
+        return place.startsWith(`REF:${section}#`) ? `→${place}${custom.has(tokens(words).join(' ')) ? `|${words}` : ''}` : `→WRONG:${href}`;
       }
       case 'ol':
         return ` LIST:${attribute(n, 'type')} ${all(kids)} `;
@@ -383,9 +500,9 @@ function shownText(fragment: Tree.DocumentFragment, bookId: string, sourceUrl: s
   return all(fragment.childNodes);
 }
 
-const SIGNS: Record<string, string> = { lambda: 'λ', theta: 'θ', real: 'R', bcal: 'B', scal: 'S', laspan: 'Span', times: '×', cdot: '·', perp: '⊥', circ: '°', det: 'det', pm: '±', lt: '<', gt: '>' };
+const SIGNS: Record<string, string> = { lambda: 'λ', theta: 'θ', real: 'R', bcal: 'B', scal: 'S', laspan: 'Span', times: '×', cdot: '·', perp: '⊥', circ: '°', det: 'det', cos: 'cos', sin: 'sin', pm: '±', lt: '<', gt: '>', approx: '≈', arcsin: 'arcsin', cdots: '⋯', ldots: '…', Delta: 'Δ', infty: '∞', int: '∫', ln: 'ln', pi: 'π', rho: 'ρ', sqrt: '√', to: '→' };
 /** Commands that leave only their argument in a caption as text. */
-const SILENT = new Set(['text', 'frac', 'twovec', 'coords', 'len']);
+const SILENT = new Set(['text', 'frac', 'twovec', 'coords', 'len', 'left', 'right']);
 
 /** A caption without what the formulas and their readable text write in different ways: spaces, brackets, accents and raised signs. */
 const bare = (text: string) => text.normalize('NFKD').replaceAll('−', '-').replaceAll(/[\s{}()[\]|/,^_]|\p{M}/gu, '');
@@ -393,7 +510,7 @@ const bare = (text: string) => text.normalize('NFKD').replaceAll('−', '-').rep
 /** ID, number and bare caption of each figure, from its text. */
 function captionsOf(fragment: Tree.DocumentFragment): string[] {
   const letters = (tex: string) =>
-    tex.replaceAll(/\\([A-Za-z]+)/g, (command, name: string) => {
+    tex.replaceAll(/\\[,;! ]/g, '').replaceAll(/\\([A-Za-z]+)/g, (command, name: string) => {
       const sign = SIGNS[name] ?? /^([a-z])(?:vec|hat|til)$/.exec(name)?.[1];
       if (sign === undefined && !SILENT.has(name)) throw new Error(`verify does not know ${command} in a caption`);
       return sign ?? '';
@@ -566,7 +683,7 @@ export function drawingDifference(mine: string, author: string): string | undefi
 }
 
 /** Compares each image with the author's file of that name, which must be there: a drawing but for its look, all others exactly. */
-export async function verifyImages(config: Pick<Config, 'pictures' | 'dataColours'>, folder: string, files: string, say: (line: string) => void): Promise<boolean> {
+export async function verifyImages(config: Pick<Config, 'pictures' | 'dataColours' | 'authorColours' | 'rasterAbove'>, folder: string, files: string, say: (line: string) => void): Promise<boolean> {
   const theirs = new Map(
     readdirSync(files, { recursive: true, encoding: 'utf8' })
       .filter((f) => /\.(?:svg|jpg|png)$/.test(f))
@@ -575,13 +692,23 @@ export async function verifyImages(config: Pick<Config, 'pictures' | 'dataColour
   const names = readdirSync(join(folder, 'images'));
   const points = async (file: string) => (await sharp(readFileSync(file)).ensureAlpha().raw().toBuffer()).toString('base64');
   const unchanged = new Set([...Object.keys(config.dataColours), ...Object.keys(config.pictures).map((path) => basename(path))]);
-  const text = (file: string) =>
-    JSON.stringify(drawing(readFileSync(file, 'utf8')).map(({ tag, attributes, text: own }) => [tag, [...attributes].sort(([a], [b]) => (a < b ? -1 : 1)), own]));
+  const text = (file: string, theirs = false) => {
+    const elements = drawing(readFileSync(file, 'utf8'));
+    const root = elements.find((e) => e.tag === 'svg')?.attributes;
+    // We name the view box that the size stands for, where the author names none.
+    if (theirs && root && root.has('width') && !root.has('viewBox')) root.set('viewBox', `0 0 ${root.get('width')} ${root.get('height')}`);
+    return JSON.stringify(elements.map(({ tag, attributes, text: own }) => [tag, [...attributes].sort(([a], [b]) => (a < b ? -1 : 1)), own]));
+  };
   const difference = async (name: string): Promise<string | undefined> => {
-    const [mine, author] = [join(folder, 'images', name), theirs.get(name)];
+    const [mine, author] = [join(folder, 'images', name), theirs.get(name) ?? (config.rasterAbove ? theirs.get(name.replace(/\.webp$/, '.svg')) : undefined)];
+    // A drawing with very many pieces is stored as its points.
+    if (author?.endsWith('.svg') && name.endsWith('.webp')) {
+      const drawn = await sharp(readFileSync(author), { density: 216 }).ensureAlpha().raw().toBuffer();
+      return drawn.toString('base64') === (await points(mine)) ? undefined : 'not the points of the drawing of the author';
+    }
     if (author === undefined) return 'the author has no such file';
-    if (extname(name) === '.svg' && !unchanged.has(name)) return drawingDifference(readFileSync(mine, 'utf8'), readFileSync(author, 'utf8'));
-    const same = extname(name) === '.svg' ? text(mine) === text(author) : extname(name) === '.webp' ? (await points(mine)) === (await points(author)) : readFileSync(mine).equals(readFileSync(author));
+    if (extname(name) === '.svg' && !unchanged.has(name) && !config.authorColours) return drawingDifference(readFileSync(mine, 'utf8'), readFileSync(author, 'utf8'));
+    const same = extname(name) === '.svg' ? text(mine) === text(author, true) : extname(name) === '.webp' ? (await points(mine)) === (await points(author)) : readFileSync(mine).equals(readFileSync(author));
     return same ? undefined : 'not as the author made it';
   };
   const wrong: string[] = [];
@@ -621,7 +748,40 @@ export function differences(expected: string[], found: string[]): { expected: st
   return out;
 }
 
-export function verifyBook(config: Config, folder: string, sourceFolder: string, say: (line: string) => void, reasons = REASONS): boolean {
+/**
+ * An appendix with answers, which PreTeXt writes from the answers of all activities or exercises: the source has no such text. Compared are
+ * the introduction, the number of each activity or exercise with an answer, and each answer, in the order of the book. The headings of
+ * chapters, sections and parts between them are not.
+ */
+function answers(source: Source, el: XmlElement, ours: Tree.DocumentFragment, read: (nodes: Tree.ChildNode[]) => string): [string, string] {
+  const kind = el.getAttribute('project') ? 'activity' : 'exercise';
+  const introduction = source.child(el, 'introduction');
+  let expected = introduction ? source.text(introduction) : '';
+  for (const chapter of source.root.getElementsByTagName('chapter')) {
+    for (const item of chapter.getElementsByTagName(kind)) {
+      // PreTeXt shows no answer of a task that is divided into tasks.
+      const given = [...item.getElementsByTagName('answer')].filter((a) => !source.child(a.parentNode as XmlElement, 'task'));
+      if (given.length === 0) continue;
+      expected += ` ITEM:${source.number(item)} ${given.flatMap((a) => source.children(a)).map((c) => source.text(c)).join(' ')} `;
+    }
+  }
+  const elements = (node: Tree.DocumentFragment | Tree.Element): Tree.Element[] => node.childNodes.filter(isTag).flatMap((n) => [n, ...elements(n)]);
+  const first = ours.childNodes.findIndex((n) => /^(?:h[23]|div)$/.test(n.nodeName));
+  let found = read(ours.childNodes.slice(0, first));
+  for (const n of elements(ours)) {
+    const css = attribute(n, 'class') ?? '';
+    // A box in the section itself is one activity or exercise; the boxes in it are its tasks.
+    if (css === 'bk-box' && !(n.parentNode && 'attrs' in n.parentNode && attribute(n.parentNode, 'class') === 'bk-box')) {
+      const number = /\d+(?:\.\d+)*/.exec(plainText(n.childNodes[0] as Tree.ChildNode))?.[0] ?? '';
+      // An exercise stands there with the numbers of its chapter, section and part in front.
+      found += ` ITEM:${kind === 'exercise' ? number.split('.').at(-1) : number} `;
+    }
+    if (css === 'bk-more' && plainText(n.childNodes[0] as Tree.ChildNode) === 'Answer') found += read(n.childNodes.slice(1));
+  }
+  return [expected, found];
+}
+
+export function verifyBook(config: Config, folder: string, sourceFolder: string, say: (line: string) => void, reasons = REASONS[config.id] ?? []): boolean {
   const source = new Source(sourceFolder, config);
   const sections = readdirSync(join(folder, 'sections')).map((file) => JSON.parse(readFileSync(join(folder, 'sections', file), 'utf8')) as Shown);
   for (const { id } of sections) source.section(id);
@@ -638,6 +798,7 @@ export function verifyBook(config: Config, folder: string, sourceFolder: string,
   for (const name of ['chapter', 'appendix', 'preface', 'acknowledgement', 'dedication']) {
     for (const el of [...source.root.getElementsByTagName(name)].flatMap((e) => (name === 'chapter' ? source.children(e).filter((c) => c.localName !== 'title') : [e]))) {
       if (source.isShown(el)) continue;
+      if (config.trial && !config.trial.chapters.some((id) => source.find(id)?.contains(el))) continue;
       say(`${el.getAttributeNS(XML_ID, 'id') ?? el.localName}: in the source and not in the book`);
       ok = false;
     }
@@ -653,8 +814,12 @@ export function verifyBook(config: Config, folder: string, sourceFolder: string,
     const name = heading && tokens(source.text(heading)).join(' ');
     // Emptied and not removed: the IDs made by PreTeXt count it.
     if (heading) heading.textContent = '';
-    const expected = tokens(source.text(el));
-    const found = tokens(shownText(parseFragment(html), config.id, config.source.url, `${config.source.url}${id}.html#`, custom, source));
+    const shown = (nodes: Tree.DocumentFragment) => shownText(nodes, config.id, config.source.url, `${config.source.url}${id}.html#`, custom, source, config.trial !== undefined);
+    const [wanted, have] =
+      el.localName === 'solutions'
+        ? answers(source, el, parseFragment(html), (nodes) => shown({ nodeName: '#document-fragment', childNodes: nodes }))
+        : [source.text(el), shown(parseFragment(html))];
+    const [expected, found] = [tokens(wanted), tokens(have)];
     if (name !== undefined && name !== tokens(title).join(' ')) {
       say(`${id}: the title is ${title}`);
       ok = false;

@@ -309,95 +309,11 @@
   }
 }
 
-/* --- the bar of the reader --- */
+/* --- the list of the marks, in the contents of the reader --- */
 
-#qm-marks-tools {
-  display: flex;
-  flex-wrap: wrap;
-  flex: 1 1 auto;
-  gap: var(--qm-space-2);
-}
-
-@media (min-width: 62rem) {
-  #qm-marks-tools {
-    flex: none;
-  }
-}
-
-.qm-reader-bar .qm-marks-open {
-  flex: 1 1 auto;
-  padding-inline: var(--qm-space-2);
-}
-
-.qm-reader-bar .qm-reader-bookmark {
-  padding-inline: var(--qm-space-3);
-  display: inline-flex;
-  gap: var(--qm-space-2);
-  align-items: center;
-  justify-content: center;
-}
-
-.qm-reader-bookmark svg {
-  width: 1rem;
-  height: 1.25rem;
-  fill: none;
-  stroke: currentcolor;
-  stroke-linejoin: round;
-  stroke-width: 2;
-}
-
-.qm-reader-bar .qm-reader-bookmark[aria-pressed='true'] {
-  border-color: var(--qm-primary);
-  background: var(--qm-primary);
-  color: var(--qm-primary-text);
-}
-
-.qm-reader-bookmark[aria-pressed='true'] svg {
-  fill: currentcolor;
-}
-
-@media (max-width: 47.99rem) {
-  .qm-reader-bookmark span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
-/* --- the list of the marks: a sheet behind a button, or beside the text where there is room --- */
-
-.qm-book-marks {
-  position: fixed;
-  inset: auto 0 0;
-  box-sizing: border-box;
-  width: auto;
-  max-width: none;
-  max-height: 75vh;
-  padding: 0 var(--qm-space-4) var(--qm-space-4);
-  border: 0;
-  border-top: 2px solid var(--qm-border);
-  border-radius: var(--qm-radius-lg) var(--qm-radius-lg) 0 0;
-  background: var(--qm-bg);
-  color: inherit;
-  overflow-y: auto;
-}
-
-.qm-book-marks > header {
-  position: sticky;
-  top: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 2.75rem;
-  padding-block: var(--qm-space-2);
-  background: var(--qm-bg);
-}
-
-.qm-book-marks h2 {
-  margin: 0;
-  font-size: 1.125rem;
+.qm-book-marks > p {
+  margin: var(--qm-space-1) 0 var(--qm-space-3);
+  color: var(--qm-muted);
 }
 
 :is(.qm-book-marks, .qm-all-marks) ul {
@@ -463,51 +379,6 @@ a.qm-mark-card:hover {
   font-size: var(--qm-text-sm);
   font-weight: 700;
   color: var(--qm-accent);
-}
-
-@media (min-width: 90rem) {
-  .qm-reader[data-marks] {
-    grid-template-columns: 16rem minmax(0, 1fr) 19rem;
-  }
-
-  .qm-book-marks {
-    position: sticky;
-    inset: 5rem auto auto;
-    display: block;
-    align-self: start;
-    margin: 0;
-    max-height: calc(100vh - 6rem);
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-  }
-
-  .qm-book-marks > header > button,
-  .qm-reader-bar .qm-marks-open {
-    display: none;
-  }
-}
-
-/* The heading of the list covers its top. */
-.qm-book-marks :is(.qm-book-find, .qm-mark-card) {
-  scroll-margin-top: 4.5rem;
-}
-
-/* Safari 16 has no popover: there the list stands below the text. */
-@supports not selector(:popover-open) {
-  @media (max-width: 89.99rem) {
-    .qm-reader-bar .qm-marks-open,
-    .qm-book-marks > header > button {
-      display: none;
-    }
-
-    .qm-book-marks {
-      position: static;
-      max-height: none;
-      padding: 0;
-      border: 0;
-    }
-  }
 }
 
 /* --- the page with all notes --- */

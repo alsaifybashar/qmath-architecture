@@ -29,6 +29,107 @@
   margin-block: var(--qm-space-2) 0;
 }
 
+.qm-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: var(--qm-space-2) var(--qm-space-3);
+}
+
+.qm-form label ~ .qm-pair,
+.qm-form .qm-pair + label {
+  margin-top: var(--qm-space-2);
+}
+
+.qm-pair > div {
+  display: grid;
+  gap: var(--qm-space-2);
+  align-content: start;
+}
+
+.qm-form :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+/* One line high when empty too, so nothing below it moves while typing. */
+.qm-form > .qm-rule {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--qm-muted);
+  font-size: var(--qm-text-sm);
+}
+
+.qm-rule::before {
+  content: '○ ';
+  content: '○ ' / '';
+}
+
+.qm-rule[data-state='met'] {
+  color: var(--qm-good);
+}
+
+.qm-rule[data-state='met']::before {
+  content: '✓ ';
+  content: '✓ ' / '';
+}
+
+.qm-rule[data-state='wrong'] {
+  color: var(--qm-bad);
+}
+
+.qm-rule[data-state='wrong']::before {
+  content: '✕ ';
+  content: '✕ ' / '';
+}
+
+.qm-rule[data-state='empty']::before {
+  content: none;
+}
+
+.qm-password {
+  display: flex;
+  position: relative;
+}
+
+.qm-password input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 5rem;
+}
+
+.qm-form .qm-password button {
+  position: absolute;
+  inset: 0.25rem 0.25rem 0.25rem auto;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 var(--qm-space-3);
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.qm-password button:active:where(:not(:disabled)) {
+  transform: none;
+}
+
+.qm-auth-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Its message scrolls into view (forms.tsx), clear of the tabs on a phone. */
+.qm-form > [role] {
+  scroll-margin-bottom: 5rem;
+}
+
 /* Submit buttons that are not the main action of the page. */
 .qm-quiet button[type='submit'] {
   border-color: var(--qm-border);
@@ -41,50 +142,8 @@
   background: var(--qm-surface);
 }
 
-.qm-auth {
-  max-width: 29rem;
-  margin: clamp(0rem, 4vw, 3rem) auto 0;
-}
-
-.qm-auth {
-  text-align: center;
-}
-
-.qm-auth h1 {
-  font-size: clamp(1.75rem, 4vw, 2.25rem);
-}
-
-.qm-auth .qm-form,
-.qm-auth small {
-  text-align: left;
-}
-
-.qm-auth .qm-form {
-  max-width: none;
-}
-
-.qm-auth .qm-form button {
-  justify-self: stretch;
-}
-
-.qm-auth > p > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-}
-
-.qm-auth .qm-quiet h2 {
-  margin-bottom: 0;
-  color: var(--qm-muted);
-  font-size: 1.125rem;
-}
-
-.qm-auth .qm-quiet .qm-form {
-  margin-block: var(--qm-space-2);
-}
-
-.qm-auth .qm-quiet .qm-form button {
-  margin-top: var(--qm-space-2);
+.qm-auth-reset h2 {
+  font-size: 1.25rem;
 }
 
 .qm-auth-reset {

@@ -172,7 +172,7 @@ export async function emailedLink(email: string): Promise<string> {
 
 /**
  * From the open sign-up page: signs a new synthetic student up and opens the confirmation link, which leaves `page`
- * signed in on the dashboard. Returns the URL the link landed on. The address is on the notifications suppression list
+ * signed in on the dashboard after skipping optional MFA. Returns the final URL. The address is on the notifications suppression list
  * first, so no email for it reaches the provider. The students stay on purpose (three per run, each with a random
  * address), so a re-run never collides with them.
  */
@@ -184,11 +184,25 @@ export async function register(page: Page, stack: Stack): Promise<string> {
     [email],
   );
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(randomBytes(24).toString('base64url'));
+  await page.getByLabel('First name').fill('Test');
+  await page.getByLabel('Last name').fill('Student');
+  await page.getByLabel('Date of birth').fill('2004-02-29');
+  const password = randomBytes(24).toString('base64url');
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Repeat password').fill('something else');
+  await see(page.getByText('The passwords do not match')).toBeVisible();
+  await page.getByLabel('Repeat password').fill(password);
+  await see(page.getByText('The passwords match')).toBeVisible();
+  await page.getByLabel('University').fill('Linköpings universitet');
+  await page.getByLabel('Year of study').selectOption('2');
+  await page.getByLabel('Programme').fill('Applied Physics');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await see(page.getByRole('status')).toContainText('Check your inbox');
+  await see(page).toHaveURL(/\/en\/check-email$/);
+  await see(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 
   await page.goto(await emailedLink(email));
+  await see(page).toHaveURL(/\/en\/setup-mfa\?next=/);
+  await page.getByRole('link', { name: 'Skip for now' }).click();
   await see(page).toHaveURL(/\/en\/dashboard$/);
   return page.url();
 }

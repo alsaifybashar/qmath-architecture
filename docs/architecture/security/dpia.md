@@ -20,11 +20,13 @@ ADR-0037 makes it mandatory. The processing also meets several Art. 35 and IMY c
 | P3 | Learner model, recommendations, dashboard; insights: patterns and counts from the student's own exercise answers (right or wrong, time, hints, dates, and the topic and level of the exercise), shown only to the student, computed on request and not stored (ADR-0063). **Planned, off:** the three signals used for counts shown to the student, and the first two for next steps (below) | Personalised practice (profiling, no legal effect) | Art. 6(1)(b); DPO to confirm (README §16 Q14); for the three signals see §8 question 11 | adaptive |
 | P4 | Planner, habits, iCal feed | Study planning the student sets up | Art. 6(1)(b) | planner |
 | P5 | Points, achievements, weekly islands, focus sessions (start, end and chosen topic), daily goal; the old city until its tables are dropped | Motivation | Art. 6(1)(b) | gamification |
+| P5b | **Off until the DPO has signed:** the study map (ADR-0070): which course a student is studying now; with the student's choice, the university whose network they are on, found from the IP address, which is not stored | Show how many others are studying the course | *Proposed:* Art. 6(1)(f) for the count; Art. 6(1)(a) consent for the university | gamification |
 | P6 | In-app inbox and email | Service messages; reminders the student turns on | Art. 6(1)(b); marketing email only with consent (Art. 6(1)(a)) | notifications, Resend |
 | P7 | Product analytics, device signals | Improve the product | Art. 6(1)(a) consent, per category (README §11.3) | analytics |
 | P8 | Admin support actions and the admin audit log | Support, GDPR requests on a student's behalf, accountability | Art. 6(1)(c) and (f) | admin |
 | P9 | GDPR export and erasure, erasure ledger | Data subject rights; prove erasure after a restore | Art. 6(1)(c) | profile and every module |
 | P10 | Logs, error reports, backups | Security, operations, recovery | Art. 6(1)(f) | Vercel, Supabase, Sentry, AWS |
+| P11 | Date of birth, university, programme and year of study, asked at sign-up | Understand who uses Formla and adapt the content to them (the owner, 2027-01-02). Nothing reads them yet. To confirm with the DPO: whether the year of birth is enough, and minors | Art. 6(1)(f) | profile |
 | Off at launch | AI tutor and AI grading (Bedrock); paid plans (Stripe) | — | — | tutor, billing |
 
 AI grading needs the tutor module, so it is off too: exam questions that need AI grading stay pending until it is on. AI grades are final with no human review (ADR-0047); that Art. 22 position (README §16 Q6, Q13) is for the revision that turns the tutor on.
@@ -49,11 +51,12 @@ AI grading needs the tutor module, so it is off too: exam questions that need AI
 
 | Category | Examples | Where | Special or sensitive |
 |---|---|---|---|
-| Identity and contact | Email, password hash, auth user ID, `qmathUserId`, TOTP factor | Supabase Auth; `profile.identity_map`, `profile.users` | No |
+| Identity and contact | Email, first and last name, display name, date of birth, university, programme and year of study, password hash, auth user ID, `qmathUserId`, TOTP factor | Supabase Auth; `profile.identity_map`, `profile.users`. The details of a new account wait in the Auth user's metadata until its first sign-in, when they move to the profile; the access token from that sign-in holds them for at most an hour more. An account that is never confirmed is deleted after 30 days | No |
 | Preferences and consent | Locale, timezone, theme; consent ledger | `profile` | No |
 | Learning data | Lesson progress, notes (free text) and bookmarks in lessons, marks in books (the marked text, a colour and a free-text comment), bookmarks and the last read section, exercise and exam attempts and answers (an exercise attempt also holds the seconds the page was visible and the hints opened; **planned, off:** kind of mistake, confidence and the seconds each exam question was visible, ADR-0065), the questions of each exam and exercise as shown, scores | `content`, `exams`, Storage `exam-artifacts` | No; exam results of minors |
 | Learner profile | Per-skill mastery, dates of practice per topic and whether an exercise or the topic's part of an exam gave less than half of its points that date, exercises attempted with the time of the last wrong (less than half of the points) and the last right answer to each, recommendations, study habits | `adaptive`, `planner` | Profiling |
 | Gamification | Points with day and topics, achievements, weekly islands, focus sessions (when a student studied, minutes and chosen topic), daily goal; the old city until its tables are dropped | `gamification` | No |
+| Study map (off) | Course and time of the last report, one row per student, overwritten; with consent, the university; the choice with its times and policy version | `gamification.presence`, `gamification.campus_sharing` | University: approximate place, consent only |
 | Notifications | Inbox items, preferences, hashed suppressed addresses | `notifications`; Resend | No |
 | Analytics | Raw events and device signals (network type, battery, orientation, resolution, timezone, theme), pseudonymous curated rows | `analytics` (pseudonym `pseudo_id`, README §11.3) | Device data, consent only |
 | Admin data | Admin roles; audit rows with truncated IP, action, target | `admin`; S3 Object Lock copy | No |
@@ -76,6 +79,7 @@ From README §11.5, enforced as described in [`retention.md`](../../operations/r
 | Raw analytics and device signals | 30 days | `analytics-retention` |
 | Curated pseudonymous analytics | 24 months | `analytics-retention` |
 | Anonymous aggregates (k ≥ 10) | Indefinite | Not purged |
+| Study map: presence / the choice | at most 2 hours / account lifetime | `gamification-presence-purge` / erasure |
 | In-app notifications | 90 days | `notifications-retention` |
 | Outbox / processed events / tombstones | 30 / 7 / 35 days | `event-tables-purge` |
 | Application logs (Vercel), error reports (Sentry), PostHog | At most 30 days (D-09) | Platform settings; to confirm in the dashboards (retention.md) |
@@ -124,6 +128,8 @@ Likelihood and severity are after the listed measures. STRIDE IDs refer to [`str
 | R-13 | Planned signals: a profile of a minor's mistakes and doubts is misused or feels like a judgement | Three fixed kinds and sure/unsure, no free text; only the student sees them; no admin page, event, log or analytics row has them; kept in one place and erased with the answer; plain counts, never a cause or a reproach; off until the DPO signs | Low | Medium |
 | R-14 | Planned signals: a student, often a minor, feels pressure from being timed in an exam | The privacy page says that the time is measured without a tap; the time changes no grade or exam result; at most 3 questions are shown, after the exam is finished. Open: a setting to turn it off (ADR-0065, question 2) | Medium until question 2 is answered | Low |
 | R-15 | Planned signals: a wrong conclusion from few answers | Minimum numbers before a count is shown: 10 first tries with a confidence, 3 of them sure and wrong in the topic; 10 wrong answers with a kind; at least half of the exam's questions measured. A next step has no such minimum: it can change after one or two taps. It only suggests, and the student can choose another exercise | Low | Low |
+| R-16 | Study map: a student finds out that another student is studying, or where | Numbers below 10 hidden, the others rounded down to 5; no ID, name or time in the response; the walks of the dots are invented and the card says so; the university only with consent and never the building. Left: someone who adds several fake accounts to a small group can lift it over the limit and watch a rounded number change | Low | Medium |
+| R-17 | Study map: an IP address becomes a record of where a student was | Looked up in memory only, never stored or logged; the row is overwritten and deleted within two hours, so there is no history; turning the switch off removes the university at once | Low | Medium |
 
 ## 7. Accepted decisions and their conditions
 
@@ -157,6 +163,9 @@ The user (as PO) decided the launch scope, D-03, D-04 and D-18 (accept, with the
 11. ADR-0065: the legal basis of the three signals. Contract, as proposed for P2 and P3, or consent? Does it differ for students under 18?
 12. ADR-0065: may the signals be kept as long as the account, like the answers, or for a shorter time?
 13. ADR-0065: must students who already have an account be told before the flag is turned on? The privacy page says that the signals are not switched on yet, so its text must change when the flag is turned on, and the page promises to tell students in the app before a change applies.
+14. ADR-0070: is a legitimate interest right for the count of students on a course, and must a student be able to object to being in the total? Consent for the university: is it enough that gamification stores it and not the consent ledger, and does it need a guardian for students under 13?
+
+`GAMIFICATION_STUDY_MAP` stays unset in production until question 14 is answered.
 
 The flag `exams.answer-signals` stays off in production until questions 11 to 13 are answered. Two questions of ADR-0065 are for the owner: who the DPO is (§10), and whether the student gets a setting for the time per exam question. Until the owner answers the second question, the time per exam question is neither stored nor counted.
 

@@ -211,6 +211,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * The student is on this course now. Answers with how many others are
+         * @description Sent when a page of the course opens and every 5 minutes while it is visible. `404` where the study map is off.
+         */
+        put: operations["reportPresence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/presence/sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Be counted at the university whose network the student is on, or stop */
+        put: operations["setCampusSharing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/progress": {
         parameters: {
             query?: never;
@@ -255,6 +292,16 @@ export interface components {
             placedAt?: components["schemas"]["Timestamp"];
             x: number;
             y: number;
+        };
+        /** @enum {string} */
+        Campus: "liu" | "kth";
+        CampusSharing: {
+            share: boolean;
+        };
+        CampusSharingUpdate: {
+            /** @description The privacy policy the student saw. */
+            policyVersion: string;
+            share: boolean;
         };
         City: {
             buildings: components["schemas"]["Building"][];
@@ -360,6 +407,22 @@ export interface components {
                 source: string;
             }[];
             total: number;
+        };
+        Presence: {
+            /** @description Where the student is counted now. Absent without the choice or on another network. */
+            campus?: components["schemas"]["Campus"];
+            /** @description Universities with at least 10 of them, most first. */
+            campuses: {
+                campus: components["schemas"]["Campus"];
+                students: number;
+            }[];
+            /** @description Other students on the course in the last 10 minutes, rounded down to 5. 0 means fewer than 10. */
+            others: number;
+            /** @description Whether the student wants to be counted at their university. */
+            sharing: boolean;
+        };
+        PresenceReport: {
+            courseId: components["schemas"]["Id"];
         };
         /** @description RFC 9457 problem details, served as application/problem+json. */
         Problem: {
@@ -767,6 +830,62 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    reportPresence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresenceReport"];
+            };
+        };
+        responses: {
+            /** @description The others */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Presence"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["ProblemDefault"];
+        };
+    };
+    setCampusSharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampusSharingUpdate"];
+            };
+        };
+        responses: {
+            /** @description The choice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampusSharing"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["ProblemDefault"];
         };
     };

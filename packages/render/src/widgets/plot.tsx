@@ -1,6 +1,7 @@
-import { useId, useMemo, useState, type ReactNode, type SVGAttributes } from 'react';
+import { useId, useMemo, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SVGAttributes } from 'react';
 import { formatList, formatNumber, sayNumber, type RenderLocale } from '../messages.js';
-import { axisAt, isInside, PLOT, sliderStops, type Plotted } from './compute.js';
+import { axisAt, axisNumbers, isInside, PLOT, sliderStops, tellsEnds, type Plotted } from './compute.js';
+import { longest, WIDE } from './describe.js';
 
 // Shapes carry their own fill and stroke, for the lines that widgets.css gives no colour; CSS overrides these attributes.
 export const LINE = { fill: 'none', stroke: 'currentColor', vectorEffect: 'non-scaling-stroke' } as const;
@@ -51,57 +52,96 @@ export function Said({ seen, said }: { seen: string; said: string }) {
   );
 }
 
-/** The values under a widget, announced when they change. */
-export const Values = (texts: { seen: string; said: string }) => (
-  <output className="qm-widget-values">
-    <Said {...texts} />
+/** The values of a widget in their box, announced when they change. `room` is the longest text that can come: the box keeps room for it, so that nothing below moves. */
+export const Values = ({ room, ...texts }: { seen: string; said: string; room: string }) => (
+  <output className="qm-widget-values" data-room={room}>
+    <span>
+      <Said {...texts} />
+    </span>
   </output>
 );
 
-/**
- * `Values` with its first line as the answer to what the student tries, marked when it is found. The two texts always stand
- * apart, so that `said` can wait while `seen` runs. `seen` keeps its room when it is short, so that what is below stays put.
- */
-export function Verdict({ seen, more, said, isFound }: { seen: string; more: string; said: string; isFound: boolean }) {
+/** `Values` with its first line as the answer to what the student tries, marked when it is found. The two texts always stand apart, so that `said` can wait while `seen` runs. */
+export function Verdict({ seen, said, room, isFound }: { seen: string; said: string; room: string; isFound: boolean }) {
   const [verdict = '', ...rest] = seen.split('\n');
   return (
-    <output className="qm-widget-values">
-      <span aria-hidden="true" className="qm-widget-now">
-        <span className={`qm-widget-verdict ${isFound ? 'qm-widget-shape' : ''}`}>
-          {isFound ? '✓ ' : ''}
-          {verdict}
+    <output className="qm-widget-values" data-room={room}>
+      <span>
+        <span aria-hidden="true">
+          <span className={`qm-widget-verdict ${isFound ? 'qm-widget-shape' : ''}`}>
+            {isFound ? '✓ ' : ''}
+            {verdict}
+          </span>
+          {rest.join('\n')}
         </span>
-        {rest.join('\n')}
+        <span className="qm-widget-said">{said}</span>
       </span>
-      <span aria-hidden="true">{more}</span>
-      <span className="qm-widget-said">{said}</span>
     </output>
   );
 }
 
-/** The part of the plane that the picture shows. */
-export function Range({ name = 'x', x, y, locale }: { name?: string; x: readonly number[]; y: readonly number[]; locale: RenderLocale }) {
-  const text = (format: typeof formatNumber) => `${name} ∈ [${formatList(x, locale, format)}], y ∈ [${formatList(y, locale, format)}]`;
-  return (
-    <p className="qm-widget-range">
-      <Said seen={text(formatNumber)} said={text(sayNumber)} />
+/** The part of the plane that the picture shows; only for a screen reader when the numbers on the axes say the same. With `isMoving` it stays in sight, with room for longer numbers. */
+export function Range({ name = 'x', x, y, isOnAxes, isMoving, locale }: { name?: string; x: readonly number[]; y: readonly number[]; isOnAxes: boolean; isMoving: boolean; locale: RenderLocale }) {
+  const text = (format: typeof formatNumber, ends = y) => `${name} ∈ [${formatList(x, locale, format)}], y ∈ [${formatList(ends, locale, format)}]`;
+  return isOnAxes && !isMoving ? (
+    <p className="qm-widget-said">{text(sayNumber)}</p>
+  ) : (
+    <p className="qm-widget-range" data-room={isMoving ? text(formatNumber, [WIDE, WIDE]) : undefined}>
+      <span>
+        <Said seen={text(formatNumber)} said={text(sayNumber)} />
+      </span>
     </p>
   );
 }
 
-/** The axes and curve of y = f(x), with a small margin so marks at the ends stay whole; `children` draws on top. */
-export function Plot({ plot, name = 'x', xMin, xMax, label, locale, children }: { plot: Plotted; name?: string; xMin: number; xMax: number; label: string; locale: RenderLocale; children?: ReactNode }) {
-  const xAxis = axisAt(plot.yMin, plot.yMax, PLOT.height, true);
+/** Above and below the box of a graph, for the numbers. */
+const AROUND = { top: 20, bottom: 46 } as const;
+
+/**
+ * The axes and curve of y = f(x), with the numbers along the left and the lower edge, where no curve hides them. `lines` end where the picture does; `children`, for marks, draws on top.
+ * With `isMoving` the height can change while a slider moves, and the range stays in sight, so that its line does not come and go.
+ */
+export function Plot({ plot, name = 'x', xMin, xMax, isMoving = false, label, locale, lines, children }: { plot: Plotted; name?: string; xMin: number; xMax: number; isMoving?: boolean; label: string; locale: RenderLocale; lines?: ReactNode; children?: ReactNode }) {
+  const clip = useId();
+  const { yMin, yMax } = plot;
+  const xAxis = axisAt(yMin, yMax, PLOT.height, true);
   const yAxis = axisAt(xMin, xMax, PLOT.width, false);
+  const xs = useMemo(() => axisNumbers(xMin, xMax, PLOT.width, locale, (characters) => 17 * characters + 18), [xMin, xMax, locale]);
+  const ys = useMemo(() => axisNumbers(yMin, yMax, PLOT.height, locale, () => 44), [yMin, yMax, locale]);
+  const left = 18 * Math.max(isMoving ? 5 : 3, ...ys.map(({ text }) => text.length)) + 14;
+  const right = Math.max(24, 9 * (xs.at(-1)?.text.length ?? 0));
+  const isOnAxes = tellsEnds(xs, [xMin, xMax], locale) && tellsEnds(ys, [yMin, yMax], locale);
   return (
     <>
-      <svg viewBox={`-10 -10 ${PLOT.width + 20} ${PLOT.height + 20}`} role="img" aria-label={label}>
+      <svg viewBox={`${-left} ${-AROUND.top} ${left + PLOT.width + right} ${AROUND.top + PLOT.height + AROUND.bottom}`} role="img" aria-label={label} className="qm-widget-plot">
+        {xs.map(({ at, text }) => (
+          <g key={at}>
+            <line x1={plot.sx(at)} x2={plot.sx(at)} y1={0} y2={PLOT.height} {...LINE} className="qm-widget-grid" />
+            <text x={plot.sx(at)} y={PLOT.height + 6} dy="1em" textAnchor="middle" className="qm-widget-number">
+              {text}
+            </text>
+          </g>
+        ))}
+        {ys.map(({ at, text }) => (
+          <g key={at}>
+            <line x1={0} x2={PLOT.width} y1={plot.sy(at)} y2={plot.sy(at)} {...LINE} className="qm-widget-grid" />
+            <text x={-10} y={plot.sy(at)} dy="0.35em" textAnchor="end" className="qm-widget-number">
+              {text}
+            </text>
+          </g>
+        ))}
         {xAxis === undefined ? null : <line x1={0} x2={PLOT.width} y1={xAxis} y2={xAxis} {...LINE} className="qm-widget-axis" />}
         {yAxis === undefined ? null : <line x1={yAxis} x2={yAxis} y1={0} y2={PLOT.height} {...LINE} className="qm-widget-axis" />}
-        <path d={plot.d} {...LINE} className="qm-widget-curve" />
+        <clipPath id={clip}>
+          <rect x={-3} y={-3} width={PLOT.width + 6} height={PLOT.height + 6} />
+        </clipPath>
+        <g clipPath={`url(#${clip})`}>
+          <path d={plot.d} {...LINE} className="qm-widget-curve" />
+          {lines}
+        </g>
         {children}
       </svg>
-      <Range name={name} x={[xMin, xMax]} y={[plot.yMin, plot.yMax]} locale={locale} />
+      <Range name={name} x={[xMin, xMax]} y={[yMin, yMax]} isOnAxes={isOnAxes} isMoving={isMoving} locale={locale} />
     </>
   );
 }
@@ -121,15 +161,30 @@ interface SliderProps {
   onChange: (value: number) => void;
 }
 
+/** The label of a slider. `room` is the longest text that its value can become, so that the slider does not move. */
+export const ValueLabel = ({ htmlFor, name, room, children }: { htmlFor: string; name: string; room: string; children: ReactNode }) => (
+  <label htmlFor={htmlFor} data-room={`${name}${room}`}>
+    <span>
+      {name}
+      {children}
+    </span>
+  </label>
+);
+
+/** A range input whose line is filled up to its value. */
+export const Track = (input: InputHTMLAttributes<HTMLInputElement> & { min: number; max: number; value: number }) => (
+  <input type="range" {...input} style={{ '--qm-filled': (input.value - input.min) / (input.max - input.min) } as CSSProperties} />
+);
+
 /** A labelled range input: the browser gives it mouse, touch and keyboard control. */
-export function StepSlider({ name, text, said = text, onChange, ...input }: SliderProps & { step: number; text: string; said?: string }) {
+export function StepSlider({ name, text, said = text, room, onChange, ...input }: SliderProps & { step: number; text: string; said?: string; room: string }) {
   const id = useId();
   return (
-    <p className="qm-widget-control">
-      <label htmlFor={id}>
-        {name} = <Said seen={text} said={said} />
-      </label>
-      <input id={id} type="range" {...input} aria-valuetext={said} onChange={(e) => onChange(Number(e.target.value))} />
+    <p className="qm-widget-control" style={{ '--qm-steps': (input.max - input.min) / input.step } as CSSProperties}>
+      <ValueLabel htmlFor={id} name={`${name} = `} room={room}>
+        <Said seen={text} said={said} />
+      </ValueLabel>
+      <Track id={id} {...input} aria-valuetext={said} onChange={(e) => onChange(Number(e.target.value))} />
     </p>
   );
 }
@@ -141,6 +196,7 @@ export function StepSlider({ name, text, said = text, onChange, ...input }: Slid
 export function Slider({ name, min, max, value, onChange, locale, noise }: SliderProps & { locale: RenderLocale; noise?: number }) {
   const [start] = useState(value);
   const stops = useMemo(() => sliderStops(min, max, start), [min, max, start]);
+  const room = useMemo(() => longest(stops.map((stop) => formatNumber(stop, locale, noise))), [stops, locale, noise]);
   const index = Math.max(0, stops.findIndex((stop) => stop >= value));
-  return <StepSlider name={name} text={formatNumber(value, locale, noise)} said={sayNumber(value, locale, noise)} min={0} max={stops.length - 1} step={1} value={index} onChange={(i) => onChange(stops[i] ?? value)} />;
+  return <StepSlider name={name} text={formatNumber(value, locale, noise)} said={sayNumber(value, locale, noise)} room={room} min={0} max={stops.length - 1} step={1} value={index} onChange={(i) => onChange(stops[i] ?? value)} />;
 }

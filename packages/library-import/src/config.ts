@@ -11,6 +11,9 @@ export interface Picture {
 /** The author's own pictures: the page names no one else, and the licence of the book covers them. */
 const OWN: Picture = { reason: 'A photograph of the author or made from it; the page names no one else, where it does for the pictures of others.' };
 
+/** A snapshot of an applet that is not the book's. Its page no longer opens without a login, so no licence could be read. */
+const APPLET: Picture = { removed: true, reason: 'A screenshot of Marc Renault’s GeoGebra applet; no licence could be read.' };
+
 export interface Config extends Omit<Book, 'chapters' | 'source'> {
   source: Omit<Book['source'], 'fetchedAt'>;
   /** Pages that are not sections: one with the contents beside it, and the index. */
@@ -27,11 +30,22 @@ export interface Config extends Omit<Book, 'chapters' | 'source'> {
   /** http addresses in the text that were tried by hand and also answer with https. */
   https: string[];
   /** The author's source, for `verify`. */
-  xml: { root: string; components: string[] };
+  /** `made`: the author publishes no XML. His own script makes it, and the file is put into `.cache/{id}/source/` by hand (README). */
+  /** `projectsApart`: the author numbers activities in a row of their own. */
+  xml: { root: string; components: string[]; made?: true; projectsApart?: true };
+  /** A trial of these chapters only: written to `.cache/`, never shown to students, and a link out of them goes to the author's page. */
+  trial?: { chapters: string[] };
+  /** Paths of drawings of the author that need no entry in `pictures`. Without it, those of PreTeXt. */
+  drawings?: RegExp;
+  /** The drawings keep the author's colours: our look has no colours for them yet. library.css names the book. */
+  authorColours?: true;
+  /** A drawing of more bytes is stored as a picture of its points, or the book would pass its limit: shaded solids are made of thousands of pieces. */
+  rasterAbove?: number;
 }
 
 /** An SVG image that is not the author's drawing, or whose colours are data. */
-export const keepsColours = (config: Pick<Config, 'pictures' | 'dataColours'>, name: string): boolean =>
+export const keepsColours = (config: Pick<Config, 'pictures' | 'dataColours' | 'authorColours'>, name: string): boolean =>
+  config.authorColours === true ||
   name in config.dataColours || Object.keys(config.pictures).some((path) => path.endsWith(`/${name}`));
 
 export const CONFIGS: Record<string, Config> = {
@@ -137,6 +151,106 @@ export const CONFIGS: Record<string, Config> = {
       {
         en: 'Drawings are stored without data that is not drawn. The rows of matrices stand a little further apart.',
         sv: 'Teckningar sparas utan data som inte ritas. Raderna i matriser står lite längre isär.',
+      },
+    ],
+  },
+  'active-calculus': {
+    id: 'active-calculus',
+    edition: '2026-12-30',
+    lang: 'en',
+    title: 'Active Calculus',
+    authors: ['Matthew Boelkins', 'David Austin', 'Christina Safranski', 'Steven Schlicker'],
+    subject: 'calculus',
+    licence: { name: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+    source: {
+      url: 'https://activecalculus.org/single/',
+      repository: 'https://github.com/active-calculus/active-calculus-single-mbx',
+      commit: '72afd3cd90eaae9252bb9b8aca9e304da3752728',
+    },
+    contents: 'frontmatter',
+    index: 'backmatter-5',
+    column: 600,
+    // MathJax has `\mbox`, KaTeX does not. A blank in a formula is a line as long as what is missing.
+    macros: { '\\mbox': '\\text{#1}', '\\fillinmath': '\\underline{\\phantom{#1}}', '\\degrees': '\\circ' },
+    drawings: /^(?:external\/images|generated\/prefigure)\/[\w.-]+\.svg$/,
+    // Curves, points and shaded solids in hundreds of colours, which our look has none for: they stay on a white card in both themes.
+    authorColours: true,
+    rasterAbove: 150_000,
+    pictures: {
+      'external/images/4_2_RenaultAppletRS.svg': APPLET,
+      'external/images/4_3_GGBApplet.svg': APPLET,
+      'external/images/4_3_GGBApplet2.svg': APPLET,
+      'external/images/6_4_SumpCrock.svg': { removed: true, reason: 'A photograph credited to warreninspect.com; no licence is named, and the page it came from is gone.' },
+    },
+    dataColours: {},
+    indexWords: {},
+    // The last one redirects to https on its own, where the page is gone.
+    https: ['http://geogebra.org', 'http://gvsu.edu/s/', 'http://www.warreninspect.com/'],
+    xml: { root: 'source/main.ptx', components: ['ed2', 'static', 'ed2-static', 'online', 'exercises-ww'], projectsApart: true },
+    changes: [
+      {
+        en: 'The look, the menus and the search are those of Formla.',
+        sv: 'Utseendet, menyerna och sökningen är Formlas.',
+      },
+      {
+        en: 'The authors’ drawings keep their colours and stand on a white card, in the dark theme too. Drawings with very many shapes, such as shaded solids, are stored as pictures of the same size on the page.',
+        sv: 'Författarnas teckningar har kvar sina färger och står på en vit bakgrund, även i det mörka temat. Teckningar med väldigt många former, till exempel skuggade kroppar, sparas som bilder i samma storlek på sidan.',
+      },
+      {
+        en: 'The online exercises (WeBWorK) are links to the authors’ page; the text around them is kept. Most come from the Open Problem Library, which has a licence that does not allow commercial use.',
+        sv: 'Onlineuppgifterna (WeBWorK) är länkar till författarnas sida; texten runt dem är kvar. De flesta kommer från Open Problem Library, vars licens inte tillåter kommersiell användning.',
+      },
+      {
+        en: 'Three screenshots of another person’s applet and one photograph from another site are left out, because no licence for them could be read. Each is a link to the authors’ page.',
+        sv: 'Tre skärmbilder av en annan persons applet och ett fotografi från en annan webbplats är utelämnade, eftersom ingen licens för dem kunde läsas. Var och en är en länk till författarnas sida.',
+      },
+      {
+        en: 'The title page, the lists of contents of the chapters and the index page are left out. The index terms are in the search.',
+        sv: 'Titelsidan, kapitlens innehållslistor och registersidan är utelämnade. Registrets ord finns i sökningen.',
+      },
+      {
+        en: 'The e-mail address at the end of a preface is left out, as are the buttons for printing a worksheet and the empty space to write in.',
+        sv: 'E-postadressen i slutet av ett förord är utelämnad, liksom knapparna för att skriva ut ett arbetsblad och det tomma utrymmet att skriva i.',
+      },
+      {
+        en: 'A paragraph that contains lists or formulas on their own line is divided into several paragraphs, and a footnote stands below its paragraph. Addresses that also answer with https use it.',
+        sv: 'Ett stycke som innehåller listor eller formler på egen rad delas i flera stycken, och en fotnot står under sitt stycke. Adresser som även svarar med https använder det.',
+      },
+    ],
+  },
+  // The proof that a book written in LaTeX can be converted (LIB-10).
+  'lebl-diffyqs': {
+    id: 'lebl-diffyqs',
+    // The date on the author's title page.
+    edition: '2026-12-11',
+    lang: 'en',
+    title: 'Notes on Diffy Qs',
+    authors: ['Jiří Lebl'],
+    subject: 'differential-equations',
+    // The author offers this one and CC BY-NC-SA 4.0 (LICENSE.md of his source).
+    licence: { name: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+    source: {
+      url: 'https://www.jirka.org/diffyqs/html/',
+      repository: 'https://github.com/jirilebl/diffyqs',
+      commit: '1ab61e7acf87a7316ba36e617bbc5e7f6d5802ad',
+    },
+    trial: { chapters: ['intro_chapter'] },
+    contents: 'diffyqs-3',
+    index: 'diffyqs-15-2',
+    column: 600,
+    // The author's takes an argument and shows nothing, which KaTeX can only be told so.
+    macros: { '\\noalign': '\\@secondoftwo{#1}{}', '\\allowbreak': '{}' },
+    drawings: /^figures\/[\w.-]+\.svg$/,
+    authorColours: true,
+    pictures: {},
+    dataColours: {},
+    indexWords: {},
+    https: [],
+    xml: { root: 'diffyqs-out.xml', components: [], made: true },
+    changes: [
+      {
+        en: 'A trial of one chapter. The look is that of Formla; the author’s drawings are as he made them. Answers are folded, lists in columns are in one column and rules beside figures are left out.',
+        sv: 'Ett prov med ett kapitel. Utseendet är Formlas; författarens teckningar är som han gjorde dem. Svaren är hopfällda, listor i spalter står i en spalt och linjerna vid figurerna är utelämnade.',
       },
     ],
   },
