@@ -19,9 +19,10 @@ async function convert(config: Config, cache: string): Promise<void> {
   const images = new Map<string, Image>();
   for (const { sections } of readContents(page(config.contents), config.trial?.chapters)) {
     for (const path of sections.flatMap(({ id }) => filesOf(page(id)))) {
-      if (path.endsWith('.xml') || images.has(path)) continue;
+      // What we leave out is not read: a photograph in a drawing would not pass.
+      if (path.endsWith('.xml') || images.has(path) || config.pictures[path]?.removed) continue;
       const name = path.replace(/^.*\//, '').replace(/-diagcess\.svg$/, '.svg');
-      images.set(path, await convertImage(name, readFileSync(join(cache, 'files', path)), keepsColours(config, name)));
+      images.set(path, await convertImage(name, readFileSync(join(cache, 'files', path)), keepsColours(config, name), config.rasterAbove));
     }
   }
   const describe = (path: string): string => {

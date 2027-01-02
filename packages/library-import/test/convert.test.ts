@@ -129,7 +129,7 @@ it.each([
   ['a list with other marks', '<ol class="lower-alpha" style="list-style: ptx-marker-9;" id="ol-a"><li>x</li></ol>', 'a list <ol.lower-alpha> with the marks'],
   ['a folded solution', '<details class="solution-like born-hidden-knowl" id="sol"><summary class="knowl__link">Solution.</summary><div class="solution-like knowl__content"></div></details>', 'a folded part "Solution."'],
   ['a box without a title', '<article class="theorem theorem-like" id="thm-a"><div class="para" id="p">x</div></article>', 'without an ID or a title'],
-  ['a figure without a caption', '<figure class="figure figure-like" id="fig-a"></figure>', 'a figure without an ID or a caption'],
+  ['a figure without a caption', '<figure class="figure figure-like" id="fig-a"></figure>', 'a figure without a caption'],
   ['an ID that is there twice', `${figure(drawing)}${figure(drawing)}`, 'the ID fig-a is there twice'],
   ['an ID of a wrong form', text('x', '1a'), 'the ID 1a has a wrong form'],
 ])('stops at %s', (_, content, message) => {
@@ -180,4 +180,23 @@ it('stops at a formula that gives an argument which may be left out', () => {
   const macros = '\\newcommand{\\unit}[2][\\,]{#1\\mathrm{#2}}';
   const bad = text(math('\\unit[\\;]{m}'));
   expect(() => convert(bad, { page: pages(bad, { macros }) })).toThrow('may be left out');
+});
+
+it('puts a link in the place of an online exercise, whose text is not the author’s to give', () => {
+  const online = '<div class="exercise-wrapper" data-pg="x"><p>A problem of somebody else</p></div>';
+  const { html } = section(`${text('One')}<article class="exercise exercise-like" id="ex-a"><h3 class="heading"><span class="type">Exercise</span> <span class="codenumber">1.1.2</span><span class="period heading-divison-mark heading-divison-mark__period">.</span></h3>${online}</article>`);
+  expect(html).toContain('<a href="https://example.org/sec-a.html#ex-a" rel="noreferrer">Online exercise on the author’s page</a>');
+  expect(html).not.toContain('somebody else');
+});
+
+it('leaves the e-mail address under a preface out', () => {
+  const { html } = section(`${text('One')}<cite class="attribution">A. Author<br><a class="external" href="mailto:a@example.org">a@example.org</a><br></cite>`);
+  expect(html).toContain('<cite>A. Author</cite></p>');
+  expect(html).not.toContain('example.org');
+});
+
+it('takes rows that say their own numbers, and stops at a row that LaTeX would number', () => {
+  const rows = (second: string) => `<div class="displaymath process-math" id="m-a">\n\\begin{align}\nx=1\\tag{1.1.1}\\\\y=2${second}\n\\end{align}\n</div>`;
+  expect(section(text(`One${rows('\\notag')}`)).html).toContain('\\tag{1.1.1}');
+  expect(() => section(text(`One${rows('')}`))).toThrow('a row that LaTeX would number');
 });
