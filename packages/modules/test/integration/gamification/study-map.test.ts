@@ -18,6 +18,7 @@ describe.skipIf(url === undefined)('the study map against Postgres (ADR-0070)', 
       const t = me.token();
       const report = (ip: string) => call(api.reportPresence, '/presence', { method: 'PUT', token: t, body: { courseId }, ip });
       const choose = (share: boolean) => call(api.setCampusSharing, '/presence/sharing', { method: 'PUT', token: t, body: { share, policyVersion: '2026-12-01' } });
+      const chosen = async () => (await call(api.getCampusSharing, '/presence/sharing', { token: t })).body;
       const mine = async () => (await owner.query('select course_id, campus from gamification.presence where user_id = $1', [me.uid])).rows;
       const others = (from: number, to: number, campus: string | null, minutesAgo = 1) =>
         owner.query(
@@ -33,6 +34,7 @@ describe.skipIf(url === undefined)('the study map against Postgres (ADR-0070)', 
       expect(contractErrors('Presence', few.body)).toEqual([]);
       expect(await mine()).toEqual([{ course_id: courseId, campus: null }]);
 
+      expect(await chosen()).toEqual({ share: false });
       await others(10, 14, 'liu');
       await others(20, 24, 'kth');
       expect((await choose(true)).body).toEqual({ share: true });
@@ -41,7 +43,9 @@ describe.skipIf(url === undefined)('the study map against Postgres (ADR-0070)', 
       expect(contractErrors('Presence', many.body)).toEqual([]);
       expect(await mine()).toEqual([{ course_id: courseId, campus: 'liu' }]);
 
+      expect(await chosen()).toEqual({ share: true });
       expect((await choose(false)).body).toEqual({ share: false });
+      expect(await chosen()).toEqual({ share: false });
       expect(await mine()).toEqual([{ course_id: courseId, campus: null }]);
       expect((await choose(true)).body).toEqual({ share: true });
       expect((await report(HOME)).body).toMatchObject({ others: 15, sharing: true });

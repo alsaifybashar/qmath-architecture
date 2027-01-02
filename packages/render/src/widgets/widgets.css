@@ -733,6 +733,10 @@
   white-space: nowrap;
 }
 
+.qm-widget-rows > div > div > .qm-widget-changing {
+  font-size: 0.75em;
+}
+
 .qm-widget-rows .qm-widget-bar {
   border-left: 1px solid var(--qm-muted);
 }

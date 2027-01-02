@@ -100,6 +100,7 @@ const area = z
 
 const entry = z.number().min(-10).max(10);
 const pair = z.tuple([entry, entry]);
+const direction = pair.refine(([x, y]) => x !== 0 || y !== 0, 'a direction is not (0, 0)');
 const matrix = z.object({ type: z.literal('matrix'), matrix: z.tuple([pair, pair]), vectors: z.array(pair).max(4).default([]), caption });
 
 const range = z.int().min(1).max(20).default(5);
@@ -137,18 +138,18 @@ const eigen = z
   .refine((w) => !(w.power && w.fixedVectors), { path: ['power'], message: 'power moves the vector, so it does not go with fixedVectors' });
 
 const singular = z
-  .strictObject({ type: z.literal('singular'), matrix: z.tuple([pair, pair]), matrices, fixedMatrix: fixed, story: story({ direction: pair.refine(([x, y]) => x !== 0 || y !== 0, 'a direction is not (0, 0)').optional(), apply: flag }), range, caption })
+  .strictObject({ type: z.literal('singular'), matrix: z.tuple([pair, pair]), matrices, fixedMatrix: fixed, story: story({ direction: direction.optional(), apply: flag }), range, caption })
   .refine(hasWayBack, wayBackIssue);
 
 const letter = z.string().regex(/^[a-z]$/, 'one lowercase letter');
 
 const combination = z
-  .strictObject({ type: z.literal('combination'), vectors: z.tuple([pair, pair]), weights: pair.default([1, 1]), weightNames: z.tuple([letter, letter]).default(['a', 'b']), fixedVectors: fixed, hideSpan: fixed, story: story({ weights: pair.optional(), vectors: z.tuple([pair, pair]).optional() }), range, caption })
+  .strictObject({ type: z.literal('combination'), vectors: z.tuple([pair, pair]), weights: pair.default([1, 1]), weightNames: z.tuple([letter, letter]).default(['a', 'b']), fixedVectors: fixed, hideSpan: fixed, intro, story: story({ weights: pair.optional(), vectors: z.tuple([pair, pair]).optional() }), range, caption })
   .refine((w) => fits(w.vectors, w), fitsIssue('vectors'))
   .refine((w) => fits((told(w, 'vectors') as Pair[][]).flat(), w), fitsIssue('story'));
 
 const transform = z
-  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, basis: z.tuple([pair, pair]).optional(), fixedVectors: fixed, hideArea: fixed, name: z.string().regex(/^[A-Z]$/, 'one capital letter').optional(), intro, story: story({ matrix: z.tuple([pair, pair]).optional() }), range, caption })
+  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, basis: z.tuple([pair, pair]).optional(), fixedVectors: fixed, hideArea: fixed, name: z.string().regex(/^[A-Z]$/, 'one capital letter').optional(), line: direction.optional(), names: z.array(letter).optional(), columns: fixed, intro, story: story({ matrix: z.tuple([pair, pair]).optional() }), range, caption })
   .refine((w) => fits(w.vectors, w), fitsIssue('vectors'))
   .refine((w) => !w.basis || fits(w.basis, w), fitsIssue('basis'))
   .refine((w) => !w.basis || rank(...w.basis) === 2, { path: ['basis'], message: 'the two vectors must not lie on one line' })
@@ -235,7 +236,7 @@ const turn = z.int().min(0).max(359);
 const space = z
   .strictObject({
     type: z.literal('space'),
-    vectors: z.array(z.strictObject({ name: objectName, at: point3 })).max(4).default([]),
+    vectors: z.array(z.strictObject({ name: objectName, at: point3 })).max(5).default([]),
     sum: objectName.optional(),
     weights: z.array(entry).optional(),
     planes: z.array(z.strictObject({ name: objectName, equation })).max(3).default([]),
@@ -281,10 +282,16 @@ const rankOf = z
   .refine((w) => [w.left, w.right].every((all) => all.length === w.values.length && isOrthonormal(all)), { path: ['left'], message: 'left and right have one vector for each value, each 1 long and orthogonal to the others' })
   .refine((w) => (told(w, 'k') as number[]).every((k) => k <= w.values.length), { path: ['story'], message: 'every k must be at most the number of values' });
 
+const model = z.enum(['rgb', 'ycbcr']);
+const colour = z
+  .strictObject({ type: z.literal('colour'), models: z.array(model).min(1).max(2).default(['rgb']), at: z.tuple([z.number().min(-127.5).max(255), z.number().min(-127.5).max(255), z.number().min(-127.5).max(255)]), intro, caption })
+  .refine((w) => new Set(w.models).size === w.models.length, { path: ['models'], message: 'name a model once' })
+  .refine((w) => (w.models[0] === 'rgb' ? w.at.every((n) => n >= 0) : w.at[0] >= 0 && Math.max(w.at[1], w.at[2]) <= 127.5), { path: ['at'], message: 'the coordinates in the first model: R, G and B from 0 to 255, or Y from 0 to 255 and Cb and Cr from -127.5 to 127.5' });
+
 const steps = z.object({ type: z.literal('steps'), steps: z.array(z.string().min(1).max(2000)).min(1).max(30), caption });
 
 /** The widget registry (README §5.2): each type's parameters, validated before anything renders. */
-export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, shift, orbit, network, rows, space, pose, data, rankOf, steps]);
+export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, shift, orbit, network, rows, space, pose, colour, data, rankOf, steps]);
 
 export type Widget = z.infer<typeof widgetSchema>;
 export type GraphWidget = Extract<Widget, { type: 'graph' }>;
@@ -304,6 +311,7 @@ export type OrbitWidget = Extract<Widget, { type: 'orbit' }>;
 export type NetworkWidget = Extract<Widget, { type: 'network' }>;
 export type RowsWidget = Extract<Widget, { type: 'rows' }>;
 export type SpaceWidget = Extract<Widget, { type: 'space' }>;
+export type ColourWidget = Extract<Widget, { type: 'colour' }>;
 export type PoseWidget = Extract<Widget, { type: 'pose' }>;
 export type DataWidget = Extract<Widget, { type: 'data' }>;
 export type RankWidget = Extract<Widget, { type: 'rank' }>;

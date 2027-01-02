@@ -1,0 +1,18 @@
+.qm-sharing {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--qm-space-3);
+  align-items: center;
+}
+
+.qm-sharing input {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+}
+
+.qm-sharing label {
+  margin: 0;
+  padding-block: var(--qm-space-3);
+  font-weight: 700;
+}

@@ -13,7 +13,7 @@ import { digits, LINE, Slider, StepSlider, Values } from './plot.js';
 import { common, faces, meeting, nearness, pieces, type Point, type Sheet } from './space.js';
 import { keysOf, mix, mixAll, momentAt } from './story.js';
 
-const VECTORS = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-curve-4', undefined];
+const VECTORS = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-curve-4', undefined, undefined];
 const PLANES = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-shape'];
 
 /** Vectors with what they span and one combination of them, or planes with what they share, in a picture of space that turns. */
@@ -41,16 +41,18 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
   const shownBefore = moment ? moment.from.show : ownShow;
   /** How much of a vector or a plane is there, from 0 to 1. */
   const there = (name: string) => mix(Number(shownBefore.includes(name)), Number(shownAfter.includes(name)), part);
+  /** What belongs to something that is not in the picture keeps its room. */
+  const hiddenUnless = (name: string) => (shownAfter.includes(name) ? undefined : ({ visibility: 'hidden' } as const));
   const weights = moment ? mixAll(moment.from.weights, moment.to.weights, part) : ownWeights;
   const degrees = moment ? Math.round(mix(moment.from.degrees, moment.to.degrees, part)) : ownDegrees;
   const equations = moment ? moment.to.equations.map((to, i) => mixAll(moment.from.equations[i] ?? to, to, part)) : ownEquations;
   /** What the student changes starts from what they see. */
-  const take = (next: { show?: string; weights?: readonly number[]; degrees?: number; equations?: readonly (readonly number[])[] }) => {
+  const take = (next: { weights?: readonly number[]; degrees?: number; equations?: readonly (readonly number[])[] }) => {
     if (moment) {
       story.leave();
       setLeft(moment);
     }
-    setShow(next.show === undefined || shownAfter.includes(next.show) ? shownAfter : [...shownAfter, next.show]);
+    setShow(shownAfter);
     setWeights(next.weights ?? weights);
     setDegrees(next.degrees ?? degrees);
     setEquations(next.equations ?? equations);
@@ -139,7 +141,7 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
             {planes.length === 0 ? null : (
               <ul className="qm-widget-legend">
                 {widget.planes.map(({ name }, i) => (
-                  <li key={name} className={PLANES[i]}>
+                  <li key={name} className={PLANES[i]} style={hiddenUnless(name)}>
                     <svg className="qm-widget-key" aria-hidden="true">
                       <rect x={2} y={0} width={44} height={12} rx={3} fill="currentColor" fillOpacity={0.5} />
                     </svg>
@@ -154,9 +156,9 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
         {says.length === 0 ? null : <Player story={story} says={says.map(({ say }) => say)} said={said} locale={locale} />}
         <div className="qm-widget-sliders">
           <StepSlider name={m.rotate} text={`${degrees}°`} room="359°" min={0} max={359} step={1} value={degrees} onChange={(value) => take({ degrees: value })} />
-          {sum === undefined ? null : vectors.map(({ name }, i) => <Slider key={name} name={`c${digits(i + 1)}`} locale={locale} min={-limit} max={limit} value={weights[i] ?? 0} onChange={(value) => take({ show: name, weights: weights.map((old, j) => (i === j ? value : old)) })} />)}
+          {sum === undefined ? null : vectors.map(({ name }, i) => <div key={name} style={{ display: 'contents', ...hiddenUnless(name) }}><Slider name={`c${digits(i + 1)}`} locale={locale} min={-limit} max={limit} value={weights[i] ?? 0} onChange={(value) => take({ weights: weights.map((old, j) => (i === j ? value : old)) })} /></div>)}
           {widget.planes.map(({ name }, i) => (
-            <Slider key={name} name={`d${digits(i + 1)}`} locale={locale} min={-range} max={range} value={equations[i]?.[3] ?? 0} onChange={(value) => take({ show: name, equations: equations.map((old, j) => (i === j ? [...old.slice(0, 3), value] : old)) })} />
+            <div key={name} style={{ display: 'contents', ...hiddenUnless(name) }}><Slider name={`d${digits(i + 1)}`} locale={locale} min={-range} max={range} value={equations[i]?.[3] ?? 0} onChange={(value) => take({ equations: equations.map((old, j) => (i === j ? [...old.slice(0, 3), value] : old)) })} /></div>
           ))}
         </div>
       </Sides>

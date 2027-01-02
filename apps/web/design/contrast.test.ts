@@ -97,7 +97,7 @@ describe('the figures (packages/render)', () => {
       expect(contrast(colour, get('surface'))).toBeGreaterThanOrEqual(3);
     }
     // The grid that a matrix has moved.
-    const moved = figures.split('\n.qm-widget-moved {')[1]?.match(/--qm-good\) (\d+)%/g)?.map((share) => Number(/\d+/.exec(share)) / 100) ?? [];
+    const moved = figures.split('\n.qm-widget-moved {')[1]?.split('}')[0]?.match(/--qm-good\) (\d+)%/g)?.map((share) => Number(/\d+/.exec(share)) / 100) ?? [];
     expect(moved).toHaveLength(2);
     expect(contrast(mix(get('good'), moved[name.startsWith('light') ? 0 : 1] ?? NaN, get('surface')), get('surface'))).toBeGreaterThanOrEqual(3);
   });

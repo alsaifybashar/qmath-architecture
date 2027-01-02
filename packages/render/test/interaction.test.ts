@@ -645,7 +645,20 @@ describe('the moving figures of the book', () => {
     'sec-linear-trans-5-7': ['(-2, -1) → (-2, -1)', '(-2, -1) → (1, -2)', '(-2, -1) → (2, 1)'],
     'sec-transforms-geom-4-11': ['', '', ''],
     'sec-transforms-geom-4-13': ['(2, 1) → (2, 1)', '(2, 1) → (-1, 2)', '(2, 1) → (2, -1)', '(2, 1) → (2, 1)', '(2, 1) → (1, 2)', '(2, 1) → (-2, 1)'],
-    'sec-transforms-geom-5-11': ['feet: (0, 0). Middle of the head: (0, 2)', '(2, 1). Middle of the head: (2, 3)', '(0, 0). Middle of the head: (-2, 0)', 'head: (0, -2)', 'head: (0, 2)', 'feet: (0, -4). Middle of the head: (0, 0)', 'head: (2, 0.5)'],
+    'sec-transforms-geom-5-11': ['feet: (0, 0). Middle of the head: (0, 2)', '(2, 1). Middle of the head: (2, 3)', '(0, 0). Middle of the head: (-2, 0)', 'head: (0, -2)', 'head: (0, 2)', 'head: (0, 2)', 'feet: (0, -4). Middle of the head: (0, 0)', 'head: (2, 0.5)'],
+  });
+  Object.assign(SAYS, {
+    'subsec-invertible-matrices-6': ['(3, 1) → (3, 1)', '(3, 1) → (-1, 3)', '(3, 1) → (3, 1)', '(3, 1) → (1, -3)', '(3, 1) → (3, 1)'],
+    'example-inverse-augment-I': ['Row 1: 1, 2, 1, 0. Row 2: 1, 1, 0, 1.', 'Row 2: 0, −1, −1, 1.', 'Row 2: 0, 1, 1, −1.', 'Row 1: 1, 0, −1, 2. Row 2: 0, 1, 1, −1.'],
+    'sec-bases-5-3': ['(0, 0)', '(4, 2)', '(1, -4)'],
+    'proposition-coordinate-transform': ['(2, -3) → (2, -3)', '(2, -3) → (1, -4)', '(2, -3) → (2, -3)'],
+    'sec-determinants-4-4': ['v₁ = (2, 1), v₂ = (1, 2). Determinant: 3.', 'v₂ = (2, 1). Determinant: 0.', 'v₂ = (1, -1). Determinant: -3.'],
+    'fig-parallelogram-f': ['v₂ = (0, 3). Determinant: 6.', 'v₂ = (2, 3). Determinant: 6.'],
+    'example-col-basis': ['a plane', 's = −2v₁ + v₂ = (−4, 7, −1)', 's = −2v₂ = (0, 2, 2)', 'a plane'],
+    'sec-subspaces-6-3': ['P₁: x + 3y − z = 0', 'P₂: −2x − 4z = 0 The planes share a line', 'P₃: x + 2y = 0 The planes share a line'],
+    'subsec-partial-pivot-16.2': ['Row 3: −3, 2, 3, −2.', 'Row 1: −3, 2, 3, −2. Row 2: 1, −3, −2, 1. Row 3: 2, 1, 2, 3.', 'Row 2: 0, −7/3, −1, 1/3.', 'Row 3: 0, 7/3, 4, 5/3.', 'Row 3: 0, 0, 3, 2.'],
+    'example-LU': ['2x₁ − 3x₂ + x₃ = 8', '−x₂ + 2x₃ = 3', 'x₂ + x₃ = 0', '2x₁ − 3x₂ + x₃ = 8 −x₂ + 2x₃ = 3 3x₃ = 3', 'x₃ = 1', '−x₂ = 1', 'x₂ = −1', '2x₁ − 3x₂ = 7', '2x₁ = 4', 'x₁ = 2 x₂ = −1 x₃ = 1'],
+    'sec-power-method-4-4': ['v = (1, 0)', 'Av = (2, 1)', 'v = (1, 0.5)', 'Av = (2.5, 2)', 'v = (1, 0.8)', 'Av = (2.8, 2.6)'],
   });
   const stories = figures.filter(({ widget }) => widget.story);
 
@@ -677,6 +690,18 @@ describe('the moving figures of the book', () => {
     });
     SAYS[after]?.forEach((text, i) => expect(said[i]).toContain(text));
     expect(SAYS[after]).toHaveLength(said.length);
+  });
+
+  it('shrinks Av to the new v in the power method, and shows the next Av only after the next step', () => {
+    const power = figures.find(({ after }) => after === 'sec-power-method-4-4')?.widget;
+    open(Eigen, power);
+    const place = Array.from(document.querySelectorAll('input')).findIndex((input) => input.getAttribute('aria-label') === 'Place in the explanation');
+    const text = () => document.querySelector('output')?.textContent ?? '';
+    slide(place, 30);
+    expect(text()).toContain('v = (1, 0), Av = (2, 1)');
+    slide(place, 40);
+    expect(text()).toContain('v = (1, 0.5)');
+    expect(text()).not.toContain('Av');
   });
 
   it.each(stories.filter(({ widget }) => ['orbit', 'network', 'shift', 'space', 'pose', 'data', 'rank'].includes(widget.type) || 'names' in widget && (widget.names as string[]).length === 2).filter(({ widget }) => !('centers' in widget)).map(({ after, widget }) => [after, widget] as const))('%s brings its own numbers back after a change', (_after, widget) => {
