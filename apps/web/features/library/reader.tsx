@@ -13,7 +13,7 @@ import { CONTENTS_ID, PANEL_ID, TOOLS_ID } from './marks/marks';
 import { markMessages } from './marks/messages';
 import { libraryMessages } from './messages';
 import { AboutBook, Pending, Sections, useTitle } from './parts';
-import { findPlace, followPlace, holdPlace } from './place';
+import { findPlace, followPlace, holdPlace, isHolding } from './place';
 import { buildSection } from './section-html';
 import { changeSize, loadSize, saveSize } from './text-size';
 import { useBook, useBookFile } from './use-book-file';
@@ -239,14 +239,14 @@ function Reader({ locale, book, entry, owner, children }: { locale: Locale; book
       {sign}
     </button>
   );
-  // The icons go while the student reads on, and come back on the way up.
+  // The icons go while the student reads on, and come back on the way up. Where the page goes by itself, as after a reload, they are there.
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let last = window.scrollY;
     const scrolled = () => {
       const y = window.scrollY;
       if (Math.abs(y - last) < 6) return;
-      bar.current?.toggleAttribute('data-away', y > last && y > TOP_PX);
+      bar.current?.toggleAttribute('data-away', y > last && y > TOP_PX && !isHolding());
       last = y;
     };
     window.addEventListener('scroll', scrolled, { passive: true });

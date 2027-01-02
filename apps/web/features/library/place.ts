@@ -28,6 +28,8 @@ function visibleBlocks(parent: Element): Element[] {
 }
 
 let held: { place: Place; stop: () => void } | undefined;
+/** True while the page scrolls by itself, to a place. */
+export const isHolding = () => held !== undefined;
 
 /** The first block that begins on the upper half of the screen, else the one that fills it. */
 export function findPlace(text: HTMLElement): Place | undefined {

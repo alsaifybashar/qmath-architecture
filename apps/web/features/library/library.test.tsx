@@ -9,6 +9,7 @@ import { markMessages } from './marks/messages';
 import { libraryMessages } from './messages';
 import { SectionView, markScrollable } from './reader';
 import { fontsOf } from './formula-fonts';
+import { holdPlace } from './place';
 import { findInBooks } from './search';
 import { buildSection } from './section-html';
 import { testBook, testFiles, testIndex, testSearch, testSections } from './test-book';
@@ -376,7 +377,12 @@ describe('the reader', () => {
       window.dispatchEvent(new Event('scroll'));
       return $('.qm-reader-bar')?.hasAttribute('data-away');
     };
+    window.dispatchEvent(new Event('wheel'));
     expect([40, 400, 402, 300, 900].map(away)).toEqual([false, true, true, false, true]);
+    holdPlace({ id: 'p1', offset: 0, height: 0 });
+    expect(away(1800)).toBe(false);
+    window.dispatchEvent(new Event('wheel'));
+    expect(away(2400)).toBe(true);
   });
 
   it('shuts what lies behind the open panel, and opens it again before the panel closes', async () => {
