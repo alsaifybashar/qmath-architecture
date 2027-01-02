@@ -87,6 +87,7 @@ export function DataExport({
     const link = await downloadLink(id);
     if ('url' in link) window.location.assign(link.url);
     else if ('item' in link) replace(link.item);
+    else if ('signIn' in link) window.location.assign(signInAgainPath(locale, link.reauth));
     else setDownloadFailed(id);
   }
 

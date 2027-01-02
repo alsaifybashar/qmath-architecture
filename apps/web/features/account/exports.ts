@@ -65,8 +65,9 @@ export const signInAgainPath = (locale: string, reauth: boolean) =>
 export async function downloadLink(
   exportRequestId: string,
   get: (exportRequestId: string) => Promise<ApiResult<ExportItem>> = getExport,
-): Promise<{ url: string } | { item: ExportItem } | { failed: true }> {
+): Promise<{ url: string } | { item: ExportItem } | { signIn: true; reauth: boolean } | { failed: true }> {
   const answer = await get(exportRequestId);
+  if (!answer.ok && answer.problem.status === 401) return { signIn: true, reauth: answer.problem.code === 'REAUTH_REQUIRED' };
   if (!answer.ok) return { failed: true };
   if (answer.body.status === 'READY' && answer.body.downloadUrl !== undefined) return { url: answer.body.downloadUrl };
   return { item: answer.body };

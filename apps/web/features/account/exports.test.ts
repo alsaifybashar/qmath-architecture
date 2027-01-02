@@ -64,6 +64,7 @@ describe('downloadLink', () => {
   it('returns the new state when the export expired meanwhile, and a failure otherwise', async () => {
     expect(await downloadLink(ID, async () => item('EXPIRED'))).toEqual({ item: { exportRequestId: ID, status: 'EXPIRED', requestedAt: '2026-12-20T10:00:00Z' } });
     expect(await downloadLink(ID, async () => failure(503))).toEqual({ failed: true });
+    expect(await downloadLink(ID, async () => failure(401))).toEqual({ signIn: true, reauth: false });
   });
 });
 
