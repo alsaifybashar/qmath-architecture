@@ -13,7 +13,7 @@ import { digits, LINE, Slider, StepSlider, Values } from './plot.js';
 import { common, faces, meeting, nearness, pieces, type Point, type Sheet } from './space.js';
 import { keysOf, mix, mixAll, momentAt } from './story.js';
 
-const VECTORS = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-curve-4', undefined];
+const VECTORS = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-curve-4', undefined, undefined];
 const PLANES = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-shape'];
 
 /** Vectors with what they span and one combination of them, or planes with what they share, in a picture of space that turns. */

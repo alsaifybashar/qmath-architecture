@@ -2,6 +2,7 @@ import { kindOf } from './orbit.js';
 import type { Compiled } from '../expr.js';
 import { formatNumber, formatPoint, renderMessages, type RenderLocale } from '../messages.js';
 import { applyMatrix, determinant, midpointSum, type Matrix, type Pair, type Secant } from './compute.js';
+import { isShown, type Colour } from './colour.js';
 import type { Fraction, Rows } from './rows.js';
 import { common } from './space.js';
 import { cosineParts, cosineSum, eigen, eigenState, isZero, project, rank, type Eigen } from './linear.js';
@@ -266,6 +267,16 @@ export const describePose = (feet: Pair, head: Pair, locale: RenderLocale, forma
   const point = (at: Pair) => `${equals(...at) === '=' ? '' : '≈ '}${formatPoint(at, locale, format)}`;
   return renderMessages(locale).poseParts(point(feet), point(head));
 };
+
+/** The coordinates of a colour in each of the models, with one decimal. */
+export function describeColour(models: readonly ('rgb' | 'ycbcr')[], at: { rgb: Colour; ycbcr: Colour }, locale: RenderLocale, format: Format = formatNumber): string {
+  const names = { rgb: '(R, G, B)', ycbcr: '(Y, Cb, Cr)' };
+  const lines = models.map((model) => {
+    const shown = at[model].map((n) => Math.round(n * 10) / 10 + 0);
+    return `${locale === 'sv' ? names[model].replaceAll(',', ';') : names[model]} ${at[model].every((n, i) => Math.abs(n - (shown[i] ?? 0)) < 1e-9) ? '=' : '≈'} ${formatPoint(shown, locale, format)}`;
+  });
+  return [...lines, ...(isShown(at.rgb) ? [] : [renderMessages(locale).colourOutside])].join('\n');
+}
 
 /** A number that takes as much room as most. */
 export const WIDE = -8.888;

@@ -234,7 +234,7 @@ const turn = z.int().min(0).max(359);
 const space = z
   .strictObject({
     type: z.literal('space'),
-    vectors: z.array(z.strictObject({ name: objectName, at: point3 })).max(4).default([]),
+    vectors: z.array(z.strictObject({ name: objectName, at: point3 })).max(5).default([]),
     sum: objectName.optional(),
     weights: z.array(entry).optional(),
     planes: z.array(z.strictObject({ name: objectName, equation })).max(3).default([]),
@@ -256,10 +256,16 @@ const moveRow = z.tuple([entry, entry, entry]);
 const move = z.tuple([moveRow, moveRow]);
 const pose = z.strictObject({ type: z.literal('pose'), move: move.default([[1, 0, 0], [0, 1, 0]]), intro, story: story({ move: move.optional() }), range, caption });
 
+const model = z.enum(['rgb', 'ycbcr']);
+const colour = z
+  .strictObject({ type: z.literal('colour'), models: z.array(model).min(1).max(2).default(['rgb']), at: z.tuple([z.number().min(-127.5).max(255), z.number().min(-127.5).max(255), z.number().min(-127.5).max(255)]), intro, caption })
+  .refine((w) => new Set(w.models).size === w.models.length, { path: ['models'], message: 'name a model once' })
+  .refine((w) => (w.models[0] === 'rgb' ? w.at.every((n) => n >= 0) : w.at[0] >= 0 && Math.max(w.at[1], w.at[2]) <= 127.5), { path: ['at'], message: 'the coordinates in the first model: R, G and B from 0 to 255, or Y from 0 to 255 and Cb and Cr from -127.5 to 127.5' });
+
 const steps = z.object({ type: z.literal('steps'), steps: z.array(z.string().min(1).max(2000)).min(1).max(30), caption });
 
 /** The widget registry (README §5.2): each type's parameters, validated before anything renders. */
-export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, shift, orbit, network, rows, space, pose, steps]);
+export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, shift, orbit, network, rows, space, pose, colour, steps]);
 
 export type Widget = z.infer<typeof widgetSchema>;
 export type GraphWidget = Extract<Widget, { type: 'graph' }>;
@@ -279,6 +285,7 @@ export type OrbitWidget = Extract<Widget, { type: 'orbit' }>;
 export type NetworkWidget = Extract<Widget, { type: 'network' }>;
 export type RowsWidget = Extract<Widget, { type: 'rows' }>;
 export type SpaceWidget = Extract<Widget, { type: 'space' }>;
+export type ColourWidget = Extract<Widget, { type: 'colour' }>;
 export type PoseWidget = Extract<Widget, { type: 'pose' }>;
 export type StepsWidget = Extract<Widget, { type: 'steps' }>;
 

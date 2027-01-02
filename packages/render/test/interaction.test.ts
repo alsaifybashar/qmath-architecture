@@ -615,6 +615,19 @@ describe('the moving figures of the book', () => {
     'sec-transforms-geom-4-13': ['(2, 1) → (2, 1)', '(2, 1) → (-1, 2)', '(2, 1) → (2, -1)', '(2, 1) → (2, 1)', '(2, 1) → (1, 2)', '(2, 1) → (-2, 1)'],
     'sec-transforms-geom-5-11': ['feet: (0, 0). Middle of the head: (0, 2)', '(2, 1). Middle of the head: (2, 3)', '(0, 0). Middle of the head: (-2, 0)', 'head: (0, -2)', 'head: (0, 2)', 'feet: (0, -4). Middle of the head: (0, 0)', 'head: (2, 0.5)'],
   });
+  Object.assign(SAYS, {
+    'subsec-invertible-matrices-6': ['(3, 1) → (3, 1)', '(3, 1) → (-1, 3)', '(3, 1) → (3, 1)', '(3, 1) → (1, -3)', '(3, 1) → (3, 1)'],
+    'example-inverse-augment-I': ['Row 1: 1, 2, 1, 0. Row 2: 1, 1, 0, 1.', 'Row 2: 0, −1, −1, 1.', 'Row 2: 0, 1, 1, −1.', 'Row 1: 1, 0, −1, 2. Row 2: 0, 1, 1, −1.'],
+    'sec-bases-5-3': ['(0, 0)', '(4, 2)', '(1, -4)'],
+    'proposition-coordinate-transform': ['(2, -3) → (2, -3)', '(2, -3) → (1, -4)', '(2, -3) → (2, -3)'],
+    'sec-determinants-4-4': ['Determinant: 3.', 'Determinant: 0.', 'Determinant: -3.'],
+    'fig-parallelogram-f': ['Determinant: 6.', 'Determinant: 6.'],
+    'example-col-basis': ['a plane', 's = −2v₁ + v₂ = (−4, 7, −1)', 's = −2v₂ = (0, 2, 2)', 'a plane'],
+    'sec-subspaces-6-3': ['P₁: x + 3y − z = 0', 'P₂: −2x − 4z = 0 The planes share a line', 'P₃: x + 2y = 0 The planes share a line'],
+    'subsec-partial-pivot-16.2': ['Row 3: −3, 2, 3, −2.', 'Row 1: −3, 2, 3, −2. Row 2: 1, −3, −2, 1. Row 3: 2, 1, 2, 3.', 'Row 2: 0, −7/3, −1, 1/3.', 'Row 3: 0, 7/3, 4, 5/3.', 'Row 3: 0, 0, 3, 2.'],
+    'example-LU': ['2x₁ − 3x₂ + x₃ = 8', '−x₂ + 2x₃ = 3', 'x₂ + x₃ = 0', '2x₁ − 3x₂ + x₃ = 8 −x₂ + 2x₃ = 3 3x₃ = 3', 'x₃ = 1', '−x₂ = 1', 'x₂ = −1', '2x₁ − 3x₂ = 7', '2x₁ = 4', 'x₁ = 2 x₂ = −1 x₃ = 1'],
+    'sec-power-method-4-4': ['v = (1, 0)', 'Av = (2, 1)', 'v = (1, 0.5)', 'Av = (2.5, 2)', 'v = (1, 0.8)', 'Av = (2.8, 2.6)'],
+  });
   const stories = figures.filter(({ widget }) => widget.story);
 
   it('are all written down here', () => expect(stories.map(({ after }) => after).sort()).toEqual(Object.keys(SAYS).sort()));
