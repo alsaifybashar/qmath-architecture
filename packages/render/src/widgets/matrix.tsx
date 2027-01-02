@@ -90,7 +90,7 @@ export default function Matrix({ widget, locale }: { widget: MatrixWidget | Tran
                     </g>
                   ) : null}
                   {plane?.line ? (
-                    <g className="qm-widget-mark" strokeDasharray="8 6">
+                    <g strokeDasharray="8 6">
                       <Lines segments={[through([0, 0], plane.line, plane.range)]} svg={svg} />
                     </g>
                   ) : null}

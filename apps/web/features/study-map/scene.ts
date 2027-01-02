@@ -50,7 +50,8 @@ export function createCampusScene(options: { view: HTMLDivElement; map: CampusMa
   if (!document.createElement('canvas').getContext('webgl2')) throw new Error('No WebGL');
   const c = dark ? DARK : LIGHT;
   const [x, y] = map.at;
-  const wide = view.clientWidth > 560;
+  let width = view.clientWidth;
+  const wide = () => width > 560;
   const font = getComputedStyle(view).fontFamily;
 
   const light = new Sunlight({
@@ -86,10 +87,10 @@ export function createCampusScene(options: { view: HTMLDivElement; map: CampusMa
   };
 
   const label = { background: true, backgroundPadding: [6, 2] as [number, number], fontFamily: font, fontWeight: 700, characterSet: 'auto' as const, getColor: c.text, shadowEnabled: false, ...onTop };
-  const signs = wide ? map.names : map.names.filter((d) => ['A-huset', 'B-huset', 'Key-huset', 'Studenthuset'].includes(d.n));
+  const few = map.names.filter((d) => ['A-huset', 'B-huset', 'Key-huset', 'Studenthuset'].includes(d.n));
   const names = (opacity: number): Layer =>
     new TextLayer<CampusMap['names'][number]>({
-      id: 'names', data: signs, getPosition: (d) => [...d.at, d.h * 1.35 + 9], getText: (d) => d.n, getSize: 14, getBackgroundColor: [...c.halo, 215], opacity, ...label,
+      id: 'names', data: wide() ? map.names : few, getPosition: (d) => [...d.at, d.h * 1.35 + 9], getText: (d) => d.n, getSize: 14, getBackgroundColor: [...c.halo, 215], opacity, ...label,
     });
 
   const trail = (id: string, data: Walk[], color: Color, width: number, now: number, opacity: number): Layer =>
@@ -117,8 +118,9 @@ export function createCampusScene(options: { view: HTMLDivElement; map: CampusMa
     const near = ease(t / 4);
     return {
       longitude: x + 0.0004,
-      latitude: y + (wide ? 0.0001 : 0.0004),
-      zoom: (wide ? 15.85 : 15.05) - 1.7 * (1 - near),
+      // The narrow map looks further north, so that the text over it leaves the student's own dot in sight.
+      latitude: y + (wide() ? 0.0001 : 0.0018),
+      zoom: Math.min(16.1, 15.05 + 0.69 * Math.log2(Math.max(width, 200) / 350)) - 1.7 * (1 - near),
       pitch: 8 + 48 * near,
       bearing: 22 - 38 * (1 - near) + (t > 4 ? 16 * Math.sin((t - 4) * 0.07) : 0),
     };
@@ -147,11 +149,18 @@ export function createCampusScene(options: { view: HTMLDivElement; map: CampusMa
     ];
   };
 
+  const sized = new ResizeObserver(() => {
+    const before = wide();
+    width = view.clientWidth;
+    if (wide() !== before) still = undefined;
+    draw();
+  });
   let over = false;
   const dispose = () => {
     over = true;
     cancelAnimationFrame(frame);
     seen.disconnect();
+    sized.disconnect();
     deck.finalize();
   };
   const deck = new Deck({
@@ -187,6 +196,7 @@ export function createCampusScene(options: { view: HTMLDivElement; map: CampusMa
     run();
   });
   seen.observe(view);
+  sized.observe(view);
   run();
 
   return {
