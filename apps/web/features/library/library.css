@@ -228,7 +228,7 @@
   }
 }
 
-.qm-book-shelf a {
+.qm-book-shelf :is(a, .qm-book-soon) {
   display: grid;
   gap: var(--qm-space-1);
   align-content: start;
@@ -240,6 +240,20 @@
   text-align: center;
   text-decoration: none;
   transition: border-color 120ms, transform 120ms;
+}
+
+/* Not here yet: a dashed edge, and nothing to press. */
+.qm-book-shelf .qm-book-soon {
+  border: 2px dashed var(--qm-border);
+}
+
+.qm-book-soon strong {
+  margin-top: var(--qm-space-2);
+  padding: var(--qm-space-1) var(--qm-space-3);
+  border: 2px solid var(--qm-primary);
+  border-radius: 999px;
+  color: var(--qm-link);
+  font-size: var(--qm-text-sm);
 }
 
 .qm-book-shelf a:hover {

@@ -22,6 +22,8 @@ export interface LibraryMessages {
   searchFailed: string;
   term: string;
   startReading: string;
+  /** On a book that is not here yet. */
+  comingSoon: string;
   contents: string;
   onThisPage: string;
   chapters: string;
@@ -72,6 +74,7 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     searchFailed: 'Not every book could be searched. Check your connection and reload the page.',
     term: 'Index',
     startReading: 'Start reading',
+    comingSoon: 'Coming soon',
     contents: 'Contents',
     onThisPage: 'On this page',
     chapters: 'Chapters',
@@ -117,6 +120,7 @@ const MESSAGES: Record<Locale, LibraryMessages> = {
     searchFailed: 'Alla böcker kunde inte sökas igenom. Kontrollera anslutningen och ladda om sidan.',
     term: 'Register',
     startReading: 'Börja läsa',
+    comingSoon: 'Kommer snart',
     contents: 'Innehåll',
     onThisPage: 'På den här sidan',
     chapters: 'Kapitel',
