@@ -881,8 +881,9 @@ body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
 /*
  * A drawing of the author brings its own card, in the colours of the light theme (packages/library-import/src/look.ts).
  * The names are the Creative Commons button and `dataColours` of the importer, whose test compares the two lists.
+ * A book whose drawings all keep the author's colours (`authorColours`) is named by its folder.
  */
-.qm-book-text img[src$='.svg']:not([src$='/license.svg'], [src$='/pf-edges-grayscale.svg'], [src$='/pf-jpeg-block-luminance.svg'], [src$='/pf-jpeg-orig-block.svg'], [src$='/pf-jpeg-orig-block-2.svg']) {
+.qm-book-text img[src$='.svg']:not([src$='/license.svg'], [src$='/pf-edges-grayscale.svg'], [src$='/pf-jpeg-block-luminance.svg'], [src$='/pf-jpeg-orig-block.svg'], [src$='/pf-jpeg-orig-block-2.svg'], [src*='/books/active-calculus/']) {
   padding: 0;
   border-radius: var(--qm-space-1);
   background: none;
@@ -936,8 +937,8 @@ body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
   flex: 0 0 auto;
 }
 
-/* Text beside one picture or other text goes above it on a phone, unless the row holds the links to two left out pictures or is one of the two that say "on the right". */
-.qm-book-text .bk-row:has(> div > :is(p, ul, .bk-display, .bk-figure)):not(.bk-figure > :not(:has(img)), :has(> :nth-child(3), #sec-jpeg-5-13-1, #sec-subspaces-8-10-1-2-2-2-1-1)) {
+/* Text beside one picture or other text goes above it on a phone, unless the row holds the links to two left out pictures or is one of the three that say "on the right". */
+.qm-book-text .bk-row:has(> div > :is(p, ul, .bk-display, .bk-figure)):not(.bk-figure > :not(:has(img)), :has(> :nth-child(3), #sec-jpeg-5-13-1, #sec-subspaces-8-10-1-2-2-2-1-1, #act-7-1-2-task-1-1-2-1)) {
   flex-wrap: wrap;
   gap: 1.25rem;
   overflow-x: visible;

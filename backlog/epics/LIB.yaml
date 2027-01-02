@@ -297,6 +297,29 @@ tasks:
     done_when: "All drawings of the author have the approved look in light and dark, `library verify` gives 0 differences, labels have 4.5:1 and lines that carry meaning 3:1 in both themes, the text, IDs and marks are unchanged, and the PR shows sheets of all drawings before and after."
     deploys_dev: true
 
+  - id: LIB-14
+    title: "Active Calculus, single variable, as the second book"
+    wave: 22
+    role: ts-backend
+    depends_on: [LIB-10]
+    owns_paths:
+      - packages/library-import/**
+      - apps/web/public/content/books/active-calculus/**
+      - apps/web/public/content/books/index.json
+      - apps/web/features/library/library.css
+      - docs/plans/library/next-books.md
+      - backlog/epics/LIB.yaml
+    inputs: [docs/architecture/adr/ADR-0067-library-of-open-textbooks.md, docs/plans/library/README.md, docs/plans/library/next-books.md, docs/plans/library/check-first-book.md, packages/library-import/README.md]
+    srs: [FR-LRN-01, FR-LRN-02]
+    adrs: [ADR-0067]
+    description: >
+      Convert the whole book from the pages that the authors publish, and pass the same checks as the first book: CC BY-SA 4.0 with the source commit and the list of changes, `verify` without a difference that has no reason, and credits for pictures of others.
+      What no licence allows to copy is a link to the authors' page: the online exercises and pictures of others without a licence. A colour that has no colour of ours is not invented: the drawings keep the authors' colours. No interactive figures of ours.
+    acceptance:
+      - pnpm turbo run lint typecheck test --filter=@qmath/web --filter=@qmath/library-import
+      - pnpm --filter @qmath/web design:check
+    done_when: "All sections are committed, `verify` reports no difference without a reason, the book is below 15 MB, every drawing has been looked at in both themes, and nothing of another licence is copied."
+
   - id: LIB-26
     title: "The reading page: the text alone"
     wave: 22
