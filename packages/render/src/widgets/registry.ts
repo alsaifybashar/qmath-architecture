@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { compile } from '../expr.js';
+import { rank } from './linear.js';
 import { SECANT_FN_MAX, type Pair } from './compute.js';
 
 // The CSP has no unsafe-eval: stop zod probing `new Function` for its compiled fast path.
@@ -107,8 +108,8 @@ const fixed = z.boolean().default(false);
 const fits = (points: readonly (readonly number[])[], w: { range: number }) => points.flat().every((n) => Math.abs(n) <= w.range);
 const fitsIssue = (field: string) => ({ path: [field], message: 'every coordinate must fit in the picture, from -range to range' });
 
-/** The steps of a story. Each says one thing and names what the picture then shows; what it does not name stays as it was. */
 type Flags = { apply?: unknown; drop?: unknown };
+/** The steps of a story. Each says one thing and names what the picture then shows; what it does not name stays as it was. */
 const story = <S extends z.ZodRawShape>(state: S) => z
     .array(z.strictObject({ say: z.strictObject({ en: sentence, sv: sentence }), ...state }))
     .min(2)
@@ -147,8 +148,11 @@ const combination = z
   .refine((w) => fits((told(w, 'vectors') as Pair[][]).flat(), w), fitsIssue('story'));
 
 const transform = z
-  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, fixedVectors: fixed, hideArea: fixed, story: story({ matrix: z.tuple([pair, pair]).optional() }), range, caption })
+  .strictObject({ type: z.literal('transform'), matrix: z.tuple([pair, pair]), matrices, vectors: z.array(pair).max(4).default([]), fixedMatrix: fixed, basis: z.tuple([pair, pair]).optional(), fixedVectors: fixed, hideArea: fixed, story: story({ matrix: z.tuple([pair, pair]).optional() }), range, caption })
   .refine((w) => fits(w.vectors, w), fitsIssue('vectors'))
+  .refine((w) => !w.basis || fits(w.basis, w), fitsIssue('basis'))
+  .refine((w) => !w.basis || rank(...w.basis) === 2, { path: ['basis'], message: 'the two vectors must not lie on one line' })
+  .refine((w) => !w.basis || w.vectors.length === 0, { path: ['vectors'], message: 'vectors does not go with basis' })
   .refine(hasWayBack, wayBackIssue);
 
 /** A letter, also with a hat. */
@@ -171,10 +175,37 @@ const cosine = z
   .strictObject({ type: z.literal('cosine'), term: z.int().min(0), size: z.int().min(2).max(16).default(8), value: z.number().min(-2).max(2).default(1), caption })
   .refine((w) => w.term < w.size, { path: ['term'], message: 'the terms are numbered from 0, so term must be below size' });
 
+const matrix2 = z.tuple([pair, pair]);
+const shift = z
+  .strictObject({ type: z.literal('shift'), matrix: matrix2, lambda: entry.default(0), min: z.int().min(-10).max(10).default(-5), max: z.int().min(-10).max(10).default(5), story: story({ lambda: entry.optional() }), range, caption })
+  .refine((w) => w.min < w.max, { path: ['max'], message: 'max must be above min' })
+  .refine((w) => [w.lambda, ...(told(w, 'lambda') as number[])].every((n) => w.min <= n && n <= w.max), { path: ['lambda'], message: 'every lambda must lie between min and max' });
+
+const count = z.int().min(0).max(30);
+const stepsIssue = { path: ['story'], message: 'every k must be at most steps' };
+const orbit = z
+  .strictObject({ type: z.literal('orbit'), matrix: matrix2, matrices, third: z.number().positive().max(10).optional(), start: point, steps: count.min(1).default(10), degrees: z.int().min(0).max(359).optional(), fixedVectors: fixed, intro, story: story({ k: count.optional(), start: point.optional(), degrees: z.int().min(0).max(359).optional() }), range, caption })
+  .refine((w) => [w.start, ...(told(w, 'start') as number[][])].every((v) => v.length === (w.third === undefined ? 2 : 3)), { path: ['start'], message: 'a start has two coordinates, or three with third' })
+  .refine((w) => fits([w.start, ...(told(w, 'start') as number[][])], w), fitsIssue('start'))
+  .refine((w) => w.third !== undefined || (w.degrees === undefined && told(w, 'degrees').length === 0), { path: ['degrees'], message: 'only a picture of space, with third, can be turned' })
+  .refine((w) => w.third === undefined || w.matrices.length === 0, { path: ['matrices'], message: 'matrices does not go with third' })
+  .refine((w) => (told(w, 'k') as number[]).every((k) => k <= w.steps), stepsIssue)
+  .refine((w) => hasWayBack({ ...w, fixedMatrix: true }), { path: ['matrices'], message: 'matrices must also contain matrix, or the student could not choose it again' });
+
+const amount = z.number().min(0).max(1_000_000);
+const network = z
+  .strictObject({ type: z.literal('network'), names: z.array(z.string().regex(/^[\p{L}\d]{1,2}$/u, 'one or two letters or digits')).min(2).max(8), matrix: z.array(z.array(z.number().min(0).max(1))).optional(), links: z.array(z.array(z.int().min(1).max(8)).min(1)).optional(), start: z.array(amount), steps: count.min(1).default(10), intro, story: story({ k: count.optional() }), caption })
+  .refine((w) => (w.matrix === undefined) !== (w.links === undefined), { path: ['matrix'], message: 'give either matrix or links' })
+  .refine((w) => new Set(w.names).size === w.names.length, { path: ['names'], message: 'two places cannot have the same name' })
+  .refine((w) => w.start.length === w.names.length && w.start.some((n) => n > 0), { path: ['start'], message: 'one amount for each name, not all 0' })
+  .refine((w) => !w.matrix || (w.matrix.length === w.names.length && w.matrix.every((row) => row.length === w.names.length) && w.names.every((_, j) => Math.abs((w.matrix ?? []).reduce((sum, row) => sum + (row[j] ?? 0), 0) - 1) < 1e-9)), { path: ['matrix'], message: 'one row and one column for each name, and each column adds to 1' })
+  .refine((w) => !w.links || (w.links.length === w.names.length && w.links.every((to, j) => new Set(to).size === to.length && to.every((i) => i <= w.names.length && i !== j + 1))), { path: ['links'], message: 'one list of other places for each name, none twice' })
+  .refine((w) => (told(w, 'k') as number[]).every((k) => k <= w.steps), stepsIssue);
+
 const steps = z.object({ type: z.literal('steps'), steps: z.array(z.string().min(1).max(2000)).min(1).max(30), caption });
 
 /** The widget registry (README §5.2): each type's parameters, validated before anything renders. */
-export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, steps]);
+export const widgetSchema = z.discriminatedUnion('type', [graph, surface, tangent, area, matrix, eigen, combination, transform, projection, fourier, singular, cosine, shift, orbit, network, steps]);
 
 export type Widget = z.infer<typeof widgetSchema>;
 export type GraphWidget = Extract<Widget, { type: 'graph' }>;
@@ -189,6 +220,9 @@ export type ProjectionWidget = Extract<Widget, { type: 'projection' }>;
 export type FourierWidget = Extract<Widget, { type: 'fourier' }>;
 export type SingularWidget = Extract<Widget, { type: 'singular' }>;
 export type CosineWidget = Extract<Widget, { type: 'cosine' }>;
+export type ShiftWidget = Extract<Widget, { type: 'shift' }>;
+export type OrbitWidget = Extract<Widget, { type: 'orbit' }>;
+export type NetworkWidget = Extract<Widget, { type: 'network' }>;
 export type StepsWidget = Extract<Widget, { type: 'steps' }>;
 
 /** Restarts a widget whose definition the author changes in the preview, except `steps`, which would jump back to step 1. */

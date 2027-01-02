@@ -601,6 +601,21 @@
   }
 }
 
+.qm-widget-node circle {
+  fill: color-mix(in srgb, var(--qm-primary) 16%, var(--qm-bg));
+  stroke: var(--qm-primary);
+}
+
+.qm-widget-node text {
+  fill: var(--qm-text);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.qm-widget-link {
+  fill: var(--qm-muted);
+}
+
 /* One line that scrolls in itself when it does not fit. */
 .qm-widget-product {
   display: flex;

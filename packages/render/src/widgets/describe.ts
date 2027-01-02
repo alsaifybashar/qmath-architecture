@@ -1,3 +1,4 @@
+import { kindOf } from './orbit.js';
 import type { Compiled } from '../expr.js';
 import { formatNumber, formatPoint, renderMessages, type RenderLocale } from '../messages.js';
 import { applyMatrix, determinant, midpointSum, type Matrix, type Pair, type Secant } from './compute.js';
@@ -35,7 +36,8 @@ export function describeArea(f: Compiled, from: number, to: number, n: number, l
 }
 
 /** e₁, e₂, then the author's vectors v₁, v₂, …, each with where the matrix sends it. */
-export function movedVectors(matrix: Matrix, vectors: readonly Pair[]): { name: string; from: Pair; to: Pair }[] {
+export function movedVectors(matrix: Matrix, vectors: readonly Pair[], basis?: readonly [Pair, Pair]): { name: string; from: Pair; to: Pair }[] {
+  if (basis) return basis.map((from, i) => ({ name: `v${digits(i + 1)}`, from, to: applyMatrix(matrix, from) }));
   const base: Pair[] = [[1, 0], [0, 1]];
   return [...base, ...vectors].map((from, i) => ({
     name: i < 2 ? `e${'₁₂'[i]}` : `v${'₁₂₃₄'[i - 2]}`,
@@ -44,15 +46,18 @@ export function movedVectors(matrix: Matrix, vectors: readonly Pair[]): { name: 
   }));
 }
 
+/** A number as an index: F₀, v₁₂. */
+export const digits = (n: number) => String(n).replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'.charAt(Number(d)));
+
 /** A point, and that it is outside a picture of ±range. */
 const seenPoint = (range: number, locale: RenderLocale, format: Format) => (point: readonly number[]) => {
   const text = formatPoint(point, locale, format);
   return point.some((n) => Math.abs(n) > range + 1e-9) ? renderMessages(locale).outside(text) : text;
 };
 
-export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber, range = Infinity, hidesArea = false): string {
+export function describeMatrix(matrix: Matrix, vectors: readonly Pair[], locale: RenderLocale, format = formatNumber, range = Infinity, hidesArea = false, basis?: readonly [Pair, Pair]): string {
   const point = seenPoint(range, locale, format);
-  const moved = movedVectors(matrix, vectors).map(({ name, from, to }) => `${name} = ${formatPoint(from, locale, format)} → ${point(to)}`);
+  const moved = movedVectors(matrix, vectors, basis).map(({ name, from, to }) => `${name} = ${formatPoint(from, locale, format)} → ${point(to)}`);
   return `${moved.join(', ')}.${hidesArea ? '' : ` ${renderMessages(locale).determinant(rounded(determinant(matrix), locale, format))}`}`;
 }
 
@@ -181,11 +186,42 @@ export function describeFourier(values: readonly number[], terms: number, locale
 /** The text that takes the most room, of those a figure can show. */
 export const longest = (texts: readonly string[]) => texts.reduce((one, other) => (other.length > one.length ? other : one), '');
 
+/** det(A − λI), and what it means for the plane. */
+export function describeShift(matrix: Matrix, lambda: number, locale: RenderLocale, format: Format = formatNumber): string {
+  const shifted: Matrix = [[matrix[0][0] - lambda, matrix[0][1]], [matrix[1][0], matrix[1][1] - lambda]];
+  const isZeroed = rank([shifted[0][0], shifted[1][0]], [shifted[0][1], shifted[1][1]]) < 2;
+  const det = isZeroed ? 0 : determinant(shifted);
+  return `λ ${equals(lambda)} ${format(lambda, locale)}, det(A − λI) ${equals(det)} ${format(det, locale)}.\n${isZeroed ? `${renderMessages(locale).isEigenvalue}\n` : ''}${describeAreaChange(shifted, locale, format)}`;
+}
+
+/** x after k steps, and where the system goes: with a `third` coordinate, in the basis of the eigenvectors. */
+export function describeOrbit(matrix: Matrix, third: number | undefined, x: readonly number[], k: number, range: number, locale: RenderLocale, format: Format = formatNumber): string {
+  const m = renderMessages(locale);
+  const kind = kindOf(matrix);
+  const isIn = kind === 'attractor' || kind === 'spiralAttractor';
+  const what = third === undefined ? m.orbitKind[kind] : isIn && Math.abs(third) > 1 ? m.orbitToAxis : '';
+  return `x${digits(k)} ${equals(...x)} ${third === undefined ? seenPoint(range, locale, format)(x) : formatPoint(x, locale, format)}${what === '' ? '' : `\n${what}`}`;
+}
+
+/** What each place has after k steps, and whether the next step still changes it. */
+export function describeNetwork(names: readonly string[], now: readonly number[], next: readonly number[], k: number, locale: RenderLocale, format: Format = formatNumber): string {
+  // An amount that is nothing beside the others, but not exactly 0.
+  const isTiny = (n: number) => n !== 0 && n < 0.001 * Math.min(1, Math.max(...now));
+  const total = now.reduce((sum, n) => sum + n, 0);
+  const rests = now.every((n, i) => Math.abs(n - (next[i] ?? 0)) < 0.0005 * total);
+  return `k = ${k}\n${now.map((n, i) => `${names[i] ?? ''}:\u00a0${equals(n) === '=' && !isTiny(n) ? '' : '≈\u00a0'}${format(isTiny(n) ? 0 : n, locale)}`).join(' · ')}${rests ? `\n${renderMessages(locale).networkRests}` : ''}`;
+}
+
 /** A number that takes as much room as most. */
 export const WIDE = -8.888;
 
 /** For each widget the longest text that its values can become, nearly: never shown, but the box keeps room for it. The vectors of a projection have a number too many, as a shorter text can break into more lines. */
 export const roomFor = {
+  shift(locale: RenderLocale): string {
+    const m = renderMessages(locale);
+    const n = formatNumber(WIDE, locale);
+    return `λ ≈ ${n}, det(A − λI) ≈ ${n}.\n${m.isEigenvalue}\n${longest([m.ontoLine, `${m.areaTimes(`≈ ${n}`)} ${m.mirrored}`])}`;
+  },
   eigen(locale: RenderLocale): string {
     const m = renderMessages(locale);
     const [n, point] = [formatNumber(WIDE, locale), formatPoint([WIDE, WIDE], locale)];
@@ -212,6 +248,10 @@ export const roomFor = {
       longest([m.closest[kind](names.p), m.already[kind](names.p), m.perpendicular[kind](names.p)]),
       m.distance[kind](`≈ ${formatNumber(-11 * WIDE, locale)}`),
     ].join('\n');
+  },
+  orbit(size: number, locale: RenderLocale): string {
+    const m = renderMessages(locale);
+    return `x₈₈ ≈ ${m.outside(formatPoint(Array<number>(size).fill(10 * WIDE), locale))}\n${size === 2 ? longest(Object.values(m.orbitKind)) : m.orbitToAxis}`;
   },
   tangent(hasSecant: boolean, locale: RenderLocale): string {
     const m = renderMessages(locale);
