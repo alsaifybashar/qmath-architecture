@@ -613,7 +613,7 @@ describe('the moving figures of the book', () => {
     'sec-linear-trans-5-7': ['(-2, -1) → (-2, -1)', '(-2, -1) → (1, -2)', '(-2, -1) → (2, 1)'],
     'sec-transforms-geom-4-11': ['', '', ''],
     'sec-transforms-geom-4-13': ['(2, 1) → (2, 1)', '(2, 1) → (-1, 2)', '(2, 1) → (2, -1)', '(2, 1) → (2, 1)', '(2, 1) → (1, 2)', '(2, 1) → (-2, 1)'],
-    'sec-transforms-geom-5-11': ['feet: (0, 0). Middle of the head: (0, 2)', '(2, 1). Middle of the head: (2, 3)', '(0, 0). Middle of the head: (-2, 0)', 'head: (0, -2)', 'head: (0, 2)', 'feet: (0, -4). Middle of the head: (0, 0)', 'head: (2, 0.5)'],
+    'sec-transforms-geom-5-11': ['feet: (0, 0). Middle of the head: (0, 2)', '(2, 1). Middle of the head: (2, 3)', '(0, 0). Middle of the head: (-2, 0)', 'head: (0, -2)', 'head: (0, 2)', 'head: (0, 2)', 'feet: (0, -4). Middle of the head: (0, 0)', 'head: (2, 0.5)'],
   });
   const stories = figures.filter(({ widget }) => widget.story);
 
