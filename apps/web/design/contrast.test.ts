@@ -49,6 +49,11 @@ describe.each(themes)('%s theme', (name) => {
     });
   });
 
+  // The title of a section of a book, its number and the icons stand on the wash.
+  it.each(['warm', 'rose', 'violet', 'sky'])('text on the %s wash of a book (4.5:1)', (wash) => {
+    for (const token of ['text', 'muted']) expect(contrast(get(token), get(`wash-${wash}`))).toBeGreaterThanOrEqual(4.5);
+  });
+
   // Behind the glass can be any colour of the island scene, so the two extremes are checked.
   it.each(['#000000', '#ffffff'])('text on glass over %s (4.5:1)', (behind) => {
     const share = Number(/--qm-frost: color-mix\(in srgb, var\(--qm-bg\) (\d+)%, transparent\)/.exec(css)?.[1]) / 100;

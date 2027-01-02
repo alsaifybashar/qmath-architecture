@@ -49,6 +49,10 @@
   --qm-warning-bg: #3a2f12;
   --qm-warning-text: #ffd166;
   --qm-focus: #b5acff;
+  --qm-wash-warm: #43293a;
+  --qm-wash-rose: #3a2450;
+  --qm-wash-violet: #272763;
+  --qm-wash-sky: #14375a;
 }
 
 /* theme: light */
@@ -72,6 +76,10 @@
   --qm-warning-bg: #fff1cc;
   --qm-warning-text: #7a5200;
   --qm-focus: #4636cc;
+  --qm-wash-warm: #ffd9c2;
+  --qm-wash-rose: #fad3e6;
+  --qm-wash-violet: #e3d9fc;
+  --qm-wash-sky: #cfe2fb;
 }
 
 /* `system` follows the device. Same values as light: the test fails if the two blocks drift. */
@@ -97,6 +105,10 @@
     --qm-warning-bg: #fff1cc;
     --qm-warning-text: #7a5200;
     --qm-focus: #4636cc;
+    --qm-wash-warm: #ffd9c2;
+    --qm-wash-rose: #fad3e6;
+    --qm-wash-violet: #e3d9fc;
+    --qm-wash-sky: #cfe2fb;
   }
 }
 

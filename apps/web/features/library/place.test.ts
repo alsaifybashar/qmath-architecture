@@ -23,12 +23,11 @@ const scrollTo = (y: number) => {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-  document.body.innerHTML = `<div class="qm-reader-bar" style="position: sticky"></div><div class="qm-book-text"><p id="p1" data-block></p><section id="part"><p id="p2" data-block></p><p id="p3" data-block></p></section><p id="p4" data-block></p></div><a id="out" href="#p4">x</a>`;
+  document.body.innerHTML = `<div class="qm-book-text"><p id="p1" data-block></p><section id="part"><p id="p2" data-block></p><p id="p3" data-block></p></section><p id="p4" data-block></p></div><a id="out" href="#p4">x</a>`;
   blocks = { p1: [100, 300], part: [400, 1000], p2: [400, 900], p3: [1300, 100], p4: [1400, 200] };
   scroll = 0;
   frames = [];
   vi.stubGlobal('innerHeight', 800);
-  vi.spyOn(document.querySelector('.qm-reader-bar') as HTMLElement, 'offsetHeight', 'get').mockReturnValue(60);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const [top, height] = blocks[this.id] ?? [100, 1500];
     return { top: top - scroll, height, bottom: top - scroll + height } as DOMRect;
@@ -48,24 +47,12 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-describe('a bar that scrolls away with the page', () => {
-  it('covers nothing, so places count from the top of the screen', () => {
-    (document.querySelector('.qm-reader-bar') as HTMLElement).style.position = 'static';
-    scroll = 300;
-    expect(findPlace(text())).toEqual({ id: 'p2', offset: 100, height: 900 });
-    scroll = 0;
-    holdPlace({ id: 'p2', offset: 100, height: 900 });
-    settle();
-    expect(scroll).toBe(300);
-  });
-});
-
 describe('findPlace', () => {
   it.each([
-    ['the start of the page', 0, { id: 'p1', offset: 40, height: 300 }],
-    ['the first block that begins on the upper half', 300, { id: 'p2', offset: 40, height: 900 }],
-    ['a block that fills the screen', 500, { id: 'p2', offset: -160, height: 900 }],
-    ['the last block, below the text', 3000, { id: 'p4', offset: -1660, height: 200 }],
+    ['the start of the page', 0, { id: 'p1', offset: 100, height: 300 }],
+    ['the first block that begins on the upper half', 300, { id: 'p2', offset: 100, height: 900 }],
+    ['a block that fills the screen', 500, { id: 'p2', offset: -100, height: 900 }],
+    ['the last block, below the text', 3000, { id: 'p4', offset: -1600, height: 200 }],
   ])('takes %s', (_name, y, place) => {
     scroll = y;
     expect(findPlace(text())).toEqual(place);
@@ -91,9 +78,9 @@ describe('a fold', () => {
 });
 
 describe('distance', () => {
-  it('counts from the bar', () => expect(distance({ id: 'a', offset: 40, height: 100 }, { top: 500, height: 200 }, 60)).toBe(400));
-  it('keeps the same share of a block hidden when its height changes', () => expect(distance({ id: 'a', offset: -100, height: 200 }, { top: 0, height: 300 }, 0)).toBe(150));
-  it('keeps the way below a block', () => expect(distance({ id: 'a', offset: -250, height: 200 }, { top: 0, height: 300 }, 0)).toBe(350));
+  it('counts from the top of the screen', () => expect(distance({ id: 'a', offset: 40, height: 100 }, { top: 500, height: 200 })).toBe(460));
+  it('keeps the same share of a block hidden when its height changes', () => expect(distance({ id: 'a', offset: -100, height: 200 }, { top: 0, height: 300 })).toBe(150));
+  it('keeps the way below a block', () => expect(distance({ id: 'a', offset: -250, height: 200 }, { top: 0, height: 300 })).toBe(350));
 });
 
 describe('holdPlace', () => {
@@ -136,7 +123,7 @@ describe('holdPlace', () => {
       return { top: top - scroll, height: 20, bottom: top - scroll + 20 } as DOMRect;
     });
     holdPlace({ id: 'deep', offset: 0, height: 20 });
-    expect(scroll).toBe(840);
+    expect(scroll).toBe(900);
   });
 
   it('does nothing for a block that is gone', () => expect(holdPlace({ id: 'gone', offset: 0, height: 1 })).toBe(false));
@@ -173,7 +160,7 @@ describe('followPlace', () => {
     expect(state).toMatchObject({ __NA: true, tree: 'x', qmPlace: { id: 'p2' } });
     // The new entry has no state; a place in it also needs the fields of Next.js.
     history.pushState(null, '', '#p4');
-    scrollTo(1300);
+    scrollTo(1350);
     vi.advanceTimersByTime(1000);
     expect(history.state).toMatchObject({ __NA: true, tree: 'x', qmPlace: { id: 'p4' } });
     history.replaceState(state, '', '/en/library/b/s');
@@ -204,7 +191,7 @@ describe('followPlace', () => {
     window.dispatchEvent(new Event('scroll'));
     window.dispatchEvent(new Event('pagehide'));
     expect(write).toHaveBeenCalledOnce();
-    expect(placeOf(history.state)?.offset).toBe(-160);
+    expect(placeOf(history.state)?.offset).toBe(-100);
   });
 
   it('refuses a state that is not a place', () => {

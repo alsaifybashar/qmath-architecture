@@ -137,13 +137,7 @@ export function Figures({ locale, book, section, text }: ExtrasProps) {
       if (Math.abs(by) >= 1) window.scrollBy(0, by);
     }
     setPlaced(found);
-    const bar = document.querySelector<HTMLElement>('.qm-reader-bar');
-    const size = new ResizeObserver(() => {
-      for (const { host } of found) host.style.setProperty('--qm-bar-height', `${bar?.offsetHeight}px`);
-    });
-    if (bar) size.observe(bar);
     return () => {
-      size.disconnect();
       for (const { host } of found) host.remove();
     };
   }, [file, section, text, locale]);
