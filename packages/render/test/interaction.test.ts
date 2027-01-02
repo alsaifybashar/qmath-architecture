@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { act, createElement, type ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RenderLocale } from '../src/messages.js';
 import Combination from '../src/widgets/combination.js';
 import Eigen from '../src/widgets/eigen.js';
+import Network from '../src/widgets/network.js';
+import Orbit from '../src/widgets/orbit-figure.js';
+import Shift from '../src/widgets/shift.js';
 import Matrix from '../src/widgets/matrix.js';
 import Projection from '../src/widgets/projection.js';
 import Singular from '../src/widgets/singular.js';
@@ -543,5 +547,38 @@ describe('a story', () => {
     slide(0, 30);
     slide(0, 40);
     expect(document.querySelector('output')?.textContent).toContain(end);
+  });
+});
+
+describe('the moving figures of the book', () => {
+  const figures = (JSON.parse(readFileSync(new URL('../../../apps/web/public/content/books/austin-linear-algebra/2026-12-28/interactive.json', import.meta.url), 'utf8')) as { figures: { after: string; widget: { type: string; story?: unknown[] } }[] }).figures;
+  const COMPONENTS: Record<string, unknown> = { combination: Combination, eigen: Eigen, network: Network, orbit: Orbit, projection: Projection, shift: Shift, singular: Singular, transform: Matrix };
+  /** What the figure says at each step: the numbers that the book has beside it. */
+  const SAYS: Record<string, string[]> = {
+    'fig-eigen-intro-2': ['v = (1, 0)', 'Av = (1, 2)', 'Av = (3, 3)', 'eigenvalue 3', 'Av = (1, -1)', 'eigenvalue -1'],
+    'sec-eigen-find-4-6': ['= -3.', '= -3.', '= 0.', '= -3.', '= 0.'],
+    'fig-eigen-diag-A': ['v₁ = (1, 1) → (1, 1), v₂ = (-1, 1) → (-1, 1)', 'v₁ = (1, 1) → (3, 3), v₂ = (-1, 1) → (-1, 1)', 'v₁ = (1, 1) → (3, 3), v₂ = (-1, 1) → (1, -1)'],
+    'sec-dynamical-4-14': ['x₀ = (2, 3)', 'x₁ = (4.2, 3.1)', 'x₃ = (8.538, 4.519)', 'x₆ ≈ (19.276, 9.669)', 'x₅ ≈ (18.096, 9.517)'],
+    'fig-eigen-3d-saddle': ['x₀ = (4, 3, 1)', 'x₄ ≈ (0.518, 1.229, 1.464)', 'x₁₆', 'x₁₆'],
+    'fig-eigen-3d-spiral': ['x₀ = (4, 1, 0.5)', 'x₈', 'x₂₂'],
+    'sec-stochastic-4-3': ['P: 1000 · Q: 0', 'P: 800 · Q: 200', 'P: 720 · Q: 280', 'almost nothing'],
+    'sec-stochastic-4-13': ['P: 0.4 · Q: 0.3 · R: 0.3', 'P: 0.3 · Q: 0.4 · R: 0.3', 'P: 0.212 · Q: 0.416 · R: 0.372', 'P: ≈ 0.2 · Q: ≈ 0.4 · R: ≈ 0.4'],
+    'subsec-google-7': ['1: 1 · 2: 0 · 3: 0', '1: 0 · 2: 0.5 · 3: 0.5', '1: 0.75 · 2: 0.25 · 3: 0', '1: ≈ 0.444 · 2: ≈ 0.333 · 3: ≈ 0.222'],
+    'fig-google-reducible-box': ['1: 0.125', '1: 0 · 2: ≈ 0.188 · 3: 0.0625', '1: 0', '1: 0'],
+  };
+  const stories = figures.filter(({ widget }) => widget.story);
+
+  it('are all written down here', () => expect(stories.map(({ after }) => after).sort()).toEqual(Object.keys(SAYS).sort()));
+
+  it.each(stories.map(({ after, widget }) => [after, widget] as const))('%s says the numbers of the book at each step', (after, widget) => {
+    open(COMPONENTS[widget.type], widget);
+    const place = () => Array.from(document.querySelectorAll('input')).findIndex((input) => input.getAttribute('aria-label') === 'Place in the explanation');
+    const said = (widget.story ?? []).map((_, i) => {
+      if (i > 0) slide(place(), 20 * i - 7);
+      if (i > 0) slide(place(), 20 * i);
+      return document.querySelector('output')?.textContent ?? '';
+    });
+    SAYS[after]?.forEach((text, i) => expect(said[i]).toContain(text));
+    expect(SAYS[after]).toHaveLength(said.length);
   });
 });

@@ -247,7 +247,7 @@ export function Product({ name, matrix, vector, image, isOpen, imageClass, local
 }
 
 /** The matrix with its numbers, and the ready-made ones to choose from. */
-export function MatrixNumbers({ matrix, ready = [], isFixed, locale, onChange }: { matrix: Matrix; ready?: readonly Matrix[] | undefined; isFixed: boolean; locale: RenderLocale; onChange: (matrix: Matrix) => void }) {
+export function MatrixNumbers({ name = 'A', matrix, ready = [], isFixed, locale, onChange }: { name?: string; matrix: Matrix; ready?: readonly Matrix[] | undefined; isFixed: boolean; locale: RenderLocale; onChange: (matrix: Matrix) => void }) {
   const id = useId();
   const tex = (of: Matrix) => brackets(of, locale);
   const m = renderMessages(locale);
@@ -270,7 +270,7 @@ export function MatrixNumbers({ matrix, ready = [], isFixed, locale, onChange }:
           ))}
         </div>
       )}
-      <p className={isFixed ? undefined : 'qm-widget-formula'} dangerouslySetInnerHTML={{ __html: renderInline(`$A ${letters}${sign} ${tex(matrix)}$`) }} />
+      <p className={isFixed ? undefined : 'qm-widget-formula'} dangerouslySetInnerHTML={{ __html: renderInline(`$${name} ${letters}${sign} ${tex(matrix)}$`) }} />
     </>
   );
 }

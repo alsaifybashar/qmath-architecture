@@ -20,6 +20,9 @@ const COMPONENTS: { [T in Widget['type']]: ComponentType<{ widget: Extract<Widge
   fourier: lazy(() => import('./widgets/fourier.js')),
   singular: lazy(() => import('./widgets/singular.js')),
   cosine: lazy(() => import('./widgets/cosine.js')),
+  shift: lazy(() => import('./widgets/shift.js')),
+  orbit: lazy(() => import('./widgets/orbit-figure.js')),
+  network: lazy(() => import('./widgets/network.js')),
   steps: lazy(() => import('./widgets/steps.js')),
 };
 
