@@ -23,24 +23,23 @@ export default function Rank({ widget, locale }: { widget: RankWidget; locale: R
   const keys = useMemo(() => keysOf<object, { k: number }>({ k: 0 }, widget.story ?? [], {}), [widget]);
   const moment = story.isTold ? momentAt(keys, story.at) : undefined;
   const k = moment ? mix(moment.from.k, moment.to.k, moment.part) : own;
-  const shown = moment ? moment.to.k : own;
-  // The text tells of the terms that are all in.
-  const done = moment && moment.part < 1 ? moment.from.k : shown;
+  // The names, the slider and the text tell of the terms that are all in.
+  const done = moment ? (moment.part < 1 ? moment.from : moment.to).k : own;
   const whole = addedTerms(widget, count);
   const sum = addedTerms(widget, k);
   const rest = whole.map((row, i) => row.map((n, j) => n - (sum[i]?.[j] ?? 0)));
   const most = Math.max(...[whole, ...widget.values.map((_, i) => addedTerms(widget, i + 1))].flat(2).map(Math.abs));
   const said = story.heard(describeRank(widget, done, true, locale, sayNumber));
   // While a term comes in, only whole numbers: decimals would flicker.
-  const digit = k === shown ? 10 : 1;
+  const digit = k === done ? 10 : 1;
   return (
     <figure className="qm-widget">
       <p>{widget.intro?.[locale] ?? m.rankOf}</p>
       <Sides
         picture={
-          <svg viewBox={`-20 -60 ${2 * SIDE + 80} ${SIDE + 80}`} role="img" aria-label={said} className="qm-widget-plane qm-widget-cells">
-            {[{ name: `A${digits(shown)}`, rows: sum }, { name: `A − A${digits(shown)}`, rows: rest }].map(({ name, rows }, side) => (
-              <g key={side} transform={`translate(${side * (SIDE + 40)} 0)`}>
+          <div role="img" aria-label={said} className="qm-widget-cells">
+            {[{ name: `A${digits(done)}`, rows: sum }, { name: `A − A${digits(done)}`, rows: rest }].map(({ name, rows }, side) => (
+              <svg key={side} viewBox={`-10 -60 ${SIDE + 20} ${SIDE + 70}`} aria-hidden="true">
                 <text x={SIDE / 2} y={-18} textAnchor="middle">
                   {name}
                 </text>
@@ -57,15 +56,15 @@ export default function Rank({ widget, locale }: { widget: RankWidget; locale: R
                     );
                   }),
                 )}
-              </g>
+              </svg>
             ))}
-          </svg>
+          </div>
         }
         result={<Values seen={describeRank(widget, done, false, locale)} said={said} room={longest(Array.from({ length: count + 1 }, (_, i) => describeRank(widget, i, false, locale)))} />}
       >
         {says.length === 0 ? null : <Player story={story} says={says.map(({ say }) => say)} said={said} locale={locale} />}
         <div className="qm-widget-sliders">
-          <StepSlider name="k" text={String(shown)} room={String(count)} min={0} max={count} step={1} value={shown} onChange={(value) => (story.isTold && story.leave(), setK(value))} />
+          <StepSlider name="k" text={String(done)} room={String(count)} min={0} max={count} step={1} value={done} onChange={(value) => (story.isTold && story.leave(), setK(value))} />
         </div>
       </Sides>
       <Caption text={widget.caption} />

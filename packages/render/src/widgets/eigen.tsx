@@ -10,7 +10,7 @@ import { Caption } from './caption.js';
 import { Lines, MatrixNumbers, MatrixSliders, Plane, Product, Sides, type ArrowShape } from './plane.js';
 import { LINE, Verdict } from './plot.js';
 import { Player, useStory } from './player.js';
-import { hasCome, IDENTITY, keysOf, mixMatrix, mixPair, momentAt, turnTo } from './story.js';
+import { buttonOf, hasCome, IDENTITY, keysOf, mixMatrix, mixPair, momentAt, turnTo } from './story.js';
 import { useRun } from './use-run.js';
 
 /** v and Av: the student moves v until both lie on one line. v is drawn to such a line, so that the numbers are right there. */
@@ -125,7 +125,7 @@ export default function Eigen({ widget, locale }: { widget: EigenWidget; locale:
             {says.length === 0 ? null : <Product name="v" matrix={matrix} vector={v} image={state.image} isOpen={!knowsImage} imageClass={imageClass} locale={locale} />}
             <p className="qm-widget-control">
               {widget.fixedVectors || (says.length > 0 && !widget.power) ? null : widget.power ? (
-                <button type="button" className="qm-button" onClick={multiply}>
+                <button type="button" className={buttonOf(widget)} onClick={multiply}>
                   {m.multiplyVector}
                 </button>
               ) : (

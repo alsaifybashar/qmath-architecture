@@ -288,7 +288,7 @@ export function describeDot(v: { name: string; at: readonly number[] }, w: { nam
   return [
     `${[v, w].map(({ name, at }) => `${name} ${equals(...at)} ${formatPoint(at, locale, format)}`).join(', ')}.`,
     `${v.name} · ${w.name} ${equals(n)} ${format(n, locale)}`,
-    ...(isRight ? [m.orthogonal] : [describeAngle((Math.acos(Math.max(-1, Math.min(1, product / sizes))) * 180) / Math.PI, locale)]),
+    ...(isRight ? [m.orthogonal] : Math.abs((v.at[0] ?? 0) * (w.at[1] ?? 0) - (v.at[1] ?? 0) * (w.at[0] ?? 0)) <= 1e-9 * sizes ? [m.angle(`${product > 0 ? 0 : 180}`)] : [describeAngle((Math.acos(Math.max(-1, Math.min(1, product / sizes))) * 180) / Math.PI, locale)]),
   ].join('\n');
 }
 export const roomForDot = (a: string, b: string, locale: RenderLocale) => describeDot({ name: a, at: [WIDE, WIDE] }, { name: b, at: [WIDE, WIDE - 1] }, locale);

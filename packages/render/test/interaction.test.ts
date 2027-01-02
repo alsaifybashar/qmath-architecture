@@ -497,8 +497,31 @@ describe('a story', () => {
     expect(Array.from(document.querySelectorAll('svg text')).map((text) => text.textContent)).toContain('Av');
   });
 
+  const space = (story: object[], more: object = {}) => ({ type: 'space', vectors: [{ name: 'a', at: [3, 0, 0] }, { name: 'b', at: [0, 3, 0] }], story, ...more });
+  const drawn = () => Array.from(document.querySelectorAll('svg .qm-widget-curve-4, svg .qm-widget-shape, svg polygon, svg [stroke-dasharray]')).map((e) => e.outerHTML).join('\n');
+
+  it('ends on the line of the vector that is left when a span shrinks', () => {
+    open(Space, space([{ ...say('1'), span: ['a', 'b'] }, { ...say('2'), span: ['b'] }]));
+    slide(0, 20);
+    const shrunk = drawn();
+    expect(shrunk).not.toBe('');
+    open(Space, space([{ ...say('1'), span: ['b'] }, { ...say('2'), span: ['b'] }]));
+    slide(0, 20);
+    expect(shrunk).toBe(drawn());
+  });
+
+  it('keeps the way of a vector and a plane that is half there when the student turns the picture', () => {
+    open(Space, space([{ ...say('1'), span: ['a'] }, { ...say('2'), span: ['a', 'b'], at: [[3, 0, 0], [0, 3, 3]] }]));
+    slide(0, 10);
+    const before = drawn();
+    expect(before).toContain('stroke-dasharray');
+    slide(1, 331);
+    slide(1, 330);
+    expect(drawn()).toBe(before);
+  });
+
   it('knows an eigenvector again after the power method', () => {
-    open(Eigen, { ...STORY, power: true });
+    open(Eigen, { ...STORY, vector: [1, 1], power: true });
     press('Multiply v by A and scale');
     expect(sentence()).toContain('You have changed the figure');
     slide(0, 40);
@@ -637,7 +660,7 @@ describe('the moving figures of the book', () => {
     'sec-finding-solutions-3-7': ['x + 2y = 1 2x + 3y = 3', 'x + 2y = 1 −y = 1', 'x + 2y = 1 y = −1', 'x = 3 y = −1'],
     'sec-finding-solutions-3-9': ['x + 2y = 4 2x + y − 3z = 11 −3x − 2y + z = −10', '−3y − 3z = 3', '4y + z = 2', 'y + z = −1', '−3z = 6', 'z = −2', 'x + 2y = 4 y = 1 z = −2', 'x = 2 y = 1 z = −2'],
     'thm-pivot-inconsistency': ['Row 1: 2, 4, 6, −1. Row 2: −3, 1, 5, 0. Row 3: 1, 3, 5, 1.', 'Row 1: 1, 3, 5, 1. Row 2: −3, 1, 5, 0. Row 3: 2, 4, 6, −1.', 'Row 2: 0, 10, 20, 3.', 'Row 3: 0, −2, −4, −3.', 'Row 2: 0, 1, 2, 3/10.', 'Row 3: 0, 0, 0, −12/5.', 'Row 3: 0, 0, 0, 1.', 'Row 2: 0, 1, 2, 0.', 'Row 1: 1, 3, 5, 0.', 'Row 1: 1, 0, −1, 0.', PLACES],
-    'sec-vectors-lin-combs-4-5': ['(0, 0)', '(4, 2)', '(5, 4)', '(-1, 1)'],
+    'sec-vectors-lin-combs-4-5': ['(2, 1)', '(4, 2)', '(5, 4)', '(-1, 1)'],
     'sec-matrices-lin-combs-4-3': ['v₁ = (−2, 0, 3), v₂ = (3, 2, 1)', 'Ax = 2v₁ = (−4, 0, 6)', 'Ax = 2v₁ + 3v₂ = (5, 6, 9)', 'Ax = 2v₁ + 3v₂ = (5, 6, 9)'],
     'sec-matrices-lin-combs-6-10': ['', '', ''],
     'sec-span-5-6.1': ['a line', 'a plane', 'the whole space', 's = v₁ + v₂ + v₃ = (1, 4, 0)'],
@@ -664,12 +687,12 @@ describe('the moving figures of the book', () => {
 
   Object.assign(SAYS, {
     'fig-similar-vectors': ['v · w = 11 Angle between them: ≈ 15°', 'v · w = 0 The vectors are orthogonal.', 'v · w = -3 Angle between them: ≈ 105°'],
-    'sec-dot-product-5-11': ['c₁ = (1, 2), c₂ = (3, 2).', 'C₁: v₁, v₂, v₃ · C₂: v₄ Objective: 2.75.', 'c₁ ≈ (0, 1.333), c₂ = (3, 2). C₁: v₁, v₂, v₃ · C₂: v₄ Objective: ≈ 1.667.', 'Objective: ≈ 1.667.'],
+    'sec-dot-product-5-11': ['c₁ = (1, 2), c₂ = (3, 2).', 'C₁: v₁, v₂, v₃ · C₂: v₄ Mean of the squared distances: 2.75.', 'c₁ ≈ (0, 1.333), c₂ = (3, 2). C₁: v₁, v₂, v₃ · C₂: v₄ Mean of the squared distances: ≈ 1.667.', 'squared distances: ≈ 1.667.'],
     'example-orthog-comp-line': ['v = (1, −2, 3).', 'complement is a plane', 'a = (2, 1, 0), b = (−3, 0, 1). The orthogonal complement is a plane', 'complement is a plane'],
     'sec-orthogonal-bases-5-9': ['b = (3, 4)', 'b̂ = (4, 2), b − b̂ = (-1, 2)', 'b = (4.5, 1), b̂ = (4, 2)', 'b̂ = (-2, -1)'],
     'sec-orthogonal-bases-5-10': ['b = (3, 4.5, 6)', 'b̂ = (5, 2, 5), b − b̂ = (-2, 2.5, 1)', 'b̂ = (5, 2, 5)'],
     'example-gram-schmidt': ['w₁ = (2, −1, 2).', 'w₂ = (−3, 3, 0)', 'w₂ = (−1, 2, 2)', 'w₂ = (−1, 2, 2)', 'w₃ = (−2, 7, 1)', 'w₁ = (2, −1, 2), w₂ = (−1, 2, 2), w₃ = (2, 2, −1)', 'w₃ = (2, 2, −1)'],
-    'fig-least-squares-def': ['squares: 14.', 'squares: 6.', 'squares: 3.2. No other line has a smaller sum.'],
+    'fig-least-squares-def': ['squares: 14.', 'squares: 5.', 'squares: 3.2. No other line has a smaller sum.'],
     'fig-diag-factors': ['', '(1, 0) → (0.707, -0.707)', '(1, 0) → (2.121, 0.707)', 'e₁ = (1, 0) → (1, 2), e₂ = (0, 1) → (2, 1)'],
     'prop-variance-additivity': ['along it: 5. Across it: 2.5. Total: 7.5.', 'along it: ≈ 6.545. Across it: ≈ 0.955. Total: 7.5.', 'along it: ≈ 0.955. Across it: ≈ 6.545. Total: 7.5.'],
     'fig-quad-project': ['along it: ≈ 4.667', 'along it: 9. Across it: ≈ 0.333. Total: ≈ 9.333.', 'along it: ≈ 0.333. Across it: 9.'],

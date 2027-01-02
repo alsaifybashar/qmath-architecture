@@ -46,6 +46,8 @@ describe('the angle', () => {
     expect(text([3, 1], [-2, 3])).toContain('v · w = −3\nVinkeln mellan dem: ≈ 105°.');
     expect(text([3, 1], [-1, 3])).toContain('v · w = 0\nVektorerna är ortogonala.');
     expect(text([3, 1], [0, 0])).toContain('Vektorerna är ortogonala.');
+    expect(text([1, 1], [2, 2])).toContain('Vinkeln mellan dem: 0°.');
+    expect(text([1, 1], [-2, -2])).toContain('Vinkeln mellan dem: 180°.');
   });
   it('is marked with a corner only when it is right', () => {
     expect(angleMark([3, 0], [0, 2], 9)).toEqual([[1, 0], [1, 1], [0, 1]]);
@@ -67,6 +69,12 @@ describe('the registry', () => {
     ['a vector that moves', { type: 'space', vectors, story: [{ say, span: ['v'] }, { say, at: [[0, 1, 0]], complement: true }] }],
   ])('takes %s', (_, widget) => expect(parseWidget(widget)).toMatchObject({ ok: true }));
   it.each<[string, object]>([
+    ['points that are all at the origin', { type: 'data', points: [[0, 0], [0, 0]], degrees: 0 }],
+    ['two vectors with one name', { type: 'projection', vector: [1, 2], onto: [[1, 0]], angle: true, names: { p: 'p', a: 'b' } }],
+    ['a span that changes under its complement', { type: 'space', vectors: [...vectors, { name: 'w', at: [0, 1, 0] }], story: [{ say, span: ['v'], complement: true }, { say, span: ['v', 'w'] }] }],
+    ['columns beside vectors', { type: 'transform', matrix: unit, columns: true, vectors: [[1, 1]] }],
+    ['one name for two vectors', { type: 'transform', matrix: unit, vectors: points, names: ['u', 'u'] }],
+    ['a power step that is not Av divided', { type: 'eigen', matrix: [[2, 1], [1, 2]], vector: [1, 0], power: true, story: [{ say }, { say, apply: true }, { say }] }],
     ['points without anything to show', { type: 'data', points }],
     ['two things at once', { type: 'data', points, line: [0, 1], degrees: 0 }],
     ['a step that names what the figure has not', { type: 'data', points, line: [0, 1], story: [{ say }, { say, degrees: 9 }] }],

@@ -10,7 +10,7 @@ import { Caption } from './caption.js';
 import { Lines, Plane, Sides, type ArrowShape } from './plane.js';
 import { LINE, Slider, StepSlider, Values } from './plot.js';
 import { Player, useStory } from './player.js';
-import { hasCome, keysOf, mix, mixAll, momentAt } from './story.js';
+import { buttonOf, hasCome, keysOf, mix, mixAll, momentAt } from './story.js';
 import { useRun } from './use-run.js';
 
 type Vector = readonly number[];
@@ -85,7 +85,7 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
   const sheet = basis.length < 2 ? [] : [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([s = 0, t = 0]) => q.map((n, i) => range * (s * n + t * (r[i] ?? 0))));
   return (
     <figure className="qm-widget">
-      <p>{widget.angle ? m.angleOf(aName, bName) : m.projectionOf[basis.length === 2 ? 'plane' : 'line'](pName)}</p>
+      <p>{widget.intro?.[locale] ?? (widget.angle ? m.angleOf(aName, bName) : m.projectionOf[basis.length === 2 ? 'plane' : 'line'](pName))}</p>
       <Sides
         picture={
           isSpace ? (
@@ -127,7 +127,7 @@ export default function Projection({ widget, locale }: { widget: ProjectionWidge
               <p className="qm-widget-control">
                 <button
                   type="button"
-                  className="qm-button"
+                  className={buttonOf(widget)}
                   data-room={isRunning ? m.turnPicture : m.pause}
                   onClick={() => (isRunning ? stop() : (take(), start((done) => setDegrees(Math.round(degrees + 360 * done) % 360), () => setDegrees((degrees + 15) % 360))))}
                 >

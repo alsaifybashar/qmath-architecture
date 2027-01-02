@@ -65,8 +65,9 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
   const basisOf = (shown: readonly string[]) => project([0, 0, 0], vectors.filter(({ name }) => shown.includes(name)).map(({ at }) => at)).basis;
   // The span grows with the vector that widens it, and shrinks when that one leaves.
   const [before, after] = [basisOf(seen.from.span ?? shownBefore), basisOf(seen.to.span ?? shownAfter)];
-  const wide = after.length >= before.length ? after : before;
-  const grown = after.length === before.length ? 1 : after.length > before.length ? part : 1 - part;
+  const spanned = seen.to.span ? seen.part : part;
+  const wide = after.length >= before.length || spanned === 1 ? after : before;
+  const grown = after.length === before.length || spanned === 1 ? 1 : after.length > before.length ? spanned : 1 - spanned;
   const body = hideSpan ? [] : wide.map((q, i) => q.map((n) => n * (wide.length === 3 ? 0.6 : 0.8) * range * (i === wide.length - 1 ? grown : 1)));
   /** How much of the orthogonal complement is drawn, and its directions. */
   const across = mix(Number(seen.from.complement), Number(seen.to.complement), seen.part);
@@ -86,7 +87,7 @@ export default function Space({ widget, locale }: { widget: SpaceWidget; locale:
       ? steps.flatMap((step, i) => (isZero(step) ? [] : [{ from: to(ends[i] ?? []), to: to(ends[i + 1] ?? []), className: VECTORS[i], isDashed: true }]))
       : []),
     // The way that a vector has come in this step.
-    ...vectors.flatMap(({ at }, i) => (moment && String(moment.from.at[i]) !== String(moment.to.at[i]) ? [{ from: to(moment.from.at[i] ?? []), to: to(at), isDashed: true }] : [])),
+    ...vectors.flatMap(({ at }, i) => (String(seen.from.at[i]) !== String(seen.to.at[i]) ? [{ from: to(seen.from.at[i] ?? []), to: to(at), isDashed: true }] : [])),
     ...vectors.flatMap(({ name, at }, i) => (there(name) > 0 ? [{ name, to: to(at.map((n) => n * there(name))), className: VECTORS[i] }] : [])),
     ...(hasSum ? [{ name: sum, to: to(ends.at(-1) ?? []), className: 'qm-widget-shape' }] : []),
     ...axes.map((axis, i) => ({ name: 'xyz'.charAt(i), from: to(axis), to: to(axis) })),

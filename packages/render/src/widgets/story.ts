@@ -70,3 +70,6 @@ export function turnTo(v: Pair, w: Pair, part: number): Pair {
 }
 
 export const IDENTITY: Matrix = [[1, 0], [0, 1]];
+
+/** In a figure with a story, Play is the main button. */
+export const buttonOf = ({ story }: { story?: unknown }) => `qm-button${story ? ' qm-button-secondary' : ''}`;

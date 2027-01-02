@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { formatNumber, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
+import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import type { DataWidget } from './registry.js';
 import type { Pair } from './compute.js';
 import { Caption } from './caption.js';
@@ -11,7 +11,7 @@ import { through } from './linear.js';
 import { Lines, Plane, Sides, type ArrowShape } from './plane.js';
 import { Player, useStory } from './player.js';
 import { LINE, Slider, StepSlider, Values } from './plot.js';
-import { hasCome, keysOf, mix, mixPair, momentAt } from './story.js';
+import { buttonOf, hasCome, keysOf, mix, mixPair, momentAt } from './story.js';
 
 const GROUPS = ['qm-widget-vector', 'qm-widget-mark', 'qm-widget-shape'];
 interface State {
@@ -63,6 +63,7 @@ export default function Data({ widget, locale }: { widget: DataWidget; locale: R
   const text = (format: typeof formatNumber) => describeData({ kind, points, ...now, isJoined: joined === 1 }, locale, format);
   const said = story.heard(text(sayNumber));
   const steepest = Math.max(3, ...keys.map((key) => Math.ceil(Math.abs(key.line[1]))));
+  const highest = Math.max(range, ...keys.map((key) => Math.ceil(Math.abs(key.line[0]))));
   const along: Pair = kind === 'line' ? [1, line[1]] : unitAt(degrees);
   const named = (name: string, at: Pair, className?: string): ArrowShape => ({ name, from: at, to: at, className });
   const arrows: ArrowShape[] =
@@ -79,10 +80,10 @@ export default function Data({ widget, locale }: { widget: DataWidget; locale: R
           <Plane
             extent={range}
             locale={locale}
-            label={said}
+            label={`${m.pointsSaid(points.map((p, i) => `${kind === 'clusters' ? `v${digits(i + 1)} = ` : ''}${formatPoint(p, locale, sayNumber)}`).join(', '))} ${said}`}
             hint={m.moveCenters}
             arrows={arrows}
-            handles={centers.map((at, i) => ({ name: `c${digits(i + 1)}`, at, onMove: (to) => take({ centers: centers.map((c, j) => (i === j ? to : c)) }) }))}
+            handles={centers.map((at, i) => ({ name: `c${digits(i + 1)}`, label: m.center(`c${digits(i + 1)}`), at, onMove: (to) => take({ centers: centers.map((c, j) => (i === j ? to : c)) }) }))}
           >
             {(svg) => {
               const path = (all: readonly Pair[]) => all.map((p) => svg(p).join(',')).join(' ');
@@ -121,7 +122,7 @@ export default function Data({ widget, locale }: { widget: DataWidget; locale: R
             <Values seen={text(formatNumber)} said={said} room={roomForData(kind, points, centers.length, locale)} />
             {kind === 'clusters' ? (
               <p className="qm-widget-control">
-                <button type="button" className="qm-button" onClick={() => take({ centers: toCentroids(points, centers) })}>
+                <button type="button" className={buttonOf(widget)} onClick={() => take({ centers: toCentroids(points, centers) })}>
                   {m.toCentroids}
                 </button>
               </p>
@@ -133,7 +134,7 @@ export default function Data({ widget, locale }: { widget: DataWidget; locale: R
         {kind === 'clusters' ? null : (
           <div className="qm-widget-sliders">
             {kind === 'line' ? (
-              [['b', range], ['m', steepest]].map(([name, limit], i) => (
+              [['b', highest], ['m', steepest]].map(([name, limit], i) => (
                 <Slider key={name} name={String(name)} locale={locale} min={-Number(limit)} max={Number(limit)} value={line[i] ?? 0} onChange={(value) => take({ line: i === 0 ? [value, line[1]] : [line[0], value] })} />
               ))
             ) : (

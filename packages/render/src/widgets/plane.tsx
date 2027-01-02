@@ -10,6 +10,8 @@ import { LINE, Range, Slider } from './plot.js';
 /** A vector that the student moves. `onMove` gets the new point and how far from it a line may still draw it in. */
 export interface Handle {
   name: string;
+  /** What a screen reader calls it, when it is not a vector. */
+  label?: string;
   at: Pair;
   onMove: (to: Pair, reach: number) => void;
 }
@@ -155,7 +157,7 @@ export function Plane({ extent, grid = extent > 10 ? 5 : 1, arrows, handles = []
 }
 
 /** HTML on top of the picture: it stays large enough for a finger, and only on it does a swipe not scroll the page. */
-function HandleKnob({ name, at, onMove, extent, locale, pointAt, className = '', place: [left, top] }: Handle & { className?: string | undefined; extent: number; locale: RenderLocale; pointAt: (e: PointerEvent) => Pair; place: string[] }) {
+function HandleKnob({ name, label, at, onMove, extent, locale, pointAt, className = '', place: [left, top] }: Handle & { className?: string | undefined; extent: number; locale: RenderLocale; pointAt: (e: PointerEvent) => Pair; place: string[] }) {
   // From the finger to the tip, so that the vector does not jump when it is taken hold of.
   const hold = useRef<Pair | undefined>(undefined);
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -183,7 +185,7 @@ function HandleKnob({ name, at, onMove, extent, locale, pointAt, className = '',
     <div
       role="slider"
       tabIndex={0}
-      aria-label={renderMessages(locale).vector(name)}
+      aria-label={label ?? renderMessages(locale).vector(name)}
       aria-valuemin={-extent}
       aria-valuemax={extent}
       aria-valuenow={Number(at[0].toFixed(3))}
