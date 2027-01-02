@@ -114,6 +114,10 @@ test.describe('marks in a book', () => {
     await marks(page).getByRole('button').click();
     await choices(page).getByRole('button', { name: 'Unsure' }).click();
     await see(marks(page)).toContainText(['Unsure']);
+    // The icons went on the way down to the mark.
+    await page.mouse.move(700, 400);
+    await page.mouse.wheel(0, -200);
+    await see(bookmark(page)).toBeInViewport();
     await bookmark(page).click();
     await see(bookmark(page)).toHaveAttribute('aria-pressed', 'true');
     await page.waitForLoadState('networkidle');
@@ -141,7 +145,7 @@ test.describe('marks in a book', () => {
     await see(second).toHaveURL(new RegExp(`${SECTION}#${BLOCK}$`));
     await see(second.locator(`[id="${BLOCK}"]`)).toBeInViewport();
     await second.goto('/en/library');
-    await see(second.getByRole('link', { name: 'Continue reading' })).toHaveAttribute('href', SECTION);
+    await see(second.getByRole('link', { name: 'Continue reading', exact: true })).toHaveAttribute('href', SECTION);
     await second.context().close();
   });
 

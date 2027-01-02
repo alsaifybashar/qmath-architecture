@@ -315,7 +315,7 @@
 .qm-site-header:has(~ .qm-main .qm-reading),
 .qm-main:has(.qm-reading) .qm-app-nav,
 .qm-main:has(.qm-reading) ~ .qm-site-footer > nav,
-.qm-main:has(.qm-reading) ~ .qm-site-footer .qm-consent-footer {
+.qm-main:has(.qm-reading) ~ .qm-site-footer .qm-consent-footer > * {
   display: none;
 }
 
@@ -373,6 +373,7 @@ body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
   inset: 0 0 auto;
   z-index: 3;
   display: flex;
+  justify-content: flex-end;
   gap: var(--qm-space-2);
   padding: var(--qm-space-4) clamp(0.75rem, 2vw, 1.75rem);
   pointer-events: none;
@@ -445,7 +446,8 @@ body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
   fill: currentcolor;
 }
 
-.qm-reader-icon > span {
+.qm-reader-icon > span,
+.qm-reader-size {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -625,14 +627,24 @@ body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
   color: var(--qm-muted);
 }
 
-/* Safari 16 has no popover: there the panel stands above the text. */
+/* Safari 16 has no popover: there the panel stands below the text, which so does not move when the list of marks grows. */
 @supports not selector(:popover-open) {
+  .qm-reader {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .qm-reader > article {
+    width: 100%;
+  }
+
   .qm-book-contents {
     position: static;
     width: auto;
     height: auto;
     max-width: 41rem;
-    margin: 0 auto 3.5rem;
+    order: 1;
+    margin: 3.5rem 0 0;
   }
 
   .qm-book-contents > header {
@@ -641,7 +653,7 @@ body:has(.qm-reading):has(.qm-app-nav) .qm-dock {
 
   .qm-book-contents > header > button,
   .qm-reader-bar .qm-reader-contents {
-    visibility: hidden;
+    display: none;
   }
 }
 
