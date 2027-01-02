@@ -1,6 +1,23 @@
 {
  "books": [
   {
+   "id": "active-calculus",
+   "edition": "2026-12-30",
+   "lang": "en",
+   "title": "Active Calculus",
+   "authors": [
+    "Matthew Boelkins",
+    "David Austin",
+    "Christina Safranski",
+    "Steven Schlicker"
+   ],
+   "subject": "calculus",
+   "licence": {
+    "name": "CC BY-SA 4.0",
+    "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+   }
+  },
+  {
    "id": "austin-linear-algebra",
    "edition": "2026-12-28",
    "lang": "en",

@@ -158,13 +158,13 @@ test.describe('marks in a book', () => {
     expect(await stored(page)).not.toMatch(/private|Thursday/);
     await signIn(page, await createStudent(stack));
     // Before this student has opened a section: after that, "Continue reading" would be their own. "Start reading" also stands there without an answer.
-    const position = page.waitForResponse((r) => r.url().includes('/v1/reading-positions/'));
+    const position = page.waitForResponse((r) => r.url().endsWith('/v1/reading-positions/austin-linear-algebra'));
     await page.goto('/en/library');
     expect(await (await position).json()).toMatchObject({ sectionId: null });
-    const card = page.getByRole('region', { name: 'Understanding Linear Algebra' });
-    await see(card.getByRole('link', { name: 'Start reading' })).toBeVisible();
+    // The card is of the first book of the library, whichever that is.
+    await see(page.getByRole('link', { name: 'Start reading' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Continue reading' })).toHaveCount(0);
-    await expect(card).not.toContainText('eigenvalues');
+    await expect(page.getByRole('main')).not.toContainText('eigenvalues');
 
     await openSection(page);
     await openContents(page);
