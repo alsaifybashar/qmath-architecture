@@ -871,30 +871,27 @@ describe('all marks on the page with the notes', () => {
   });
 });
 
-describe('"Continue reading"', () => {
+describe('a begun book on the shelf', () => {
   const library = (owner?: string) => show(<LibraryView locale="en" owner={owner} />);
-  const start = () => [...document.querySelectorAll('.qm-book-go a')].find((a) => a.textContent === m.startReading)?.getAttribute('href');
-  const link = () => [...document.querySelectorAll('a')].find((a) => a.textContent === m.continueReading)?.getAttribute('href');
+  const card = () => $('.qm-book-shelf a')?.getAttribute('href');
 
   it('goes to the section read last', async () => {
     session = 'A';
     await library('A');
-    expect([link(), start(), $('.qm-book-shelf a')?.getAttribute('href')]).toEqual([undefined, '/en/library/made-up', '/en/library/made-up']);
+    expect(card()).toBe('/en/library/made-up');
     positions.set('A', 'sec-lines');
     await library('A');
-    expect(link()).toBe('/en/library/made-up/sec-lines');
-    expect($('.qm-book-shelf a')?.getAttribute('href')).toBe('/en/library/made-up/sec-lines');
+    expect(card()).toBe('/en/library/made-up/sec-lines');
   });
 
-  it('is not there for a visitor, and becomes "Start reading" when the answer does not come', async () => {
+  it('asks nothing for a visitor, and opens the contents when the answer does not come', async () => {
     session = '';
     await library();
-    expect([calls, $('.qm-book-go')]).toEqual([[], null]);
+    expect(calls).toEqual([]);
     session = 'A';
     fail = down;
     await library('A');
-    expect([link(), start()]).toEqual([undefined, '/en/library/made-up']);
-    expect($('.qm-book-shelf')).not.toBeNull();
+    expect(card()).toBe('/en/library/made-up');
   });
 });
 

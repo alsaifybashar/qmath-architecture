@@ -52,10 +52,7 @@ export interface MarkMessages {
   bookmarkOff: string;
   bookmarkFailed: string;
   editor: EditorMessages;
-  continueReading: string;
   startReading: string;
-  /** Before the name of the section. */
-  youAreIn: string;
   /** The heading of the marks on the page with all notes. */
   books: string;
   noneInBooks: string;
@@ -128,9 +125,7 @@ const MESSAGES: Record<Locale, MarkMessages> = {
       keepMine: 'Save my text instead',
       useOther: 'Discard my text',
     },
-    continueReading: 'Continue reading',
     startReading: 'Start reading',
-    youAreIn: 'You are in',
     books: 'Books',
     noneInBooks: 'You have no marks in books yet. Select text in a book to mark it.',
     toLibrary: 'Go to the library',
@@ -200,9 +195,7 @@ const MESSAGES: Record<Locale, MarkMessages> = {
       keepMine: 'Spara min text i stället',
       useOther: 'Kasta min text',
     },
-    continueReading: 'Fortsätt läsa',
     startReading: 'Börja läsa',
-    youAreIn: 'Du är i',
     books: 'Böcker',
     noneInBooks: 'Du har inga markeringar i böcker än. Markera text i en bok för att stryka under.',
     toLibrary: 'Gå till biblioteket',
