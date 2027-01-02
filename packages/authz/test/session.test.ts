@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SIGN_IN_FAILED_PATH, completeSignIn, createSessionClient, refreshSession, safeNextPath, sendAuthLink, sessionAccessToken } from '../src/index.js';
+import { SIGN_IN_FAILED_PATH, completeSignIn, createFactorCheck, createSessionClient, refreshSession, safeNextPath, sendAuthLink, sessionAccessToken } from '../src/index.js';
 
 describe('safeNextPath', () => {
   it('keeps same-site paths and replaces anything else', () => {
@@ -167,5 +167,32 @@ describe('refreshSession', () => {
     const result = await refreshSession(request(authCookie(session('old', 1_000))), config);
     expect(result?.cookie).toBe('other=1');
     expect(result?.setCookie.join()).toContain('Max-Age=0');
+  });
+});
+
+describe('createFactorCheck', () => {
+  const check = createFactorCheck({ supabaseUrl: 'https://auth.test/', anonKey: 'anon' });
+  const answer = (response: () => Response | Promise<Response>) => vi.stubGlobal('fetch', vi.fn(async () => response()));
+  const codeOf = (promise: Promise<unknown>) => promise.then(() => 'none', (e: { code?: string }) => e.code);
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is true only for a verified factor', async () => {
+    answer(() => Response.json({ factors: [{ status: 'unverified' }] }));
+    expect(await check('t')).toBe(false);
+    answer(() => Response.json({}));
+    expect(await check('t')).toBe(false);
+    answer(() => Response.json({ factors: [{ status: 'verified' }] }));
+    expect(await check('t')).toBe(true);
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe('https://auth.test/auth/v1/user');
+  });
+
+  it('does not guess when Auth refuses or does not answer', async () => {
+    answer(() => new Response(null, { status: 403 }));
+    expect(await codeOf(check('t'))).toBe('UNAUTHENTICATED');
+    answer(() => new Response(null, { status: 429 }));
+    expect(await codeOf(check('t'))).toBe('DEPENDENCY_UNAVAILABLE');
+    answer(() => Promise.reject(new Error('down')));
+    expect(await codeOf(check('t'))).toBe('DEPENDENCY_UNAVAILABLE');
   });
 });

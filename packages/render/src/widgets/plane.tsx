@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { Children, useEffect, useId, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { renderInline } from '../markdown.js';
 import { formatNumber, formatPoint, renderMessages, sayNumber, type RenderLocale } from '../messages.js';
 import { arrowShape, axisNumbers, SURFACE, tellsEnds, type Matrix, type Pair } from './compute.js';
@@ -218,7 +218,7 @@ export function Sides({ picture, result, children }: { picture: ReactNode; resul
   return (
     <div className="qm-widget-sides">
       <div>{picture}</div>
-      {children ? <div>{children}</div> : null}
+      {Children.toArray(children).length > 0 ? <div>{children}</div> : null}
       <div>{result}</div>
     </div>
   );
@@ -229,12 +229,30 @@ export const SQUARE: Pair[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 /** How far the slider of an entry goes. */
 export const entryLimit = (matrices: readonly Matrix[]) => Math.max(3, ...matrices.flat(2).map((n) => Math.ceil(Math.abs(n))));
 
+const brackets = (rows: readonly (readonly number[])[], locale: RenderLocale) => `\\begin{pmatrix} ${rows.map((row) => row.map((n) => formatNumber(n, locale).replace(',', '{,}')).join(' & ')).join(' \\\\ ')} \\end{pmatrix}`;
+
+/** The matrix times the vector with the numbers of this moment, each vector in the colour of its arrow. Until A has moved the vector, the answer is left open. The text of the figure says the same. */
+export function Product({ name, matrix, vector, image, isOpen, imageClass, locale }: { name: string; matrix: Matrix; vector: Pair; image: Pair; isOpen: boolean; imageClass: string; locale: RenderLocale }) {
+  const part = (tex: string, className?: string) => <span className={className} dangerouslySetInnerHTML={{ __html: renderInline(`$${tex}$`) }} />;
+  const column = (v: Pair) => brackets(v.map((n) => [n]), locale);
+  return (
+    <p className={`qm-widget-product ${isOpen ? 'qm-widget-product-open' : ''}`} aria-hidden="true">
+      {part(`A${name} =`)}
+      {part(brackets(matrix, locale))}
+      {part(column(vector), 'qm-widget-vector')}
+      {part(equals(...matrix.flat(), ...vector, ...image) === '=' ? '=' : '\\approx')}
+      {part(column(image), imageClass)}
+    </p>
+  );
+}
+
 /** The matrix with its numbers, and the ready-made ones to choose from. */
 export function MatrixNumbers({ matrix, ready = [], isFixed, locale, onChange }: { matrix: Matrix; ready?: readonly Matrix[] | undefined; isFixed: boolean; locale: RenderLocale; onChange: (matrix: Matrix) => void }) {
   const id = useId();
-  const tex = (of: Matrix) => `\\begin{pmatrix} ${of.map((row) => row.map((n) => formatNumber(n, locale).replace(',', '{,}')).join(' & ')).join(' \\\\ ')} \\end{pmatrix}`;
+  const tex = (of: Matrix) => brackets(of, locale);
   const m = renderMessages(locale);
-  const letters = isFixed ? '' : '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} = ';
+  const sign = equals(...matrix.flat()) === '=' ? '=' : '\\approx';
+  const letters = isFixed ? '' : '= \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix} ';
   return (
     <>
       {ready.length === 0 ? null : (
@@ -252,7 +270,7 @@ export function MatrixNumbers({ matrix, ready = [], isFixed, locale, onChange }:
           ))}
         </div>
       )}
-      <p className={isFixed ? undefined : 'qm-widget-formula'} dangerouslySetInnerHTML={{ __html: renderInline(`$A = ${letters}${tex(matrix)}$`) }} />
+      <p className={isFixed ? undefined : 'qm-widget-formula'} dangerouslySetInnerHTML={{ __html: renderInline(`$A ${letters}${sign} ${tex(matrix)}$`) }} />
     </>
   );
 }

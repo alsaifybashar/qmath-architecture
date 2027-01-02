@@ -1,4 +1,4 @@
-import { problems } from '@qmath/server';
+import { ProblemError, problems } from '@qmath/server';
 import { createServerClient, parseCookieHeader, serializeCookieHeader, type CookieOptions } from '@supabase/ssr';
 
 export interface SessionConfig {
@@ -99,6 +99,30 @@ export async function authAnswer<T>(call: Promise<T>, waitMs = TOKEN_WAIT_MS): P
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Whether the account behind an access token has a verified second factor. The token does not say, so Auth is asked.
+ * `503 DEPENDENCY_UNAVAILABLE` when it does not answer: the caller must not go on without knowing.
+ */
+export function createFactorCheck(config: Pick<SessionConfig, 'supabaseUrl' | 'anonKey'> = configFromEnv()) {
+  const url = `${config.supabaseUrl.replace(/\/+$/, '')}/auth/v1/user`;
+  return async (token: string): Promise<boolean> => {
+    let user: { factors?: Array<{ status?: string }> };
+    try {
+      const response = await fetch(url, {
+        headers: { apikey: config.anonKey, authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(TOKEN_WAIT_MS),
+      });
+      if (response.status === 401 || response.status === 403) throw problems.unauthenticated();
+      if (!response.ok) throw problems.dependencyUnavailable();
+      user = (await response.json()) as typeof user;
+    } catch (error) {
+      if (error instanceof ProblemError) throw error;
+      throw problems.dependencyUnavailable();
+    }
+    return user.factors?.some((factor) => factor.status === 'verified') ?? false;
+  };
 }
 
 /**
