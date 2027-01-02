@@ -16,7 +16,6 @@ export interface ComingBook {
  */
 export const COMING: readonly ComingBook[] = [
   { id: 'hefferon-linear-algebra', title: 'Linear Algebra', authors: ['Jim Hefferon'], subject: 'linear-algebra', art: 'ellipse' },
-  { id: 'active-calculus', title: 'Active Calculus', authors: ['Matthew Boelkins'], subject: 'calculus', art: 'curve' },
   { id: 'corral-vector-calculus', title: 'Vector Calculus', authors: ['Michael Corral'], subject: 'calculus', art: 'surface' },
   { id: 'lebl-diffy-qs', title: 'Notes on Diffy Qs', authors: ['Jiří Lebl'], subject: 'differential-equations', art: 'slope' },
   { id: 'lebl-basic-analysis', title: 'Basic Analysis', authors: ['Jiří Lebl'], subject: 'analysis', art: 'limit' },
